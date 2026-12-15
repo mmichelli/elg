@@ -33,9 +33,8 @@
 (*      saved.  Stopping is not final until the meeting is saved: until    *)
 (*      then the user can resume recording.                                *)
 (*   8. THE SUMMARY ONLY QUOTES - the summary in the saved note is picked  *)
-(*      from lines of the transcript that the user has not dropped.  There *)
-(*      is no generative model, so nothing is invented and saving waits    *)
-(*      for nothing.                                                       *)
+(*      from lines of the transcript that the user has not dropped.  It    *)
+(*      needs no generative model, so saving waits for nothing.            *)
 (*   9. SAVED MEETINGS ARE YOURS - a meeting file changes only when the    *)
 (*      user edits it; saving a new meeting never touches earlier ones,    *)
 (*      and no meeting file ever disappears.                               *)
@@ -54,6 +53,15 @@
 (*  13. THE TRANSCRIPT CAN BE WATCHED - a panel shows the transcript       *)
 (*      while the meeting runs.  It is a view: opening or closing it       *)
 (*      changes nothing else, and the recording carries on.                *)
+(*  14. WRITTEN NOTES - after a meeting is saved, a model on this device   *)
+(*      may write its notes out in full.  It is given that meeting's own   *)
+(*      notes and kept transcript lines and nothing else.  It replaces     *)
+(*      the summary only: what the user typed, the transcript and the      *)
+(*      list of people stay exactly as they were.  It can run again, and   *)
+(*      the meeting is already saved before it starts.                     *)
+(*  15. START FROM THE CALENDAR - a meeting can start with the people the  *)
+(*      calendar lists for it, and as a follow-up of the last meeting of   *)
+(*      the same name.  It is otherwise a start like any other.            *)
 (*                                                                         *)
 (* WHAT THE SPEC ASSUMES (the implementation must make these true)         *)
 (*   A1. The mic channel carries only the local voice: echo of the remote  *)
@@ -61,7 +69,10 @@
 (*   A2. A captured chunk is on disk: Capture is atomic and durable.       *)
 (*   A3. Writing the note is atomic (write a temp file, then rename).      *)
 (*   A4. The models are as good as they are.  The spec constrains what     *)
-(*       they may touch and cite, not how accurate they are.               *)
+(*       they may touch and cite, not how accurate they are.  For the      *)
+(*       written notes (14) that means: the spec fixes what the writer is  *)
+(*       given and what it may replace.  It cannot show that every         *)
+(*       sentence the writer produces is right.                            *)
 (*   A5. "Fast" means "waits for nothing", not a number of milliseconds.   *)
 (*   A6. Model runtimes that are not memory-safe run in a helper process   *)
 (*       with no network and no files beyond the audio it is handed.  If   *)
@@ -72,7 +83,10 @@
 (*       itself in one atomic step; the app never writes back a stale      *)
 (*       copy over changes made in Obsidian.                               *)
 (*                                                                         *)
-(* NOT MODELLED: downloading a meeting (a copy written to a place the      *)
+(* NOT MODELLED: reading the calendar.  It is a file on this device, or   *)
+(* an address the user gave that the app downloads from.  Downloading      *)
+(* sends nothing about any meeting, so "sent" (2) stays empty.             *)
+(* Also not modelled: downloading a meeting (a copy written to a place the      *)
 (* user picks on this device - it changes nothing here), and the fact      *)
 (* that saved meetings, being vault files, are themselves indexed.         *)
 (*                                                                         *)
@@ -113,7 +127,8 @@ ASSUME /\ Me \notin Remote /\ Remote # {} /\ Auto \notin Remote /\ Keyed \notin 
        /\ Other \in Kinds
        /\ MaxChunks \in Nat /\ MaxNotes \in Nat /\ MaxMeetings \in Nat
        /\ Features \subseteq {"lookup", "summary", "facts", "crash", "library", "load",
-                         "people", "followup", "transcript"}
+                         "people", "followup", "transcript",
+                         "write", "calendar"}
 
 VARIABLES
     \* ---- durable: survives a crash ----
@@ -296,6 +311,18 @@ FollowUp(m) ==
     /\ people' = library[m].people
     /\ UNCHANGED <<audio, transcript, library, vault, index, known, volatile, sent>>
 
+\* (15) Start from a calendar event: the people it lists, and, when m is
+\* not 0, as a follow-up of saved meeting m (the last one of that name).
+StartEvent(ps, m) ==
+    /\ On("calendar")
+    /\ phase = "idle"
+    /\ m \in 0..Len(library)
+    /\ Len(library) < MaxMeetings
+    /\ phase' = "recording"
+    /\ notes' = IF m = 0 THEN <<>> ELSE Carry(m)
+    /\ people' = ps \cup (IF m = 0 THEN {} ELSE library[m].people)
+    /\ UNCHANGED <<audio, transcript, library, vault, index, known, volatile, sent>>
+
 \* Bring another earlier meeting into the one that is open (a meeting can
 \* follow several): its decisions and action items go after the notes
 \* already there, and its people join the list.
@@ -343,6 +370,20 @@ LibRelabel(m, i, s) ==
     \* The file's list of people follows the rename.
     /\ library' = [library EXCEPT ![m].transcript[i].speaker = s,
                                   ![m].people = IF On("people") /\ s \in Remote THEN @ \cup {s} ELSE @]
+    /\ UNCHANGED <<phase, audio, notes, transcript, vault, index, volatile, people, known, panel, sent>>
+
+\* (14) What the writer is given for a saved meeting: its notes and the
+\* transcript lines the user kept.
+Given(e) == {e.mine[i].topic : i \in 1..Len(e.mine)}
+              \cup {e.transcript[i].topic : i \in {j \in 1..Len(e.transcript) : e.transcript[j].keep}}
+
+\* (14) Write the notes of saved meeting m out in full, replacing its summary.
+WriteNotes(m) ==
+    /\ On("write")
+    /\ m \in 1..Len(library)
+    /\ \E w \in SUBSET Given(library[m]) :
+          /\ w # library[m].ai
+          /\ library' = [library EXCEPT ![m].ai = w]
     /\ UNCHANGED <<phase, audio, notes, transcript, vault, index, volatile, people, known, panel, sent>>
 
 \* Edit the vault in Obsidian: create, rewrite or delete a note.
@@ -489,11 +530,14 @@ UserLibEdits == \E m \in 1..MaxMeetings :
 UserPeople   == \E p \in Remote : AddPerson(p) \/ RemovePerson(p)
 UserForgets  == \E p \in Remote : ForgetVoice(p)
 FollowUps    == \E m \in 1..MaxMeetings : FollowUp(m)
+StartEvents  == \E ps \in SUBSET Remote, m \in 0..MaxMeetings : StartEvent(ps, m)
+Writes       == \E m \in 1..MaxMeetings : WriteNotes(m)
 BringIns     == \E m \in 1..MaxMeetings : BringIn(m)
 UserEdits    == \E n \in NoteIds, t \in Topics \cup {NoNote} : EditVault(n, t)
 
 Next ==
     \/ UserPeople \/ UserForgets \/ FollowUps \/ BringIns \/ TogglePanel
+    \/ StartEvents \/ Writes
     \/ Start \/ Stop \/ Resume \/ UserDrops \/ UserNotes \/ UserRelabels \/ UserLibEdits \/ UserEdits
     \/ \E q \in Topics : KeyPress(q)
     \/ AskSummary \/ Crash
@@ -607,7 +651,7 @@ KeepIsUsers ==
         \A i \in 1..Len(transcript) : transcript'[i].keep = transcript[i].keep ]_vars
 
 \* (6) Only the user changes the notepad.
-NotesAreUsers == [][notes' # notes => UserNotes \/ FollowUps \/ BringIns \/ Save]_vars
+NotesAreUsers == [][notes' # notes => UserNotes \/ FollowUps \/ StartEvents \/ BringIns \/ Save]_vars
 
 \* (6) A loaded line is an exact copy of its note as the vault held it at
 \* that moment (the vault itself, not the possibly stale index).
@@ -642,9 +686,24 @@ LibraryIsKept ==
         /\ Len(library') > Len(library) =>
               \A m \in 1..Len(library) : library'[m] = library[m] ]_vars
 
-\* (9) An existing meeting file changes only when the user edits it.
+\* (9) An existing meeting file changes only when the user edits it, or
+\* when its notes are written out (14).
 LibraryIsUsers ==
-    [][ (\E m \in 1..Len(library) : library'[m] # library[m]) => UserLibEdits ]_vars
+    [][ (\E m \in 1..Len(library) : library'[m] # library[m]) => UserLibEdits \/ Writes ]_vars
+
+\* (14) Writing the notes leaves what the user typed, the transcript and
+\* the people of every meeting as they were.  Only the user changes those.
+WritingKeepsYours ==
+    [][ (\E m \in 1..Len(library) :
+            \/ library'[m].mine # library[m].mine
+            \/ library'[m].transcript # library[m].transcript
+            \/ library'[m].people # library[m].people) => UserLibEdits ]_vars
+
+\* (14) Written notes draw on that meeting's own notes and kept lines,
+\* never on another meeting, the vault or anything else.
+WrittenFromTheMeeting ==
+    [][ \A m \in 1..Len(library) :
+          library'[m].ai # library[m].ai => library'[m].ai \subseteq Given(library[m]) ]_vars
 
 \* (4) A lookup answer is exactly what the index held at that instant.
 LookupFromIndexOnly ==
@@ -665,7 +724,7 @@ SummaryCoversRequest ==
 \* recognised a voice it remembers.  A voice nobody named never does.
 PeopleAreNamed ==
     [][ \A p \in people' \ people :
-          UserPeople \/ UserRelabels \/ FollowUps \/ BringIns \/ p \in known ]_vars
+          UserPeople \/ UserRelabels \/ FollowUps \/ StartEvents \/ BringIns \/ p \in known ]_vars
 
 \* (11) The app remembers a voice only when the user names it, and
 \* forgets one only when the user says so.
@@ -685,14 +744,16 @@ RenameListsPerson ==
             (new # library[m].transcript[i].speaker /\ new \in Remote /\ On("people"))
                 => m \in {x \in 1..Len(library') : new \in library'[x].people} ]_vars
 
-\* (12) A meeting starts empty, or as a follow-up: the people of one saved
+\* (12)(15) A meeting starts empty, with the people of a calendar event,
+\* or as a follow-up: the people of one saved
 \* meeting, and notes that are copies of lines that meeting kept as
 \* decisions.  (LibraryIsUsers shows the earlier meeting is not changed.)
 FollowUpIsACopy ==
     [][ (phase = "idle" /\ phase' = "recording") =>
-          \/ notes' = <<>> /\ people' = {}
+          \/ notes' = <<>> /\ (people' = {} \/ StartEvents)
           \/ \E m \in 1..Len(library) :
-                /\ people' = library[m].people
+                /\ \/ people' = library[m].people
+                   \/ StartEvents /\ library[m].people \subseteq people'
                 /\ \A i \in 1..Len(notes') :
                       /\ notes'[i].src = Carried
                       /\ \E j \in 1..Len(library[m].transcript) :
