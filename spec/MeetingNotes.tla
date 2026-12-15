@@ -32,8 +32,10 @@
 (*      saved meeting; an interrupted meeting is still processed and       *)
 (*      saved.  Stopping is not final until the meeting is saved: until    *)
 (*      then the user can resume recording.                                *)
-(*   8. THE BIG MODEL IS OPTIONAL - it is loaded only to write the final   *)
-(*      note, never during a meeting, and saving never waits for it.       *)
+(*   8. THE SUMMARY ONLY QUOTES - the summary in the saved note is picked  *)
+(*      from lines of the transcript that the user has not dropped.  There *)
+(*      is no generative model, so nothing is invented and saving waits    *)
+(*      for nothing.                                                       *)
 (*   9. SAVED MEETINGS ARE YOURS - a meeting file changes only when the    *)
 (*      user edits it; saving a new meeting never touches earlier ones,    *)
 (*      and no meeting file ever disappears.                               *)
@@ -104,7 +106,6 @@ VARIABLES
     vault,       \* the user's Obsidian vault (changes behind our back)
     index,       \* the app's local snapshot of the vault
     \* ---- volatile: gone after a crash ----
-    llm,         \* is the big generative model loaded?
     facts,       \* fact cards on screen
     pending,     \* the lookup the user just asked for, or NoQuery
     shown,       \* the lookup answer on screen
@@ -114,7 +115,7 @@ VARIABLES
     sent         \* everything that has ever left the device
 
 durable  == <<phase, audio, notes, transcript, library, vault, index>>
-volatile == <<llm, facts, pending, shown, ask, summary>>
+volatile == <<facts, pending, shown, ask, summary>>
 vars     == <<durable, volatile, sent>>
 
 Chunk   == [chan : Channels, topic : Topics]
@@ -137,6 +138,8 @@ Render(t) == [i \in 1..Len(t) |->
 Said(k)   == {transcript[i].topic : i \in 1..k}     \* topics in the first k segments
 Hits(q)   == {n \in NoteIds : index[n] = q}         \* what the index says about q
 AllTranscribed == Len(transcript) = Len(audio)
+\* what was said in lines the user has not dropped
+KeptSaid == {transcript[i].topic : i \in {j \in 1..Len(transcript) : transcript[j].keep}}
 
 \* What a summary covering k segments shows: references to the segments the
 \* decision model did not tag as small talk and the user has not dropped.  A summary is only ever a view
@@ -150,7 +153,7 @@ Init ==
     /\ library = <<>>
     /\ vault \in [NoteIds -> Topics \cup {NoNote}]
     /\ index = [n \in NoteIds |-> NoNote]
-    /\ llm = FALSE  /\ facts = {}
+    /\ facts = {}
     /\ pending = NoQuery  /\ shown = NoAnswer
     /\ ask = None  /\ summary = None
     /\ sent = {}
@@ -168,14 +171,11 @@ Stop ==
     /\ UNCHANGED <<audio, notes, transcript, library, vault, index, volatile, sent>>
 
 \* Undo the stop: carry on recording the same meeting.  Possible until the
-\* meeting is saved (the app waits a few seconds before saving).  The big
-\* model, if it was already loaded, is unloaded again.
+\* meeting is saved (the app waits a few seconds before saving).
 Resume ==
     /\ phase = "stopped"
     /\ phase' = "recording"
-    /\ llm' = FALSE
-    /\ UNCHANGED <<audio, notes, transcript, library, vault, index,
-                   facts, pending, shown, ask, summary, sent>>
+    /\ UNCHANGED <<audio, notes, transcript, library, vault, index, volatile, sent>>
 
 \* Drop a line from the summary and the saved note, or restore it.
 ToggleKeep(i) ==
@@ -255,7 +255,7 @@ KeyPress(q) ==
     /\ On("lookup")
     /\ pending = NoQuery
     /\ pending' = q
-    /\ UNCHANGED <<durable, llm, facts, shown, ask, summary, sent>>
+    /\ UNCHANGED <<durable, facts, shown, ask, summary, sent>>
 
 \* "Summarise the meeting so far" - asked while it is still running.
 AskSummary ==
@@ -263,7 +263,7 @@ AskSummary ==
     /\ phase = "recording"
     /\ ask = None
     /\ ask' = Len(audio)
-    /\ UNCHANGED <<durable, llm, facts, pending, shown, summary, sent>>
+    /\ UNCHANGED <<durable, facts, pending, shown, summary, sent>>
 
 (*************************** the world ***********************************)
 \* The app dies and restarts (crash, power loss, forced quit).  Everything
@@ -272,7 +272,7 @@ AskSummary ==
 Crash ==
     /\ On("crash")
     /\ phase' = IF phase = "recording" THEN "stopped" ELSE phase
-    /\ llm' = FALSE /\ facts' = {}
+    /\ facts' = {}
     /\ pending' = NoQuery /\ shown' = NoAnswer
     /\ ask' = None /\ summary' = None
     /\ UNCHANGED <<audio, notes, transcript, library, vault, index, sent>>
@@ -316,7 +316,7 @@ Reindex(n) ==
     /\ index' = [index EXCEPT ![n] = vault[n]]
     /\ facts' = {f \in facts : f.note # n \/ f.topic = vault[n]}
     /\ UNCHANGED <<phase, audio, notes, transcript, library, vault,
-                   llm, pending, shown, ask, summary, sent>>
+                   pending, shown, ask, summary, sent>>
 
 \* Show a fact card: segment i mentions what indexed note n is about.
 Surface(i, n) ==
@@ -325,7 +325,7 @@ Surface(i, n) ==
     /\ index[n] = transcript[i].topic
     /\ [seg |-> i, note |-> n, topic |-> index[n]] \notin facts
     /\ facts' = facts \cup {[seg |-> i, note |-> n, topic |-> index[n]]}
-    /\ UNCHANGED <<durable, llm, pending, shown, ask, summary, sent>>
+    /\ UNCHANGED <<durable, pending, shown, ask, summary, sent>>
 
 \* Answer the hotkey.  Its ONLY precondition is that a question is waiting,
 \* and it reads nothing but the index: no model, no disk scan, no transcript.
@@ -333,7 +333,7 @@ AnswerLookup ==
     /\ pending # NoQuery
     /\ shown' = [query |-> pending, notes |-> Hits(pending), excerpt |-> FALSE]
     /\ pending' = NoQuery
-    /\ UNCHANGED <<durable, llm, facts, ask, summary, sent>>
+    /\ UNCHANGED <<durable, facts, ask, summary, sent>>
 
 \* Later, the small model may highlight an excerpt in the notes already on
 \* screen - only while that answer is still what the index says.
@@ -343,7 +343,7 @@ Highlight ==
     /\ shown.notes # {}
     /\ shown.notes = Hits(shown.query)
     /\ shown' = [shown EXCEPT !.excerpt = TRUE]
-    /\ UNCHANGED <<durable, llm, facts, pending, ask, summary, sent>>
+    /\ UNCHANGED <<durable, facts, pending, ask, summary, sent>>
 
 \* Deliver the summary once the transcript has caught up with the moment of
 \* asking.
@@ -352,32 +352,22 @@ Summarize ==
     /\ Len(transcript) >= ask
     /\ summary' = ask
     /\ ask' = None
-    /\ UNCHANGED <<durable, llm, facts, pending, shown, sent>>
-
-\* Load the big model - only to write the final note.
-LoadLLM ==
-    /\ phase = "stopped"
-    /\ AllTranscribed
-    /\ ~llm
-    /\ llm' = TRUE
-    /\ UNCHANGED <<durable, facts, pending, shown, ask, summary, sent>>
+    /\ UNCHANGED <<durable, facts, pending, shown, sent>>
 
 \* Save the meeting - automatically, once every chunk has been transcribed.
-\* The new file is the user's lines, untouched, the tagged transcript, and -
-\* only if the big model is loaded - extra points, which must be things
-\* that were said.  In the same step the audio is deleted, the big model is
-\* unloaded, and the app is ready for the next meeting.
+\* The new file is the user's lines, untouched, the tagged transcript, and
+\* a summary: some of the things that were said in lines the user has kept.
+\* In the same step the audio is deleted and the app is ready for the next
+\* meeting.
 Save ==
     /\ phase = "stopped"
     /\ AllTranscribed
-    /\ \E ai \in SUBSET Said(Len(transcript)) :
-          /\ ai # {} => llm
-          /\ library' = Append(library,
+    /\ \E ai \in SUBSET KeptSaid :
+          library' = Append(library,
                 [mine |-> notes, ai |-> ai, transcript |-> Render(transcript)])
     /\ phase' = "idle"
     /\ audio' = <<>> /\ notes' = <<>> /\ transcript' = <<>>
     /\ facts' = {} /\ ask' = None /\ summary' = None
-    /\ llm' = FALSE
     /\ UNCHANGED <<vault, index, pending, shown, sent>>
 
 -----------------------------------------------------------------------------
@@ -401,10 +391,10 @@ Next ==
     \/ \E i \in 1..MaxChunks, s \in Remote : Rediarize(i, s)
     \/ \E n \in NoteIds : Reindex(n)
     \/ \E i \in 1..MaxChunks, n \in NoteIds : Surface(i, n)
-    \/ AnswerLookup \/ Highlight \/ Summarize \/ LoadLLM \/ Save
+    \/ AnswerLookup \/ Highlight \/ Summarize \/ Save
 
 \* The app must answer, transcribe, save and keep its index current.  The
-\* user owes us nothing, and loading the big model is never required.
+\* user owes us nothing.
 Spec == /\ Init /\ [][Next]_vars
         /\ WF_vars(AnswerLookup) /\ WF_vars(Summarize)
         /\ WF_vars(Transcribe) /\ WF_vars(Save)
@@ -420,7 +410,6 @@ TypeOK ==
     /\ library \in Seq(Export) /\ Len(library) <= MaxMeetings
     /\ vault \in [NoteIds -> Topics \cup {NoNote}]
     /\ index \in [NoteIds -> Topics \cup {NoNote}]
-    /\ llm \in BOOLEAN
     /\ facts \subseteq Fact
     /\ pending \in Topics \cup {NoQuery}
     /\ shown \in Answer
@@ -470,10 +459,6 @@ LookupNeverBlocked == pending # NoQuery => ENABLED AnswerLookup
 
 \* (4) An excerpt is only ever shown on top of notes that were found.
 ExcerptHasNote == shown.excerpt => (shown.notes # {} /\ shown.query # NoQuery)
-
-\* (8) The big model is in memory only between "fully transcribed" and
-\* saving - never while a meeting is being recorded.
-LLMOnlyForEnhance == llm => (phase = "stopped" /\ AllTranscribed)
 
 \* (10) Between meetings there is no leftover state - in particular, no
 \* audio.  (A saved meeting has no audio field at all: see Export.)
@@ -531,14 +516,11 @@ SaveIsComplete ==
           /\ library'[Len(library')].mine = notes
           /\ library'[Len(library')].transcript = Render(transcript) ]_vars
 
-\* (8) The big model adds nothing that was not said in the meeting ...
+\* (8) The summary quotes only what was said, and only from lines the user
+\* has not dropped.
 EnhancementGrounded ==
     [][ Len(library') > Len(library) =>
-          library'[Len(library')].ai \subseteq Said(Len(transcript)) ]_vars
-
-\* (8) ... and extra points appear only when the big model wrote them.
-AiNeedsModel ==
-    [][ (Len(library') > Len(library) /\ library'[Len(library')].ai # {}) => llm ]_vars
+          library'[Len(library')].ai \subseteq KeptSaid ]_vars
 
 \* (9) No meeting file ever disappears, and saving a new meeting leaves
 \* every earlier file exactly as it was.  This holds across crashes.
@@ -575,8 +557,8 @@ SummaryDelivered == (ask # None) ~> (ask = None)
 \* The index catches up with every vault change.
 IndexCatchesUp == \A n \in NoteIds : (index[n] # vault[n]) ~> (index[n] = vault[n])
 
-\* (7)(8) A stopped meeting never stays stopped: it is saved - with or
-\* without the big model - unless the user resumes it first.  (PhaseOrder
+\* (7)(8) A stopped meeting never stays stopped: it is saved unless the
+\* user resumes it first.  (PhaseOrder
 \* shows those are the only two ways out.)
 EventuallySaved == (phase = "stopped") ~> (phase # "stopped")
 =============================================================================

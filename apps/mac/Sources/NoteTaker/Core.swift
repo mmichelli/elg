@@ -23,9 +23,6 @@ struct AppState: Decodable {
     var loaded_from: [String]?
     var elapsed: String?
     var has_engine: Bool?
-    var enhancing: Bool?
-    var enhanced: Bool?
-    var save_wait: Int?
     var segments: [Seg]?
     var summary: SummaryState?
     var library: [SavedMeeting]?
@@ -102,10 +99,7 @@ final class Core: ObservableObject {
     func open(vault: String) {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("NoteTaker")
         let engine = ProcessInfo.processInfo.environment["NOTETAKER_ENGINE"] ?? UserDefaults.standard.string(forKey: "engine") ?? ""
-        let env = ProcessInfo.processInfo.environment
-        let llmUrl = env["NOTETAKER_LLM_URL"] ?? UserDefaults.standard.string(forKey: "llm_url") ?? ""
-        let llmModel = env["NOTETAKER_LLM_MODEL"] ?? UserDefaults.standard.string(forKey: "llm_model") ?? ""
-        send("open", ["data_dir": support.path, "vault": vault, "engine": engine, "llm_url": llmUrl, "llm_model": llmModel]) { reply in
+        send("open", ["data_dir": support.path, "vault": vault, "engine": engine]) { reply in
             if reply.ok == true { UserDefaults.standard.set(vault, forKey: "vault") }
         }
     }

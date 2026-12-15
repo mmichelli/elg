@@ -21,15 +21,13 @@ struct Req {
     #[serde(default)] title: String, #[serde(default)] text: String, #[serde(default)] path: String,
     #[serde(default)] query: String, #[serde(default)] index: usize, #[serde(default)] name: String,
     #[serde(default)] old: String, #[serde(default)] all: bool,
-    #[serde(default)] llm_url: String, #[serde(default)] llm_model: String,
 }
 
-enum Msg { Line(String), Engine(String), Llm(u32, Result<String, String>), Tick, Eof }
+enum Msg { Line(String), Engine(String), Tick, Eof }
 
 struct App {
     store: Option<Store>, index: VaultIndex, engine_cmd: String, engine: Option<Child>,
     tx: mpsc::Sender<Msg>, since: Option<Instant>, base: f32, summary_upto: usize,
-    llm_url: String, llm_model: String, enhancing: bool, stops: u32,
 }
 
 fn hit(h: &Hit) -> Value {
@@ -50,7 +48,6 @@ impl App {
             "phase": match m.phase { Phase::Idle => "idle", Phase::Recording => "recording", Phase::Stopped => "stopped" },
             "title": m.title, "notes": m.notes, "loaded_from": m.loaded_from, "elapsed": clock(self.elapsed()),
             "has_engine": !self.engine_cmd.is_empty(),
-            "enhancing": self.enhancing, "enhanced": !m.ai.is_empty(), "save_wait": if self.enhancing { 90 } else { 5 },
             "segments": (0..m.segments.len()).map(seg).collect::<Vec<_>>(),
             "summary": {"upto": self.summary_upto, "until": clock(m.segments.get(self.summary_upto.wrapping_sub(1)).map_or(0.0, |s| s.at)),
                         "more": m.segments.len() > self.summary_upto,
@@ -82,7 +79,6 @@ impl App {
             self.index = VaultIndex::build(store.vault());
             self.base = store.meeting.elapsed;
             self.store = Some(store);
-            self.llm_url = r.llm_url; self.llm_model = if r.llm_model.is_empty() { "default".into() } else { r.llm_model };
             self.engine_cmd = if r.engine.is_empty() { notetaker_core::engine::bundled(&PathBuf::from(&r.data_dir).join("models")).unwrap_or_default() } else { r.engine };
             return Ok(Value::Null);
         }
@@ -92,19 +88,9 @@ impl App {
         match r.cmd.as_str() {
             "state" => {}
             "start" => { s.start(&r.title).map_err(e)?; self.base = 0.0; self.since = Some(Instant::now()); self.summary_upto = 0; self.start_engine() }
-            "stop" => {
-                s.set_elapsed(elapsed); s.stop().map_err(e)?; self.base = elapsed; self.since = None;
-                self.stops += 1;
-                // Have the local model, if one is set up, write the summary while the stop can still be undone.
-                if !self.llm_url.is_empty() && !s.meeting.segments.is_empty() {
-                    self.enhancing = true;
-                    let (tx, n, url, model, meeting) = (self.tx.clone(), self.stops, self.llm_url.clone(), self.llm_model.clone(), s.meeting.clone());
-                    thread::spawn(move || { let _ = tx.send(Msg::Llm(n, notetaker_core::llm::enhance(&url, &model, &meeting))); });
-                }
-                self.stop_engine()
-            }
-            "resume" => { s.resume().map_err(e)?; self.enhancing = false; self.since = Some(Instant::now()); self.start_engine() }
-            "save" => { let p = s.save().map_err(e)?; self.enhancing = false; self.index = VaultIndex::build(s.vault()); extra = json!({"saved": p}) }
+            "stop" => { s.set_elapsed(elapsed); s.stop().map_err(e)?; self.base = elapsed; self.since = None; self.stop_engine() }
+            "resume" => { s.resume().map_err(e)?; self.since = Some(Instant::now()); self.start_engine() }
+            "save" => { let p = s.save().map_err(e)?; self.index = VaultIndex::build(s.vault()); extra = json!({"saved": p}) }
             "set_notes" => s.set_notes(&r.text).map_err(e)?,
             "set_title" => s.set_title(&r.title).map_err(e)?,
             "load_note" => { s.load_note(&PathBuf::from(&r.path)).map_err(e)?; }
@@ -128,8 +114,7 @@ fn main() {
     thread::spawn(move || { for l in std::io::stdin().lock().lines().map_while(Result::ok) { if t.send(Msg::Line(l)).is_err() { return } } let _ = t.send(Msg::Eof); });
     let t = tx.clone();
     thread::spawn(move || loop { thread::sleep(Duration::from_secs(5)); if t.send(Msg::Tick).is_err() { return } });
-    let mut app = App { store: None, index: VaultIndex::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0,
-        llm_url: String::new(), llm_model: String::new(), enhancing: false, stops: 0 };
+    let mut app = App { store: None, index: VaultIndex::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0 };
     let mut out = std::io::stdout();
     let mut send = |v: Value| { let _ = writeln!(out, "{v}"); let _ = out.flush(); };
     for msg in rx {
@@ -148,16 +133,6 @@ fn main() {
                     if let Some(s) = app.store.as_mut() { let _ = s.engine_event(ev); }
                     send(json!({"event": "changed", "state": app.state()}));
                 }
-            }
-            Msg::Llm(n, result) => {
-                if !app.enhancing || n != app.stops { continue }
-                app.enhancing = false;
-                let mut error = None;
-                match result {
-                    Ok(text) => if let Some(s) = app.store.as_mut() { let _ = s.set_enhancement(&text); },
-                    Err(e) => error = Some(e),
-                }
-                send(json!({"event": "changed", "error": error, "state": app.state()}));
             }
             Msg::Tick => {
                 let e = app.elapsed();

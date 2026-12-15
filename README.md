@@ -34,13 +34,11 @@ To try the app without a microphone, use the scripted demo engine:
 
     NOTETAKER_ENGINE=target/release/notetaker-engine-demo cargo run --release -p notetaker
 
-### Summary by a local model (optional)
+### Summary
 
-If you run a model server on this computer (Ollama, llama.cpp, LM Studio), the
-app can ask it to write the summary when a meeting stops. Set
-`NOTETAKER_LLM_URL=http://localhost:11434` and `NOTETAKER_LLM_MODEL=<name>`
-(or `llm_url` / `llm_model` in the app's config file). Only addresses on this
-computer are accepted.
+Every saved meeting gets a short summary. It is made by a built-in summariser
+that picks the most central lines of the transcript and quotes them, so it can
+only say what was said. No language model is involved.
 
 - `crates/core` – shared logic for all platforms (meeting state, crash-safe
   storage, vault index, Markdown export). No `unsafe`.

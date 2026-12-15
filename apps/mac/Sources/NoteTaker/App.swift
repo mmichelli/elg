@@ -47,7 +47,7 @@ struct ContentView: View {
         .onChange(of: core.state.title ?? "") { _, new in if new != title { title = new } }
         .onChange(of: phase) { old, new in
             // A stop can be undone for a few seconds; then the meeting is saved.
-            if new == "stopped" { countdown = core.state.save_wait ?? 5 }
+            if new == "stopped" { countdown = 5 }
             if new == "recording" || new == "stopped" { if case .saved = screen { screen = .meeting } }
         }
         .onAppear {
@@ -60,9 +60,6 @@ struct ContentView: View {
         .onReceive(clock) { _ in
             if phase == "recording" { core.send("state") }
             if phase == "stopped" && countdown > 0 {
-                // With a local model set up, saving waits for its summary, but not for long.
-                if core.state.enhanced == true { save(); return }
-                if core.state.enhancing != true && countdown > 5 { countdown = 5 }
                 countdown -= 1
                 if countdown == 0 { save() }
             }
@@ -126,7 +123,7 @@ struct ContentView: View {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Recording stopped").font(.headline)
-                        Text(core.state.enhancing == true ? "Your local model is writing the summary. Saving when it is done, or in \(countdown) seconds." : countdown > 0 ? "Saving to your vault in \(countdown) second\(countdown == 1 ? "" : "s"). Nothing but text is kept." : "Not saved yet.").font(.caption)
+                        Text(countdown > 0 ? "Saving to your vault in \(countdown) second\(countdown == 1 ? "" : "s"). Nothing but text is kept." : "Not saved yet.").font(.caption)
                     }
                     Spacer()
                     KeyButton("Resume recording", keys: "⌘ Z", prominent: true) { countdown = 0; core.send("resume") }.keyboardShortcut("z")

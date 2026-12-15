@@ -107,9 +107,6 @@ public sealed partial class MainWindow : Window
             if (core.Phase == "recording") core.Send("state");
             if (core.Phase == "stopped" && countdown > 0)
             {
-                // With a local model set up, saving waits for its summary, but not for long.
-                if (core.State["enhanced"]?.GetValue<bool>() == true) { Save(); return; }
-                if (core.State["enhancing"]?.GetValue<bool>() != true && countdown > 5) countdown = 5;
                 countdown--; if (countdown == 0) Save(); else Render();
             }
         };
@@ -136,9 +133,7 @@ public sealed partial class MainWindow : Window
     {
         var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NoteTaker", "data");
         var engine = Environment.GetEnvironmentVariable("NOTETAKER_ENGINE") ?? ReadConfig("engine") ?? "";
-        var llmUrl = Environment.GetEnvironmentVariable("NOTETAKER_LLM_URL") ?? ReadConfig("llm_url") ?? "";
-        var llmModel = Environment.GetEnvironmentVariable("NOTETAKER_LLM_MODEL") ?? ReadConfig("llm_model") ?? "";
-        core.Send("open", new JsonObject { ["data_dir"] = data, ["vault"] = vault, ["engine"] = engine, ["llm_url"] = llmUrl, ["llm_model"] = llmModel }, reply =>
+        core.Send("open", new JsonObject { ["data_dir"] = data, ["vault"] = vault, ["engine"] = engine }, reply =>
         {
             if (reply["ok"]?.GetValue<bool>() != true) return;
             WriteConfig("vault", vault);
@@ -166,7 +161,7 @@ public sealed partial class MainWindow : Window
     {
         if (core.Phase != "recording") return;
         core.Send("set_notes", new JsonObject { ["text"] = notes.Text });
-        core.Send("stop", null, _ => { countdown = core.State["save_wait"]?.GetValue<int>() ?? 5; Render(); });
+        core.Send("stop", null, _ => { countdown = 5; Render(); });
     }
     private void Resume() { countdown = 0; core.Send("resume"); }
     private void Save()
@@ -317,8 +312,7 @@ public sealed partial class MainWindow : Window
     {
         var words = new StackPanel();
         words.Children.Add(new TextBlock { Text = "Recording stopped", FontWeight = FontWeights.SemiBold });
-        words.Children.Add(new TextBlock { FontSize = 12, Text = core.State["enhancing"]?.GetValue<bool>() == true
-            ? $"Your local model is writing the summary. Saving when it is done, or in {countdown} seconds." : countdown > 0
+        words.Children.Add(new TextBlock { FontSize = 12, Text = countdown > 0
             ? $"Saving to your vault in {countdown} second{(countdown == 1 ? "" : "s")}. Nothing but text is kept." : "Not saved yet." });
         return Bar(new Border { Child = words }, KeyButton("Resume recording", "Ctrl Z", Resume, accent: true), new Button { Content = "Save now", MinHeight = 36 }.OnClick(Save));
     }
