@@ -1,5 +1,6 @@
 // An editor that shows Markdown formatted while you type.  The text stays
-// plain Markdown; this only changes how it looks.  Markers (##, **) are greyed.
+// plain Markdown; this only changes how it looks.  Markers (##, **) are hidden
+// except on the line the cursor is on.
 using System.Text.RegularExpressions;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -43,6 +44,22 @@ public sealed class MarkdownBox : RichEditBox
             Edited?.Invoke();
         };
         ActualThemeChanged += (_, _) => Restyle();
+        // Moving to another line shows that line's markers and hides the old line's.
+        SelectionChanged += (_, _) =>
+        {
+            if (styling) return;
+            var line = CursorLine(Raw);
+            if (line != cursorLine) Restyle();
+        };
+    }
+
+    private int cursorLine = -1;
+    private int CursorLine(string text)
+    {
+        var at = Math.Min(Document.Selection.StartPosition, text.Length);
+        var n = 0;
+        for (var i = 0; i < at; i++) if (text[i] == '\r') n++;
+        return n;
     }
 
     private string Raw { get { Document.GetText(TextGetOptions.None, out var s); return s ?? ""; } }
@@ -70,23 +87,32 @@ public sealed class MarkdownBox : RichEditBox
             var grey = ((SolidColorBrush)Application.Current.Resources["TextFillColorSecondaryBrush"]).Color;
             var accent = ((SolidColorBrush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"]).Color;
             var all = Document.GetRange(0, text.Length).CharacterFormat;
-            all.Bold = FormatEffect.Off; all.Italic = FormatEffect.Off; all.Size = Body; all.ForegroundColor = primary; all.Name = "Segoe UI";
+            all.Bold = FormatEffect.Off; all.Italic = FormatEffect.Off; all.Hidden = FormatEffect.Off; all.Size = Body; all.ForegroundColor = primary; all.Name = "Segoe UI";
+            cursorLine = CursorLine(text);
             var at = 0;
+            var number = -1;
             foreach (var line in text.Split('\r'))
             {
+                number++;
                 ITextCharacterFormat Part(int from, int to) => Document.GetRange(at + from, at + to).CharacterFormat;
+                // A marker: grey on the cursor's line, hidden everywhere else.
+                void Marker(int from, int to)
+                {
+                    if (number == cursorLine) Part(from, to).ForegroundColor = grey; else Part(from, to).Hidden = FormatEffect.On;
+                }
                 var hashes = 0;
                 while (hashes < line.Length && line[hashes] == '#') hashes++;
                 if (hashes is >= 1 and <= 3 && line.Length > hashes && line[hashes] == ' ')
                 {
                     var h = Part(0, line.Length);
                     h.Bold = FormatEffect.On; h.Size = new[] { 17.5f, 14.5f, 12.5f }[hashes - 1];
-                    Part(0, hashes + 1).ForegroundColor = grey;
+                    Marker(0, hashes + 1);
                 }
                 else if (line.StartsWith("> "))
                 {
                     var q = Part(0, line.Length);
                     q.Italic = FormatEffect.On; q.ForegroundColor = grey;
+                    Marker(0, 2);
                 }
                 else
                 {
@@ -110,8 +136,8 @@ public sealed class MarkdownBox : RichEditBox
                             case "code": inner.Name = "Consolas"; break;
                             default: inner.ForegroundColor = accent; break;
                         }
-                        Part(from, from + width).ForegroundColor = grey;
-                        Part(to - width, to).ForegroundColor = grey;
+                        Marker(from, from + width);
+                        Marker(to - width, to);
                     }
                 }
                 at += line.Length + 1;
