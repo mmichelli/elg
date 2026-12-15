@@ -16,14 +16,30 @@ const CSS: &str = "
 .floatbar { background: @popover_bg_color; border-radius: 999px; padding: 5px; box-shadow: 0 6px 24px alpha(black, 0.16), 0 0 0 1px alpha(currentColor, 0.08); }
 .floatbar button { padding: 4px 16px; font-weight: 500; }
 .stop { color: @destructive_color; }
+.section { font-weight: 700; font-size: 1.05em; }
+.quiet { font-weight: 400; opacity: 0.7; }
+.meetings { background: none; }
+.meetings row { padding: 10px 12px; border-radius: 10px; }
+.meeting-name { font-weight: 500; }
+toast { margin-bottom: 76px; }
+.spot entry { font-size: 1.25em; min-height: 44px; background: none; box-shadow: none; outline: none; }
+.spot list { background: none; }
+.spot row { border-radius: 10px; margin: 0 8px; }
 ";
 
-/// A button whose shortcut shows when the pointer rests on it.
-fn key_button(label: &str, keys: &str, action: &str) -> gtk::Button {
-    let button = gtk::Button::builder().label(label).build();
-    if !keys.is_empty() { button.set_tooltip_text(Some(keys)) }
-    if !action.is_empty() { button.set_action_name(Some(action)) }
-    button
+/// A quiet rounded button for the floating bars.
+fn pill(label: &str, tip: &str) -> gtk::Button {
+    let b = gtk::Button::builder().label(label).css_classes(["flat", "pill"]).build();
+    if !tip.is_empty() { b.set_tooltip_text(Some(tip)) }
+    b
+}
+/// A page with one small floating bar of controls over its lower edge.
+fn floating(page: &impl IsA<gtk::Widget>, controls: &[&gtk::Button]) -> gtk::Overlay {
+    let bar = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(2).halign(gtk::Align::Center).valign(gtk::Align::End).margin_bottom(22).css_classes(["floatbar"]).build();
+    for b in controls { bar.append(*b) }
+    let o = gtk::Overlay::builder().child(page).build();
+    o.add_overlay(&bar);
+    o
 }
 fn heading(text: &str) -> gtk::Label {
     let l = gtk::Label::builder().label(text).xalign(0.0).build();
@@ -63,14 +79,17 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     header.pack_end(&load);
     header.pack_end(&status);
 
-    // --- home ---
-    let home = adw::StatusPage::builder().title("No meeting open").description("Notes and transcript stay on this computer and are saved to your vault as Markdown.").build();
-    let home_buttons = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    home_buttons.set_halign(gtk::Align::Center);
-    let start = key_button("New meeting", "Ctrl N", "win.new"); start.add_css_class("suggested-action"); start.add_css_class("pill");
-    home_buttons.append(&start);
-    home_buttons.append(&gtk::Button::builder().label("Choose vault folder…").action_name("win.vault").css_classes(["pill"]).build());
-    home.set_child(Some(&home_buttons));
+    // --- home: the meetings, newest first ---
+    let home_title = gtk::Label::builder().label("Meetings").xalign(0.0).css_classes(["doc-title"]).build();
+    let home_text = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["dim-label"]).build();
+    let home_list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["meetings"]).build();
+    let home_page = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    home_page.set_margin_top(36);
+    home_page.append(&home_title); home_page.append(&home_text);
+    home_page.append(&gtk::ScrolledWindow::builder().child(&home_list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
+    let start = pill("New meeting", "Ctrl N"); start.set_action_name(Some("win.new")); start.remove_css_class("flat"); start.add_css_class("suggested-action");
+    let vault_btn = pill("Vault folder…", "Choose your Obsidian vault"); vault_btn.set_action_name(Some("win.vault"));
+    let home = floating(&column(&home_page, 720), &[&vault_btn, &start]);
 
     // --- meeting: title, people, notepad; one small floating bar for the controls ---
     title.add_css_class("doc-title");
@@ -110,36 +129,34 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
 
     // --- summary ---
     let summary_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    let summary_more = gtk::Button::with_label("Add what was said since");
-    let copy = gtk::Button::with_label("Copy as Markdown");
-    let back = gtk::Button::builder().label("Back to notes").tooltip_text("Esc").build();
-    let sum_buttons = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    sum_buttons.append(&back); sum_buttons.append(&copy); sum_buttons.append(&summary_more);
-    let sum_page = gtk::Box::new(gtk::Orientation::Vertical, 18);
-    sum_page.set_margin_top(24); sum_page.set_margin_bottom(24);
-    sum_page.append(&summary_box); sum_page.append(&sum_buttons);
-    let summary = gtk::ScrolledWindow::builder().child(&column(&sum_page, 860)).hscrollbar_policy(gtk::PolicyType::Never).build();
+    let summary_more = pill("Add what was said since", "");
+    let copy = pill("Copy", "Copy the summary as Markdown");
+    let back = pill("Back to notes", "Esc");
+    let sum_page = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    sum_page.set_margin_top(36); sum_page.set_margin_bottom(110);
+    sum_page.append(&gtk::Label::builder().label("Summary").xalign(0.0).css_classes(["doc-title"]).build());
+    sum_page.append(&summary_box);
+    let summary = floating(&gtk::ScrolledWindow::builder().child(&column(&sum_page, 720)).hscrollbar_policy(gtk::PolicyType::Never).build(), &[&back, &copy, &summary_more]);
 
     // --- saved meeting: the file itself, editable ---
-    let saved_text = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(24).css_classes(["notepad"]).build();
-    let saved_where = gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(pango::EllipsizeMode::Middle).css_classes(["caption"]).build();
-    let saved_top = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    let new_btn = key_button("New meeting", "Ctrl N", "win.new"); new_btn.add_css_class("suggested-action");
-    let rename = gtk::Button::with_label("Rename a speaker…");
-    let obsidian = gtk::Button::with_label("Open in Obsidian");
-    let export = gtk::Button::with_label("Download .md");
-    saved_top.append(&saved_where);
-    for b in [&rename, &obsidian, &export, &new_btn] { saved_top.append(b) }
-    let saved_page = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    saved_page.set_margin_top(18);
-    saved_page.append(&saved_top);
+    let saved_text = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(110).css_classes(["notepad"]).build();
+    let saved_title = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::End).css_classes(["doc-title"]).build();
+    let saved_where = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).css_classes(["dim-label"]).build();
+    let new_btn = pill("New meeting", "Ctrl N"); new_btn.set_action_name(Some("win.new")); new_btn.remove_css_class("flat"); new_btn.add_css_class("suggested-action");
+    let rename = pill("Rename speaker", "Give a speaker their name everywhere in this meeting");
+    let obsidian = pill("Open in Obsidian", "");
+    let export = pill("Download", "Save a copy as a .md file");
+    let saved_page = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    saved_page.set_margin_top(36);
+    saved_page.append(&saved_title); saved_page.append(&saved_where);
     saved_page.append(&gtk::ScrolledWindow::builder().child(&saved_text).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
+    let saved = floating(&column(&saved_page, 720), &[&rename, &obsidian, &export, &new_btn]);
 
     let stack = gtk::Stack::new();
     stack.add_named(&home, Some("home"));
     stack.add_named(&meeting, Some("meeting"));
     stack.add_named(&summary, Some("summary"));
-    stack.add_named(&column(&saved_page, 860), Some("saved"));
+    stack.add_named(&saved, Some("saved"));
 
     let toasts = adw::ToastOverlay::new();
     toasts.set_child(Some(&stack));
@@ -155,7 +172,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
 
     let ui = Rc::new(Ui {
         win, toasts, split, stack, title, status, sidebar, vault_label, notes, loaded_from, footer, stopped_text, people, people_text, add_label, people_key: RefCell::new(String::new()),
-        summary_box, summary_more, saved_text, saved_where,
+        summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, load_btn: load.clone(),
         store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), config: RefCell::new(load_config()),
         engine: RefCell::new(None), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
         countdown: Cell::new(0), countdown_timer: RefCell::new(None), summary_upto: Cell::new(0),
@@ -180,6 +197,11 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     });
     let u = ui.clone();
     ui.sidebar.connect_row_activated(move |_, row| {
+        let target = u.sidebar_paths.borrow().get(row.index() as usize).cloned();
+        match target { Some(Some(p)) => u.open_saved(p), Some(None) => u.show_meeting(), None => {} }
+    });
+    let u = ui.clone();
+    ui.home_list.connect_row_activated(move |_, row| {
         let target = u.sidebar_paths.borrow().get(row.index() as usize).cloned();
         match target { Some(Some(p)) => u.open_saved(p), Some(None) => u.show_meeting(), None => {} }
     });
@@ -225,6 +247,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
 
 pub fn fill_sidebar(ui: &Rc<Ui>) {
     ui.sidebar.remove_all();
+    ui.home_list.remove_all();
     let mut paths = vec![];
     let row = |title: &str, sub: &str| {
         let b = gtk::Box::new(gtk::Orientation::Vertical, 2);
@@ -232,7 +255,13 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
         b.append(&gtk::Label::builder().label(title).xalign(0.0).ellipsize(pango::EllipsizeMode::End).build());
         b.append(&gtk::Label::builder().label(sub).xalign(0.0).css_classes(["caption", "dim-label"]).build());
         ui.sidebar.append(&b);
+        let h = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        h.append(&gtk::Label::builder().label(title).xalign(0.0).hexpand(true).ellipsize(pango::EllipsizeMode::End).css_classes(["meeting-name"]).build());
+        h.append(&gtk::Label::builder().label(sub).css_classes(["dim-label", "numeric"]).build());
+        ui.home_list.append(&h);
     };
+    ui.home_text.set_text(if ui.store.borrow().is_none() { "Choose your Obsidian vault folder to begin. Notes and transcripts stay on this computer." }
+        else { "Notes and transcripts stay on this computer, saved to your vault as Markdown." });
     let guard = ui.store.borrow();
     let Some(store) = guard.as_ref() else { return };
     match store.meeting.phase {
@@ -257,28 +286,29 @@ pub fn show_summary(ui: &Rc<Ui>, extend: bool) {
     while let Some(c) = b.first_child() { b.remove(&c) }
     let until = m.segments.get(upto.wrapping_sub(1)).map_or(0.0, |s| s.at);
     let intro = if upto == 0 { "Nothing has been transcribed yet.".to_string() } else {
-        format!("Covers what was said up to {}. Every line is kept unless you drop it; dropped lines are left out of the saved note.", clock(until)) };
-    b.append(&gtk::Label::builder().label(intro).xalign(0.0).wrap(true).build());
+        format!("What was said up to {}. Drop a line to leave it out of the saved note.", clock(until)) };
+    b.append(&gtk::Label::builder().label(intro).xalign(0.0).wrap(true).css_classes(["dim-label"]).build());
     let lines = m.summary(upto);
     for (kind, name) in [(Kind::Decision, "Decisions"), (Kind::Action, "Action items"), (Kind::Question, "Open questions")] {
         let mine: Vec<usize> = lines.iter().copied().filter(|&i| m.segments[i].kind == kind).collect();
         if mine.is_empty() { continue }
-        let h = heading(&format!("{name} ({})", mine.iter().filter(|&&i| m.segments[i].keep).count()));
-        h.set_margin_top(14);
+        let h = gtk::Label::builder().label(name).xalign(0.0).css_classes(["section"]).margin_top(18).build();
         b.append(&h);
         for i in mine {
             let s = &m.segments[i];
-            b.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 14);
-            let text = gtk::Label::builder().xalign(0.0).wrap(true).hexpand(true).build();
+            let words = gtk::Box::new(gtk::Orientation::Vertical, 2);
+            words.set_hexpand(true);
+            let text = gtk::Label::builder().xalign(0.0).wrap(true).build();
             if s.keep { text.set_text(&s.text) } else { text.set_markup(&format!("<s>{}</s>", glib::markup_escape_text(&s.text))); text.add_css_class("dim-label") }
-            row.append(&text);
-            row.append(&gtk::Label::builder().label(&s.speaker).css_classes(["heading"]).build());
-            row.append(&gtk::Label::builder().label(clock(s.at)).css_classes(["caption", "numeric"]).build());
-            let btn = gtk::Button::builder().label(if s.keep { "Drop" } else { "Restore" }).width_request(84).build();
+            words.append(&text);
+            words.append(&gtk::Label::builder().label(format!("{} \u{00b7} {}", s.speaker, clock(s.at))).xalign(0.0).css_classes(["caption", "dim-label"]).build());
+            row.append(&words);
+            let btn = gtk::Button::builder().label(if s.keep { "Drop" } else { "Restore" }).valign(gtk::Align::Center).css_classes(["flat", "pill", "quiet"]).build();
             let u = ui.clone();
             btn.connect_clicked(move |_| { u.with(|st| st.toggle_keep(i)); show_summary(&u, false) });
             row.append(&btn);
+            row.set_margin_top(6);
             b.append(&row);
         }
     }

@@ -21,9 +21,9 @@ pub fn open(ui: &Rc<Ui>, mode: Mode) {
     entry.set_search_delay(0);
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Browse).build();
     let count = gtk::Label::builder().xalign(0.0).css_classes(["caption", "dim-label"]).margin_start(12).build();
-    let hint = gtk::Label::builder().xalign(0.0).css_classes(["caption"]).margin_start(12).margin_bottom(8).margin_top(4)
-        .label(if mode == Mode::Lookup { "↑ ↓ move    Enter insert the line at your cursor    Ctrl O open in Obsidian    Esc close" }
-               else { "↑ ↓ move    Enter copy the note into your notes    Esc close" }).build();
+    let hint = gtk::Label::builder().xalign(0.0).css_classes(["caption", "dim-label"]).margin_start(12).margin_bottom(8).margin_top(4)
+        .label(if mode == Mode::Lookup { "Enter inserts the line into your notes  \u{00b7}  Ctrl O opens it in Obsidian" }
+               else { "Enter copies the note into your notes" }).build();
     let body = gtk::Box::new(gtk::Orientation::Vertical, 6);
     let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     top.set_margin_top(12); top.set_margin_start(12); top.set_margin_end(12);
@@ -33,6 +33,8 @@ pub fn open(ui: &Rc<Ui>, mode: Mode) {
     body.append(&hint);
     let win = gtk::Window::builder().transient_for(&ui.win).modal(true).default_width(680).default_height(440)
         .title(if mode == Mode::Lookup { "Look up in vault" } else { "Load a note from your vault" }).child(&body).build();
+    win.set_decorated(false);
+    win.add_css_class("spot");
 
     let hits: Rc<RefCell<Vec<Hit>>> = Rc::default();
     let fill = {

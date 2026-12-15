@@ -46,6 +46,10 @@ pub struct Ui {
     pub summary_more: gtk::Button,
     pub saved_text: gtk::TextView,
     pub saved_where: gtk::Label,
+    pub saved_title: gtk::Label,
+    pub home_list: gtk::ListBox,
+    pub home_text: gtk::Label,
+    pub load_btn: gtk::Button,
     pub store: RefCell<Option<Store>>,
     pub index: Arc<RwLock<VaultIndex>>,
     pub config: RefCell<Config>,
@@ -182,6 +186,7 @@ impl Ui {
         let in_meeting = page == "meeting" || page == "summary";
         self.title.set_visible(page != "home");
         self.title.set_editable(page == "meeting");
+        self.load_btn.set_visible(page == "meeting");
         self.status.remove_css_class("error");
         let status = if !in_meeting { String::new() } else { match phase {
             Phase::Recording => {
@@ -213,7 +218,8 @@ impl Ui {
         self.saved_text.buffer().set_text(&text);
         self.loading.set(false);
         let vault = self.store.borrow().as_ref().map(|s| s.vault().to_path_buf()).unwrap_or_default();
-        self.saved_where.set_text(&format!("Saved to {}", path.strip_prefix(&vault).unwrap_or(&path).display()));
+        self.saved_where.set_text(&format!("{}", path.strip_prefix(&vault).unwrap_or(&path).display()));
+        self.saved_title.set_text(&path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default());
         self.title.set_text(path.file_stem().and_then(|s| s.to_str()).unwrap_or(""));
         *self.saved_path.borrow_mut() = Some(path);
         self.stack.set_visible_child_name("saved");
