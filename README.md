@@ -58,8 +58,12 @@ To try the app without a microphone, use the scripted demo engine:
 
 ### Transcriber settings and multilingual meetings
 
-The app's data folder holds `transcriber.json` (written with defaults the
-first time; edit it and restart the app). The data folder is
+**Settings** on the home screen (Ctrl , or ⌘ ,) has the vault folder, the
+languages, the microphone, the switches below, and the voices the app
+remembers, each with a Forget button. Changes are used from the next time a
+recording starts.
+
+The same settings live in `transcriber.json` in the app's data folder, which is
 `~/.local/share/notetaker` on Linux, `~/Library/Application Support/NoteTaker`
 on Mac and `%LOCALAPPDATA%\NoteTaker\data` on Windows.
 
