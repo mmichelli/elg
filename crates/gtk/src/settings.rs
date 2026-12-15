@@ -38,8 +38,16 @@ pub fn open(ui: &Rc<Ui>) {
     for row in [languages.upcast_ref::<gtk::Widget>(), microphone.upcast_ref(), listen.upcast_ref(), apart.upcast_ref(), echo.upcast_ref(), noise.upcast_ref()] { group.add(row) }
     page.add(&group);
 
+    let group = adw::PreferencesGroup::builder().title("Starting a meeting").build();
+    let calendar = adw::EntryRow::builder().title("Calendar: an .ics file, or its private address").text(&now.calendar).show_apply_button(true).build();
+    let offer = adw::SwitchRow::builder().title("Offer to take notes when a call starts").subtitle("When another app starts using the microphone. Nothing is recorded until you say so.").active(now.offer_on_call).build();
+    group.add(&calendar); group.add(&offer);
+    group.add(&adw::ActionRow::builder().title("About the calendar").subtitle("A new meeting takes its title and people from the event that is on. An address is only downloaded from; nothing about your meetings is sent.").build());
+    page.add(&group);
+
     let save = {
         let (ui, data, names) = (ui.clone(), data.clone(), names.clone());
+        let (calendar, offer) = (calendar.clone(), offer.clone());
         let (languages, microphone, listen, apart, echo, noise) = (languages.clone(), microphone.clone(), listen.clone(), apart.clone(), echo.clone(), noise.clone());
         let kept = now.clone();
         Rc::new(move || {
@@ -49,13 +57,17 @@ pub fn open(ui: &Rc<Ui>) {
                 microphone: match microphone.selected() as usize { 0 => String::new(), i => names.get(i).cloned().unwrap_or_default() },
                 system_audio: if !listen.is_active() { "off".into() } else if kept.system_audio == "off" { String::new() } else { kept.system_audio.clone() },
                 tell_speakers_apart: apart.is_active(), echo_cancelling: echo.is_active(), noise_removal: noise.is_active(),
+                calendar: calendar.text().trim().to_string(), offer_on_call: offer.is_active(),
             };
             if let Err(e) = t.save(&data) { ui.toast(&format!("Could not save the settings: {e}")); return }
             if std::env::var_os("NOTETAKER_ENGINE").is_none() { let engine = load_config().engine; ui.config.borrow_mut().engine = engine; }
+            ui.read_calendar();
         })
     };
     let s = save.clone(); languages.connect_apply(move |_| s());
     let s = save.clone(); microphone.connect_selected_notify(move |_| s());
+    let s = save.clone(); calendar.connect_apply(move |_| s());
+    let s = save.clone(); offer.connect_active_notify(move |_| s());
     for row in [&listen, &apart, &echo, &noise] { let s = save.clone(); row.connect_active_notify(move |_| s()); }
 
     let group = adw::PreferencesGroup::builder().title("Voices the app remembers")

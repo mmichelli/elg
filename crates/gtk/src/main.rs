@@ -67,6 +67,12 @@ pub struct Ui {
     pub vault_btn: gtk::Button,
     /// The download of the speech models, while it runs.
     pub models_job: RefCell<Option<Child>>,
+    /// The offer on the home screen: a call that has started, or the calendar's meeting.
+    pub offer: gtk::Box, pub offer_text: gtk::Label, pub offer_no: gtk::Button, pub offer_start: gtk::Button,
+    /// Today's meetings from the calendar; the app using the microphone; and the one the user said "not now" to.
+    pub today: RefCell<Vec<notetaker_core::calendar::Event>>,
+    pub caller: RefCell<Option<String>>,
+    pub not_now: RefCell<Option<String>>,
     /// The notes being written for a saved meeting, and where its words arrive.
     pub writing: RefCell<Option<notetaker_core::writer::Job>>,
     pub written: RefCell<Option<std::sync::mpsc::Receiver<notetaker_core::writer::Progress>>>,
@@ -196,13 +202,47 @@ impl Ui {
         if self.phase() != Phase::Idle { self.show_meeting(); return }
         let earlier = self.home_picked.take();
         if !earlier.is_empty() { self.follow_up(&earlier); return }
-        if self.with(|s| s.start("Untitled meeting")).is_none() { return }
+        // The meeting the calendar says is on gives its title and people.
+        let on = notetaker_core::calendar::current(&self.today.borrow(), notetaker_core::calendar::now()).cloned();
+        let named = on.is_some();
+        if self.with(|s| match &on { Some(e) => s.start_event(&e.title, &e.people), None => s.start("Untitled meeting") }).is_none() { return }
         self.base_elapsed.set(0.0);
         self.running_since.set(Some(Instant::now()));
         self.start_engine();
         self.show_meeting();
+        if named { return }
         self.title.grab_focus();
         self.title.start_editing();
+    }
+
+    /// Read the calendar again, off the main thread: it may be an address to download.
+    pub fn read_calendar(self: &Rc<Self>) {
+        let known: Vec<String> = self.store.borrow().as_ref().map(|s| s.everyone().into_iter().map(|(n, _)| n).collect()).unwrap_or_default();
+        let (tx, rx) = async_channel::bounded(1);
+        std::thread::spawn(move || { let _ = tx.send_blocking(notetaker_core::calendar::today(&glib::user_data_dir().join("notetaker"), &known)); });
+        let ui = self.clone();
+        glib::spawn_future_local(async move { if let Ok(events) = rx.recv().await { *ui.today.borrow_mut() = events; ui.refresh() } });
+    }
+
+    /// Notice a call starting: a program other than this one has opened the
+    /// microphone.  Offer to take notes, here and as a desktop notification.
+    fn watch_for_calls(self: &Rc<Self>, app: &adw::Application) {
+        if self.phase() != Phase::Idle || !notetaker_core::Transcriber::load(&glib::user_data_dir().join("notetaker")).offer_on_call {
+            if self.caller.take().is_some() { self.refresh() }
+            return;
+        }
+        let caller = notetaker_core::calls::using_microphone();
+        if caller == *self.caller.borrow() { return }
+        if caller.is_none() { self.not_now.take(); app.withdraw_notification("call"); }
+        if let Some(name) = &caller {
+            let n = gio::Notification::new(&format!("{name} is using the microphone"));
+            n.set_body(Some("Take notes of this call?"));
+            n.set_default_action("app.start-notes");
+            n.add_button("Start notes", "app.start-notes");
+            app.send_notification(Some("call"), &n);
+        }
+        *self.caller.borrow_mut() = caller;
+        self.refresh();
     }
 
     /// Start a meeting that follows one or more saved ones.
@@ -350,6 +390,7 @@ impl Ui {
                 let _ = std::fs::create_dir_all(config_path().parent().unwrap());
                 let _ = notetaker_core::write_atomic(&config_path(), &serde_json::to_vec_pretty(&*self.config.borrow()).unwrap());
                 self.reindex();
+                self.read_calendar();
                 self.show_meeting();
                 // A meeting cut off by a crash comes back stopped and is saved like any other.
                 if self.phase() == Phase::Stopped { self.begin_countdown() }
@@ -416,6 +457,12 @@ fn main() -> glib::ExitCode {
         gtk::Window::set_default_icon_name("com.github.mmichelli.NoteTaker");
         add("vault", &[], |u| u.choose_vault());
         add("models", &[], |u| u.get_models());
+        add("not-now", &[], |u| { let c = u.caller.borrow().clone(); *u.not_now.borrow_mut() = c; u.refresh() });
+        // From the notification: come forward and start.
+        let start = gio::SimpleAction::new("start-notes", None);
+        let u = ui.clone();
+        start.connect_activate(move |_, _| { u.win.present(); u.new_meeting() });
+        app.add_action(&start);
         add("write", &[], |u| { let p = u.saved_path.borrow().clone(); if let Some(p) = p { u.write_notes(&p, true) } });
         add("settings", &["<Ctrl>comma"], settings::open);
         add("transcript", &["<Ctrl>t"], |u| { u.transcript_rev.set_reveal_child(!u.transcript_rev.reveals_child()); pages::fill_transcript(u) });
@@ -447,10 +494,14 @@ fn main() -> glib::ExitCode {
         });
         // The clock, and a regular check for vault changes made in Obsidian.
         let u = ui.clone();
+        let app2 = app.clone();
         let ticks = Cell::new(0u32);
         glib::timeout_add_seconds_local(1, move || {
             if u.phase() == Phase::Recording { u.refresh() }
             ticks.set(ticks.get() + 1);
+            if ticks.get() % 3 == 0 { u.watch_for_calls(&app2) }
+            if ticks.get() % 600 == 0 { u.read_calendar() }
+            if ticks.get() % 30 == 0 && u.phase() == Phase::Idle { u.refresh() }   // "next" becomes "now" as the clock moves
             if ticks.get() % 5 == 0 {
                 if u.phase() == Phase::Recording { let e = u.elapsed(); if let Some(s) = u.store.borrow_mut().as_mut() { s.set_elapsed(e) } u.flush_notes(); }
                 let (index, u2) = (u.index.clone(), u.clone());

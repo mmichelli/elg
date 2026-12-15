@@ -21,6 +21,7 @@ const CSS: &str = "
 .section { font-weight: 700; font-size: 1.05em; }
 .quiet { font-weight: 400; opacity: 0.7; }
 .meetings { background: none; }
+.offer { padding: 10px 10px 10px 16px; border-radius: 12px; background: alpha(@accent_bg_color, 0.12); }
 .meetings row { padding: 10px 12px; border-radius: 10px; }
 .meeting-name { font-weight: 500; }
 toast { margin-bottom: 76px; }
@@ -90,6 +91,13 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let home_people = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     home_page.append(&home_title); home_page.append(&home_text);
     home_page.append(&gtk::ScrolledWindow::builder().child(&home_people).vscrollbar_policy(gtk::PolicyType::Never).build());
+    // What is on now: a call that has started, or the meeting in the calendar.
+    let offer = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(8).css_classes(["offer"]).visible(false).build();
+    let offer_text = gtk::Label::builder().xalign(0.0).hexpand(true).wrap(true).build();
+    let offer_no = pill("Not now", ""); offer_no.set_action_name(Some("win.not-now"));
+    let offer_start = pill("Start notes", "Ctrl N"); offer_start.set_action_name(Some("win.new")); offer_start.remove_css_class("flat"); offer_start.add_css_class("suggested-action");
+    offer.append(&offer_text); offer.append(&offer_no); offer.append(&offer_start);
+    home_page.append(&offer);
     home_page.append(&gtk::ScrolledWindow::builder().child(&home_list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     let start = pill("New meeting", "Ctrl N"); start.set_action_name(Some("win.new")); start.remove_css_class("flat"); start.add_css_class("suggested-action");
     let vault_btn = pill("Vault folder…", "Choose your Obsidian vault"); vault_btn.set_action_name(Some("win.vault"));
@@ -193,7 +201,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     crate::markdown::attach(&saved_text);
     let ui = Rc::new(Ui {
         win, toasts, split, stack, title, status, sidebar, vault_label, notes, loaded_from, footer, stopped_text, people, people_text, add_label, people_key: RefCell::new(String::new()),
-        summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, home_people, saved_people, home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), written: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None),
+        summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, home_people, saved_people, home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None),
         store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), config: RefCell::new(load_config()),
         engine: RefCell::new(None), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
         countdown: Cell::new(0), countdown_timer: RefCell::new(None), summary_upto: Cell::new(0),
@@ -305,6 +313,22 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     };
     ui.home_text.set_text(if ui.store.borrow().is_none() { "Choose your Obsidian vault folder to begin. Notes and transcripts stay on this computer." }
         else { "Notes and transcripts stay on this computer, saved to your vault as Markdown." });
+    // What is on now.  A call that has started comes first; then the calendar.
+    let now = notetaker_core::calendar::now();
+    let (caller, events) = (ui.caller.borrow().clone().filter(|c| ui.not_now.borrow().as_ref() != Some(c)), ui.today.borrow());
+    let people = |e: &notetaker_core::calendar::Event| if e.people.is_empty() { String::new() } else { format!(" · {}", e.people.join(", ")) };
+    let on = notetaker_core::calendar::current(&events, now);
+    let (text, can_start) = match (&caller, on, notetaker_core::calendar::next(&events, now)) {
+        (Some(app), Some(e), _) => (format!("{app} is using the microphone. Start notes for {}?", e.title), true),
+        (Some(app), None, _) => (format!("{app} is using the microphone. Take notes of this call?"), true),
+        (None, Some(e), _) => (format!("Now: {} · {}{}", e.title, notetaker_core::calendar::times(e), people(e)), true),
+        (None, None, Some(e)) => (format!("Next: {} · {}{}", e.title, notetaker_core::calendar::times(e), people(e)), false),
+        _ => (String::new(), false),
+    };
+    ui.offer.set_visible(!text.is_empty() && ui.phase() == Phase::Idle && ui.store.borrow().is_some());
+    ui.offer_text.set_text(&text);
+    ui.offer_start.set_visible(can_start);
+    ui.offer_no.set_visible(caller.is_some());
     // Offer the speech models when the app has its engine but not the models.
     let downloading = ui.models_job.borrow().is_some();
     let models = glib::user_data_dir().join("notetaker").join("models");
