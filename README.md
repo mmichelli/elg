@@ -26,3 +26,24 @@ conversation, build the demo engine and point the app at it:
   storage, vault index, Markdown export). No `unsafe`.
 - `crates/gtk` – the Linux app (GTK 4 / libadwaita).
 - `crates/engine-demo` – a stand-in transcription engine.
+
+## Building the Mac app
+
+Needs Xcode 16+ and Rust, on macOS 14 or later:
+
+    apps/mac/make-app.sh        # produces "target/Note Taker.app"
+
+## Building the Windows app
+
+Needs the .NET 8 SDK and Rust, on Windows 10 or 11:
+
+    cargo build --release -p notetaker-service -p notetaker-engine-demo
+    dotnet publish apps/windows/NoteTaker.csproj -c Release -p:Platform=x64 -o out
+    copy target\release\notetaker-service.exe out\
+    copy target\release\notetaker-engine-demo.exe out\
+    out\NoteTaker.exe
+
+The Mac (SwiftUI) and Windows (WinUI 3) apps are thin native views. All logic
+lives in `crates/core`; they reach it through `crates/service`, a helper
+process spoken to over standard input/output (no network, no FFI, no `unsafe`).
+Every push builds all three apps in GitHub Actions and uploads them as artifacts.
