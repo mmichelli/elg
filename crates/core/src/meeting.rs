@@ -46,12 +46,15 @@ pub struct Meeting {
     pub loaded_from: Vec<String>,
     pub segments: Vec<Segment>,
     pub elapsed: f32,
+    /// A summary written by the optional local model; empty if there is none.
+    #[serde(default)]
+    pub ai: String,
 }
 
 impl Meeting {
     fn idle() -> Self {
         Meeting { phase: Phase::Idle, title: String::new(), date: String::new(), notes: String::new(),
-                  loaded_from: vec![], segments: vec![], elapsed: 0.0 }
+                  loaded_from: vec![], segments: vec![], elapsed: 0.0, ai: String::new() }
     }
     /// Indexes of the first `upto` segments that belong in a summary.
     pub fn summary(&self, upto: usize) -> Vec<usize> {
@@ -130,6 +133,14 @@ impl Store {
     pub fn resume(&mut self) -> Result<()> {
         if self.meeting.phase != Phase::Stopped { return Err(Error::WrongPhase("There is no stopped meeting to resume")) }
         self.meeting.phase = Phase::Recording;
+        self.meeting.ai.clear();   // the summary no longer covers the whole meeting
+        self.persist()
+    }
+
+    /// Attach the local model's summary.  Only a stopped meeting can have one.
+    pub fn set_enhancement(&mut self, markdown: &str) -> Result<()> {
+        if self.meeting.phase != Phase::Stopped { return Err(Error::WrongPhase("A summary is only written after the meeting has stopped")) }
+        self.meeting.ai = markdown.trim().into();
         self.persist()
     }
     pub fn set_title(&mut self, title: &str) -> Result<()> {
@@ -268,6 +279,7 @@ fn render(m: &Meeting, title: &str) -> String {
     o.push_str("\n\n## Notes\n\n");
     o.push_str(if m.notes.trim().is_empty() { "_No notes typed._" } else { m.notes.trim_end() });
     o.push('\n');
+    if !m.ai.is_empty() { o.push_str(&format!("\n## Summary (written by your local model)\n\n{}\n", m.ai)) }
     let picked: Vec<&Segment> = m.segments.iter().filter(|s| s.keep && s.kind != Kind::Other).collect();
     if !picked.is_empty() {
         o.push_str("\n## Decisions and action items\n\n");
@@ -364,7 +376,18 @@ mod tests {
         assert!(text.contains("- Decision: We decided to wait."));
         assert!(!text.contains("- Action"));
         assert!(text.contains("**Me** (00:01): I'll send the email."));
+        assert!(!text.contains("## Summary"));
         assert_eq!(s.library().len(), 2);
+        s.start("With summary").unwrap();
+        assert!(s.set_enhancement("- x").is_err());
+        s.stop().unwrap();
+        s.set_enhancement("- discussed pricing").unwrap();
+        s.resume().unwrap();
+        assert!(s.meeting.ai.is_empty());
+        s.stop().unwrap();
+        s.set_enhancement("- discussed pricing").unwrap();
+        assert!(fs::read_to_string(s.save().unwrap()).unwrap().contains("## Summary (written by your local model)\n\n- discussed pricing"));
+        assert_eq!(s.library().len(), 3);
         assert_eq!(rename_speaker_in_file(&paths[0], "Speaker 1", "Lena").unwrap(), 2);
     }
 

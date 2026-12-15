@@ -23,6 +23,9 @@ struct AppState: Decodable {
     var loaded_from: [String]?
     var elapsed: String?
     var has_engine: Bool?
+    var enhancing: Bool?
+    var enhanced: Bool?
+    var save_wait: Int?
     var segments: [Seg]?
     var summary: SummaryState?
     var library: [SavedMeeting]?
@@ -99,7 +102,10 @@ final class Core: ObservableObject {
     func open(vault: String) {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("NoteTaker")
         let engine = ProcessInfo.processInfo.environment["NOTETAKER_ENGINE"] ?? UserDefaults.standard.string(forKey: "engine") ?? ""
-        send("open", ["data_dir": support.path, "vault": vault, "engine": engine]) { reply in
+        let env = ProcessInfo.processInfo.environment
+        let llmUrl = env["NOTETAKER_LLM_URL"] ?? UserDefaults.standard.string(forKey: "llm_url") ?? ""
+        let llmModel = env["NOTETAKER_LLM_MODEL"] ?? UserDefaults.standard.string(forKey: "llm_model") ?? ""
+        send("open", ["data_dir": support.path, "vault": vault, "engine": engine, "llm_url": llmUrl, "llm_model": llmModel]) { reply in
             if reply.ok == true { UserDefaults.standard.set(vault, forKey: "vault") }
         }
     }
@@ -111,5 +117,27 @@ final class Core: ObservableObject {
         panel.prompt = "Use this vault"
         panel.message = "Choose your Obsidian vault folder"
         if panel.runModal() == .OK, let url = panel.url { open(vault: url.path) }
+    }
+}
+
+/// The lookup key works from any app: ⌘⇧Space brings Note Taker forward
+/// with the vault window open.
+import Carbon.HIToolbox
+
+enum GlobalHotKey {
+    static var action: (() -> Void)?
+    private static var registered = false
+
+    static func register() {
+        if registered { return }
+        registered = true
+        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
+            DispatchQueue.main.async { GlobalHotKey.action?() }
+            return noErr
+        }, 1, &spec, nil, nil)
+        var ref: EventHotKeyRef?
+        let id = EventHotKeyID(signature: OSType(0x4E_54_4B_52), id: 1)
+        RegisterEventHotKey(UInt32(kVK_Space), UInt32(cmdKey | shiftKey), id, GetApplicationEventTarget(), 0, &ref)
     }
 }

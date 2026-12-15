@@ -105,9 +105,16 @@ public sealed partial class MainWindow : Window
         clock.Tick += (_, _) =>
         {
             if (core.Phase == "recording") core.Send("state");
-            if (core.Phase == "stopped" && countdown > 0) { countdown--; if (countdown == 0) Save(); else Render(); }
+            if (core.Phase == "stopped" && countdown > 0)
+            {
+                // With a local model set up, saving waits for its summary, but not for long.
+                if (core.State["enhanced"]?.GetValue<bool>() == true) { Save(); return; }
+                if (core.State["enhancing"]?.GetValue<bool>() != true && countdown > 5) countdown = 5;
+                countdown--; if (countdown == 0) Save(); else Render();
+            }
         };
         clock.Start();
+        RegisterGlobalKey();
 
         if (!core.Running) { _ = Tell("The app's core (notetaker-service.exe) could not be started."); }
         var vault = Environment.GetEnvironmentVariable("NOTETAKER_VAULT") ?? ReadConfig("vault");
@@ -129,7 +136,9 @@ public sealed partial class MainWindow : Window
     {
         var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NoteTaker", "data");
         var engine = Environment.GetEnvironmentVariable("NOTETAKER_ENGINE") ?? ReadConfig("engine") ?? "";
-        core.Send("open", new JsonObject { ["data_dir"] = data, ["vault"] = vault, ["engine"] = engine }, reply =>
+        var llmUrl = Environment.GetEnvironmentVariable("NOTETAKER_LLM_URL") ?? ReadConfig("llm_url") ?? "";
+        var llmModel = Environment.GetEnvironmentVariable("NOTETAKER_LLM_MODEL") ?? ReadConfig("llm_model") ?? "";
+        core.Send("open", new JsonObject { ["data_dir"] = data, ["vault"] = vault, ["engine"] = engine, ["llm_url"] = llmUrl, ["llm_model"] = llmModel }, reply =>
         {
             if (reply["ok"]?.GetValue<bool>() != true) return;
             WriteConfig("vault", vault);
@@ -157,7 +166,7 @@ public sealed partial class MainWindow : Window
     {
         if (core.Phase != "recording") return;
         core.Send("set_notes", new JsonObject { ["text"] = notes.Text });
-        core.Send("stop", null, _ => { countdown = 5; Render(); });
+        core.Send("stop", null, _ => { countdown = core.State["save_wait"]?.GetValue<int>() ?? 5; Render(); });
     }
     private void Resume() { countdown = 0; core.Send("resume"); }
     private void Save()
@@ -211,7 +220,7 @@ public sealed partial class MainWindow : Window
         if (title.FocusState == FocusState.Unfocused && title.Text != wanted) title.Text = wanted;
         status.Foreground = (Brush)Application.Current.Resources[phase == "recording" ? "SystemFillColorCriticalBrush" : "TextFillColorSecondaryBrush"];
         status.Text = view is not ("meeting" or "summary") ? "" : phase == "recording"
-            ? $"● Recording {core.Text("elapsed")}" + (core.State["has_engine"]?.GetValue<bool>() == true ? "" : " · notes only, no transcription engine set up")
+            ? $"● Recording {core.Text("elapsed")}" + (core.State["has_engine"]?.GetValue<bool>() == true ? "" : " · notes only (speech models not installed)")
             : $"Stopped at {core.Text("elapsed")}";
 
         // pane
@@ -308,7 +317,8 @@ public sealed partial class MainWindow : Window
     {
         var words = new StackPanel();
         words.Children.Add(new TextBlock { Text = "Recording stopped", FontWeight = FontWeights.SemiBold });
-        words.Children.Add(new TextBlock { FontSize = 12, Text = countdown > 0
+        words.Children.Add(new TextBlock { FontSize = 12, Text = core.State["enhancing"]?.GetValue<bool>() == true
+            ? $"Your local model is writing the summary. Saving when it is done, or in {countdown} seconds." : countdown > 0
             ? $"Saving to your vault in {countdown} second{(countdown == 1 ? "" : "s")}. Nothing but text is kept." : "Not saved yet." });
         return Bar(new Border { Child = words }, KeyButton("Resume recording", "Ctrl Z", Resume, accent: true), new Button { Content = "Save now", MinHeight = 36 }.OnClick(Save));
     }
@@ -479,6 +489,27 @@ public sealed partial class MainWindow : Window
         var file = await picker.PickSaveFileAsync();
         if (file is null) return;
         try { File.Copy(path, file.Path, overwrite: true); } catch (IOException e) { await Tell("Could not save the copy: " + e.Message); }
+    }
+
+    // ---------- the lookup key, from any app ----------
+    // Ctrl+Shift+Space brings Note Taker forward with the vault window open.
+    private delegate IntPtr SubclassProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint modifiers, uint key);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
+    [System.Runtime.InteropServices.DllImport("comctl32.dll")] private static extern bool SetWindowSubclass(IntPtr hWnd, SubclassProc proc, UIntPtr id, UIntPtr data);
+    [System.Runtime.InteropServices.DllImport("comctl32.dll")] private static extern IntPtr DefSubclassProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    private SubclassProc? keyHook;   // kept so it is not collected while Windows still calls it
+
+    private void RegisterGlobalKey()
+    {
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        keyHook = (h, msg, w, l, _, _) =>
+        {
+            if (msg == 0x0312 /* WM_HOTKEY */) { SetForegroundWindow(h); Activate(); _ = Lookup(load: false); return IntPtr.Zero; }
+            return DefSubclassProc(h, msg, w, l);
+        };
+        SetWindowSubclass(hwnd, keyHook, UIntPtr.Zero, UIntPtr.Zero);
+        RegisterHotKey(hwnd, 1, 0x0002 | 0x0004 | 0x4000 /* Ctrl + Shift, no repeat */, 0x20 /* Space */);
     }
 
     // ---------- settings ----------

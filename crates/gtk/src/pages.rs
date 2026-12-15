@@ -147,7 +147,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), config: RefCell::new(load_config()),
         engine: RefCell::new(None), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
         countdown: Cell::new(0), countdown_timer: RefCell::new(None), summary_upto: Cell::new(0),
-        saved_path: RefCell::new(None), sidebar_paths: RefCell::new(vec![]), loading: Cell::new(false),
+        saved_path: RefCell::new(None), sidebar_paths: RefCell::new(vec![]), loading: Cell::new(false), enhancing: Cell::new(false), stop_count: Cell::new(0),
     });
 
     let u = ui.clone();

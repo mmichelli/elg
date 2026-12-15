@@ -17,6 +17,7 @@ jobs:
           sleep 5
           screencapture -x mac-meeting.png || true
           pgrep NoteTaker
+          "target/Note Taker.app/Contents/MacOS/notetaker-engine" --devices
       - run: cd target && zip -qry NoteTaker-mac.zip "Note Taker.app"
       - uses: actions/upload-artifact@v4
         with:

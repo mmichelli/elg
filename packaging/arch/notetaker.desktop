@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Note Taker
+Comment=Local meeting notes with transcript and Obsidian lookup
+Exec=notetaker
+Icon=accessories-text-editor
+Categories=Office;AudioVideo;
+StartupWMClass=com.github.mmichelli.NoteTaker

@@ -7,17 +7,26 @@ use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use notetaker_core::{clock, EngineEvent, Phase, Store, VaultIndex};
 use serde::{Deserialize, Serialize};
-use std::{cell::{Cell, RefCell}, io::{BufRead, BufReader}, path::PathBuf, process::{Child, Command, Stdio},
+use std::{cell::{Cell, RefCell}, io::{BufRead, BufReader}, path::PathBuf, process::{Child, Stdio},
           rc::Rc, sync::{Arc, RwLock}, time::Instant};
 
 #[derive(Default, Serialize, Deserialize)]
-pub struct Config { pub vault: Option<PathBuf>, pub engine: Option<String> }
+pub struct Config {
+    pub vault: Option<PathBuf>,
+    pub engine: Option<String>,
+    /// A model server on this computer, e.g. http://localhost:11434 (optional).
+    pub llm_url: Option<String>,
+    pub llm_model: Option<String>,
+}
 
 fn config_path() -> PathBuf { glib::user_config_dir().join("notetaker").join("config.json") }
 fn load_config() -> Config {
     let mut c: Config = std::fs::read(config_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     if let Ok(v) = std::env::var("NOTETAKER_VAULT") { c.vault = Some(v.into()) }
     if let Ok(e) = std::env::var("NOTETAKER_ENGINE") { c.engine = Some(e) }
+    if let Ok(e) = std::env::var("NOTETAKER_LLM_URL") { c.llm_url = Some(e) }
+    if let Ok(e) = std::env::var("NOTETAKER_LLM_MODEL") { c.llm_model = Some(e) }
+    if c.engine.is_none() { c.engine = notetaker_core::engine::bundled(&glib::user_data_dir().join("notetaker").join("models")) }
     c
 }
 
@@ -52,6 +61,9 @@ pub struct Ui {
     pub saved_path: RefCell<Option<PathBuf>>,
     pub sidebar_paths: RefCell<Vec<Option<PathBuf>>>,
     pub loading: Cell<bool>,
+    /// The local model is writing the summary of the stopped meeting.
+    pub enhancing: Cell<bool>,
+    pub stop_count: Cell<u32>,
 }
 
 impl Ui {
@@ -69,11 +81,9 @@ impl Ui {
     fn start_engine(self: &Rc<Self>) {
         self.stop_engine();
         let Some(cmd) = self.config.borrow().engine.clone() else { return };
-        let mut parts = cmd.split_whitespace();
-        let Some(program) = parts.next() else { return };
         let done = self.store.borrow().as_ref().map_or(0, |s| s.meeting.segments.len());
-        match Command::new(program).args(parts).arg("--from").arg(done.to_string())
-            .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
+        let Some(mut command) = notetaker_core::engine::command(&cmd, done, self.elapsed()) else { return };
+        match command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
             Ok(mut child) => {
                 if let Some(out) = child.stdout.take() {
                     let tx = self.events.clone();
@@ -109,13 +119,39 @@ impl Ui {
         self.running_since.set(None);
         self.stop_engine();
         self.show_meeting();
+        self.stop_count.set(self.stop_count.get() + 1);
+        self.ask_local_model();
         self.begin_countdown();
+    }
+
+    /// If a model server on this computer is set up, have it write the summary
+    /// while the stop can still be undone.  Saving waits for it, but not for long.
+    fn ask_local_model(self: &Rc<Self>) {
+        let (url, model) = { let c = self.config.borrow(); (c.llm_url.clone(), c.llm_model.clone().unwrap_or_else(|| "default".into())) };
+        let Some(url) = url.filter(|u| !u.is_empty()) else { return };
+        let Some(meeting) = self.store.borrow().as_ref().map(|s| s.meeting.clone()) else { return };
+        if meeting.segments.is_empty() { return }
+        self.enhancing.set(true);
+        let (tx, n) = (self.events.clone(), self.stop_count.get());
+        std::thread::spawn(move || {
+            let line = match notetaker_core::llm::enhance(&url, &model, &meeting) { Ok(t) => format!("\u{1}ok {n} {t}"), Err(e) => format!("\u{1}err {n} {e}") };
+            let _ = tx.send_blocking(line);
+        });
+    }
+
+    fn local_model_answered(self: &Rc<Self>, line: &str) {
+        let mut parts = line.splitn(3, ' ');
+        let (kind, n, text) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+        if !self.enhancing.get() || n != self.stop_count.get().to_string() || self.phase() != Phase::Stopped { return }
+        self.enhancing.set(false);
+        if kind == "ok" { self.with(|s| s.set_enhancement(text)); self.save_now() }
+        else { self.toast(text); self.countdown.set(self.countdown.get().min(5)); self.refresh() }
     }
 
     /// After stopping, wait a few seconds before saving so the stop can be undone.
     pub fn begin_countdown(self: &Rc<Self>) {
         self.cancel_countdown();
-        self.countdown.set(5);
+        self.countdown.set(if self.enhancing.get() { 90 } else { 5 });
         self.refresh();
         let ui = self.clone();
         let id = glib::timeout_add_seconds_local(1, move || {
@@ -132,6 +168,7 @@ impl Ui {
     pub fn resume(self: &Rc<Self>) {
         if self.phase() != Phase::Stopped { return }
         self.cancel_countdown();
+        self.enhancing.set(false);
         if self.with(|s| s.resume()).is_none() { return }
         self.running_since.set(Some(Instant::now()));
         self.start_engine();
@@ -181,7 +218,7 @@ impl Ui {
             Phase::Recording => {
                 self.status.add_css_class("error");
                 let lag = self.lag.get();
-                let behind = if self.config.borrow().engine.is_none() { " · notes only, no transcription engine set up".to_string() }
+                let behind = if self.config.borrow().engine.is_none() { " · notes only (speech models not installed)".to_string() }
                     else if lag >= 1.0 { format!(" · transcript is {} s behind", lag.round()) } else { String::new() };
                 format!("● Recording {}{behind}", clock(self.elapsed()))
             }
@@ -191,7 +228,9 @@ impl Ui {
         self.status.set_text(&status);
         self.footer.set_visible_child_name(if phase == Phase::Stopped { "stopped" } else { "recording" });
         let n = self.countdown.get();
-        self.stopped_text.set_text(&if self.countdown_timer.borrow().is_some() {
+        self.stopped_text.set_text(&if self.enhancing.get() {
+            format!("Your local model is writing the summary. Saving when it is done, or in {n} seconds.")
+        } else if self.countdown_timer.borrow().is_some() {
             format!("Saving to your vault in {n} second{}. Nothing but text is kept.", if n == 1 { "" } else { "s" })
         } else { "Not saved yet.".to_string() });
         let from = self.store.borrow().as_ref().map(|s| s.meeting.loaded_from.join(", ")).unwrap_or_default();
@@ -248,6 +287,21 @@ impl Ui {
     }
 }
 
+async fn global_key(ui: Rc<Ui>) -> ashpd::Result<()> {
+    use ashpd::desktop::global_shortcuts::{GlobalShortcuts, NewShortcut};
+    use futures_util::StreamExt;
+    let portal = GlobalShortcuts::new().await?;
+    let session = portal.create_session().await?;
+    let key = NewShortcut::new("lookup", "Look up in vault").preferred_trigger(Some("CTRL+SHIFT+space"));
+    portal.bind_shortcuts(&session, &[key], &ashpd::WindowIdentifier::default()).await?.response()?;
+    let mut pressed = portal.receive_activated().await?;
+    while pressed.next().await.is_some() {
+        ui.win.present();
+        lookup::open(&ui, lookup::Mode::Lookup);
+    }
+    Ok(())
+}
+
 fn main() -> glib::ExitCode {
     let app = adw::Application::builder().application_id("com.github.mmichelli.NoteTaker").build();
     app.connect_activate(|app| {
@@ -286,6 +340,7 @@ fn main() -> glib::ExitCode {
         let u = ui.clone();
         glib::spawn_future_local(async move {
             while let Ok(line) = rx.recv().await {
+                if let Some(rest) = line.strip_prefix('\u{1}') { u.local_model_answered(rest); continue }
                 let Some(ev) = EngineEvent::parse(&line) else { continue };
                 if let EngineEvent::Lag { seconds } = ev { u.lag.set(seconds) }
                 if u.phase() == Phase::Recording {
@@ -308,6 +363,13 @@ fn main() -> glib::ExitCode {
         });
         let u = ui.clone();
         ui.win.connect_close_request(move |_| { u.flush_notes(); u.stop_engine(); glib::Propagation::Proceed });
+
+        // The lookup key, from any app, where the desktop offers it (GNOME, KDE and
+        // others on Wayland).  The desktop asks the user to confirm the key once.
+        let u = ui.clone();
+        glib::spawn_future_local(async move {
+            if let Err(e) = global_key(u).await { eprintln!("notetaker: no system-wide lookup key here ({e})") }
+        });
 
         let vault = ui.config.borrow().vault.clone();
         match vault { Some(v) if v.is_dir() => ui.set_vault(v), _ => ui.refresh() }
