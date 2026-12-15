@@ -13,13 +13,14 @@ sha256sums=('SKIP')
 
 build() {
   cd note-taker
-  cargo build --release --locked -p notetaker -p notetaker-engine
+  cargo build --release --locked -p notetaker -p notetaker-engine -p notetaker-writer
 }
 
 package() {
   cd note-taker
   install -Dm755 target/release/notetaker "$pkgdir/usr/lib/notetaker/notetaker"
   install -Dm755 target/release/notetaker-engine "$pkgdir/usr/lib/notetaker/notetaker-engine"
+  install -Dm755 target/release/notetaker-writer "$pkgdir/usr/lib/notetaker/notetaker-writer"
   install -Dm755 -t "$pkgdir/usr/lib/notetaker" target/release/*.so
   install -Dm755 scripts/get-models.sh "$pkgdir/usr/lib/notetaker/get-models.sh"
   install -d "$pkgdir/usr/bin"

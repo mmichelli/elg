@@ -152,10 +152,21 @@ struct SavedView: View {
         return names
     }
 
+    /// How many words the model has written for this meeting so far; nil when it is not writing.
+    var writingWords: Int? {
+        guard let w = core.state.writing, w.path == path else { return nil }
+        return w.text.split(whereSeparator: { $0.isWhitespace }).count
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(((path as NSString).lastPathComponent as NSString).deletingPathExtension).font(.system(size: 28, weight: .bold)).lineLimit(1)
-            Text("Meetings/\((path as NSString).lastPathComponent)").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            // Where the file is, or that its notes are being written.
+            if let words = writingWords {
+                Text(words == 0 ? "Writing the notes: reading the meeting…" : "Writing the notes: \(words) words so far…").foregroundStyle(.secondary)
+            } else {
+                Text("Meetings/\((path as NSString).lastPathComponent)").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            }
             // The people in this meeting, each a way to their other meetings.
             HStack(spacing: 6) {
                 ForEach(core.state.library?.first { $0.path == path }?.people ?? [], id: \.self) { name in
@@ -171,11 +182,17 @@ struct SavedView: View {
         .floatBar {
             Button("All meetings") { showPerson(nil) }
             Button("Rename speaker") { oldName = speakers.first ?? ""; newName = ""; renaming = true }.disabled(speakers.isEmpty)
+            if core.state.can_write == true {
+                Button("Write notes") { core.send("write_notes", ["path": path]) }.disabled(writingWords != nil)
+                    .help("Have the notes written again from your notes and the transcript, on this Mac")
+            }
             Button("Open in Obsidian") { openInObsidian(path) }
             Button("Download", action: download).help("Save a copy as a .md file")
             Button("Follow-up", action: followUp).buttonStyle(.borderedProminent).help("Start a meeting with the same people, from what was decided here")
         }
         .onAppear(perform: load)
+        // When the notes are written, show the file as it now is.
+        .onChange(of: writingWords == nil) { _, done in if done { load() } }
         .sheet(isPresented: $renaming) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Rename a speaker").font(.headline)

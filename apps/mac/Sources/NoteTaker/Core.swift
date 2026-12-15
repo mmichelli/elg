@@ -16,6 +16,8 @@ struct SavedMeeting: Decodable, Identifiable, Hashable {
     let path: String; let title: String; let date: String; var people: [String]?
     var id: String { path }
 }
+/// The notes of a saved meeting while the model on this Mac is writing them.
+struct Writing: Decodable { let path: String; let text: String }
 struct Speaking: Decodable { let name: String; let now: Bool }
 struct Person: Decodable, Identifiable { let name: String; let meetings: Int; var id: String { name } }
 struct AppState: Decodable {
@@ -27,6 +29,9 @@ struct AppState: Decodable {
     var has_engine: Bool?
     var models: String?
     var can_get_models: Bool?
+    var missing_models: Bool?
+    var can_write: Bool?
+    var writing: Writing?
     var people: [String]?
     var everyone: [Person]?
     var speaking: Speaking?

@@ -39,6 +39,8 @@ public sealed partial class MainWindow : Window
 
     private string screen = "meeting";      // meeting | summary | saved
     private string? savedPath;
+    private string? writingPath;   // the meeting whose notes are being written, as last seen
+    private readonly TextBlock savedWhere = new() { Opacity = 0.65, TextWrapping = TextWrapping.Wrap };
     private string shownScreen = "";
     private int countdown;
     private int demo;
@@ -286,6 +288,17 @@ public sealed partial class MainWindow : Window
         loadedFrom.Text = from.Length == 0 ? "" : $"Started from {from} (a copy; the original is not changed)";
         loadedFrom.Visibility = from.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
 
+        // The notes of a saved meeting, written by the model on this PC: say so while it writes, show them when done.
+        var writing = core.State["writing"];
+        var nowWriting = writing?["path"]?.GetValue<string>();
+        if (writingPath is not null && nowWriting is null && writingPath == savedPath && view == "saved") { writingPath = null; OpenSaved(savedPath!); return; }
+        writingPath = nowWriting;
+        if (view == "saved")
+        {
+            var words = (writing?["text"]?.GetValue<string>() ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+            savedWhere.Text = nowWriting != savedPath ? "Meetings\\" + Path.GetFileName(savedPath) : words == 0 ? "Writing the notes: reading the meeting…" : $"Writing the notes: {words} words so far…";
+        }
+
         if (view == "summary") { body.Content = SummaryPage(); }
         else if (view != shownScreen)
         {
@@ -321,18 +334,22 @@ public sealed partial class MainWindow : Window
         }
         else if (view == "saved" && savedPath is { } saved)
         {
+            var write = Plain("Write notes", "Have the notes written again from your notes and the transcript, on this PC", () => core.Send("write_notes", new JsonObject { ["path"] = saved }));
+            write.IsEnabled = nowWriting is null;
+            write.Visibility = core.State["can_write"]?.GetValue<bool>() == true ? Visibility.Visible : Visibility.Collapsed;
             footer.Content = FloatBar(
                 Plain("All meetings", "", () => ShowPerson(null)),
                 Plain("Rename speaker", "Give a speaker their name everywhere in this meeting", () => _ = RenameSpeaker(saved)),
+                write,
                 Plain("Open in Obsidian", "", () => _ = Launcher.LaunchUriAsync(new Uri("obsidian://open?path=" + Uri.EscapeDataString(saved)))),
                 Plain("Download", "Save a copy as a .md file", () => _ = Download(saved)),
                 Plain("Follow-up", "Start a meeting with the same people, from what was decided here", () =>
                     core.Send("follow_up", new JsonObject { ["path"] = saved }, _ => { savedPath = null; screen = "meeting"; shownScreen = ""; Render(); }), accent: true));
         }
-        else if (view == "home" && core.State["has_engine"]?.GetValue<bool>() != true && core.State["can_get_models"]?.GetValue<bool>() == true)
+        else if (view == "home" && (core.State["missing_models"]?.GetValue<bool>() == true || core.Text("models") == "downloading"))
         {
             var busy = core.Text("models") == "downloading";
-            var get = Plain(busy ? "Downloading speech models…" : "Get speech models", "Download the models that write the transcript (about 900 MB, once). Without them a meeting is notes only.", () => core.Send("get_models"));
+            var get = Plain(busy ? "Downloading the models…" : "Get the models", "Download the models that write the transcript and the notes (about 2.5 GB, once). Without them a meeting is your typed notes only.", () => core.Send("get_models"));
             get.IsEnabled = !busy;
             footer.Content = FloatBar(Plain("Settings", "Vault, languages, microphone, remembered voices (Ctrl ,)", () => Settings()), get, Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "Ctrl N", NewMeeting, accent: true));
         }
@@ -541,7 +558,7 @@ public sealed partial class MainWindow : Window
     {
         ("Settings", "\uE713"), ("New meeting", "\uE710"), ("Get speech", "\uE896"), ("Downloading", "\uE896"), ("Download", "\uE896"), ("Choose vault", "\uE8B7"),
         ("Look up", "\uE721"), ("Transcript", "\uE8BD"), ("Summary", "\uE8FD"), ("Stop", "\uE71A"), ("Resume", "\uE768"), ("Save now", "\uE74E"),
-        ("Back to notes", "\uE72B"), ("Copy", "\uE8C8"), ("Add what", "\uE72C"), ("All meetings", "\uE72B"), ("Rename", "\uE8AC"), ("Open in", "\uE8A7"), ("Follow-up", "\uE72A"),
+        ("Back to notes", "\uE72B"), ("Copy", "\uE8C8"), ("Add what", "\uE72C"), ("All meetings", "\uE72B"), ("Rename", "\uE8AC"), ("Open in", "\uE8A7"), ("Follow-up", "\uE72A"), ("Write notes", "\uE70F"), ("Get the", "\uE896"),
     };
 
     private static Button Plain(string text, string tip, Action run, bool accent = false)
@@ -628,7 +645,7 @@ public sealed partial class MainWindow : Window
         var path = savedPath!;
         g.Children.Add(PageTitle(Path.GetFileNameWithoutExtension(path)));
         var where = new StackPanel { Spacing = 8 };
-        where.Children.Add(Quiet("Meetings\\" + Path.GetFileName(path)));
+        Detach(savedWhere); where.Children.Add(savedWhere);
         // The people in this meeting, each a way to their other meetings.
         var pills = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         var entry = (core.State["library"]?.AsArray() ?? new JsonArray()).FirstOrDefault(m => m!["path"]!.GetValue<string>() == path);

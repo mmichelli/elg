@@ -54,7 +54,7 @@ impl App {
             "phase": match m.phase { Phase::Idle => "idle", Phase::Recording => "recording", Phase::Stopped => "stopped" },
             "title": m.title, "notes": m.notes, "loaded_from": m.loaded_from, "elapsed": clock(self.elapsed()),
             "has_engine": !self.engine_cmd.is_empty(),
-            "models": if !self.engine_cmd.is_empty() { "ready" } else { self.models },
+            "models": if self.models == "downloading" { "downloading" } else if !self.engine_cmd.is_empty() { "ready" } else { self.models },
             "can_get_models": notetaker_core::engine::fetch_models(&self.data_dir.join("models")).is_some(),
             // True when a download would bring something: speech models, or the one that writes the notes.
             "missing_models": notetaker_core::engine::fetch_models(&self.data_dir.join("models")).is_some() && self.models != "downloading"

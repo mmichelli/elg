@@ -9,9 +9,9 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - run: cargo build --release -p notetaker-service -p notetaker-engine -p notetaker-engine-demo
+      - run: cargo build --release -p notetaker-service -p notetaker-engine -p notetaker-engine-demo -p notetaker-writer
       - run: dotnet publish apps/windows/NoteTaker.csproj -c Release -p:Platform=x64 -o out
-      - run: copy target\release\notetaker-service.exe out\ && copy target\release\notetaker-engine-demo.exe out\ && copy target\release\notetaker-engine.exe out\ && copy target\release\*.dll out\ && copy scripts\get-models.ps1 out\
+      - run: copy target\release\notetaker-service.exe out\ && copy target\release\notetaker-engine-demo.exe out\ && copy target\release\notetaker-engine.exe out\ && copy target\release\notetaker-writer.exe out\ && copy target\release\*.dll out\ && copy scripts\get-models.ps1 out\
         shell: cmd
       - name: Smoke test and screenshots
         shell: pwsh

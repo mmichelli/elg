@@ -328,10 +328,10 @@ struct Home: View {
         .floatBar {
             if !hasVault { Button("Vault folder…") { core.chooseVault() }.help("Choose your Obsidian vault") }
             Button("Settings", action: settings).keyboardShortcut(",").help("Vault, languages, microphone, remembered voices (⌘,)")
-            if hasVault && core.state.has_engine != true && core.state.can_get_models == true {
+            if hasVault && (core.state.missing_models == true || core.state.models == "downloading") {
                 let busy = core.state.models == "downloading"
-                Button(busy ? "Downloading speech models…" : "Get speech models") { core.send("get_models") }.disabled(busy)
-                    .help("Download the models that write the transcript (about 900 MB, once). Without them a meeting is notes only.")
+                Button(busy ? "Downloading the models…" : "Get the models") { core.send("get_models") }.disabled(busy)
+                    .help("Download the models that write the transcript and the notes (about 2.5 GB, once). Without them a meeting is your typed notes only.")
             }
             if hasVault {
                 Button(picked.isEmpty ? "New meeting" : "New meeting · follows \(picked.count)") {
