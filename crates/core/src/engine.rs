@@ -8,7 +8,14 @@ use serde::{Deserialize, Serialize};
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum EngineEvent {
     /// One finished piece of speech, in order.
-    Segment { at: f32, chan: Channel, #[serde(default)] speaker: String, text: String },
+    Segment {
+        at: f32, chan: Channel, #[serde(default)] speaker: String, text: String,
+        /// The language that was spoken, as a two-letter code; empty if not known.
+        #[serde(default)] lang: String,
+    },
+    /// A voice not heard before was given the label `speaker`; this is its
+    /// signature (a list of numbers describing the voice, not audio).
+    Voice { speaker: String, signature: Vec<f32> },
     /// The diarizer changed its mind about who said segment `index` (0-based).
     Speaker { index: usize, speaker: String },
     /// How far behind the microphone the transcript is, in seconds.
@@ -36,9 +43,95 @@ pub fn command(configured: &str, done: usize, at: f32) -> Option<std::process::C
 
 /// The engine shipped with the app: used when nothing else is configured,
 /// the program sits next to the app, and the speech models are installed.
-pub fn bundled(models: &std::path::Path) -> Option<String> {
+pub fn bundled(models: &std::path::Path, how: &Transcriber) -> Option<String> {
     let exe = std::env::current_exe().ok()?;
     let engine = exe.parent()?.join(if cfg!(windows) { "notetaker-engine.exe" } else { "notetaker-engine" });
     let has_models = std::fs::read_dir(models).ok()?.flatten().any(|e| e.path().join("tokens.txt").exists());
-    (engine.exists() && has_models).then(|| format!("{}\t--models\t{}", engine.display(), models.display()))
+    (engine.exists() && has_models).then(|| {
+        let mut parts = vec![engine.display().to_string(), "--models".into(), models.display().to_string()];
+        if let Some(data) = models.parent() { parts.extend(["--voices".to_string(), crate::voices::VoiceBook::path(data).display().to_string()]) }
+        parts.extend(how.args());
+        parts.join("\t")
+    })
+}
+
+/// How the transcriber is set up.  One file, `transcriber.json` in the app's
+/// data folder, the same on every platform:
+///
+/// ```json
+/// { "languages": ["en", "no"], "model": "", "microphone": "", "system_audio": "", "tell_speakers_apart": true }
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Transcriber {
+    /// The languages spoken in your meetings, as two-letter codes.  Empty
+    /// means "any".  One language switches language detection off; several
+    /// make the detector choose only among them, which avoids wrong guesses.
+    pub languages: Vec<String>,
+    /// Name of the speech-model folder to prefer; empty picks automatically.
+    pub model: String,
+    /// Part of the microphone's name; empty is the system default.
+    pub microphone: String,
+    /// Part of the name of the source that carries what the computer plays;
+    /// empty finds it automatically, "off" transcribes the microphone only.
+    pub system_audio: String,
+    /// Tell remote speakers apart by voice ("Speaker 1", "Speaker 2", ...).
+    pub tell_speakers_apart: bool,
+}
+
+impl Default for Transcriber {
+    fn default() -> Self {
+        Transcriber { languages: vec![], model: String::new(), microphone: String::new(), system_audio: String::new(), tell_speakers_apart: true }
+    }
+}
+
+impl Transcriber {
+    /// Read the settings, writing the defaults the first time so there is a file to edit.
+    pub fn load(data_dir: &std::path::Path) -> Self {
+        let path = data_dir.join("transcriber.json");
+        match std::fs::read(&path).ok().and_then(|b| serde_json::from_slice::<Transcriber>(&b).ok()) {
+            Some(t) => t.cleaned(),
+            None => {
+                let t = Transcriber::default();
+                if !path.exists() {
+                    let _ = std::fs::create_dir_all(data_dir);
+                    let _ = crate::write_atomic(&path, &serde_json::to_vec_pretty(&t).expect("settings serialise"));
+                }
+                t
+            }
+        }
+    }
+    fn cleaned(mut self) -> Self {
+        self.languages = self.languages.iter().map(|l| l.trim().to_lowercase()).filter(|l| l.len() == 2 && l.chars().all(|c| c.is_ascii_lowercase())).collect();
+        self.languages.dedup();
+        self
+    }
+    /// The settings as engine arguments.
+    pub fn args(&self) -> Vec<String> {
+        let mut a = vec![];
+        let mut put = |flag: &str, value: &str| if !value.trim().is_empty() { a.push(flag.to_string()); a.push(value.trim().to_string()) };
+        put("--languages", &self.languages.join(","));
+        put("--model", &self.model);
+        put("--mic", &self.microphone);
+        put("--system", &self.system_audio);
+        if !self.tell_speakers_apart { a.push("--one-remote-speaker".into()) }
+        a
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn settings_file_is_created_read_and_turned_into_arguments() {
+        let t = tempfile::tempdir().unwrap();
+        assert_eq!(Transcriber::load(t.path()), Transcriber::default());
+        assert!(Transcriber::default().args().is_empty());
+        std::fs::write(t.path().join("transcriber.json"), r#"{"languages":["EN"," no ","english"],"system_audio":"off","tell_speakers_apart":false}"#).unwrap();
+        let s = Transcriber::load(t.path());
+        assert_eq!(s.languages, vec!["en", "no"]);
+        assert_eq!(s.args(), vec!["--languages", "en,no", "--system", "off", "--one-remote-speaker"]);
+        let old = r#"{"event":"segment","at":1.0,"chan":"mic","text":"hi"}"#;
+        assert_eq!(EngineEvent::parse(old), Some(EngineEvent::Segment { at: 1.0, chan: Channel::Mic, speaker: String::new(), text: "hi".into(), lang: String::new() }));
+    }
 }

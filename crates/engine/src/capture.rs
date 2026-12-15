@@ -69,6 +69,7 @@ pub fn start(tx: Sender<Audio>, mic: Option<String>, system: Option<String>) -> 
 
     // What the computer plays.  PulseAudio and PipeWire offer it as a
     // "monitor" input; Windows lets the output device itself be recorded.
+    if system.as_deref() == Some("off") { eprintln!("notetaker-engine: system audio is switched off; only the microphone is transcribed"); return Ok(streams) }
     let monitor = match &system { Some(n) => by_name(n), None => by_name("monitor") };
     let sys = match monitor {
         Some(d) => Some((d, false)),

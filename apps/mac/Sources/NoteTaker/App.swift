@@ -22,6 +22,9 @@ struct ContentView: View {
     @State private var title = ""
     @State private var lookup: LookupMode?
     @State private var countdown = 0
+    @State private var naming = false
+    @State private var namingIndex = 0
+    @State private var voiceName = ""
     @State private var clock = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var phase: String { core.state.phase }
@@ -119,6 +122,26 @@ struct ContentView: View {
             .frame(maxWidth: 720).padding(.horizontal, 20).padding(.top, 20)
             .frame(maxWidth: .infinity)
             Divider()
+            // Who is talking on the other side, and a quick way to name them.
+            if let who = core.state.last_remote {
+                HStack(spacing: 12) {
+                    Text("\(phase == "recording" ? "Last to speak:" : "Last spoke:") \(who.speaker)").lineLimit(1)
+                    Spacer()
+                    KeyButton(who.unnamed ? "Who is this?" : "Rename", keys: "⌘ K") { voiceName = ""; namingIndex = who.index; naming = true }.keyboardShortcut("k")
+                }
+                .padding(.horizontal, 20).padding(.vertical, 8)
+                .alert("Who is \(who.speaker)?", isPresented: $naming) {
+                    TextField("Their name", text: $voiceName)
+                    Button("Name") {
+                        let name = voiceName.trimmingCharacters(in: .whitespaces)
+                        if !name.isEmpty { core.send("relabel", ["index": namingIndex, "name": name, "all": true]) }
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("They just said: “\(who.text)”\n\nTheir lines get this name, and their voice is remembered on this Mac for later meetings.")
+                }
+                Divider()
+            }
             if phase == "stopped" {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {

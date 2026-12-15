@@ -65,7 +65,10 @@
 (*                                                                         *)
 (* Abstractions: a chunk of audio is (channel, topic); a vault note is the *)
 (* one topic it is about; all model output is reduced to topics, kinds     *)
-(* and references to segments.                                             *)
+(* and references to segments.  The language of a line is not modelled.    *)
+(* A remembered voice (a signature kept under a name the user gave) only   *)
+(* changes which label Diarize proposes; the user's own label still wins   *)
+(* (UserEditsWin), so it adds no new behaviour here.                       *)
 (***************************************************************************)
 EXTENDS Naturals, Sequences, FiniteSets
 

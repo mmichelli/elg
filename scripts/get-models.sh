@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Download the speech models the app needs (about 700 MB), once.
+# Download the speech models the app needs (about 800 MB), once.
 # They are stored where the app looks for them; pass a folder to override.
 set -euo pipefail
 case "$(uname -s)" in
@@ -15,5 +15,12 @@ mkdir -p "$DIR" && cd "$DIR"
 if [ ! -f "$ASR/tokens.txt" ]; then
   curl -fL -o asr.tar.bz2 "$BASE/asr-models/$ASR.tar.bz2"
   tar xjf asr.tar.bz2 && rm asr.tar.bz2 && rm -rf "$ASR/test_wavs"
+fi
+# A small second model: it recognises which language is being spoken, and
+# covers the languages the main model does not.
+LID=sherpa-onnx-whisper-tiny
+if [ ! -f "$LID/tiny-tokens.txt" ]; then
+  curl -fL -o lid.tar.bz2 "$BASE/asr-models/$LID.tar.bz2"
+  tar xjf lid.tar.bz2 && rm lid.tar.bz2 && rm -rf "$LID/test_wavs"
 fi
 echo "Models are in $DIR"

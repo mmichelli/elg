@@ -5,8 +5,9 @@ pub mod engine;
 pub mod summarize;
 pub mod meeting;
 pub mod vault;
+pub mod voices;
 
-pub use engine::EngineEvent;
+pub use engine::{EngineEvent, Transcriber};
 pub use meeting::{Channel, Error, Kind, Meeting, Phase, SavedMeeting, Segment, Store};
 pub use vault::{Hit, VaultIndex};
 

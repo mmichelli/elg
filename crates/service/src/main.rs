@@ -8,7 +8,7 @@
 //!   -> {"id":1,"cmd":"open","data_dir":"...","vault":"...","engine":"path --flag"}
 //!   <- {"id":1,"ok":true,"state":{...}}
 //!   <- {"event":"changed","state":{...}}            (unasked, after engine output)
-use notetaker_core::{clock, meeting::rename_speaker_in_file, write_atomic, EngineEvent, Hit, Kind, Phase, Store, VaultIndex};
+use notetaker_core::{clock, write_atomic, EngineEvent, Hit, Kind, Phase, Store, VaultIndex};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{io::{BufRead, BufReader, Write}, path::PathBuf, process::{Child, Stdio}, sync::mpsc, thread, time::{Duration, Instant, UNIX_EPOCH}};
@@ -42,12 +42,14 @@ impl App {
         let Some(s) = &self.store else { return json!({"phase": "none"}) };
         let m = &s.meeting;
         let seg = |i: usize| { let x = &m.segments[i]; json!({"index": i, "at": clock(x.at), "speaker": x.speaker, "text": x.text,
-            "kind": x.kind.label(), "keep": x.keep, "fixed": x.fixed}) };
+            "kind": x.kind.label(), "keep": x.keep, "fixed": x.fixed, "lang": x.lang}) };
         let group = |k: Kind| m.summary(self.summary_upto).into_iter().filter(|&i| m.segments[i].kind == k).map(seg).collect::<Vec<_>>();
         json!({
             "phase": match m.phase { Phase::Idle => "idle", Phase::Recording => "recording", Phase::Stopped => "stopped" },
             "title": m.title, "notes": m.notes, "loaded_from": m.loaded_from, "elapsed": clock(self.elapsed()),
             "has_engine": !self.engine_cmd.is_empty(),
+            "last_remote": s.last_remote().map(|(index, speaker, unnamed)| json!({"index": index, "speaker": speaker, "unnamed": unnamed, "text": s.meeting.segments[index].text})),
+            "known_voices": s.known_voices(),
             "segments": (0..m.segments.len()).map(seg).collect::<Vec<_>>(),
             "summary": {"upto": self.summary_upto, "until": clock(m.segments.get(self.summary_upto.wrapping_sub(1)).map_or(0.0, |s| s.at)),
                         "more": m.segments.len() > self.summary_upto,
@@ -79,7 +81,10 @@ impl App {
             self.index = VaultIndex::build(store.vault());
             self.base = store.meeting.elapsed;
             self.store = Some(store);
-            self.engine_cmd = if r.engine.is_empty() { notetaker_core::engine::bundled(&PathBuf::from(&r.data_dir).join("models")).unwrap_or_default() } else { r.engine };
+            self.engine_cmd = if r.engine.is_empty() { {
+                let data = PathBuf::from(&r.data_dir);
+                notetaker_core::engine::bundled(&data.join("models"), &notetaker_core::Transcriber::load(&data))
+            }.unwrap_or_default() } else { r.engine };
             return Ok(Value::Null);
         }
         let elapsed = self.elapsed();
@@ -94,6 +99,7 @@ impl App {
             "set_notes" => s.set_notes(&r.text).map_err(e)?,
             "set_title" => s.set_title(&r.title).map_err(e)?,
             "load_note" => { s.load_note(&PathBuf::from(&r.path)).map_err(e)?; }
+            "forget_voice" => { s.forget_voice(&r.name).map_err(e)?; }
             "toggle_keep" => { s.toggle_keep(r.index).map_err(e)?; }
             "relabel" => { s.relabel(r.index, &r.name, r.all).map_err(e)?; }
             "summarize" => self.summary_upto = s.meeting.segments.len(),
@@ -101,7 +107,7 @@ impl App {
             "notes" => extra = json!({"hits": self.index.notes(&r.query, 50).iter().map(hit).collect::<Vec<_>>()}),
             "read_saved" => extra = json!({"text": std::fs::read_to_string(&r.path).map_err(io)?}),
             "write_saved" => write_atomic(&PathBuf::from(&r.path), r.text.as_bytes()).map_err(io)?,
-            "rename_speaker" => extra = json!({"renamed": rename_speaker_in_file(&PathBuf::from(&r.path), &r.old, &r.name).map_err(e)?}),
+            "rename_speaker" => extra = json!({"renamed": s.rename_saved_speaker(&PathBuf::from(&r.path), &r.old, &r.name).map_err(e)?}),
             other => return Err(format!("Unknown command: {other}")),
         }
         Ok(extra)

@@ -89,11 +89,17 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let resume = key_button("Resume recording", "Ctrl Z", "win.resume"); resume.add_css_class("suggested-action");
     stopped_bar.append(&resume);
     stopped_bar.append(&gtk::Button::builder().label("Save now").action_name("win.save").build());
+    // Who is talking on the other side right now, and a quick way to name them.
+    let speaking = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(12).css_classes(["bar"]).visible(false).build();
+    let speaking_text = gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(pango::EllipsizeMode::End).build();
+    let speaking_btn = key_button("Who is this?", "Ctrl K", "win.who");
+    speaking.append(&speaking_text); speaking.append(&speaking_btn);
     let footer = gtk::Stack::new();
     footer.add_named(&rec_bar, Some("recording"));
     footer.add_named(&stopped_bar, Some("stopped"));
     let meeting = gtk::Box::new(gtk::Orientation::Vertical, 0);
     meeting.append(&column(&pad, 720));
+    meeting.append(&speaking);
     meeting.append(&footer);
 
     // --- summary ---
@@ -142,7 +148,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     win.add_breakpoint(narrow);
 
     let ui = Rc::new(Ui {
-        win, toasts, split, stack, title, status, sidebar, vault_label, notes, loaded_from, footer, stopped_text,
+        win, toasts, split, stack, title, status, sidebar, vault_label, notes, loaded_from, footer, stopped_text, speaking, speaking_text, speaking_btn,
         summary_box, summary_more, saved_text, saved_where,
         store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), config: RefCell::new(load_config()),
         engine: RefCell::new(None), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
@@ -288,6 +294,29 @@ fn summary_markdown(ui: &Rc<Ui>) -> String {
     out
 }
 
+/// Name the voice that is speaking now.  The name is used for the rest of the
+/// meeting and the voice is remembered for later ones.
+pub fn name_speaker(ui: &Rc<Ui>) {
+    let found = ui.store.borrow().as_ref().and_then(|s| s.last_remote().map(|(i, who, _)| (i, who.to_string(), s.meeting.segments[i].text.clone())));
+    let Some((index, who, said)) = found else { ui.toast("Nobody on the call has spoken yet"); return };
+    let entry = gtk::Entry::builder().placeholder_text("Their name").activates_default(true).build();
+    let d = adw::AlertDialog::new(Some(&format!("Who is {who}?")), Some(&format!("They just said: \u{201c}{said}\u{201d}\n\nTheir lines get this name, and their voice is remembered on this computer for later meetings.")));
+    d.set_extra_child(Some(&entry));
+    d.add_responses(&[("cancel", "Cancel"), ("name", "Name")]);
+    d.set_response_appearance("name", adw::ResponseAppearance::Suggested);
+    d.set_default_response(Some("name"));
+    d.set_close_response("cancel");
+    let u = ui.clone();
+    let e = entry.clone();
+    d.connect_response(None, move |_, resp| {
+        let name = e.text().trim().to_string();
+        if resp == "name" && !name.is_empty() { u.with(|s| s.relabel(index, &name, true)); u.refresh(); }
+        u.notes.grab_focus();
+    });
+    d.present(Some(&ui.win));
+    entry.grab_focus();
+}
+
 /// Fix a speaker name everywhere in a saved meeting.
 fn rename_speaker(ui: &Rc<Ui>) {
     let Some(path) = ui.saved_path.borrow().clone() else { return };
@@ -318,7 +347,9 @@ fn rename_speaker(ui: &Rc<Ui>) {
         let new = entry.text().trim().to_string();
         if resp != "rename" || new.is_empty() { return }
         let old = &names[who.selected() as usize];
-        match notetaker_core::meeting::rename_speaker_in_file(&path, old, &new) {
+        let done = u.store.borrow().as_ref().map(|s| s.rename_saved_speaker(&path, old, &new));
+        let Some(done) = done else { return };
+        match done {
             Ok(n) => { u.open_saved(path.clone()); u.toast(&format!("Renamed {n} line{}", if n == 1 { "" } else { "s" })) }
             Err(e) => u.toast(&format!("Could not rename: {e}")),
         }

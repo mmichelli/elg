@@ -19,7 +19,7 @@ The first start asks for your Obsidian vault folder.
 
 ### Transcription
 
-The speech models are not bundled (about 700 MB). Download them once:
+The speech models are not bundled (about 800 MB). Download them once:
 
     scripts/get-models.sh            # Linux and Mac
     scripts\get-models.ps1           # Windows
@@ -33,6 +33,50 @@ audio sources it can see; `--mic NAME` / `--system NAME` choose others.
 To try the app without a microphone, use the scripted demo engine:
 
     NOTETAKER_ENGINE=target/release/notetaker-engine-demo cargo run --release -p notetaker
+
+### Transcriber settings and multilingual meetings
+
+The app's data folder holds `transcriber.json` (written with defaults the
+first time; edit it and restart the app). The data folder is
+`~/.local/share/notetaker` on Linux, `~/Library/Application Support/NoteTaker`
+on Mac and `%LOCALAPPDATA%\NoteTaker\data` on Windows.
+
+    {
+      "languages": ["en", "no"],
+      "model": "",
+      "microphone": "",
+      "system_audio": "",
+      "tell_speakers_apart": true
+    }
+
+- `languages` – the languages spoken in your meetings. Empty means any. With
+  one language, detection is switched off. With several, each stretch of
+  speech is checked and the detector may only choose among the ones you
+  listed, which is what keeps a mixed meeting from being tagged wrongly.
+  People can switch language mid-meeting; each line is transcribed in the
+  language it was spoken in, and the saved transcript marks the language of
+  each line when there was more than one.
+- `model` – speech-model folder to prefer. Left empty, the main model
+  (Parakeet v3, 25 European languages) is used where it knows the language and
+  the Whisper model for anything else. Put a larger Whisper folder in the
+  models folder for better results in those languages.
+- `microphone`, `system_audio` – part of a device name; `"off"` for
+  `system_audio` transcribes the microphone only.
+- `tell_speakers_apart` – set to `false` for one-to-one calls.
+
+### Who said what
+
+Your microphone is always "Me". People on the call are told apart by voice
+("Speaker 1", "Speaker 2"). During the meeting the bar above the buttons shows
+who spoke last; press **Ctrl K** (⌘ K on Mac), type their name, and all their
+lines get it, for the rest of the meeting too. The app then keeps that
+person's voice signature in `voices.json` in its data folder and names them by
+itself in later meetings. Naming a speaker afterwards, in a saved meeting,
+teaches the app the voice as well.
+
+A voice signature is a list of numbers, not audio; speech cannot be played
+back from it. It stays on this computer. Delete a name from `voices.json` to
+forget that person.
 
 ### Summary
 

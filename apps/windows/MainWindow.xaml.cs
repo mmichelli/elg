@@ -95,6 +95,7 @@ public sealed partial class MainWindow : Window
         Accelerator(VirtualKey.L, VirtualKeyModifiers.Control, () => _ = Lookup(load: true));
         Accelerator(VirtualKey.Space, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => _ = Lookup(load: false));
         Accelerator(VirtualKey.S, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, Stop);
+        Accelerator(VirtualKey.K, VirtualKeyModifiers.Control, () => { if (screen == "meeting") _ = NameSpeaker(); });
         Accelerator(VirtualKey.Escape, VirtualKeyModifiers.None, () => { if (screen == "summary") { screen = "meeting"; Render(); } });
         Root.KeyDown += (_, e) =>
         {
@@ -248,7 +249,14 @@ public sealed partial class MainWindow : Window
         }
         shownScreen = view;
 
-        footer.Content = view != "meeting" ? null : phase == "stopped" ? StoppedBar() : RecordingBar();
+        if (view != "meeting") footer.Content = null;
+        else
+        {
+            var rows = new StackPanel();
+            if (SpeakingBar() is { } speaking) rows.Children.Add(speaking);
+            rows.Children.Add(phase == "stopped" ? StoppedBar() : RecordingBar());
+            footer.Content = rows;
+        }
     }
 
     private static FrameworkElement Welcome(string text, Button action)
@@ -307,6 +315,33 @@ public sealed partial class MainWindow : Window
         KeyButton("Look up in vault", "Ctrl Shift Space", () => _ = Lookup(load: false)),
         new Border(),
         KeyButton("Stop", "Ctrl Shift S", Stop));
+
+    // Who is talking on the other side, and a quick way to name them.
+    private FrameworkElement? SpeakingBar()
+    {
+        var who = core.State["last_remote"];
+        if (who is null) return null;
+        var unnamed = who["unnamed"]?.GetValue<bool>() ?? false;
+        var label = new TextBlock { Text = $"{(core.Phase == "recording" ? "Last to speak:" : "Last spoke:")} {who["speaker"]?.GetValue<string>()}", VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        return Bar(new Border { Child = label }, KeyButton(unnamed ? "Who is this?" : "Rename", "Ctrl K", () => _ = NameSpeaker()));
+    }
+
+    private async Task NameSpeaker()
+    {
+        var who = core.State["last_remote"];
+        if (who is null) { await Tell("Nobody on the call has spoken yet."); return; }
+        var index = who["index"]!.GetValue<int>();
+        var name = new TextBox { PlaceholderText = "Their name" };
+        var panel = new StackPanel { Spacing = 8, Width = 320 };
+        panel.Children.Add(new TextBlock { Text = $"They just said: “{who["text"]?.GetValue<string>()}”", TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(new TextBlock { Text = "Their lines get this name, and their voice is remembered on this PC for later meetings.", TextWrapping = TextWrapping.Wrap, FontSize = 12 });
+        panel.Children.Add(name);
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = $"Who is {who["speaker"]?.GetValue<string>()}?", Content = panel, PrimaryButtonText = "Name", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary };
+        ContentDialogResult result;
+        try { result = await dialog.ShowAsync(); } catch (Exception) { return; }
+        if (result != ContentDialogResult.Primary || string.IsNullOrWhiteSpace(name.Text)) return;
+        core.Send("relabel", new JsonObject { ["index"] = index, ["name"] = name.Text.Trim(), ["all"] = true });
+    }
 
     private FrameworkElement StoppedBar()
     {

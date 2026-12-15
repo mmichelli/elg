@@ -1,6 +1,7 @@
 use crate::{clock, engine::EngineEvent, write_atomic};
 use serde::{Deserialize, Serialize};
-use std::{fmt, fs, path::{Path, PathBuf}};
+use crate::voices::{Signature, VoiceBook};
+use std::{collections::BTreeMap, fmt, fs, path::{Path, PathBuf}};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -33,6 +34,9 @@ pub struct Segment {
     pub kind: Kind,
     /// False once the user drops the line from the summary and the saved note.
     pub keep: bool,
+    /// The language that was spoken (two-letter code), if the engine reported it.
+    #[serde(default)]
+    pub lang: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -46,12 +50,18 @@ pub struct Meeting {
     pub loaded_from: Vec<String>,
     pub segments: Vec<Segment>,
     pub elapsed: f32,
+    /// Signatures of voices first heard in this meeting, by the label the engine gave them.
+    #[serde(default)]
+    pub voices: BTreeMap<String, Signature>,
+    /// Engine labels the user has given a name ("Speaker 2" -> "Tomas").
+    #[serde(default)]
+    pub names: BTreeMap<String, String>,
 }
 
 impl Meeting {
     fn idle() -> Self {
         Meeting { phase: Phase::Idle, title: String::new(), date: String::new(), notes: String::new(),
-                  loaded_from: vec![], segments: vec![], elapsed: 0.0 }
+                  loaded_from: vec![], segments: vec![], elapsed: 0.0, voices: BTreeMap::new(), names: BTreeMap::new() }
     }
     /// Indexes of the first `upto` segments that belong in a summary.
     pub fn summary(&self, upto: usize) -> Vec<usize> {
@@ -170,16 +180,18 @@ impl Store {
     pub fn engine_event(&mut self, ev: EngineEvent) -> Result<()> {
         self.open_meeting()?;
         match ev {
-            EngineEvent::Segment { at, chan, speaker, text } => {
+            EngineEvent::Segment { at, chan, speaker, text, lang } => {
                 // My microphone is me; system audio is somebody else (promise 1).
                 let speaker = match chan {
                     Channel::Mic => ME.to_string(),
                     Channel::System if speaker.trim().is_empty() || speaker == ME => "Speaker 1".to_string(),
                     Channel::System => speaker,
                 };
+                // A voice the user named earlier in this meeting keeps that name.
+                let (speaker, fixed) = match self.meeting.names.get(&speaker) { Some(n) => (n.clone(), true), None => (speaker, false) };
                 let kind = tag(&text);
                 self.meeting.elapsed = self.meeting.elapsed.max(at);
-                self.meeting.segments.push(Segment { at, chan, speaker, fixed: false, text, kind, keep: true });
+                self.meeting.segments.push(Segment { at, chan, speaker, fixed, text, kind, keep: true, lang });
             }
             EngineEvent::Speaker { index, speaker } => {
                 // The diarizer never wins against the user, and never touches the mic channel.
@@ -188,6 +200,7 @@ impl Store {
                     _ => return Ok(()),
                 }
             }
+            EngineEvent::Voice { speaker, signature } => { self.meeting.voices.insert(speaker, signature); }
             EngineEvent::Lag { .. } => return Ok(()),
         }
         self.persist()
@@ -198,6 +211,19 @@ impl Store {
     pub fn relabel(&mut self, index: usize, name: &str, all: bool) -> Result<usize> {
         let name = name.trim();
         let old = self.meeting.segments.get(index).ok_or(Error::NoSuchLine)?.speaker.clone();
+        let remote = self.meeting.segments[index].chan == Channel::System;
+        if all && remote && !name.is_empty() && name != old {
+            // Keep the name for the rest of this meeting, and the voice for the next ones.
+            for n in self.meeting.names.values_mut() { if *n == old { *n = name.into() } }
+            self.meeting.names.insert(old.clone(), name.into());
+            let mut book = VoiceBook::load(&self.data_dir);
+            // A new voice gets the name; a voice already known under the old name is renamed.
+            let sig = self.meeting.voices.remove(&old).or_else(|| book.known.remove(&old));
+            if let Some(sig) = sig {
+                book.remember(name, sig);
+                book.save(&self.data_dir)?;
+            }
+        }
         let mut n = 0;
         for (i, s) in self.meeting.segments.iter_mut().enumerate() {
             if i == index || (all && s.speaker == old) { s.speaker = name.into(); s.fixed = true; n += 1 }
@@ -229,9 +255,40 @@ impl Store {
         let mut n = 2;
         while path.exists() { path = dir.join(format!("{base} ({n}).md")); n += 1 }
         write_atomic(&path, render(&self.meeting, &title).as_bytes())?;
+        // Voices nobody has named yet are kept aside, so naming them later still works.
+        let unnamed = std::mem::take(&mut self.meeting.voices);
+        if !unnamed.is_empty() {
+            let mut book = VoiceBook::load(&self.data_dir);
+            book.park(&path, unnamed);
+            book.save(&self.data_dir)?;
+        }
         self.meeting = Meeting::idle();
         self.persist()?;
         Ok(path)
+    }
+
+    /// Rename a speaker in a saved meeting, and remember the voice under that name.
+    pub fn rename_saved_speaker(&self, path: &Path, old: &str, new: &str) -> Result<usize> {
+        let n = rename_speaker_in_file(path, old, new)?;
+        let mut book = VoiceBook::load(&self.data_dir);
+        if n > 0 && book.name_parked(path, old, new) { book.save(&self.data_dir)?; }
+        Ok(n)
+    }
+
+    /// The people whose voices the app knows.
+    pub fn known_voices(&self) -> Vec<String> { VoiceBook::load(&self.data_dir).known.into_keys().collect() }
+    pub fn forget_voice(&self, name: &str) -> Result<bool> {
+        let mut book = VoiceBook::load(&self.data_dir);
+        let gone = book.forget(name);
+        if gone { book.save(&self.data_dir)?; }
+        Ok(gone)
+    }
+
+    /// The most recent line by someone other than the user: who is (or was
+    /// just) speaking.  `true` if that voice has no name yet.
+    pub fn last_remote(&self) -> Option<(usize, &str, bool)> {
+        let (i, s) = self.meeting.segments.iter().enumerate().rev().find(|(_, s)| s.chan == Channel::System)?;
+        Some((i, s.speaker.as_str(), !s.fixed && (s.speaker.starts_with("Speaker ") || s.speaker == "Them")))
     }
 
     /// Saved meetings, newest first.  The files are the meetings; there is no second copy.
@@ -281,7 +338,13 @@ fn render(m: &Meeting, title: &str) -> String {
     }
     if !m.segments.is_empty() {
         o.push_str("\n## Transcript\n\n");
-        for s in &m.segments { o.push_str(&format!("**{}** ({}): {}\n\n", s.speaker, clock(s.at), s.text)) }
+        // In a meeting held in more than one language, each line says which.
+        let mut langs: Vec<&str> = m.segments.iter().map(|s| s.lang.as_str()).filter(|l| !l.is_empty()).collect();
+        langs.sort_unstable(); langs.dedup();
+        for s in &m.segments {
+            let lang = if langs.len() > 1 && !s.lang.is_empty() { format!(", {}", s.lang) } else { String::new() };
+            o.push_str(&format!("**{}** ({}{lang}): {}\n\n", s.speaker, clock(s.at), s.text))
+        }
     }
     o
 }
@@ -304,7 +367,7 @@ pub fn tag(text: &str) -> Kind {
 mod tests {
     use super::*;
     fn seg(chan: Channel, speaker: &str, text: &str) -> EngineEvent {
-        EngineEvent::Segment { at: 1.0, chan, speaker: speaker.into(), text: text.into() }
+        EngineEvent::Segment { at: 1.0, chan, speaker: speaker.into(), text: text.into(), lang: String::new() }
     }
     fn dirs() -> (tempfile::TempDir, PathBuf, PathBuf) {
         let t = tempfile::tempdir().unwrap();
@@ -372,6 +435,35 @@ mod tests {
         assert!(text.contains("**Me** (00:01): I'll send the email."));
         assert_eq!(s.library().len(), 2);
         assert_eq!(rename_speaker_in_file(&paths[0], "Speaker 1", "Lena").unwrap(), 2);
+    }
+
+    #[test]
+    fn naming_a_voice_sticks_for_the_meeting_and_is_remembered_afterwards() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("x").unwrap();
+        for who in ["Speaker 1", "Speaker 2"] {
+            s.engine_event(EngineEvent::Voice { speaker: who.into(), signature: vec![0.5, 0.25] }).unwrap();
+            s.engine_event(seg(Channel::System, who, "hello there")).unwrap();
+        }
+        assert_eq!(s.last_remote(), Some((1, "Speaker 2", true)));
+        s.relabel(1, "Tomas", true).unwrap();
+        s.engine_event(seg(Channel::System, "Speaker 2", "me again")).unwrap();
+        assert_eq!(s.last_remote(), Some((2, "Tomas", false)));
+        assert_eq!(s.known_voices(), vec!["Tomas"]);
+        // Fixing a spelling renames the remembered voice too.
+        s.relabel(2, "Thomas", true).unwrap();
+        s.engine_event(seg(Channel::System, "Speaker 2", "and again")).unwrap();
+        assert_eq!(s.last_remote(), Some((3, "Thomas", false)));
+        assert_eq!(s.known_voices(), vec!["Thomas"]);
+        s.relabel(3, "Tomas", true).unwrap();
+        s.stop().unwrap();
+        let path = s.save().unwrap();
+        // Speaker 1 was never named during the meeting; naming them in the saved file still works.
+        assert_eq!(s.rename_saved_speaker(&path, "Speaker 1", "Lena").unwrap(), 1);
+        assert_eq!(s.known_voices(), vec!["Lena", "Tomas"]);
+        assert!(s.forget_voice("Lena").unwrap());
+        assert_eq!(s.known_voices(), vec!["Tomas"]);
     }
 
     #[test]

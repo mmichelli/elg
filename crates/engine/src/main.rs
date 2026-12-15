@@ -9,16 +9,31 @@
 //!   microphone ──▶ voice detection ──▶ speech-to-text ──────────────▶ "Me"
 //!   system audio ─▶ voice detection ──▶ speech-to-text ─▶ voiceprint ─▶ "Speaker N"
 //!
+//! Meetings in several languages: when a small Whisper model is installed,
+//! each piece of speech is first checked for its language.  If you listed
+//! your meeting languages, only those are considered.  Languages the main
+//! speech model knows are transcribed by it; any other language goes to
+//! Whisper.  Every line is reported with its language.
+//!
+//! Known voices: voice signatures saved by the app (`--voices FILE`) are
+//! loaded at the start, so people you have named before are named again.
+//!
 //! Usage:
-//!   notetaker-engine --models DIR [--at SECONDS] [--mic NAME] [--system NAME]
+//!   notetaker-engine --models DIR [--at SECONDS] [--mic NAME] [--system NAME|off]
+//!                    [--languages en,de] [--model NAME] [--voices FILE] [--one-remote-speaker]
 //!   notetaker-engine --models DIR --mic-wav a.wav --system-wav b.wav   (testing)
 //!   notetaker-engine --devices                                         (list inputs)
 mod capture;
 
 use notetaker_core::{Channel, EngineEvent};
-use sherpa_rs::{embedding_manager::EmbeddingManager, silero_vad::{SileroVad, SileroVadConfig},
-                speaker_id::{EmbeddingExtractor, ExtractorConfig}, transducer::{TransducerConfig, TransducerRecognizer}};
-use std::{collections::VecDeque, io::Write, path::Path, sync::mpsc, time::Instant};
+use sherpa_rs::{embedding_manager::EmbeddingManager, language_id::{SpokenLanguageId, SpokenLanguageIdConfig}, silero_vad::{SileroVad, SileroVadConfig},
+                speaker_id::{EmbeddingExtractor, ExtractorConfig}, transducer::{TransducerConfig, TransducerRecognizer},
+                whisper::{WhisperConfig, WhisperRecognizer}};
+use std::{collections::VecDeque, io::Write, path::{Path, PathBuf}, sync::mpsc, time::Instant};
+
+/// The languages the main speech model (Parakeet v3) transcribes.
+const MAIN_MODEL_LANGUAGES: &[&str] = &["bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt",
+    "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk"];
 
 pub const RATE: u32 = 16_000;
 const WINDOW: usize = 512;
@@ -55,7 +70,15 @@ impl Lane {
 }
 
 struct Engine {
-    asr: TransducerRecognizer,
+    asr: Option<TransducerRecognizer>,
+    /// For languages the main model does not know (or when it is not installed).
+    whisper: Option<WhisperRecognizer>,
+    /// Works out which language a piece of speech is in.
+    detector: Option<SpokenLanguageId>,
+    /// The meeting languages the user listed; empty means any.
+    languages: Vec<String>,
+    last_lang: [String; 2],
+    split_speakers: bool,
     voices: EmbeddingExtractor,
     known: EmbeddingManager,
     speakers: usize,
@@ -85,7 +108,14 @@ fn is_echo(mic: &str, at: f32, heard: &VecDeque<(f32, String)>) -> bool {
 impl Engine {
     fn segment(&mut self, chan: Channel, start: usize, samples: Vec<f32>, fed: usize) {
         if samples.len() < RATE as usize / 4 { return }
-        let text = self.asr.transcribe(RATE, &samples).trim().to_string();
+        let lang = self.language(chan, &samples);
+        let main_knows = lang.is_empty() || MAIN_MODEL_LANGUAGES.contains(&lang.as_str());
+        let text = match (&mut self.asr, &mut self.whisper) {
+            (Some(asr), _) if main_knows => asr.transcribe(RATE, &samples),
+            (_, Some(w)) => w.transcribe(RATE, &samples).text,
+            (Some(asr), None) => asr.transcribe(RATE, &samples),
+            (None, None) => return,
+        }.trim().to_string();
         if text.is_empty() { return }
         let at = self.offset + start as f32 / RATE as f32;
         let speaker = match chan {
@@ -100,20 +130,43 @@ impl Engine {
             }
         };
         let end = (start + samples.len()) as f32 / RATE as f32;
-        emit(&EngineEvent::Segment { at, chan, speaker, text });
+        emit(&EngineEvent::Segment { at, chan, speaker, text, lang });
         let behind = if self.live { self.started.elapsed().as_secs_f32() - end } else { fed as f32 / RATE as f32 - end };
         emit(&EngineEvent::Lag { seconds: behind.max(0.0) });
     }
 
-    /// Match the voice against the voices heard so far in this meeting.
+    /// Which language is this?  One listed language needs no detection.  With
+    /// several, a guess outside the list is replaced by what that side spoke
+    /// last, because short utterances are easy to mistake.
+    fn language(&mut self, chan: Channel, samples: &[f32]) -> String {
+        if self.languages.len() == 1 { return self.languages[0].clone() }
+        let Some(detector) = &mut self.detector else { return String::new() };
+        let side = if chan == Channel::Mic { 0 } else { 1 };
+        let heard = detector.compute(samples.to_vec(), RATE).unwrap_or_default().trim().to_lowercase();
+        let long_enough = samples.len() >= RATE as usize;
+        let lang = if heard.is_empty() || (!self.languages.is_empty() && !self.languages.contains(&heard)) || (!long_enough && !self.last_lang[side].is_empty()) {
+            if !self.last_lang[side].is_empty() { self.last_lang[side].clone() } else { self.languages.first().cloned().unwrap_or(heard) }
+        } else { heard };
+        self.last_lang[side] = lang.clone();
+        lang
+    }
+
+    /// Match the voice against the people already known and the voices heard
+    /// so far in this meeting.  A new voice gets a number, and its signature
+    /// is reported so the app can keep it once the user gives it a name.
     fn who(&mut self, samples: Vec<f32>) -> String {
+        if !self.split_speakers { return "Speaker 1".to_string() }
         let long_enough = samples.len() >= RATE as usize * 3 / 2;
         let found = self.voices.compute_speaker_embedding(samples, RATE).ok().and_then(|mut emb| {
             if let Some(name) = self.known.search(&emb, 0.45) { return Some(name) }
             if !long_enough { return None }          // too short to tell a new voice from a known one
             self.speakers += 1;
             let name = format!("Speaker {}", self.speakers);
-            self.known.add(name.clone(), &mut emb).ok().map(|_| name)
+            let signature = emb.clone();
+            self.known.add(name.clone(), &mut emb).ok().map(|_| {
+                emit(&EngineEvent::Voice { speaker: name.clone(), signature });
+                name
+            })
         });
         let name = found.or_else(|| self.last_remote.clone()).unwrap_or_else(|| "Speaker 1".to_string());
         self.last_remote = Some(name.clone());
@@ -129,14 +182,46 @@ fn main() {
 fn run() -> Result<(), String> {
     let models = arg("--models").or_else(|| std::env::var("NOTETAKER_MODELS").ok()).ok_or("say where the models are with --models DIR")?;
     let models = Path::new(&models);
-    let asr_dir = std::fs::read_dir(models).map_err(|e| format!("{}: {e}", models.display()))?.flatten().map(|e| e.path())
-        .find(|p| p.join("tokens.txt").exists()).ok_or("no speech model folder (with tokens.txt) in the models directory")?;
-    let pick = |stem: &str| ["int8.onnx", "onnx"].iter().map(|ext| asr_dir.join(format!("{stem}.{ext}"))).find(|p| p.exists())
-        .map(|p| p.display().to_string()).ok_or(format!("{stem} model missing in {}", asr_dir.display()));
+    let wanted = arg("--model").unwrap_or_default().to_lowercase();
+    let mut folders: Vec<PathBuf> = std::fs::read_dir(models).map_err(|e| format!("{}: {e}", models.display()))?.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    // The folder the user asked for comes first.
+    folders.sort_by_key(|p| (wanted.is_empty() || !p.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase().contains(&wanted)), p.clone()));
     let threads = std::thread::available_parallelism().map_or(2, |n| n.get().min(4)) as i32;
-    let asr = TransducerRecognizer::new(TransducerConfig { encoder: pick("encoder")?, decoder: pick("decoder")?, joiner: pick("joiner")?,
-        tokens: asr_dir.join("tokens.txt").display().to_string(), num_threads: threads, sample_rate: RATE as i32, feature_dim: 80,
-        model_type: "nemo_transducer".into(), decoding_method: "greedy_search".into(), ..Default::default() }).map_err(|e| format!("speech model: {e}"))?;
+    let file = |dir: &Path, stem: &str| ["int8.onnx", "onnx"].iter().map(|ext| dir.join(format!("{stem}.{ext}"))).find(|p| p.exists()).map(|p| p.display().to_string());
+
+    // Main model: a folder with tokens.txt and encoder / decoder / joiner.
+    let mut asr = None;
+    for dir in folders.iter().filter(|p| p.join("tokens.txt").exists()) {
+        if let (Some(encoder), Some(decoder), Some(joiner)) = (file(dir, "encoder"), file(dir, "decoder"), file(dir, "joiner")) {
+            asr = Some(TransducerRecognizer::new(TransducerConfig { encoder, decoder, joiner, tokens: dir.join("tokens.txt").display().to_string(),
+                num_threads: threads, sample_rate: RATE as i32, feature_dim: 80, model_type: "nemo_transducer".into(),
+                decoding_method: "greedy_search".into(), ..Default::default() }).map_err(|e| format!("speech model: {e}"))?);
+            eprintln!("notetaker-engine: main speech model: {}", dir.display());
+            break;
+        }
+    }
+    // Whisper folders hold <size>-encoder, <size>-decoder and <size>-tokens.txt.
+    let whisper_parts = |dir: &Path| -> Option<(String, String, String)> {
+        let prefix = std::fs::read_dir(dir).ok()?.flatten().filter_map(|e| e.file_name().to_str()?.strip_suffix("-tokens.txt").map(String::from)).next()?;
+        Some((file(dir, &format!("{prefix}-encoder"))?, file(dir, &format!("{prefix}-decoder"))?, dir.join(format!("{prefix}-tokens.txt")).display().to_string()))
+    };
+    let whispers: Vec<(PathBuf, (String, String, String))> = folders.iter().filter_map(|p| whisper_parts(p).map(|w| (p.clone(), w))).collect();
+    let languages: Vec<String> = arg("--languages").unwrap_or_default().split(',').map(|l| l.trim().to_lowercase()).filter(|l| !l.is_empty()).collect();
+    // The smallest Whisper is enough to tell languages apart; the largest transcribes.
+    let size = |p: &PathBuf| std::fs::read_dir(p).map(|d| d.flatten().filter_map(|e| e.metadata().ok()).map(|m| m.len()).sum::<u64>()).unwrap_or(0);
+    let detector = whispers.iter().min_by_key(|(p, _)| size(p)).filter(|_| languages.len() != 1)
+        .map(|(_, (encoder, decoder, _))| SpokenLanguageId::new(SpokenLanguageIdConfig { encoder: encoder.clone(), decoder: decoder.clone(), num_threads: Some(1), ..Default::default() }));
+    let needs_whisper = asr.is_none() || languages.is_empty() || languages.iter().any(|l| !MAIN_MODEL_LANGUAGES.contains(&l.as_str()));
+    let whisper = match whispers.iter().max_by_key(|(p, _)| size(p)).filter(|_| needs_whisper) {
+        Some((dir, (encoder, decoder, tokens))) => {
+            eprintln!("notetaker-engine: other languages: {}", dir.display());
+            Some(WhisperRecognizer::new(WhisperConfig { encoder: encoder.clone(), decoder: decoder.clone(), tokens: tokens.clone(), language: String::new(),
+                num_threads: Some(threads), ..Default::default() }).map_err(|e| format!("whisper model: {e}"))?)
+        }
+        None => None,
+    };
+    if asr.is_none() && whisper.is_none() { return Err("no speech model found in the models directory".into()) }
+    if languages.len() > 1 && detector.is_none() { eprintln!("notetaker-engine: no language detector installed; lines will not be tagged with a language") }
     let voices = EmbeddingExtractor::new(ExtractorConfig { model: models.join("speaker.onnx").display().to_string(), ..Default::default() })
         .map_err(|e| format!("speaker model: {e}"))?;
     let dim = voices.embedding_size as i32;
@@ -145,7 +230,16 @@ fn run() -> Result<(), String> {
     let live = files.0.is_none() && files.1.is_none();
     let _streams = if live { capture::start(tx, arg("--mic"), arg("--system"))? } else { capture::play_files(tx, files.0, files.1)?; vec![] };
 
-    let mut engine = Engine { asr, voices, known: EmbeddingManager::new(dim), speakers: 0, last_remote: None, heard: VecDeque::new(),
+    let mut known = EmbeddingManager::new(dim);
+    // People the user has named before: {"known": {"Anna": [..numbers..]}}
+    if let Some(book) = arg("--voices").and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()) {
+        for (name, sig) in book["known"].as_object().into_iter().flatten() {
+            let mut v: Vec<f32> = sig.as_array().into_iter().flatten().filter_map(|x| x.as_f64()).map(|x| x as f32).collect();
+            if v.len() == dim as usize { let _ = known.add(name.clone(), &mut v); }
+        }
+    }
+    let mut engine = Engine { asr, whisper, detector, languages, last_lang: [String::new(), String::new()],
+        split_speakers: !std::env::args().any(|a| a == "--one-remote-speaker"), voices, known, speakers: 0, last_remote: None, heard: VecDeque::new(),
         offset: arg("--at").and_then(|s| s.parse().ok()).unwrap_or(0.0), started: Instant::now(), live };
     let mut mic = Lane::new(models)?;
     let mut system = Lane::new(models)?;
