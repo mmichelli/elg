@@ -1,0 +1,582 @@
+---------------------------- MODULE MeetingNotes ----------------------------
+(***************************************************************************)
+(* A super simple, 100% local meeting-notes app.                           *)
+(*                                                                         *)
+(* You jot Markdown notes while the meeting is recorded.  Transcription    *)
+(* trails the recording.  A small decision model tags every segment        *)
+(* (decision, action item, ...).  Afterwards your notes plus the           *)
+(* transcript are saved automatically as one Markdown file in the          *)
+(* Obsidian vault.  That file is the meeting: it can be edited later, in   *)
+(* the app or in Obsidian, and there is no second copy to keep in sync.    *)
+(*                                                                         *)
+(* WHAT THE APP PROMISES                                                   *)
+(*   1. WHO SAID WHAT - every captured chunk becomes exactly one segment   *)
+(*      with exactly one speaker, in order.  Mic is "me"; system audio is  *)
+(*      split into remote speakers by a diarizer that may revise its       *)
+(*      labels, but never one the user has set by hand.                    *)
+(*   2. LOCAL ONLY - nothing ever leaves the device.                       *)
+(*   3. VAULT IS READ-ONLY - only the user changes existing notes.         *)
+(*   4. FAST LOOKUP - a key press is answered from the prebuilt index      *)
+(*      alone and can never be blocked by anything else the app is doing.  *)
+(*      A highlighted excerpt may follow; it never delays the answer.      *)
+(*   5. SUMMARY ON DEMAND - asked mid-meeting, it covers everything        *)
+(*      captured up to the moment of asking, every line cites the segment  *)
+(*      it came from, and the recording carries on.  The user - and only   *)
+(*      the user - can drop a line from the summary, or restore it.        *)
+(*   6. YOUR NOTES ARE YOURS - only the user changes notepad lines, and    *)
+(*      they reach the saved note exactly as typed.  A note from the      *)
+(*      vault can be loaded into the notepad: that is a copy of the note   *)
+(*      as it is on disk at that moment.  The original is never changed,   *)
+(*      and later changes to either side do not reach the other.           *)
+(*   7. NOTHING IS LOST - a crash loses no audio, notes, transcript or     *)
+(*      saved meeting; an interrupted meeting is still processed and       *)
+(*      saved.  Stopping is not final until the meeting is saved: until    *)
+(*      then the user can resume recording.                                *)
+(*   8. THE BIG MODEL IS OPTIONAL - it is loaded only to write the final   *)
+(*      note, never during a meeting, and saving never waits for it.       *)
+(*   9. SAVED MEETINGS ARE YOURS - a meeting file changes only when the    *)
+(*      user edits it; saving a new meeting never touches earlier ones,    *)
+(*      and no meeting file ever disappears.                               *)
+(*  10. AUDIO IS NOT KEPT - the recording exists only until the meeting    *)
+(*      is saved; a saved meeting contains text, never audio.              *)
+(*                                                                         *)
+(* WHAT THE SPEC ASSUMES (the implementation must make these true)         *)
+(*   A1. The mic channel carries only the local voice: echo of the remote  *)
+(*       side is cancelled (or headphones are worn) before capture.        *)
+(*   A2. A captured chunk is on disk: Capture is atomic and durable.       *)
+(*   A3. Writing the note is atomic (write a temp file, then rename).      *)
+(*   A4. The models are as good as they are.  The spec constrains what     *)
+(*       they may touch and cite, not how accurate they are.               *)
+(*   A5. "Fast" means "waits for nothing", not a number of milliseconds.   *)
+(*   A6. Model runtimes that are not memory-safe run in a helper process   *)
+(*       with no network and no files beyond the audio it is handed.  If   *)
+(*       it dies, the app restarts it and re-sends the chunk: Transcribe   *)
+(*       is all-or-nothing, so a dead helper has simply not produced the   *)
+(*       segment yet.                                                      *)
+(*   A7. An in-app edit of a saved meeting re-reads the file and applies   *)
+(*       itself in one atomic step; the app never writes back a stale      *)
+(*       copy over changes made in Obsidian.                               *)
+(*                                                                         *)
+(* NOT MODELLED: downloading a meeting (a copy written to a place the      *)
+(* user picks on this device - it changes nothing here), and the fact      *)
+(* that saved meetings, being vault files, are themselves indexed.         *)
+(*                                                                         *)
+(* Abstractions: a chunk of audio is (channel, topic); a vault note is the *)
+(* one topic it is about; all model output is reduced to topics, kinds     *)
+(* and references to segments.                                             *)
+(***************************************************************************)
+EXTENDS Naturals, Sequences, FiniteSets
+
+CONSTANTS
+    Topics,       \* things that can be talked about / written about
+    NoteIds,      \* notes that may exist in the Obsidian vault
+    Remote,       \* speaker labels the diarizer can assign
+    Kinds,        \* tags from the decision model; must include "other"
+    MaxChunks,    \* bound on meeting length           (model checking only)
+    MaxNotes,     \* bound on notepad lines            (model checking only)
+    MaxMeetings,  \* bound on saved meetings           (model checking only)
+    Features      \* which optional behaviours to explore (model checking only)
+
+Me       == "me"
+Other    == "other"                  \* small talk: never in a summary
+NoNote   == "absent"                 \* a NoteId with no file behind it
+Auto     == "auto"                   \* speaker chosen by the diarizer, not the user
+Keyed    == "typed"                  \* a notepad line the user typed, not loaded
+NoQuery  == "none"                   \* no lookup waiting / shown
+None     == MaxChunks + 1            \* no summary asked / shown
+Speakers == {Me} \cup Remote
+Channels == {"mic", "system"}
+On(f)    == f \in Features
+
+ASSUME /\ Me \notin Remote /\ Remote # {} /\ Auto \notin Remote /\ Keyed \notin NoteIds
+       /\ NoNote \notin Topics /\ NoQuery \notin Topics
+       /\ Other \in Kinds
+       /\ MaxChunks \in Nat /\ MaxNotes \in Nat /\ MaxMeetings \in Nat
+       /\ Features \subseteq {"lookup", "summary", "facts", "crash", "library", "load"}
+
+VARIABLES
+    \* ---- durable: survives a crash ----
+    phase,       \* "idle" -> "recording" -> "stopped" -> "idle"
+    audio,       \* captured chunks, in order; deleted when the meeting is saved
+    notes,       \* the notepad: Markdown lines, each anchored to the audio
+    transcript,  \* one segment per transcribed chunk, in the same order
+    library,     \* saved meetings: Markdown files in the vault, oldest first
+    vault,       \* the user's Obsidian vault (changes behind our back)
+    index,       \* the app's local snapshot of the vault
+    \* ---- volatile: gone after a crash ----
+    llm,         \* is the big generative model loaded?
+    facts,       \* fact cards on screen
+    pending,     \* the lookup the user just asked for, or NoQuery
+    shown,       \* the lookup answer on screen
+    ask,         \* a summary was requested at this audio length, or None
+    summary,     \* the summary on screen covers this many segments, or None
+    \* ---- must stay empty ----
+    sent         \* everything that has ever left the device
+
+durable  == <<phase, audio, notes, transcript, library, vault, index>>
+volatile == <<llm, facts, pending, shown, ask, summary>>
+vars     == <<durable, volatile, sent>>
+
+Chunk   == [chan : Channels, topic : Topics]
+Segment == [chan : Channels, topic : Topics, kind : Kinds,
+            speaker : Speakers,
+            fixed : Speakers \cup {Auto},    \* the speaker the user chose, if any
+            keep : BOOLEAN]                  \* FALSE once the user drops the line
+Typed   == [at : 0..MaxChunks, topic : Topics,
+            src : NoteIds \cup {Keyed}]     \* the vault note it was loaded from, if any
+Line    == [speaker : Speakers, topic : Topics, kind : Kinds, keep : BOOLEAN]
+Export  == [mine : Seq(Typed), ai : SUBSET Topics, transcript : Seq(Line)]
+Fact    == [seg : 1..MaxChunks, note : NoteIds, topic : Topics]
+Answer  == [query : Topics \cup {NoQuery}, notes : SUBSET NoteIds, excerpt : BOOLEAN]
+
+NoAnswer == [query |-> NoQuery, notes |-> {}, excerpt |-> FALSE]
+
+Render(t) == [i \in 1..Len(t) |->
+                [speaker |-> t[i].speaker, topic |-> t[i].topic, kind |-> t[i].kind,
+                 keep |-> t[i].keep]]
+Said(k)   == {transcript[i].topic : i \in 1..k}     \* topics in the first k segments
+Hits(q)   == {n \in NoteIds : index[n] = q}         \* what the index says about q
+AllTranscribed == Len(transcript) = Len(audio)
+
+\* What a summary covering k segments shows: references to the segments the
+\* decision model did not tag as small talk and the user has not dropped.  A summary is only ever a view
+\* of the transcript, so it cannot say anything that is not in it, and a
+\* later speaker correction shows up in it automatically.
+SummaryLines(k) == {i \in 1..k : transcript[i].kind # Other /\ transcript[i].keep}
+
+-----------------------------------------------------------------------------
+Init ==
+    /\ phase = "idle"   /\ audio = <<>>  /\ notes = <<>>  /\ transcript = <<>>
+    /\ library = <<>>
+    /\ vault \in [NoteIds -> Topics \cup {NoNote}]
+    /\ index = [n \in NoteIds |-> NoNote]
+    /\ llm = FALSE  /\ facts = {}
+    /\ pending = NoQuery  /\ shown = NoAnswer
+    /\ ask = None  /\ summary = None
+    /\ sent = {}
+
+(*************************** the user ************************************)
+Start ==
+    /\ phase = "idle"
+    /\ Len(library) < MaxMeetings
+    /\ phase' = "recording"
+    /\ UNCHANGED <<audio, notes, transcript, library, vault, index, volatile, sent>>
+
+Stop ==
+    /\ phase = "recording"
+    /\ phase' = "stopped"
+    /\ UNCHANGED <<audio, notes, transcript, library, vault, index, volatile, sent>>
+
+\* Undo the stop: carry on recording the same meeting.  Possible until the
+\* meeting is saved (the app waits a few seconds before saving).  The big
+\* model, if it was already loaded, is unloaded again.
+Resume ==
+    /\ phase = "stopped"
+    /\ phase' = "recording"
+    /\ llm' = FALSE
+    /\ UNCHANGED <<audio, notes, transcript, library, vault, index,
+                   facts, pending, shown, ask, summary, sent>>
+
+\* Drop a line from the summary and the saved note, or restore it.
+ToggleKeep(i) ==
+    /\ On("summary")
+    /\ i \in 1..Len(transcript)
+    /\ transcript' = [transcript EXCEPT ![i].keep = ~@]
+    /\ UNCHANGED <<phase, audio, notes, library, vault, index, volatile, sent>>
+
+\* Type a new line into the notepad.
+TypeNote(t) ==
+    /\ phase # "idle"
+    /\ Len(notes) < MaxNotes
+    /\ notes' = Append(notes, [at |-> Len(audio), topic |-> t, src |-> Keyed])
+    /\ UNCHANGED <<phase, audio, transcript, library, vault, index, volatile, sent>>
+
+\* Load vault note n into the notepad.  The file is read from disk, not
+\* from the index, so the copy is what the note says right now.  The line
+\* remembers where it came from; after that it is an ordinary notepad line.
+LoadNote(n) ==
+    /\ On("load")
+    /\ phase # "idle"
+    /\ Len(notes) < MaxNotes
+    /\ vault[n] # NoNote
+    /\ notes' = Append(notes, [at |-> Len(audio), topic |-> vault[n], src |-> n])
+    /\ UNCHANGED <<phase, audio, transcript, library, vault, index, volatile, sent>>
+
+\* Rewrite a line already in the notepad.
+EditNote(i, t) ==
+    /\ i \in 1..Len(notes)
+    /\ notes[i].topic # t
+    /\ notes' = [notes EXCEPT ![i].topic = t]
+    /\ UNCHANGED <<phase, audio, transcript, library, vault, index, volatile, sent>>
+
+\* Fix a speaker.  The choice is remembered: the diarizer may never change it.
+Relabel(i, s) ==
+    /\ i \in 1..Len(transcript)
+    /\ transcript[i].speaker # s
+    /\ transcript' = [transcript EXCEPT ![i].speaker = s, ![i].fixed = s]
+    /\ UNCHANGED <<phase, audio, notes, library, vault, index, volatile, sent>>
+
+\* --- editing a saved meeting, in the app or directly in Obsidian ---
+\* Add a line to the notes of saved meeting m.
+LibAddNote(m, t) ==
+    /\ On("library")
+    /\ m \in 1..Len(library)
+    /\ Len(library[m].mine) < MaxNotes
+    /\ library' = [library EXCEPT ![m].mine =
+                      Append(@, [at |-> Len(library[m].transcript), topic |-> t, src |-> Keyed])]
+    /\ UNCHANGED <<phase, audio, notes, transcript, vault, index, volatile, sent>>
+
+\* Rewrite a line in the notes of saved meeting m.
+LibEditNote(m, i, t) ==
+    /\ On("library")
+    /\ m \in 1..Len(library)
+    /\ i \in 1..Len(library[m].mine)
+    /\ library[m].mine[i].topic # t
+    /\ library' = [library EXCEPT ![m].mine[i].topic = t]
+    /\ UNCHANGED <<phase, audio, notes, transcript, vault, index, volatile, sent>>
+
+\* Fix a speaker in saved meeting m.
+LibRelabel(m, i, s) ==
+    /\ On("library")
+    /\ m \in 1..Len(library)
+    /\ i \in 1..Len(library[m].transcript)
+    /\ library[m].transcript[i].speaker # s
+    /\ library' = [library EXCEPT ![m].transcript[i].speaker = s]
+    /\ UNCHANGED <<phase, audio, notes, transcript, vault, index, volatile, sent>>
+
+\* Edit the vault in Obsidian: create, rewrite or delete a note.
+EditVault(n, t) ==
+    /\ vault[n] # t
+    /\ vault' = [vault EXCEPT ![n] = t]
+    /\ UNCHANGED <<phase, audio, notes, transcript, library, index, volatile, sent>>
+
+\* The hotkey: ask the vault about q.  Allowed in every phase.
+KeyPress(q) ==
+    /\ On("lookup")
+    /\ pending = NoQuery
+    /\ pending' = q
+    /\ UNCHANGED <<durable, llm, facts, shown, ask, summary, sent>>
+
+\* "Summarise the meeting so far" - asked while it is still running.
+AskSummary ==
+    /\ On("summary")
+    /\ phase = "recording"
+    /\ ask = None
+    /\ ask' = Len(audio)
+    /\ UNCHANGED <<durable, llm, facts, pending, shown, summary, sent>>
+
+(*************************** the world ***********************************)
+\* The app dies and restarts (crash, power loss, forced quit).  Everything
+\* durable is intact; everything volatile is gone.  A recording that was
+\* cut off is treated as stopped, so it still gets processed and saved.
+Crash ==
+    /\ On("crash")
+    /\ phase' = IF phase = "recording" THEN "stopped" ELSE phase
+    /\ llm' = FALSE /\ facts' = {}
+    /\ pending' = NoQuery /\ shown' = NoAnswer
+    /\ ask' = None /\ summary' = None
+    /\ UNCHANGED <<audio, notes, transcript, library, vault, index, sent>>
+
+(*************************** the app *************************************)
+Capture(c) ==
+    /\ phase = "recording"
+    /\ Len(audio) < MaxChunks
+    /\ audio' = Append(audio, c)
+    /\ UNCHANGED <<phase, notes, transcript, library, vault, index, volatile, sent>>
+
+\* Transcribe the next chunk, strictly in order - trailing the recording
+\* while it runs, finishing the tail after it stops.  Mic is always "me";
+\* system audio gets whichever remote label the diarizer picks.  The
+\* decision model tags the segment in the same step.
+Transcribe ==
+    /\ phase \in {"recording", "stopped"}
+    /\ Len(transcript) < Len(audio)
+    /\ LET c == audio[Len(transcript) + 1] IN
+       \E s \in (IF c.chan = "mic" THEN {Me} ELSE Remote), k \in Kinds :
+          transcript' = Append(transcript,
+              [chan |-> c.chan, topic |-> c.topic, kind |-> k,
+               speaker |-> s, fixed |-> Auto, keep |-> TRUE])
+    /\ UNCHANGED <<phase, audio, notes, library, vault, index, volatile, sent>>
+
+\* With more audio the diarizer may re-cluster: a system-audio segment the
+\* user has not fixed moves to another remote speaker.
+Rediarize(i, s) ==
+    /\ phase \in {"recording", "stopped"}
+    /\ i \in 1..Len(transcript)
+    /\ transcript[i].chan = "system"
+    /\ transcript[i].fixed = Auto
+    /\ s \in Remote \ {transcript[i].speaker}
+    /\ transcript' = [transcript EXCEPT ![i].speaker = s]
+    /\ UNCHANGED <<phase, audio, notes, library, vault, index, volatile, sent>>
+
+\* Re-read one note from disk.  Fact cards that the new content no longer
+\* supports are withdrawn in the same step.
+Reindex(n) ==
+    /\ index[n] # vault[n]
+    /\ index' = [index EXCEPT ![n] = vault[n]]
+    /\ facts' = {f \in facts : f.note # n \/ f.topic = vault[n]}
+    /\ UNCHANGED <<phase, audio, notes, transcript, library, vault,
+                   llm, pending, shown, ask, summary, sent>>
+
+\* Show a fact card: segment i mentions what indexed note n is about.
+Surface(i, n) ==
+    /\ On("facts")
+    /\ i \in 1..Len(transcript)
+    /\ index[n] = transcript[i].topic
+    /\ [seg |-> i, note |-> n, topic |-> index[n]] \notin facts
+    /\ facts' = facts \cup {[seg |-> i, note |-> n, topic |-> index[n]]}
+    /\ UNCHANGED <<durable, llm, pending, shown, ask, summary, sent>>
+
+\* Answer the hotkey.  Its ONLY precondition is that a question is waiting,
+\* and it reads nothing but the index: no model, no disk scan, no transcript.
+AnswerLookup ==
+    /\ pending # NoQuery
+    /\ shown' = [query |-> pending, notes |-> Hits(pending), excerpt |-> FALSE]
+    /\ pending' = NoQuery
+    /\ UNCHANGED <<durable, llm, facts, ask, summary, sent>>
+
+\* Later, the small model may highlight an excerpt in the notes already on
+\* screen - only while that answer is still what the index says.
+Highlight ==
+    /\ shown.query # NoQuery
+    /\ ~shown.excerpt
+    /\ shown.notes # {}
+    /\ shown.notes = Hits(shown.query)
+    /\ shown' = [shown EXCEPT !.excerpt = TRUE]
+    /\ UNCHANGED <<durable, llm, facts, pending, ask, summary, sent>>
+
+\* Deliver the summary once the transcript has caught up with the moment of
+\* asking.
+Summarize ==
+    /\ ask # None
+    /\ Len(transcript) >= ask
+    /\ summary' = ask
+    /\ ask' = None
+    /\ UNCHANGED <<durable, llm, facts, pending, shown, sent>>
+
+\* Load the big model - only to write the final note.
+LoadLLM ==
+    /\ phase = "stopped"
+    /\ AllTranscribed
+    /\ ~llm
+    /\ llm' = TRUE
+    /\ UNCHANGED <<durable, facts, pending, shown, ask, summary, sent>>
+
+\* Save the meeting - automatically, once every chunk has been transcribed.
+\* The new file is the user's lines, untouched, the tagged transcript, and -
+\* only if the big model is loaded - extra points, which must be things
+\* that were said.  In the same step the audio is deleted, the big model is
+\* unloaded, and the app is ready for the next meeting.
+Save ==
+    /\ phase = "stopped"
+    /\ AllTranscribed
+    /\ \E ai \in SUBSET Said(Len(transcript)) :
+          /\ ai # {} => llm
+          /\ library' = Append(library,
+                [mine |-> notes, ai |-> ai, transcript |-> Render(transcript)])
+    /\ phase' = "idle"
+    /\ audio' = <<>> /\ notes' = <<>> /\ transcript' = <<>>
+    /\ facts' = {} /\ ask' = None /\ summary' = None
+    /\ llm' = FALSE
+    /\ UNCHANGED <<vault, index, pending, shown, sent>>
+
+-----------------------------------------------------------------------------
+UserNotes    == \/ \E t \in Topics : TypeNote(t)
+                \/ \E n \in NoteIds : LoadNote(n)
+                \/ \E i \in 1..MaxNotes, t \in Topics : EditNote(i, t)
+UserDrops    == \E i \in 1..MaxChunks : ToggleKeep(i)
+UserRelabels == \E i \in 1..MaxChunks, s \in Speakers : Relabel(i, s)
+UserLibEdits == \E m \in 1..MaxMeetings :
+                    \/ \E t \in Topics : LibAddNote(m, t)
+                    \/ \E i \in 1..MaxNotes, t \in Topics : LibEditNote(m, i, t)
+                    \/ \E i \in 1..MaxChunks, s \in Speakers : LibRelabel(m, i, s)
+UserEdits    == \E n \in NoteIds, t \in Topics \cup {NoNote} : EditVault(n, t)
+
+Next ==
+    \/ Start \/ Stop \/ Resume \/ UserDrops \/ UserNotes \/ UserRelabels \/ UserLibEdits \/ UserEdits
+    \/ \E q \in Topics : KeyPress(q)
+    \/ AskSummary \/ Crash
+    \/ \E c \in Chunk : Capture(c)
+    \/ Transcribe
+    \/ \E i \in 1..MaxChunks, s \in Remote : Rediarize(i, s)
+    \/ \E n \in NoteIds : Reindex(n)
+    \/ \E i \in 1..MaxChunks, n \in NoteIds : Surface(i, n)
+    \/ AnswerLookup \/ Highlight \/ Summarize \/ LoadLLM \/ Save
+
+\* The app must answer, transcribe, save and keep its index current.  The
+\* user owes us nothing, and loading the big model is never required.
+Spec == /\ Init /\ [][Next]_vars
+        /\ WF_vars(AnswerLookup) /\ WF_vars(Summarize)
+        /\ WF_vars(Transcribe) /\ WF_vars(Save)
+        /\ \A n \in NoteIds : WF_vars(Reindex(n))
+
+-----------------------------------------------------------------------------
+(****************************** safety ***********************************)
+TypeOK ==
+    /\ phase \in {"idle", "recording", "stopped"}
+    /\ audio \in Seq(Chunk) /\ Len(audio) <= MaxChunks
+    /\ notes \in Seq(Typed) /\ Len(notes) <= MaxNotes
+    /\ transcript \in Seq(Segment)
+    /\ library \in Seq(Export) /\ Len(library) <= MaxMeetings
+    /\ vault \in [NoteIds -> Topics \cup {NoNote}]
+    /\ index \in [NoteIds -> Topics \cup {NoNote}]
+    /\ llm \in BOOLEAN
+    /\ facts \subseteq Fact
+    /\ pending \in Topics \cup {NoQuery}
+    /\ shown \in Answer
+    /\ ask \in 0..MaxChunks \cup {None}
+    /\ summary \in 0..MaxChunks \cup {None}
+
+\* (2) 100% local.
+NoEgress == sent = {}
+
+\* (1) The transcript is a faithful, in-order prefix of the audio: nothing
+\* invented, nothing skipped, nothing reordered.
+Faithful ==
+    /\ Len(transcript) <= Len(audio)
+    /\ \A i \in 1..Len(transcript) :
+          /\ transcript[i].chan  = audio[i].chan
+          /\ transcript[i].topic = audio[i].topic
+
+\* (1) Unless the user said otherwise, my microphone is me and system audio
+\* is somebody else.
+ChannelAttribution ==
+    \A i \in 1..Len(transcript) :
+        transcript[i].fixed = Auto =>
+            (transcript[i].chan = "mic") = (transcript[i].speaker = Me)
+
+\* (1) A speaker the user chose is the speaker shown.  The diarizer never
+\* wins against the user.
+UserEditsWin ==
+    \A i \in 1..Len(transcript) :
+        transcript[i].fixed # Auto => transcript[i].speaker = transcript[i].fixed
+
+\* Every fact card points at a real segment that mentions the topic, and at
+\* a note the index currently says is about that topic.
+FactsGrounded ==
+    \A f \in facts :
+        /\ f.seg \in 1..Len(transcript)
+        /\ transcript[f.seg].topic = f.topic
+        /\ index[f.note] = f.topic
+
+\* (5) A summary only refers to segments that exist.
+SummaryGrounded == summary # None => summary <= Len(transcript)
+
+\* (5) A summary request never refers to audio that does not exist.
+AskInRange == ask # None => ask <= Len(audio)
+
+\* (4) A waiting lookup can always be answered right now.
+LookupNeverBlocked == pending # NoQuery => ENABLED AnswerLookup
+
+\* (4) An excerpt is only ever shown on top of notes that were found.
+ExcerptHasNote == shown.excerpt => (shown.notes # {} /\ shown.query # NoQuery)
+
+\* (8) The big model is in memory only between "fully transcribed" and
+\* saving - never while a meeting is being recorded.
+LLMOnlyForEnhance == llm => (phase = "stopped" /\ AllTranscribed)
+
+\* (10) Between meetings there is no leftover state - in particular, no
+\* audio.  (A saved meeting has no audio field at all: see Export.)
+IdleIsClean ==
+    phase = "idle" =>
+        /\ audio = <<>> /\ notes = <<>> /\ transcript = <<>>
+        /\ facts = {} /\ ask = None /\ summary = None
+
+(*********************** safety: what may change *************************)
+\* The meeting only moves forward.
+PhaseOrder ==
+    [][phase' # phase =>
+          <<phase, phase'>> \in {<<"idle", "recording">>, <<"recording", "stopped">>,
+                                 <<"stopped", "idle">>, <<"stopped", "recording">>}]_vars
+
+\* (7) Until the meeting is saved, captured audio is never lost or
+\* rewritten, and transcribed text and tags never change or disappear.
+\* This holds across crashes.
+NothingLost ==
+    [][ Save \/
+        /\ Len(audio') >= Len(audio)
+        /\ \A i \in 1..Len(audio) : audio'[i] = audio[i]
+        /\ Len(transcript') >= Len(transcript)
+        /\ \A i \in 1..Len(transcript) :
+              /\ transcript'[i].topic = transcript[i].topic
+              /\ transcript'[i].kind  = transcript[i].kind ]_vars
+
+\* (5) Every new line starts out kept, and only the user drops or restores.
+NewLinesKept ==
+    [][ Len(transcript') > Len(transcript) => transcript'[Len(transcript')].keep ]_vars
+KeepIsUsers ==
+    [][ Save \/ UserDrops \/
+        \A i \in 1..Len(transcript) : transcript'[i].keep = transcript[i].keep ]_vars
+
+\* (6) Only the user changes the notepad.
+NotesAreUsers == [][notes' # notes => UserNotes \/ Save]_vars
+
+\* (6) A loaded line is an exact copy of its note as the vault held it at
+\* that moment (the vault itself, not the possibly stale index).
+LoadIsACopy ==
+    [][ Len(notes') > Len(notes) =>
+          LET l == notes'[Len(notes')] IN
+            l.src # Keyed => (vault[l.src] # NoNote /\ l.topic = vault[l.src]) ]_vars
+
+\* (3) Only the user changes the vault.  In particular, loading a note
+\* into the notepad leaves the note itself untouched.
+VaultReadOnly == [][vault' # vault => UserEdits]_vars
+
+\* (6)(7)(10) A meeting file appears only when a stopped meeting is fully
+\* transcribed, and it holds exactly the user's lines and the transcript.
+SaveIsComplete ==
+    [][ Len(library') > Len(library) =>
+          /\ phase = "stopped" /\ AllTranscribed
+          /\ Len(library') = Len(library) + 1
+          /\ library'[Len(library')].mine = notes
+          /\ library'[Len(library')].transcript = Render(transcript) ]_vars
+
+\* (8) The big model adds nothing that was not said in the meeting ...
+EnhancementGrounded ==
+    [][ Len(library') > Len(library) =>
+          library'[Len(library')].ai \subseteq Said(Len(transcript)) ]_vars
+
+\* (8) ... and extra points appear only when the big model wrote them.
+AiNeedsModel ==
+    [][ (Len(library') > Len(library) /\ library'[Len(library')].ai # {}) => llm ]_vars
+
+\* (9) No meeting file ever disappears, and saving a new meeting leaves
+\* every earlier file exactly as it was.  This holds across crashes.
+LibraryIsKept ==
+    [][ /\ Len(library') >= Len(library)
+        /\ Len(library') > Len(library) =>
+              \A m \in 1..Len(library) : library'[m] = library[m] ]_vars
+
+\* (9) An existing meeting file changes only when the user edits it.
+LibraryIsUsers ==
+    [][ (\E m \in 1..Len(library) : library'[m] # library[m]) => UserLibEdits ]_vars
+
+\* (4) A lookup answer is exactly what the index held at that instant.
+LookupFromIndexOnly ==
+    [][ (pending # NoQuery /\ pending' = NoQuery /\ ~Crash) =>
+          shown' = [query |-> pending, notes |-> Hits(pending), excerpt |-> FALSE] ]_vars
+
+\* (4) The excerpt never changes which notes are shown.
+ExcerptKeepsAnswer ==
+    [][ (shown'.excerpt /\ ~shown.excerpt) =>
+          (shown'.query = shown.query /\ shown'.notes = shown.notes) ]_vars
+
+\* (5) A delivered summary covers everything captured when it was asked for.
+SummaryCoversRequest ==
+    [][(summary' # summary /\ summary' # None) => (ask # None /\ summary' = ask)]_vars
+
+(***************************** liveness **********************************)
+\* (4) Every key press gets its answer.
+LookupAnswered == (pending # NoQuery) ~> (pending = NoQuery)
+
+\* (5) Every summary request is settled, even if the meeting goes on.
+SummaryDelivered == (ask # None) ~> (ask = None)
+
+\* The index catches up with every vault change.
+IndexCatchesUp == \A n \in NoteIds : (index[n] # vault[n]) ~> (index[n] = vault[n])
+
+\* (7)(8) A stopped meeting never stays stopped: it is saved - with or
+\* without the big model - unless the user resumes it first.  (PhaseOrder
+\* shows those are the only two ways out.)
+EventuallySaved == (phase = "stopped") ~> (phase # "stopped")
+=============================================================================

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Saved meeting</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:system-ui,sans-serif}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:700px){.side{position:absolute;z-index:5;inset:0 auto 0 0;width:260px;box-shadow:0 0 40px rgba(0,0,0,.35)}}
+.t-light{--bg:#F5F6F8;--side:#E9EBEF;--surface:#FFFFFF;--ink:#14171C;--ink2:#353B45;--muted:#555D6B;--mark:#626A78;--line:#DEE1E7;--line2:#858D9B;--accent:#1A5FB4;--on-accent:#FFFFFF;--accent-strong:#154A8C;--accent-soft:#E8F0FA;--hl:#FBE9A0;--pill:#E8F0FA;--rec:#D61F3A;--rec-ink:#A8152B;--rec-soft:#FCE8EB;--primary:#14171C;--on-primary:#FFFFFF;--blue:#0B6E74;--orange:#8F4A0C;--orange-soft:#F7ECE0;--back:#D5D8DE}
+.t-dark{--bg:#111318;--side:#181B21;--surface:#1F232B;--ink:#ECEEF2;--ink2:#C3C8D2;--muted:#9AA1AE;--mark:#8A92A0;--line:#2A2F38;--line2:#6B7382;--accent:#78AEED;--on-accent:#0B1B2E;--accent-strong:#A6CBF5;--accent-soft:#182638;--hl:#5A4A12;--pill:#182638;--rec:#FF6B7F;--rec-ink:#FF9AA8;--rec-soft:#3A1A20;--primary:#2A2F38;--on-primary:#ECEEF2;--blue:#5CC8CF;--orange:#E3A66B;--orange-soft:#33261A;--back:#0A0B0E}
+a{color:var(--accent);text-decoration:none}a:hover{color:var(--accent-strong)}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div class="{{ theme }}" style="position: relative; color: var(--ink); min-height: 1100px; display: flex; flex-wrap: wrap; background: var(--bg)">
+<sc-if value="{{ open }}" hint-placeholder-val="{{ false }}">
+<nav class="side" aria-label="Meetings" style="flex: 1 1 232px; max-width: 100%; box-sizing: border-box; padding: 20px 14px; background: var(--side); display: flex; flex-direction: column; gap: 4px">
+<a href="Main.dc.html" style="min-height: 44px; margin-bottom: 12px; border-radius: 6px; background: var(--primary); color: var(--on-primary); display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600">New meeting</a>
+<div style="padding: 0 8px 8px; font-size: 13px; font-weight: 600; color: var(--muted)">Meetings</div>
+<div style="padding: 10px 10px; border-radius: 6px; border: 1px solid var(--line2); background: var(--surface); display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 14px; font-weight: 600">Roadmap review</div>
+<div style="font-size: 12px; color: var(--muted)">Yesterday · 42 min</div>
+</div>
+<div style="padding: 10px 10px; display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 14px; font-weight: 500">Hiring check-in</div>
+<div style="font-size: 12px; color: var(--muted)">Mon 14 Dec · 25 min</div>
+</div>
+<div style="margin-top: auto; padding: 12px 8px 0; font-size: 12px; line-height: 1.5; color: var(--muted)">Vault: ~/Notes</div>
+</nav>
+</sc-if>
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+<header style="padding: 18px 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; border-bottom: 1px solid var(--line)">
+<button aria-label="Show or hide meetings" aria-expanded="{{ open }}" onClick="{{ toggle }}" style="width: 44px; height: 44px; padding: 0; border-radius: 6px; border: 1px solid var(--line2); background: var(--surface); color: var(--ink); display: inline-flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M9 4v16"></path></svg></button>
+<div style="flex: 1 1 260px; display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-size: 20px; font-weight: 600">Roadmap review</h1>
+<div style="font-size: 13px; color: var(--muted)">Saved to <span style="font-family: ui-monospace, monospace; font-size: 12px">Meetings/2026-12-14 Roadmap review.md</span> · audio not kept</div>
+</div>
+<a href="Main.dc.html" style="min-height: 44px; padding: 0 16px; border-radius: 6px; background: var(--primary); color: var(--on-primary); display: inline-flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600">New meeting <span style="font-family: ui-monospace, monospace; font-size: 12px; padding: 3px 8px; border-radius: 6px; background: var(--side); color: var(--ink)">Ctrl N</span></a>
+<button style="min-height: 44px; padding: 0 16px; border-radius: 6px; border: 1px solid var(--line2); background: var(--surface); font-size: 14px; font-weight: 500; color: var(--ink)">Open in Obsidian</button>
+<button style="min-height: 44px; padding: 0 16px; border-radius: 6px; border: 1px solid var(--line2); background: var(--surface); font-size: 14px; font-weight: 500; color: var(--ink)">Download .md</button>
+</header>
+<div style="padding: 32px 40px 48px; display: flex; justify-content: center">
+<div style="width: 100%; max-width: 720px; display: flex; flex-direction: column; gap: 30px">
+<section style="display: flex; flex-direction: column; gap: 8px; font-size: 16px; line-height: 1.6">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 4px">
+<h2 style="margin: 0; flex: 1 1 200px; font-size: 13px; font-weight: 600; color: var(--muted)">Notes (click to edit)</h2>
+<label style="min-height: 44px; display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink)"><input type="checkbox" checked style="width: 18px; height: 18px; accent-color: var(--accent)">Show added detail</label>
+</div>
+<div style="font-size: 13px; line-height: 1.5; color: var(--ink2); padding: 10px 14px; border-radius: 6px; background: var(--side)"><strong style="color: var(--ink)">Full-strength text is what you typed.</strong> <span style="color: var(--muted)">Faded text was added from the transcript.</span></div>
+<div style="font-size: 20px; font-weight: 600">Q1 roadmap</div>
+<div>• Search rewrite moves ahead of the mobile app</div>
+<div style="padding-left: 22px; font-size: 15px; color: var(--muted)">Lena: search is what people complain about; mobile can wait a quarter.</div>
+<div>• Lena needs a design decision on onboarding by January</div>
+<div style="padding-left: 22px; font-size: 15px; color: var(--muted)">Tomas raised it; three onboarding options exist, none chosen yet.</div>
+<div>• <span style="outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px">check budget for the contractor</span></div>
+</section>
+<section style="display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 13px; font-weight: 600; color: var(--muted)">Decisions and action items</h2>
+<div style="padding: 6px 0; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px">
+<span style="font-size: 13px; font-weight: 600; color: var(--ink2)">Decision</span>
+<span style="flex: 1 1 300px; font-size: 16px; line-height: 1.5">Search rewrite ships before the mobile app.</span>
+<span style="font-size: 13px; font-weight: 600; color: var(--blue)">Lena</span><a href="#transcript" aria-label="Go to 12:40 in the transcript" style="font-family: ui-monospace, monospace; font-size: 12px; min-height: 44px; display: inline-flex; align-items: center; color: var(--accent-strong); text-decoration: underline">12:40</a>
+</div>
+<div style="padding: 6px 0; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px">
+<span style="font-size: 13px; font-weight: 600; color: var(--ink2)">Action</span>
+<span style="flex: 1 1 300px; font-size: 16px; line-height: 1.5">Send the onboarding options to design.</span>
+<span style="font-size: 13px; color: var(--ink2)">Owner <strong>Me</strong> · by 8 Jan</span>
+</div>
+</section>
+<section id="transcript" style="display: flex; flex-direction: column; gap: 14px">
+<h2 style="margin: 0; font-size: 13px; font-weight: 600; color: var(--muted)">Transcript (click a name to fix it)</h2>
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; font-size: 15px; line-height: 1.55">
+<button style="min-height: 44px; flex: 0 0 96px; text-align: left; padding: 0; border: none; background: none; text-decoration: underline dotted; text-underline-offset: 4px; font-size: 13px; font-weight: 600; color: var(--ink)">Me</button>
+<span style="flex: 1 1 360px">Can we agree the search rewrite goes first?</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; font-size: 15px; line-height: 1.55">
+<button style="min-height: 44px; flex: 0 0 96px; text-align: left; padding: 0; border: none; background: none; text-decoration: underline dotted; text-underline-offset: 4px; font-size: 13px; font-weight: 600; color: var(--blue)">Lena</button>
+<span style="flex: 1 1 360px">Yes. Mobile can wait a quarter, search is what people complain about.</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; font-size: 15px; line-height: 1.55">
+<div style="flex: 0 0 96px; display: flex; flex-direction: column; gap: 6px">
+<button aria-label="Rename Speaker 2" style="min-height: 44px; text-align: left; padding: 0; border: none; background: none; font-size: 13px; font-weight: 600; color: var(--orange); text-decoration: underline dashed">Speaker 2</button>
+</div>
+<div style="flex: 1 1 360px; display: flex; flex-direction: column; gap: 10px">
+<span>I still need a decision on onboarding before January.</span>
+<div style="max-width: 340px; padding: 12px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line2); box-shadow: 0 2px 8px rgba(0,0,0,0.14); display: flex; flex-direction: column; gap: 10px">
+<label for="who" style="font-size: 13px; font-weight: 600">Who is Speaker 2?</label>
+<input id="who" type="text" value="Tomas" style="min-height: 40px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 6px; font: inherit; font-size: 15px; background: var(--surface); color: var(--ink)">
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button style="min-height: 44px; padding: 0 14px; border-radius: 6px; border: none; background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 600">Rename all 14 lines</button>
+<button style="min-height: 44px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--line2); background: var(--surface); font-size: 14px; font-weight: 500; color: var(--ink)">Just this line</button>
+<button style="min-height: 44px; padding: 0 14px; border-radius: 6px; border: none; background: none; font-size: 14px; font-weight: 500; color: var(--ink2)">Cancel</button>
+</div>
+</div>
+</div>
+</div>
+</section>
+</div>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":1100}}'>
+class Component extends DCLogic {
+constructor(props) { super(props); this.state = { open: false }; }
+renderVals() {
+return {
+theme: (this.props.dark ?? false) ? 't-dark' : 't-light',
+open: this.state.open,
+toggle: () => this.setState({ open: !this.state.open })
+};
+}
+}
+</script>
+</body>
+</html>

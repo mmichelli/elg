@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>After stop</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:system-ui,sans-serif}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:700px){.side{position:absolute;z-index:5;inset:0 auto 0 0;width:260px;box-shadow:0 0 40px rgba(0,0,0,.35)}}
+.t-light{--bg:#F5F6F8;--side:#E9EBEF;--surface:#FFFFFF;--ink:#14171C;--ink2:#353B45;--muted:#555D6B;--mark:#626A78;--line:#DEE1E7;--line2:#858D9B;--accent:#1A5FB4;--on-accent:#FFFFFF;--accent-strong:#154A8C;--accent-soft:#E8F0FA;--hl:#FBE9A0;--pill:#E8F0FA;--rec:#D61F3A;--rec-ink:#A8152B;--rec-soft:#FCE8EB;--primary:#14171C;--on-primary:#FFFFFF;--blue:#0B6E74;--orange:#8F4A0C;--orange-soft:#F7ECE0;--back:#D5D8DE}
+.t-dark{--bg:#111318;--side:#181B21;--surface:#1F232B;--ink:#ECEEF2;--ink2:#C3C8D2;--muted:#9AA1AE;--mark:#8A92A0;--line:#2A2F38;--line2:#6B7382;--accent:#78AEED;--on-accent:#0B1B2E;--accent-strong:#A6CBF5;--accent-soft:#182638;--hl:#5A4A12;--pill:#182638;--rec:#FF6B7F;--rec-ink:#FF9AA8;--rec-soft:#3A1A20;--primary:#2A2F38;--on-primary:#ECEEF2;--blue:#5CC8CF;--orange:#E3A66B;--orange-soft:#33261A;--back:#0A0B0E}
+a{color:var(--accent);text-decoration:none}a:hover{color:var(--accent-strong)}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div class="{{ theme }}" style="position: relative; color: var(--ink); min-height: 800px; display: flex; flex-wrap: wrap; background: var(--bg)">
+<sc-if value="{{ open }}" hint-placeholder-val="{{ false }}">
+<nav class="side" aria-label="Meetings" style="flex: 1 1 232px; max-width: 100%; box-sizing: border-box; padding: 20px 14px; background: var(--side); display: flex; flex-direction: column; gap: 4px">
+<div style="padding: 0 8px 12px; font-size: 13px; font-weight: 600; color: var(--muted)">Meetings</div>
+<div style="padding: 10px 10px; border-radius: 6px; border: 1px solid var(--line2); background: var(--surface); display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 14px; font-weight: 600">Pricing sync</div>
+<div style="font-size: 12px; color: var(--rec-ink); display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: var(--rec); display: inline-block"></span>Recording now</div>
+</div>
+<a href="Saved.dc.html" style="padding: 10px 10px; border-radius: 6px; display: flex; flex-direction: column; gap: 2px; color: var(--ink)">
+<span style="font-size: 14px; font-weight: 500">Roadmap review</span>
+<span style="font-size: 12px; color: var(--muted)">Yesterday · 42 min</span>
+</a>
+<div style="padding: 10px 10px; display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 14px; font-weight: 500">Hiring check-in</div>
+<div style="font-size: 12px; color: var(--muted)">Mon 14 Dec · 25 min</div>
+</div>
+<div style="margin-top: auto; padding: 12px 8px 0; font-size: 12px; line-height: 1.5; color: var(--muted)">Vault: ~/Notes</div>
+</nav>
+</sc-if>
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+<header style="padding: 18px 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; border-bottom: 1px solid var(--line)">
+<button aria-label="Show or hide meetings" aria-expanded="{{ open }}" onClick="{{ toggle }}" style="width: 44px; height: 44px; padding: 0; border-radius: 6px; border: 1px solid var(--line2); background: var(--surface); color: var(--ink); display: inline-flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M9 4v16"></path></svg></button>
+<div style="flex: 1 1 240px; display: flex; align-items: center; gap: 2px"><h1 style="margin: 0; font-size: 20px; font-weight: 600">Pricing sync</h1><button aria-label="Rename meeting" style="width: 44px; height: 44px; padding: 0; border: none; background: none; color: var(--muted); display: inline-flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"></path></svg></button></div>
+<div style="color: var(--ink2); font-size: 13px; font-weight: 500">Stopped at 24:52</div>
+<div style="font-size: 13px; color: var(--muted)">Finishing the transcript</div>
+</header>
+<section aria-label="Notepad" style="flex: 1; padding: 36px 40px; display: flex; justify-content: center">
+<div style="width: 100%; max-width: 680px; display: flex; flex-direction: column; gap: 10px; font-size: 16px; line-height: 1.6">
+<div style="font-size: 13px; font-weight: 600; color: var(--muted); padding-bottom: 6px">Your notes (Markdown)</div>
+<div><span style="font-family: ui-monospace, monospace; color: var(--mark)">## </span><span style="font-size: 20px; font-weight: 600">Pricing page</span></div>
+<div><span style="font-family: ui-monospace, monospace; color: var(--mark)">- </span>Anna wants the new tiers live before the holidays</div>
+<div><span style="font-family: ui-monospace, monospace; color: var(--mark)">- </span>Jonas: annual discount stays at <strong>two months free</strong></div>
+<div><span style="font-family: ui-monospace, monospace; color: var(--mark)">- [ ] </span>ask about the enterprise tier</div>
+<div style="padding-top: 10px"><span style="font-family: ui-monospace, monospace; color: var(--mark)">## </span><span style="font-size: 20px; font-weight: 600">Open questions</span></div>
+<div><span style="font-family: ui-monospace, monospace; color: var(--mark)">- </span>who owns the migration email</div>
+</div>
+</section>
+<footer role="status" style="padding: 14px 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; border-top: 1px solid var(--line); background: var(--surface)">
+<div style="flex: 1 1 280px; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Recording stopped</span><span style="font-size: 13px; color: var(--ink2)">Saving to your vault in 5 seconds. After that the recording is deleted.</span></div>
+<a href="Main.dc.html" style="min-height: 44px; padding: 0 16px; border-radius: 6px; background: var(--accent); color: var(--on-accent); display: inline-flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600">Resume recording <span style="font-family: ui-monospace, monospace; font-size: 12px; padding: 3px 8px; border-radius: 6px; background: var(--side); color: var(--ink)">Ctrl Z</span></a>
+<a href="Saved.dc.html" style="min-height: 44px; padding: 0 16px; border-radius: 6px; border: 1px solid var(--line2); background: var(--surface); display: inline-flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 500; color: var(--ink)">Save now</a>
+</footer>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+constructor(props) { super(props); this.state = { open: false }; }
+renderVals() {
+return {
+theme: (this.props.dark ?? false) ? 't-dark' : 't-light',
+open: this.state.open,
+toggle: () => this.setState({ open: !this.state.open })
+};
+}
+}
+</script>
+</body>
+</html>
