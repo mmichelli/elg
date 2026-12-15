@@ -84,31 +84,32 @@ struct SummaryView: View {
         let s = core.state.summary
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
+                Text("Summary").font(.system(size: 28, weight: .bold))
                 Text((s?.upto ?? 0) == 0 ? "Nothing has been transcribed yet."
-                     : "Covers what was said up to \(s?.until ?? ""). Every line is kept unless you drop it; dropped lines are left out of the saved note.")
+                     : "What was said up to \(s?.until ?? ""). Drop a line to leave it out of the saved note.").foregroundStyle(.secondary)
                 group("Decisions", s?.decisions ?? [])
                 group("Action items", s?.actions ?? [])
                 group("Open questions", s?.questions ?? [])
-                HStack(spacing: 12) {
-                    Button("Back to notes", action: back).keyboardShortcut(.cancelAction)
-                    Button("Copy as Markdown") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(markdown(), forType: .string) }
-                    Button("Add what was said since \(s?.until ?? "")") { core.send("summarize") }.disabled(s?.more != true)
-                }.padding(.top, 12)
-            }.frame(maxWidth: 860, alignment: .leading).padding(24).frame(maxWidth: .infinity)
+            }.frame(maxWidth: 720, alignment: .leading).padding(.horizontal, 24).padding(.top, 28).padding(.bottom, 100).frame(maxWidth: .infinity)
+        }
+        .floatBar {
+            Button("Back to notes", action: back).keyboardShortcut(.cancelAction)
+            Button("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(markdown(), forType: .string) }.help("Copy the summary as Markdown")
+            Button("Add what was said since \(s?.until ?? "")") { core.send("summarize") }.disabled(s?.more != true)
         }
     }
 
     @ViewBuilder func group(_ name: String, _ lines: [Seg]) -> some View {
         if !lines.isEmpty {
-            Text("\(name) (\(lines.filter(\.keep).count))").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 10)
+            Text(name).font(.headline).padding(.top, 14)
             ForEach(lines) { l in
-                Divider()
                 HStack(spacing: 14) {
-                    Text(l.text).strikethrough(!l.keep).foregroundStyle(l.keep ? .primary : .secondary).frame(maxWidth: .infinity, alignment: .leading)
-                    Text(l.speaker).font(.callout.weight(.semibold))
-                    Text(l.at).font(.caption.monospacedDigit())
-                    Button(l.keep ? "Drop" : "Restore") { core.send("toggle_keep", ["index": l.index]) }.frame(width: 84)
-                }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(l.text).strikethrough(!l.keep).foregroundStyle(l.keep ? .primary : .secondary)
+                        Text("\(l.speaker) · \(l.at)").font(.caption).foregroundStyle(.secondary)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    Button(l.keep ? "Drop" : "Restore") { core.send("toggle_keep", ["index": l.index]) }.buttonStyle(.borderless).foregroundStyle(.secondary)
+                }.padding(.top, 4)
             }
         }
     }
@@ -149,19 +150,19 @@ struct SavedView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Text("Saved to \((path as NSString).lastPathComponent)").font(.caption).lineLimit(1).truncationMode(.middle)
-                Spacer()
-                Button("Rename a speaker…") { oldName = speakers.first ?? ""; newName = ""; renaming = true }.disabled(speakers.isEmpty)
-                Button("Open in Obsidian") { openInObsidian(path) }
-                Button("Download .md", action: download)
-                KeyButton("New meeting", keys: "⌘ N", prominent: true, action: newMeeting).keyboardShortcut("n")
-            }
+        VStack(alignment: .leading, spacing: 10) {
+            Text(((path as NSString).lastPathComponent as NSString).deletingPathExtension).font(.system(size: 28, weight: .bold)).lineLimit(1)
+            Text("Meetings/\((path as NSString).lastPathComponent)").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             TextEditor(text: $text).font(.system(size: 15)).scrollContentBackground(.hidden)
                 .onChange(of: text) { _, new in if loaded { core.send("write_saved", ["path": path, "text": new]) } }
         }
-        .frame(maxWidth: 860).padding(20).frame(maxWidth: .infinity)
+        .frame(maxWidth: 720).padding(.horizontal, 24).padding(.top, 28).frame(maxWidth: .infinity)
+        .floatBar {
+            Button("Rename speaker") { oldName = speakers.first ?? ""; newName = ""; renaming = true }.disabled(speakers.isEmpty)
+            Button("Open in Obsidian") { openInObsidian(path) }
+            Button("Download", action: download).help("Save a copy as a .md file")
+            Button("New meeting", action: newMeeting).buttonStyle(.borderedProminent).keyboardShortcut("n").help("⌘N")
+        }
         .onAppear(perform: load)
         .sheet(isPresented: $renaming) {
             VStack(alignment: .leading, spacing: 12) {

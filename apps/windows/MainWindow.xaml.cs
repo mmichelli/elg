@@ -19,6 +19,7 @@ public sealed partial class MainWindow : Window
     private readonly TextBlock vaultLabel = new() { TextWrapping = TextWrapping.Wrap, Opacity = 0.7, FontSize = 12 };
     private readonly StackPanel people = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
     private readonly ScrollViewer peopleScroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Auto };
+    private string summaryMarkdown = "";
     private string peopleKey = "\u0000";
     private readonly TextBox title = new() { BorderThickness = new Thickness(0), FontWeight = FontWeights.SemiBold, FontSize = 16, MinWidth = 240, PlaceholderText = "Meeting title" };
     private readonly TextBlock status = new() { VerticalAlignment = VerticalAlignment.Center };
@@ -221,7 +222,7 @@ public sealed partial class MainWindow : Window
         var view = phase == "none" ? "novault" : screen == "saved" && savedPath is not null ? "saved" : !IsOpen ? "home" : screen;
 
         // header
-        title.Visibility = view is "meeting" or "summary" or "saved" ? Visibility.Visible : Visibility.Collapsed;
+        title.Visibility = view is "meeting" or "summary" ? Visibility.Visible : Visibility.Collapsed;
         title.IsReadOnly = view != "meeting";
         var wanted = view == "saved" ? Path.GetFileNameWithoutExtension(savedPath) ?? "" : core.Text("title");
         if (title.FocusState == FocusState.Unfocused && title.Text != wanted) title.Text = wanted;
@@ -252,30 +253,67 @@ public sealed partial class MainWindow : Window
         {
             body.Content = view switch
             {
-                "novault" => Welcome("Choose your Obsidian vault folder to begin.", new Button { Content = "Choose vault folder…", Style = (Style)Application.Current.Resources["AccentButtonStyle"] }.OnClick(ChooseVault)),
-                "home" => Welcome("Notes and transcript stay on this PC and are saved to your vault as Markdown.", KeyButton("New meeting", "Ctrl N", NewMeeting, accent: true)),
+                "novault" => HomePage("Choose your Obsidian vault folder to begin. Notes and transcripts stay on this PC."),
+                "home" => HomePage("Notes and transcripts stay on this PC, saved to your vault as Markdown."),
                 "saved" => SavedPage(),
                 _ => MeetingPage(),
             };
         }
         shownScreen = view;
 
-        if (view != "meeting") footer.Content = null;
-        else
+        if (view == "meeting")
         {
             FillPeople();
             footer.Content = phase == "stopped" ? StoppedBar() : RecordingBar();
         }
+        else if (view == "summary")
+        {
+            var s = core.State["summary"];
+            var more = Plain($"Add what was said since {s?["until"]?.GetValue<string>()}", "", () => core.Send("summarize"));
+            more.IsEnabled = s?["more"]?.GetValue<bool>() == true;
+            footer.Content = FloatBar(
+                Plain("Back to notes", "Esc", () => { screen = "meeting"; Render(); }),
+                Plain("Copy", "Copy the summary as Markdown", () =>
+                {
+                    var data = new Windows.ApplicationModel.DataTransfer.DataPackage(); data.SetText(summaryMarkdown);
+                    Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
+                }),
+                more);
+        }
+        else if (view == "saved" && savedPath is { } saved)
+        {
+            footer.Content = FloatBar(
+                Plain("Rename speaker", "Give a speaker their name everywhere in this meeting", () => _ = RenameSpeaker(saved)),
+                Plain("Open in Obsidian", "", () => _ = Launcher.LaunchUriAsync(new Uri("obsidian://open?path=" + Uri.EscapeDataString(saved)))),
+                Plain("Download", "Save a copy as a .md file", () => _ = Download(saved)),
+                Plain("New meeting", "Ctrl N", NewMeeting, accent: true));
+        }
+        else if (view == "home") footer.Content = FloatBar(Plain("Vault folder…", "Choose your Obsidian vault", ChooseVault), Plain("New meeting", "Ctrl N", NewMeeting, accent: true));
+        else footer.Content = FloatBar(Plain("Choose vault folder…", "", ChooseVault, accent: true));
     }
 
-    private static FrameworkElement Welcome(string text, Button action)
+    private static TextBlock PageTitle(string text) => new() { Text = text, FontSize = 28, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis };
+    private static TextBlock Quiet(string text) => new() { Text = text, Opacity = 0.65, TextWrapping = TextWrapping.Wrap };
+
+    // The meetings, newest first.
+    private FrameworkElement HomePage(string text)
     {
-        var p = new StackPanel { Spacing = 14, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        p.Children.Add(new TextBlock { Text = "No meeting open", FontSize = 24, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center });
-        p.Children.Add(new TextBlock { Text = text, Opacity = 0.75, TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Center });
-        action.HorizontalAlignment = HorizontalAlignment.Center;
-        p.Children.Add(action);
-        return p;
+        var p = new StackPanel { Spacing = 10 };
+        p.Children.Add(PageTitle("Meetings"));
+        p.Children.Add(Quiet(text));
+        foreach (var m in core.State["library"]?.AsArray() ?? new JsonArray())
+        {
+            var path = m!["path"]!.GetValue<string>();
+            var row = new Grid();
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.Children.Add(new TextBlock { Text = m["title"]!.GetValue<string>(), FontWeight = FontWeights.Medium, TextTrimming = TextTrimming.CharacterEllipsis });
+            var date = new TextBlock { Text = m["date"]!.GetValue<string>(), Opacity = 0.65 };
+            Grid.SetColumn(date, 1); row.Children.Add(date);
+            p.Children.Add(new Button { Content = row, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(12, 10, 12, 10),
+                CornerRadius = new CornerRadius(10), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0) }.OnClick(() => OpenSaved(path)));
+        }
+        return new ScrollViewer { Content = Column(p, 760) };
     }
 
     private static Button MeetingRow(string name, string sub, Action open)
@@ -409,134 +447,52 @@ public sealed partial class MainWindow : Window
         var p = new StackPanel { Spacing = 8 };
         var upto = s?["upto"]?.GetValue<int>() ?? 0;
         var until = s?["until"]?.GetValue<string>() ?? "";
-        p.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = upto == 0 ? "Nothing has been transcribed yet."
-            : $"Covers what was said up to {until}. Every line is kept unless you drop it; dropped lines are left out of the saved note." });
+        p.Children.Add(PageTitle("Summary"));
+        p.Children.Add(Quiet(upto == 0 ? "Nothing has been transcribed yet." : $"What was said up to {until}. Drop a line to leave it out of the saved note."));
         var markdown = new System.Text.StringBuilder();
         foreach (var (key, name) in new[] { ("decisions", "Decisions"), ("actions", "Action items"), ("questions", "Open questions") })
         {
             var lines = s?[key]?.AsArray() ?? new JsonArray();
             if (lines.Count == 0) continue;
             var kept = lines.Where(l => l!["keep"]!.GetValue<bool>()).ToList();
-            var h = Heading($"{name} ({kept.Count})"); h.Margin = new Thickness(0, 14, 0, 0);
-            p.Children.Add(h);
+            p.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.Bold, FontSize = 15, Margin = new Thickness(0, 16, 0, 0) });
             if (kept.Count > 0) markdown.Append($"## {name}\n\n");
             foreach (var l in lines)
             {
                 var keep = l!["keep"]!.GetValue<bool>();
                 var index = l["index"]!.GetValue<int>();
                 var text = l["text"]!.GetValue<string>();
+                var who = $"{l["speaker"]!.GetValue<string>()} · {l["at"]!.GetValue<string>()}";
                 if (keep) markdown.Append($"- {text} ({l["speaker"]!.GetValue<string>()}, {l["at"]!.GetValue<string>()})\n");
-                var row = new Grid { ColumnSpacing = 14, Padding = new Thickness(0, 8, 0, 0), BorderThickness = new Thickness(0, 1, 0, 0),
-                    BorderBrush = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"] };
+                var row = new Grid { ColumnSpacing = 14, Padding = new Thickness(0, 4, 0, 0) };
                 row.ColumnDefinitions.Add(new ColumnDefinition());
-                for (var i = 0; i < 3; i++) row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                var t = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Opacity = keep ? 1 : 0.6,
-                    TextDecorations = keep ? TextDecorations.None : TextDecorations.Strikethrough };
-                var who = new TextBlock { Text = l["speaker"]!.GetValue<string>(), FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-                var at = new TextBlock { Text = l["at"]!.GetValue<string>(), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
-                var drop = new Button { Content = keep ? "Drop" : "Restore", MinWidth = 84 }.OnClick(() => core.Send("toggle_keep", new JsonObject { ["index"] = index }));
-                Grid.SetColumn(who, 1); Grid.SetColumn(at, 2); Grid.SetColumn(drop, 3);
-                row.Children.Add(t); row.Children.Add(who); row.Children.Add(at); row.Children.Add(drop);
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var words = new StackPanel { Spacing = 2 };
+                words.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Opacity = keep ? 1 : 0.6, TextDecorations = keep ? TextDecorations.None : TextDecorations.Strikethrough });
+                words.Children.Add(new TextBlock { Text = who, FontSize = 12, Opacity = 0.65 });
+                var drop = Plain(keep ? "Drop" : "Restore", "", () => core.Send("toggle_keep", new JsonObject { ["index"] = index }));
+                drop.Opacity = 0.7; drop.VerticalAlignment = VerticalAlignment.Center;
+                Grid.SetColumn(drop, 1);
+                row.Children.Add(words); row.Children.Add(drop);
                 p.Children.Add(row);
             }
             if (kept.Count > 0) markdown.Append('\n');
         }
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(0, 16, 0, 24) };
-        buttons.Children.Add(new Button { Content = "Back to notes" }.OnClick(() => { screen = "meeting"; Render(); }));
-        var md = markdown.ToString();
-        buttons.Children.Add(new Button { Content = "Copy as Markdown" }.OnClick(() =>
-        {
-            var data = new Windows.ApplicationModel.DataTransfer.DataPackage(); data.SetText(md);
-            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
-        }));
-        buttons.Children.Add(new Button { Content = $"Add what was said since {until}", IsEnabled = s?["more"]?.GetValue<bool>() == true }.OnClick(() => core.Send("summarize")));
-        p.Children.Add(buttons);
-        return new ScrollViewer { Content = Column(p, 900) };
+        summaryMarkdown = markdown.ToString();
+        return new ScrollViewer { Content = Column(p, 760) };
     }
 
     private FrameworkElement SavedPage()
     {
         var g = new Grid { RowSpacing = 8 };
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         g.RowDefinitions.Add(new RowDefinition());
-        var top = new Grid { ColumnSpacing = 10 };
-        top.ColumnDefinitions.Add(new ColumnDefinition());
-        for (var i = 0; i < 4; i++) top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var path = savedPath!;
-        top.Children.Add(new TextBlock { Text = "Saved to " + Path.GetFileName(path), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
-        var buttons = new Button[]
-        {
-            new Button { Content = "Rename a speaker…" }.OnClick(() => _ = RenameSpeaker(path)),
-            new Button { Content = "Open in Obsidian" }.OnClick(() => _ = Launcher.LaunchUriAsync(new Uri("obsidian://open?path=" + Uri.EscapeDataString(path)))),
-            new Button { Content = "Download .md" }.OnClick(() => _ = Download(path)),
-            KeyButton("New meeting", "Ctrl N", NewMeeting, accent: true),
-        };
-        for (var i = 0; i < buttons.Length; i++) { Grid.SetColumn(buttons[i], i + 1); top.Children.Add(buttons[i]); }
-        g.Children.Add(top);
-        Detach(savedText); Grid.SetRow(savedText, 1); g.Children.Add(savedText);
-        return Column(g, 900);
-    }
-
-    // ---------- dialogs ----------
-    private async Task Tell(string message)
-    {
-        if (Root.XamlRoot is null) return;
-        try { await new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Note Taker", Content = message, CloseButtonText = "OK" }.ShowAsync(); }
-        catch (Exception) { /* another dialog is already open */ }
-    }
-
-    /// The vault window: answers from the local index as you type.
-    private async Task Lookup(bool load)
-    {
-        if (core.Phase == "none" || Root.XamlRoot is null) return;
-        if (load && !IsOpen) { await Tell("Start a meeting first."); return; }
-        var box = new TextBox { PlaceholderText = load ? "Find a note to load" : "Search your vault" };
-        var list = new ListView { Height = 300, SelectionMode = ListViewSelectionMode.Single };
-        var count = new TextBlock { FontSize = 12, Opacity = 0.7 };
-        var hits = new List<JsonNode>();
-        void Search() => core.Send(load ? "notes" : "search", new JsonObject { ["query"] = box.Text }, reply =>
-        {
-            hits = (reply["result"]?["hits"]?.AsArray() ?? new JsonArray()).Select(h => h!).ToList();
-            list.Items.Clear();
-            foreach (var h in hits)
-            {
-                var row = new StackPanel { Padding = new Thickness(0, 6, 0, 6), Spacing = 2 };
-                var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-                head.Children.Add(new TextBlock { Text = h["title"]!.GetValue<string>(), FontWeight = FontWeights.SemiBold });
-                head.Children.Add(new TextBlock { Text = h["folder"]!.GetValue<string>(), FontSize = 12, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
-                row.Children.Add(head);
-                row.Children.Add(new TextBlock { Text = h["excerpt"]!.GetValue<string>(), TextWrapping = TextWrapping.Wrap, MaxLines = 3 });
-                list.Items.Add(row);
-            }
-            if (hits.Count > 0) list.SelectedIndex = 0;
-            count.Text = $"{hits.Count} note{(hits.Count == 1 ? "" : "s")} · answered from the local index";
-        });
-        box.TextChanged += (_, _) => Search();
-        var panel = new StackPanel { Spacing = 8, Width = 560 };
-        panel.Children.Add(box); panel.Children.Add(count); panel.Children.Add(list);
-        panel.Children.Add(new TextBlock { FontSize = 12, Text = load ? "↑ ↓ move    Enter copy the note into your notes    Esc close"
-            : "↑ ↓ move    Enter insert the line at your cursor    Esc close" });
-        var dialog = new ContentDialog
-        {
-            XamlRoot = Root.XamlRoot, Title = load ? "Load a note from your vault" : "Look up in vault", Content = panel,
-            PrimaryButtonText = load ? "Load" : "Insert", SecondaryButtonText = load ? "" : "Open in Obsidian", CloseButtonText = "Close", DefaultButton = ContentDialogButton.Primary,
-        };
-        box.KeyDown += (_, e) =>
-        {
-            if (e.Key == VirtualKey.Down && list.SelectedIndex < hits.Count - 1) { list.SelectedIndex++; e.Handled = true; }
-            if (e.Key == VirtualKey.Up && list.SelectedIndex > 0) { list.SelectedIndex--; e.Handled = true; }
-        };
-        Search();
-        ContentDialogResult result;
-        try { result = await dialog.ShowAsync(); } catch (Exception) { return; }
-        var i = list.SelectedIndex;
-        if (i < 0 || i >= hits.Count) return;
-        var hit = hits[i];
-        if (result == ContentDialogResult.Secondary) { _ = Launcher.LaunchUriAsync(new Uri("obsidian://open?path=" + Uri.EscapeDataString(hit["path"]!.GetValue<string>()))); return; }
-        if (result != ContentDialogResult.Primary) return;
-        if (load) { core.Send("set_notes", new JsonObject { ["text"] = notes.Text }); core.Send("load_note", new JsonObject { ["path"] = hit["path"]!.GetValue<string>() }); return; }
-        var line = $"{hit["excerpt"]!.GetValue<string>()} ([[{hit["title"]!.GetValue<string>()}]])";
-        if (IsOpen && screen == "meeting") { var at = notes.SelectionStart; notes.Text = notes.Text.Insert(at, line); notes.SelectionStart = at + line.Length; notes.Focus(FocusState.Programmatic); }
+        g.Children.Add(PageTitle(Path.GetFileNameWithoutExtension(path)));
+        var where = Quiet("Meetings\\" + Path.GetFileName(path)); Grid.SetRow(where, 1); g.Children.Add(where);
+        Detach(savedText); Grid.SetRow(savedText, 2); g.Children.Add(savedText);
+        return Column(g, 760);
     }
 
     private async Task RenameSpeaker(string path)

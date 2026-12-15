@@ -74,11 +74,11 @@ struct ContentView: View {
 
     @ViewBuilder var detail: some View {
         if phase == "none" {
-            Welcome(text: "Choose your Obsidian vault folder to begin.", button: "Choose vault folder…") { core.chooseVault() }
+            Home(newMeeting: start) { screen = .saved($0) }
         } else if case .saved(let path) = screen {
             SavedView(path: path, newMeeting: start).id(path)
         } else if !open {
-            Welcome(text: "Notes and transcript stay on this Mac and are saved to your vault as Markdown.", button: "New meeting", key: "n", action: start)
+            Home(newMeeting: start) { screen = .saved($0) }
         } else if screen == .summary {
             SummaryView(back: { screen = .meeting })
         } else {
@@ -118,25 +118,17 @@ struct ContentView: View {
         }
         .frame(maxWidth: 720).padding(.horizontal, 24).padding(.top, 28)
         .frame(maxWidth: .infinity)
-        .overlay(alignment: .bottom) {
-            HStack(spacing: 4) {
-                if phase == "stopped" {
-                    Text(countdown > 0 ? "Stopped · saving in \(countdown) s" : "Stopped · not saved yet").padding(.horizontal, 10)
-                    Button("Resume") { countdown = 0; core.send("resume") }.keyboardShortcut("z").help("Keep recording (⌘Z)")
-                    Button("Save now", action: save).buttonStyle(.borderedProminent)
-                } else {
-                    Button("Look up") { lookup = .lookup }.keyboardShortcut(.space, modifiers: [.command, .shift]).help("Find something in your vault (⌘⇧Space)")
-                    Button("Summary") { core.send("summarize"); screen = .summary }.keyboardShortcut("m").help("Summary so far (⌘M)")
-                    Button("Stop") { core.send("set_notes", ["text": notes]); core.send("stop") }
-                        .keyboardShortcut("s", modifiers: [.command, .shift]).foregroundStyle(.red).help("Stop recording (⌘⇧S)")
-                }
+        .floatBar {
+            if phase == "stopped" {
+                Text(countdown > 0 ? "Stopped · saving in \(countdown) s" : "Stopped · not saved yet").padding(.horizontal, 10)
+                Button("Resume") { countdown = 0; core.send("resume") }.keyboardShortcut("z").help("Keep recording (⌘Z)")
+                Button("Save now", action: save).buttonStyle(.borderedProminent)
+            } else {
+                Button("Look up") { lookup = .lookup }.keyboardShortcut(.space, modifiers: [.command, .shift]).help("Find something in your vault (⌘⇧Space)")
+                Button("Summary") { core.send("summarize"); screen = .summary }.keyboardShortcut("m").help("Summary so far (⌘M)")
+                Button("Stop") { core.send("set_notes", ["text": notes]); core.send("stop") }
+                    .keyboardShortcut("s", modifiers: [.command, .shift]).foregroundStyle(.red).help("Stop recording (⌘⇧S)")
             }
-            .buttonStyle(.borderless).buttonBorderShape(.capsule).controlSize(.large)
-            .padding(.horizontal, 14).padding(.vertical, 8)
-            .background(.regularMaterial, in: Capsule())
-            .overlay(Capsule().strokeBorder(.primary.opacity(0.08)))
-            .shadow(color: .black.opacity(0.16), radius: 12, y: 5)
-            .padding(.bottom, 20)
         }
     }
 
@@ -200,32 +192,64 @@ struct PeopleRow: View {
     }
 }
 
-struct Welcome: View {
-    let text: String; let button: String; var key: KeyEquivalent? = nil; let action: () -> Void
-    var body: some View {
-        VStack(spacing: 14) {
-            Text("No meeting open").font(.title2.weight(.semibold))
-            Text(text).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            if let key {
-                KeyButton(button, keys: "⌘ N", prominent: true, action: action).keyboardShortcut(key).controlSize(.large)
-            } else {
-                Button(button, action: action).buttonStyle(.borderedProminent).controlSize(.large)
-            }
-        }.padding(40).frame(maxWidth: .infinity, maxHeight: .infinity)
+/// One small rounded bar of controls floating over the lower edge of a page.
+extension View {
+    func floatBar<Controls: View>(@ViewBuilder _ controls: () -> Controls) -> some View {
+        overlay(alignment: .bottom) {
+            HStack(spacing: 4) { controls() }
+                .buttonStyle(.borderless).buttonBorderShape(.capsule).controlSize(.large)
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .background(.regularMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(.primary.opacity(0.08)))
+                .shadow(color: .black.opacity(0.16), radius: 12, y: 5)
+                .padding(.bottom, 20)
+        }
     }
 }
 
-/// A button that shows its shortcut, so the keys can be learned by looking.
+/// The meetings, newest first.
+struct Home: View {
+    @EnvironmentObject var core: Core
+    let newMeeting: () -> Void
+    let open: (String) -> Void
+    var body: some View {
+        let hasVault = core.state.phase != "none"
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Meetings").font(.system(size: 28, weight: .bold))
+            Text(hasVault ? "Notes and transcripts stay on this Mac, saved to your vault as Markdown."
+                          : "Choose your Obsidian vault folder to begin. Notes and transcripts stay on this Mac.").foregroundStyle(.secondary)
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(core.state.library ?? []) { m in
+                        Button { open(m.path) } label: {
+                            HStack {
+                                Text(m.title).fontWeight(.medium).lineLimit(1)
+                                Spacer()
+                                Text(m.date).foregroundStyle(.secondary).monospacedDigit()
+                            }
+                            .padding(.horizontal, 12).padding(.vertical, 10).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                    }
+                }.padding(.bottom, 90)
+            }
+        }
+        .frame(maxWidth: 720, maxHeight: .infinity, alignment: .topLeading).padding(.horizontal, 24).padding(.top, 28)
+        .frame(maxWidth: .infinity)
+        .floatBar {
+            Button("Vault folder…") { core.chooseVault() }.help("Choose your Obsidian vault")
+            if hasVault { Button("New meeting", action: newMeeting).buttonStyle(.borderedProminent).keyboardShortcut("n").help("⌘N") }
+        }
+    }
+}
+
 struct KeyButton: View {
     let label: String; let keys: String; var prominent = false; let action: () -> Void
     init(_ label: String, keys: String, prominent: Bool = false, action: @escaping () -> Void) {
         self.label = label; self.keys = keys; self.prominent = prominent; self.action = action
     }
     var body: some View {
-        let content = HStack(spacing: 8) {
-            Text(label)
-            Text(keys).font(.system(.caption, design: .monospaced)).opacity(0.7)
-        }
+        // The shortcut shows when the pointer rests on the button.
+        let content = Text(label).help(keys)
         if prominent { Button(action: action) { content }.buttonStyle(.borderedProminent) }
         else { Button(action: action) { content } }
     }
