@@ -1,4 +1,4 @@
-# Download the speech models the app needs (about 800 MB), once.
+# Download the speech models the app needs (about 900 MB), once.
 param([string]$Dir = "$env:LOCALAPPDATA\NoteTaker\data\models")
 $ErrorActionPreference = "Stop"
 $Base = "https://github.com/k2-fsa/sherpa-onnx/releases/download"

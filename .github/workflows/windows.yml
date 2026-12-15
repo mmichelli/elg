@@ -17,7 +17,7 @@ jobs:
           $env:NOTETAKER_VAULT = $vault
           $env:NOTETAKER_ENGINE = "$PWD\out\notetaker-engine-demo.exe`t--fast"
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          foreach ($screen in "home", "meeting", "transcript", "summary", "saved") {
+          foreach ($screen in "home", "meeting", "transcript", "summary", "saved", "settings") {
             $env:NOTETAKER_SHOW = $screen
             $p = Start-Process -FilePath out\NoteTaker.exe -PassThru
             Start-Sleep -Seconds 14

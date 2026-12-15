@@ -83,6 +83,17 @@ pub fn fetch_models(models: &std::path::Path) -> Option<std::process::Command> {
     Some(c)
 }
 
+/// The microphones and other audio inputs the engine can listen to, by
+/// name.  Empty when the engine is not installed next to the app.
+pub fn inputs() -> Vec<String> {
+    let Some(engine) = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join(if cfg!(windows) { "notetaker-engine.exe" } else { "notetaker-engine" }))) else { return vec![] };
+    let Ok(out) = std::process::Command::new(engine).arg("--devices").stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output() else { return vec![] };
+    let mut names: Vec<String> = String::from_utf8_lossy(&out.stdout).lines().filter_map(|l| l.strip_prefix("input")).map(|n| n.trim().to_string())
+        .filter(|n| !n.is_empty() && !n.to_lowercase().starts_with("monitor of")).collect();
+    names.dedup();
+    names
+}
+
 /// How the transcriber is set up.  One file, `transcriber.json` in the app's
 /// data folder, the same on every platform:
 ///
@@ -136,6 +147,11 @@ impl Transcriber {
                 t
             }
         }
+    }
+    /// Keep the settings; they are used from the next time a recording starts.
+    pub fn save(&self, data_dir: &std::path::Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(data_dir)?;
+        crate::write_atomic(&data_dir.join("transcriber.json"), &serde_json::to_vec_pretty(&self.clone().cleaned()).expect("settings serialise"))
     }
     fn cleaned(mut self) -> Self {
         self.languages = self.languages.iter().map(|l| l.trim().to_lowercase()).filter(|l| l.len() == 2 && l.chars().all(|c| c.is_ascii_lowercase())).collect();

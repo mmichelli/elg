@@ -98,6 +98,7 @@ public sealed partial class MainWindow : Window
 
         // Shortcuts work wherever the focus is.
         Accelerator(VirtualKey.N, VirtualKeyModifiers.Control, NewMeeting);
+        Accelerator((VirtualKey)188, VirtualKeyModifiers.Control, Settings);   // Ctrl ,
         Accelerator(VirtualKey.M, VirtualKeyModifiers.Control, ShowSummary);
         Accelerator(VirtualKey.T, VirtualKeyModifiers.Control, () => { if (screen == "meeting") ToggleTranscript(); });
         Accelerator(VirtualKey.L, VirtualKeyModifiers.Control, () => _ = Lookup(load: true));
@@ -131,6 +132,7 @@ public sealed partial class MainWindow : Window
                 if (demo == 2 && want is "meeting" or "transcript" or "summary") core.Send("add_people", new JsonObject { ["name"] = "Anna, Tomas" });
                 if (demo == 5 && want == "summary") { screen = "summary"; Render(); }
                 if (demo == 5 && want == "transcript") ToggleTranscript();
+                if (demo == 2 && want == "settings") Settings();
             }
             if (core.Phase == "recording") core.Send("state");
             if (core.Phase == "stopped" && countdown > 0)
@@ -315,11 +317,11 @@ public sealed partial class MainWindow : Window
         else if (view == "home" && core.State["has_engine"]?.GetValue<bool>() != true && core.State["can_get_models"]?.GetValue<bool>() == true)
         {
             var busy = core.Text("models") == "downloading";
-            var get = Plain(busy ? "Downloading speech models…" : "Get speech models", "Download the models that write the transcript (about 800 MB, once). Without them a meeting is notes only.", () => core.Send("get_models"));
+            var get = Plain(busy ? "Downloading speech models…" : "Get speech models", "Download the models that write the transcript (about 900 MB, once). Without them a meeting is notes only.", () => core.Send("get_models"));
             get.IsEnabled = !busy;
-            footer.Content = FloatBar(Plain("Vault folder…", "Choose your Obsidian vault", ChooseVault), get, Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "Ctrl N", NewMeeting, accent: true));
+            footer.Content = FloatBar(Plain("Settings", "Vault, languages, microphone, remembered voices (Ctrl ,)", () => Settings()), get, Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "Ctrl N", NewMeeting, accent: true));
         }
-        else if (view == "home") footer.Content = FloatBar(Plain("Vault folder…", "Choose your Obsidian vault", ChooseVault), Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "Ctrl N", NewMeeting, accent: true));
+        else if (view == "home") footer.Content = FloatBar(Plain("Settings", "Vault, languages, microphone, remembered voices (Ctrl ,)", () => Settings()), Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "Ctrl N", NewMeeting, accent: true));
         else footer.Content = FloatBar(Plain("Choose vault folder…", "", ChooseVault, accent: true));
     }
 
@@ -550,7 +552,7 @@ public sealed partial class MainWindow : Window
         p.Children.Add(PageTitle("Summary"));
         p.Children.Add(Quiet(upto == 0 ? "Nothing has been transcribed yet." : $"What was said up to {until}. Press × on a line to leave it out of the saved note."));
         var markdown = new System.Text.StringBuilder();
-        foreach (var (key, name) in new[] { ("decisions", "Decisions"), ("actions", "Action items"), ("questions", "Open questions") })
+        foreach (var (key, name) in new[] { ("points", "Key points"), ("decisions", "Decisions"), ("actions", "Action items"), ("questions", "Open questions") })
         {
             var lines = s?[key]?.AsArray() ?? new JsonArray();
             if (lines.Count == 0) continue;
@@ -606,6 +608,83 @@ public sealed partial class MainWindow : Window
         Grid.SetRow(where, 1); g.Children.Add(where);
         Detach(savedText); Grid.SetRow(savedText, 2); g.Children.Add(savedText);
         return Column(g, 760);
+    }
+
+    // Settings: where the vault is, how meetings are transcribed, and the voices the app remembers.
+    private void Settings()
+    {
+        core.Send("settings", null, reply => _ = ShowSettings(reply["result"]));
+    }
+    private async Task ShowSettings(JsonNode? got)
+    {
+        if (Root.XamlRoot is null) return;
+        var t = got?["transcriber"];
+        string Str(string key) => t?[key]?.GetValue<string>() ?? "";
+        bool Flag(string key, bool otherwise) => t?[key]?.GetValue<bool>() ?? otherwise;
+        var panel = new StackPanel { Spacing = 10, Width = 440 };
+        TextBlock Head(string text) => new() { Text = text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 0) };
+        TextBlock Small(string text) => new() { Text = text, FontSize = 12, Opacity = 0.65, TextWrapping = TextWrapping.Wrap };
+        ToggleSwitch Switch(string title, string about, bool on)
+        {
+            var sw = new ToggleSwitch { Header = title, IsOn = on, OnContent = about, OffContent = about };
+            panel.Children.Add(sw);
+            return sw;
+        }
+
+        panel.Children.Add(Head("Vault"));
+        panel.Children.Add(Small(core.Text("vault")));
+        var change = false;
+        var changeBtn = new Button { Content = "Change…" };
+        panel.Children.Add(changeBtn);
+
+        panel.Children.Add(Head("Transcription"));
+        panel.Children.Add(Small("Used from the next time a recording starts."));
+        var languages = new TextBox { Header = "Languages spoken", PlaceholderText = "e.g. en, no (empty for any)",
+            Text = string.Join(", ", (t?["languages"]?.AsArray() ?? new JsonArray()).Select(x => x!.GetValue<string>())) };
+        panel.Children.Add(languages);
+        var names = new List<string> { "System default" };
+        names.AddRange((got?["inputs"]?.AsArray() ?? new JsonArray()).Select(x => x!.GetValue<string>()));
+        var mic = Str("microphone");
+        if (mic.Length > 0 && !names.Contains(mic)) names.Add(mic);
+        var microphone = new ComboBox { Header = "Microphone", ItemsSource = names, SelectedIndex = mic.Length == 0 ? 0 : names.IndexOf(mic), HorizontalAlignment = HorizontalAlignment.Stretch };
+        panel.Children.Add(microphone);
+        var listen = Switch("Transcribe the other people", "Listens to what the computer plays", Str("system_audio") != "off");
+        var apart = Switch("Tell the other speakers apart", "By voice; turn off for one-to-one calls", Flag("tell_speakers_apart", true));
+        var echo = Switch("Cancel echo", "Keeps the others' voices out of your own lines on loudspeakers", Flag("echo_cancelling", true));
+        var noise = Switch("Remove background noise", "Rarely needed", Flag("noise_removal", false));
+
+        panel.Children.Add(Head("Voices the app remembers"));
+        panel.Children.Add(Small("People you have named are recognised in later meetings. What is kept is a list of numbers describing the voice, not audio."));
+        var known = (core.State["known_voices"]?.AsArray() ?? new JsonArray()).Select(x => x!.GetValue<string>()).ToList();
+        if (known.Count == 0) panel.Children.Add(Small("Nobody yet. Name a speaker in a meeting and their voice is remembered."));
+        foreach (var name in known)
+        {
+            var row = new Grid();
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.Children.Add(new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center });
+            var forget = new Button { Content = "Forget" };
+            forget.Click += (_, _) => { core.Send("forget_voice", new JsonObject { ["name"] = name }); panel.Children.Remove(row); };
+            Grid.SetColumn(forget, 1); row.Children.Add(forget);
+            panel.Children.Add(row);
+        }
+
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Settings", Content = new ScrollViewer { Content = panel, MaxHeight = 520, Padding = new Thickness(0, 0, 16, 0) },
+            PrimaryButtonText = "Done", DefaultButton = ContentDialogButton.Primary };
+        changeBtn.Click += (_, _) => { change = true; dialog.Hide(); };
+        try { await dialog.ShowAsync(); } catch (Exception) { return; }
+        var langs = new JsonArray();
+        foreach (var l in languages.Text.Split(new[] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries)) langs.Add(l.Trim().ToLowerInvariant());
+        var keptSystem = Str("system_audio") == "off" ? "" : Str("system_audio");
+        var settings = new JsonObject
+        {
+            ["languages"] = langs, ["model"] = Str("model"),
+            ["microphone"] = microphone.SelectedIndex <= 0 ? "" : names[microphone.SelectedIndex],
+            ["system_audio"] = listen.IsOn ? keptSystem : "off",
+            ["tell_speakers_apart"] = apart.IsOn, ["echo_cancelling"] = echo.IsOn, ["noise_removal"] = noise.IsOn,
+        };
+        core.Send("set_settings", new JsonObject { ["text"] = settings.ToJsonString() });
+        if (change) ChooseVault();
     }
 
     private async Task Tell(string message)

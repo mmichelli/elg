@@ -25,8 +25,12 @@ fn cosine(a: &HashMap<&str, f32>, b: &HashMap<&str, f32>) -> f32 {
 /// Indexes of the segments that make up the summary, in meeting order.
 /// Dropped lines and lines already listed as a decision, action item or
 /// question are left out.
-pub fn key_points(m: &Meeting) -> Vec<usize> {
-    let lines: Vec<(usize, Vec<String>)> = m.segments.iter().enumerate()
+pub fn key_points(m: &Meeting) -> Vec<usize> { key_points_upto(m, m.segments.len()) }
+
+/// The same, looking only at the first `upto` segments: the summary asked
+/// for while the meeting is still going.
+pub fn key_points_upto(m: &Meeting, upto: usize) -> Vec<usize> {
+    let lines: Vec<(usize, Vec<String>)> = m.segments.iter().enumerate().take(upto)
         .filter(|(_, s)| s.keep && s.kind == Kind::Other)
         .map(|(i, s)| (i, words(&s.text))).filter(|(_, w)| w.len() >= 5).collect();
     if lines.len() < 4 { return vec![] }                       // too short to need a summary

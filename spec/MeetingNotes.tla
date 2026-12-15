@@ -296,6 +296,18 @@ FollowUp(m) ==
     /\ people' = library[m].people
     /\ UNCHANGED <<audio, transcript, library, vault, index, known, volatile, sent>>
 
+\* Bring another earlier meeting into the one that is open (a meeting can
+\* follow several): its decisions and action items go after the notes
+\* already there, and its people join the list.
+BringIn(m) ==
+    /\ On("followup")
+    /\ phase # "idle"
+    /\ m \in 1..Len(library)
+    /\ Len(notes) + Len(Carry(m)) <= MaxNotes
+    /\ notes' = notes \o Carry(m)
+    /\ people' = people \cup library[m].people
+    /\ UNCHANGED <<phase, audio, transcript, library, vault, index, known, volatile, sent>>
+
 \* Open or close the transcript panel.
 TogglePanel ==
     /\ On("transcript")
@@ -477,10 +489,11 @@ UserLibEdits == \E m \in 1..MaxMeetings :
 UserPeople   == \E p \in Remote : AddPerson(p) \/ RemovePerson(p)
 UserForgets  == \E p \in Remote : ForgetVoice(p)
 FollowUps    == \E m \in 1..MaxMeetings : FollowUp(m)
+BringIns     == \E m \in 1..MaxMeetings : BringIn(m)
 UserEdits    == \E n \in NoteIds, t \in Topics \cup {NoNote} : EditVault(n, t)
 
 Next ==
-    \/ UserPeople \/ UserForgets \/ FollowUps \/ TogglePanel
+    \/ UserPeople \/ UserForgets \/ FollowUps \/ BringIns \/ TogglePanel
     \/ Start \/ Stop \/ Resume \/ UserDrops \/ UserNotes \/ UserRelabels \/ UserLibEdits \/ UserEdits
     \/ \E q \in Topics : KeyPress(q)
     \/ AskSummary \/ Crash
@@ -594,7 +607,7 @@ KeepIsUsers ==
         \A i \in 1..Len(transcript) : transcript'[i].keep = transcript[i].keep ]_vars
 
 \* (6) Only the user changes the notepad.
-NotesAreUsers == [][notes' # notes => UserNotes \/ FollowUps \/ Save]_vars
+NotesAreUsers == [][notes' # notes => UserNotes \/ FollowUps \/ BringIns \/ Save]_vars
 
 \* (6) A loaded line is an exact copy of its note as the vault held it at
 \* that moment (the vault itself, not the possibly stale index).
@@ -652,7 +665,7 @@ SummaryCoversRequest ==
 \* recognised a voice it remembers.  A voice nobody named never does.
 PeopleAreNamed ==
     [][ \A p \in people' \ people :
-          UserPeople \/ UserRelabels \/ FollowUps \/ p \in known ]_vars
+          UserPeople \/ UserRelabels \/ FollowUps \/ BringIns \/ p \in known ]_vars
 
 \* (11) The app remembers a voice only when the user names it, and
 \* forgets one only when the user says so.
@@ -685,6 +698,20 @@ FollowUpIsACopy ==
                       /\ \E j \in 1..Len(library[m].transcript) :
                             LET l == library[m].transcript[j] IN
                               l.keep /\ l.kind # Other /\ l.topic = notes'[i].topic ]_vars
+
+\* (12) Bringing an earlier meeting into an open one only adds.  The
+\* notes already written stay as they are, what is added are copies of
+\* lines that meeting kept as decisions, and nobody leaves the list.
+BringInIsACopy ==
+    [][ BringIns =>
+          \E m \in 1..Len(library) :
+            /\ people \subseteq people' /\ people' \ people \subseteq library[m].people
+            /\ Len(notes') >= Len(notes) /\ SubSeq(notes', 1, Len(notes)) = notes
+            /\ \A i \in (Len(notes) + 1)..Len(notes') :
+                  /\ notes'[i].src = Carried
+                  /\ \E j \in 1..Len(library[m].transcript) :
+                        LET l == library[m].transcript[j] IN
+                          l.keep /\ l.kind # Other /\ l.topic = notes'[i].topic ]_vars
 
 \* (13) Opening or closing the transcript panel changes nothing else.  It
 \* closes by itself only when the meeting is saved or the app restarts.

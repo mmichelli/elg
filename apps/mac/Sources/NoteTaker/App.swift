@@ -25,6 +25,7 @@ struct ContentView: View {
     @State private var showTranscript = false
     @State private var person: String?
     @State private var demo = 0
+    @State private var settings = false
     @State private var clock = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var phase: String { core.state.phase }
@@ -49,6 +50,7 @@ struct ContentView: View {
         .sheet(item: $lookup) { mode in
             LookupView(mode: mode) { text in notes += (notes.isEmpty || notes.hasSuffix("\n") ? "" : "\n") + text }
         }
+        .sheet(isPresented: $settings) { SettingsView() }
         .alert("Note Taker", isPresented: Binding(get: { core.message != nil }, set: { if !$0 { core.message = nil } })) {
             Button("OK") { core.message = nil }
         } message: { Text(core.message ?? "") }
@@ -72,9 +74,10 @@ struct ContentView: View {
                 demo += 1
                 if demo == 1 {
                     if want == "saved", let m = core.state.library?.first { screen = .saved(m.path) }
+                    if want == "settings" { settings = true }
                     if ["meeting", "transcript", "summary"].contains(want) { start() }
                 }
-                if demo == 2, want != "home", want != "saved" { core.send("add_people", ["name": "Anna, Tomas"]) }
+                if demo == 2, ["meeting", "transcript", "summary"].contains(want) { core.send("add_people", ["name": "Anna, Tomas"]) }
                 if demo == 5 {
                     if want == "summary" { screen = .summary }
                     if want == "transcript" { showTranscript = true }
@@ -90,13 +93,13 @@ struct ContentView: View {
 
     @ViewBuilder var detail: some View {
         if phase == "none" {
-            Home(person: $person, newMeeting: start, follow: follow) { screen = .saved($0) }
+            Home(person: $person, newMeeting: start, follow: follow, settings: { settings = true }) { screen = .saved($0) }
         } else if case .saved(let path) = screen {
             SavedView(path: path,
                       followUp: { core.send("follow_up", ["path": path]) { r in if r.ok == true { screen = .meeting } } },
                       showPerson: { person = $0; screen = .meeting }).id(path)
         } else if !open {
-            Home(person: $person, newMeeting: start, follow: follow) { screen = .saved($0) }
+            Home(person: $person, newMeeting: start, follow: follow, settings: { settings = true }) { screen = .saved($0) }
         } else if screen == .summary {
             SummaryView(back: { screen = .meeting })
         } else {
@@ -272,6 +275,7 @@ struct Home: View {
     @Binding var person: String?
     let newMeeting: () -> Void
     let follow: ([String]) -> Void
+    let settings: () -> Void
     let open: (String) -> Void
     /// Earlier meetings ticked for the next one to follow.
     @State private var picked: [String] = []
@@ -322,11 +326,12 @@ struct Home: View {
         .frame(maxWidth: 720, maxHeight: .infinity, alignment: .topLeading).padding(.horizontal, 24).padding(.top, 28)
         .frame(maxWidth: .infinity)
         .floatBar {
-            Button("Vault folder…") { core.chooseVault() }.help("Choose your Obsidian vault")
+            if !hasVault { Button("Vault folder…") { core.chooseVault() }.help("Choose your Obsidian vault") }
+            Button("Settings", action: settings).keyboardShortcut(",").help("Vault, languages, microphone, remembered voices (⌘,)")
             if hasVault && core.state.has_engine != true && core.state.can_get_models == true {
                 let busy = core.state.models == "downloading"
                 Button(busy ? "Downloading speech models…" : "Get speech models") { core.send("get_models") }.disabled(busy)
-                    .help("Download the models that write the transcript (about 800 MB, once). Without them a meeting is notes only.")
+                    .help("Download the models that write the transcript (about 900 MB, once). Without them a meeting is notes only.")
             }
             if hasVault {
                 Button(picked.isEmpty ? "New meeting" : "New meeting · follows \(picked.count)") {

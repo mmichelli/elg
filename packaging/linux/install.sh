@@ -13,4 +13,4 @@ install -m644 "$HERE/notetaker.svg" "$DATA/icons/hicolor/scalable/apps/com.githu
 sed "s|^Exec=.*|Exec=$LIB/notetaker|" "$HERE/notetaker.desktop" > "$DATA/applications/com.github.mmichelli.NoteTaker.desktop"
 command -v update-desktop-database >/dev/null && update-desktop-database "$DATA/applications" 2>/dev/null || true
 echo "Installed. Start Note Taker from your applications, or run: $HOME/.local/bin/notetaker"
-echo "The first time, press \"Get speech models\" in the app (about 800 MB, once)."
+echo "The first time, press \"Get speech models\" in the app (about 900 MB, once)."

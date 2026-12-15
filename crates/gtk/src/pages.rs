@@ -93,9 +93,10 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     home_page.append(&gtk::ScrolledWindow::builder().child(&home_list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     let start = pill("New meeting", "Ctrl N"); start.set_action_name(Some("win.new")); start.remove_css_class("flat"); start.add_css_class("suggested-action");
     let vault_btn = pill("Vault folder…", "Choose your Obsidian vault"); vault_btn.set_action_name(Some("win.vault"));
-    let models_btn = pill("Get speech models", "Download the models that write the transcript (about 800 MB, once). Without them a meeting is notes only.");
+    let models_btn = pill("Get speech models", "Download the models that write the transcript (about 900 MB, once). Without them a meeting is notes only.");
     models_btn.set_action_name(Some("win.models"));
-    let home = floating(&column(&home_page, 720), &[&vault_btn, &models_btn, &start]);
+    let settings_btn = pill("Settings", "Vault, languages, microphone, remembered voices (Ctrl ,)"); settings_btn.set_action_name(Some("win.settings"));
+    let home = floating(&column(&home_page, 720), &[&vault_btn, &settings_btn, &models_btn, &start]);
 
     // --- meeting: title, people, notepad; one small floating bar for the controls ---
     title.add_css_class("doc-title");
@@ -190,7 +191,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     crate::markdown::attach(&saved_text);
     let ui = Rc::new(Ui {
         win, toasts, split, stack, title, status, sidebar, vault_label, notes, loaded_from, footer, stopped_text, people, people_text, add_label, people_key: RefCell::new(String::new()),
-        summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, home_people, saved_people, home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), models_job: RefCell::new(None),
+        summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, home_people, saved_people, home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None),
         store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), config: RefCell::new(load_config()),
         engine: RefCell::new(None), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
         countdown: Cell::new(0), countdown_timer: RefCell::new(None), summary_upto: Cell::new(0),
@@ -306,6 +307,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     let downloading = ui.models_job.borrow().is_some();
     let missing = ui.config.borrow().engine.is_none() && notetaker_core::engine::fetch_models(&glib::user_data_dir().join("notetaker").join("models")).is_some();
     ui.models_btn.set_visible(missing || downloading);
+    ui.vault_btn.set_visible(ui.store.borrow().is_none());
     ui.models_btn.set_sensitive(!downloading);
     ui.models_btn.set_label(if downloading { "Downloading speech models…" } else { "Get speech models" });
     if let Some(p) = ui.home_person.borrow().as_ref() { ui.home_text.set_text(&format!("Meetings with {p}. Click the name again to see all.")) }
@@ -371,8 +373,9 @@ pub fn show_summary(ui: &Rc<Ui>, extend: bool) {
         format!("What was said up to {}. Press \u{00d7} on a line to leave it out of the saved note.", clock(until)) };
     b.append(&gtk::Label::builder().label(intro).xalign(0.0).wrap(true).css_classes(["dim-label"]).build());
     let lines = m.summary(upto);
-    for (kind, name) in [(Kind::Decision, "Decisions"), (Kind::Action, "Action items"), (Kind::Question, "Open questions")] {
-        let mine: Vec<usize> = lines.iter().copied().filter(|&i| m.segments[i].kind == kind).collect();
+    let points = notetaker_core::summarize::key_points_upto(m, upto);
+    for (kind, name) in [(Kind::Other, "Key points"), (Kind::Decision, "Decisions"), (Kind::Action, "Action items"), (Kind::Question, "Open questions")] {
+        let mine: Vec<usize> = if kind == Kind::Other { points.clone() } else { lines.iter().copied().filter(|&i| m.segments[i].kind == kind).collect() };
         if mine.is_empty() { continue }
         let h = gtk::Label::builder().label(name).xalign(0.0).css_classes(["section"]).margin_top(18).build();
         b.append(&h);
@@ -395,7 +398,7 @@ pub fn show_summary(ui: &Rc<Ui>, extend: bool) {
             b.append(&row);
         }
     }
-    if upto > 0 && lines.is_empty() { b.append(&gtk::Label::builder().label("No decisions, action items or questions so far.").xalign(0.0).css_classes(["dim-label"]).build()) }
+    if upto > 0 && lines.is_empty() && points.is_empty() { b.append(&gtk::Label::builder().label("Nothing to summarise yet: no decisions, action items or questions, and too little said for key points.").xalign(0.0).css_classes(["dim-label"]).build()) }
     ui.summary_more.set_label(&format!("Add what was said since {}", clock(until)));
     ui.summary_more.set_sensitive(m.segments.len() > upto);
     drop(guard);

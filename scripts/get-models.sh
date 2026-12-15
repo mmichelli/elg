@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Download the speech models the app needs (about 800 MB), once.
+# Download the speech models the app needs (about 900 MB), once.
 # They are stored where the app looks for them; pass a folder to override.
 set -euo pipefail
 case "$(uname -s)" in

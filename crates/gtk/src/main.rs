@@ -3,6 +3,7 @@
 mod markdown;
 mod lookup;
 mod pages;
+mod settings;
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
@@ -63,6 +64,7 @@ pub struct Ui {
     pub transcript_key: RefCell<String>,
     pub load_btn: gtk::Button,
     pub models_btn: gtk::Button,
+    pub vault_btn: gtk::Button,
     /// The download of the speech models, while it runs.
     pub models_job: RefCell<Option<Child>>,
     pub store: RefCell<Option<Store>>,
@@ -364,6 +366,7 @@ fn main() -> glib::ExitCode {
         gtk::Window::set_default_icon_name("com.github.mmichelli.NoteTaker");
         add("vault", &[], |u| u.choose_vault());
         add("models", &[], |u| u.get_models());
+        add("settings", &["<Ctrl>comma"], settings::open);
         add("transcript", &["<Ctrl>t"], |u| { u.transcript_rev.set_reveal_child(!u.transcript_rev.reveals_child()); pages::fill_transcript(u) });
         add("sidebar", &["F9"], |u| u.split.set_show_sidebar(!u.split.shows_sidebar()));
 

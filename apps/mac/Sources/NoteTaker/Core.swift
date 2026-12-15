@@ -10,7 +10,7 @@ struct Seg: Decodable, Identifiable {
 }
 struct SummaryState: Decodable {
     let upto: Int; let until: String; let more: Bool
-    let decisions: [Seg]; let actions: [Seg]; let questions: [Seg]
+    let points: [Seg]?; let decisions: [Seg]; let actions: [Seg]; let questions: [Seg]
 }
 struct SavedMeeting: Decodable, Identifiable, Hashable {
     let path: String; let title: String; let date: String; var people: [String]?
@@ -40,7 +40,7 @@ struct Hit: Decodable, Identifiable {
     let path: String; let title: String; let folder: String; let excerpt: String; let modified: Double
     var id: String { path }
 }
-struct ReplyResult: Decodable { var hits: [Hit]?; var text: String?; var saved: String?; var renamed: Int? }
+struct ReplyResult: Decodable { var hits: [Hit]?; var text: String?; var saved: String?; var renamed: Int?; var transcriber: Transcriber?; var inputs: [String]? }
 struct Reply: Decodable {
     var id: Int?; var ok: Bool?; var error: String?; var event: String?; var state: AppState?; var result: ReplyResult?
 }

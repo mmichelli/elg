@@ -8,6 +8,25 @@ summary on demand, and fast lookup in an Obsidian vault.
   `./mutants.py /path/to/tla2tools.jar` to confirm every deliberate break is caught.
 - `design/` – UI design screens (light and dark) as HTML artboards.
 
+## Installing
+
+Every push builds an installer for each platform (GitHub Actions, the
+"Artifacts" of each run); pushing a `v*` tag attaches them to a release.
+
+- **Arch Linux** – `cd packaging/arch && makepkg -si`
+- **Other Linux** – unpack `notetaker-linux-x86_64.tar.gz` and run
+  `./install.sh` (installs for your user, no root; needs GTK 4 and libadwaita).
+- **Mac** – open `NoteTaker.dmg` and drag the app to Applications. The app is
+  not signed with an Apple developer certificate, so the first time
+  right-click it and choose Open. macOS 14.6 or later; it asks once for the
+  microphone and once to record what the computer plays.
+- **Windows** – run `NoteTaker-Setup.exe` (per-user, no administrator rights).
+  It is not code-signed, so SmartScreen asks you to confirm.
+
+The first start asks for your Obsidian vault folder. Then press
+**Get speech models** on the home screen (about 900 MB, once). Until they are
+there, a meeting is notes only.
+
 ## Building the Linux app
 
 Needs Rust, GTK 4.12+ and libadwaita 1.5+ (`pacman -S gtk4 libadwaita` on Arch,
@@ -19,7 +38,10 @@ The first start asks for your Obsidian vault folder.
 
 ### Transcription
 
-The speech models are not bundled (about 800 MB). Download them once:
+The speech models are not bundled (about 900 MB). **Get speech models** on
+the home screen downloads them, from the publishers' releases on GitHub; this
+is the only time the app uses the network, and it sends nothing. The same
+script can be run by hand:
 
     scripts/get-models.sh            # Linux and Mac
     scripts\get-models.ps1           # Windows
@@ -46,7 +68,9 @@ on Mac and `%LOCALAPPDATA%\NoteTaker\data` on Windows.
       "model": "",
       "microphone": "",
       "system_audio": "",
-      "tell_speakers_apart": true
+      "tell_speakers_apart": true,
+      "echo_cancelling": true,
+      "noise_removal": false
     }
 
 - `languages` – the languages spoken in your meetings. Empty means any. With
@@ -63,6 +87,13 @@ on Mac and `%LOCALAPPDATA%\NoteTaker\data` on Windows.
 - `microphone`, `system_audio` – part of a device name; `"off"` for
   `system_audio` transcribes the microphone only.
 - `tell_speakers_apart` – set to `false` for one-to-one calls.
+- `echo_cancelling` – when you listen on loudspeakers, the others' voices
+  reach your microphone too. The app notices this (the microphone gets loud
+  in step with what is played) and then cancels them out, so they are not
+  written down a second time as you. With headphones it does nothing.
+- `noise_removal` – turns down steady background noise on the microphone.
+  Off by default: in our tests the speech model was as accurate or better on
+  the untouched microphone.
 
 ### Who said what
 
@@ -85,6 +116,11 @@ people on a saved meeting are clickable the same way. **Follow-up** on a saved
 meeting starts a new one with the same people already listed and the earlier
 decisions and action items copied into the notes.
 
+A meeting can follow several earlier ones: tick them with **+** on the home
+screen and press **New meeting**, or, during a meeting, load one as a note
+(Ctrl L). Either way only its decisions, action items and people come along,
+never its whole transcript.
+
 During a meeting, **Transcript** (Ctrl T) shows what is being said beside your
 notes. Notes are shown as formatted Markdown while you type.
 
@@ -94,9 +130,11 @@ forget that person.
 
 ### Summary
 
-Every saved meeting gets a short summary. It is made by a built-in summariser
-that picks the most central lines of the transcript and quotes them, so it can
-only say what was said. No language model is involved.
+**Summary** (Ctrl M) can be asked for at any time during the meeting, for
+instance just before hanging up: key points, decisions, action items and open
+questions so far. Every saved meeting gets the same. The key points come from
+a built-in summariser that picks the most central lines of the transcript and
+quotes them, so it can only say what was said. No language model is involved.
 
 - `crates/core` – shared logic for all platforms (meeting state, crash-safe
   storage, vault index, Markdown export). No `unsafe`.
@@ -104,13 +142,13 @@ only say what was said. No language model is involved.
 - `crates/engine` – the transcription engine (helper process; the only part that links C++ model runtimes).
 - `crates/engine-demo` – a scripted stand-in for it.
 - `crates/service` – the core as a helper process, for the Mac and Windows apps.
-- `packaging/arch` – PKGBUILD for Arch Linux.
+- `packaging/` – PKGBUILD for Arch Linux, the Linux tarball installer, the Windows installer script, and the icon.
 
 ## Building the Mac app
 
 Needs Xcode 16+ and Rust, on macOS 14 or later:
 
-    apps/mac/make-app.sh        # produces "target/Note Taker.app"
+    apps/mac/make-app.sh        # produces "target/Note Taker.app" and target/NoteTaker.dmg
 
 ## Building the Windows app
 

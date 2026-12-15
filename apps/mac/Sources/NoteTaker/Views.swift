@@ -87,6 +87,7 @@ struct SummaryView: View {
                 Text("Summary").font(.system(size: 28, weight: .bold))
                 Text((s?.upto ?? 0) == 0 ? "Nothing has been transcribed yet."
                      : "What was said up to \(s?.until ?? ""). Press × on a line to leave it out of the saved note.").foregroundStyle(.secondary)
+                group("Key points", s?.points ?? [])
                 group("Decisions", s?.decisions ?? [])
                 group("Action items", s?.actions ?? [])
                 group("Open questions", s?.questions ?? [])
@@ -118,7 +119,7 @@ struct SummaryView: View {
     func markdown() -> String {
         guard let s = core.state.summary else { return "" }
         var out = ""
-        for (name, lines) in [("Decisions", s.decisions), ("Action items", s.actions), ("Open questions", s.questions)] {
+        for (name, lines) in [("Key points", s.points ?? []), ("Decisions", s.decisions), ("Action items", s.actions), ("Open questions", s.questions)] {
             let kept = lines.filter(\.keep)
             if kept.isEmpty { continue }
             out += "## \(name)\n\n" + kept.map { "- \($0.text) (\($0.speaker), \($0.at))" }.joined(separator: "\n") + "\n\n"

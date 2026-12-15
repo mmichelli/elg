@@ -59,6 +59,7 @@ impl App {
             "segments": (0..m.segments.len()).map(seg).collect::<Vec<_>>(),
             "summary": {"upto": self.summary_upto, "until": clock(m.segments.get(self.summary_upto.wrapping_sub(1)).map_or(0.0, |s| s.at)),
                         "more": m.segments.len() > self.summary_upto,
+                        "points": notetaker_core::summarize::key_points_upto(m, self.summary_upto).into_iter().map(seg).collect::<Vec<_>>(),
                         "decisions": group(Kind::Decision), "actions": group(Kind::Action), "questions": group(Kind::Question)},
             "library": s.library().iter().map(|l| json!({"path": l.path, "title": l.title, "date": l.date, "people": l.people})).collect::<Vec<_>>(),
             "everyone": s.everyone().iter().map(|(name, n)| json!({"name": name, "meetings": n})).collect::<Vec<_>>(),
@@ -112,6 +113,15 @@ impl App {
             return Ok(Value::Null);
         }
         if r.cmd == "get_models" { self.get_models()?; return Ok(Value::Null) }
+        if r.cmd == "settings" {
+            return Ok(json!({"transcriber": notetaker_core::Transcriber::load(&self.data_dir), "inputs": notetaker_core::engine::inputs()}));
+        }
+        if r.cmd == "set_settings" {
+            let t: notetaker_core::Transcriber = serde_json::from_str(&r.text).map_err(|e| format!("Bad settings: {e}"))?;
+            t.save(&self.data_dir).map_err(io)?;
+            self.find_engine();
+            return Ok(Value::Null);
+        }
         let elapsed = self.elapsed();
         let s = self.store.as_mut().ok_or("Choose your vault folder first")?;
         let mut extra = Value::Null;

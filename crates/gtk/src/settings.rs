@@ -1,0 +1,76 @@
+//! Settings: where the vault is, how meetings are transcribed, and the
+//! voices the app remembers.  Changes are kept as they are made and used
+//! from the next time a recording starts.
+use crate::{load_config, Ui};
+use adw::prelude::*;
+use gtk::glib;
+use notetaker_core::Transcriber;
+use std::rc::Rc;
+
+pub fn open(ui: &Rc<Ui>) {
+    let data = glib::user_data_dir().join("notetaker");
+    let now = Transcriber::load(&data);
+    let dialog = adw::PreferencesDialog::builder().title("Settings").build();
+    let page = adw::PreferencesPage::new();
+
+    let group = adw::PreferencesGroup::builder().title("Vault").build();
+    let where_ = ui.store.borrow().as_ref().map(|s| s.vault().display().to_string()).unwrap_or_else(|| "Not chosen yet".into());
+    let vault = adw::ActionRow::builder().title("Obsidian vault folder").subtitle(where_).build();
+    let change = gtk::Button::builder().label("Change…").valign(gtk::Align::Center).css_classes(["flat"]).build();
+    let (u, d) = (ui.clone(), dialog.clone());
+    change.connect_clicked(move |_| { d.close(); u.choose_vault() });
+    vault.add_suffix(&change);
+    group.add(&vault);
+    page.add(&group);
+
+    let group = adw::PreferencesGroup::builder().title("Transcription").description("Used from the next time a recording starts.").build();
+    let languages = adw::EntryRow::builder().title("Languages spoken, e.g. en, no (empty for any)").text(now.languages.join(", ")).show_apply_button(true).build();
+    let mut names = vec!["System default".to_string()];
+    names.extend(notetaker_core::engine::inputs());
+    if !now.microphone.is_empty() && !names.iter().any(|n| n.to_lowercase().contains(&now.microphone.to_lowercase())) { names.push(now.microphone.clone()) }
+    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    let picked = if now.microphone.is_empty() { 0 } else { names.iter().position(|n| n.to_lowercase().contains(&now.microphone.to_lowercase())).unwrap_or(0) };
+    let microphone = adw::ComboRow::builder().title("Microphone").model(&gtk::StringList::new(&refs)).selected(picked as u32).build();
+    let listen = adw::SwitchRow::builder().title("Transcribe the other people").subtitle("Listens to what the computer plays. Off: only your microphone.").active(now.system_audio != "off").build();
+    let apart = adw::SwitchRow::builder().title("Tell the other speakers apart").subtitle("By voice. Turn off for one-to-one calls.").active(now.tell_speakers_apart).build();
+    let echo = adw::SwitchRow::builder().title("Cancel echo").subtitle("On loudspeakers, keeps the others' voices out of your own lines. Does nothing with headphones.").active(now.echo_cancelling).build();
+    let noise = adw::SwitchRow::builder().title("Remove background noise").subtitle("Rarely needed: the speech model copes with noise by itself.").active(now.noise_removal).build();
+    for row in [languages.upcast_ref::<gtk::Widget>(), microphone.upcast_ref(), listen.upcast_ref(), apart.upcast_ref(), echo.upcast_ref(), noise.upcast_ref()] { group.add(row) }
+    page.add(&group);
+
+    let save = {
+        let (ui, data, names) = (ui.clone(), data.clone(), names.clone());
+        let (languages, microphone, listen, apart, echo, noise) = (languages.clone(), microphone.clone(), listen.clone(), apart.clone(), echo.clone(), noise.clone());
+        let kept = now.clone();
+        Rc::new(move || {
+            let t = Transcriber {
+                languages: languages.text().split([',', ' ', ';']).map(|l| l.trim().to_lowercase()).filter(|l| !l.is_empty()).collect(),
+                model: kept.model.clone(),
+                microphone: match microphone.selected() as usize { 0 => String::new(), i => names.get(i).cloned().unwrap_or_default() },
+                system_audio: if !listen.is_active() { "off".into() } else if kept.system_audio == "off" { String::new() } else { kept.system_audio.clone() },
+                tell_speakers_apart: apart.is_active(), echo_cancelling: echo.is_active(), noise_removal: noise.is_active(),
+            };
+            if let Err(e) = t.save(&data) { ui.toast(&format!("Could not save the settings: {e}")); return }
+            if std::env::var_os("NOTETAKER_ENGINE").is_none() { let engine = load_config().engine; ui.config.borrow_mut().engine = engine; }
+        })
+    };
+    let s = save.clone(); languages.connect_apply(move |_| s());
+    let s = save.clone(); microphone.connect_selected_notify(move |_| s());
+    for row in [&listen, &apart, &echo, &noise] { let s = save.clone(); row.connect_active_notify(move |_| s()); }
+
+    let group = adw::PreferencesGroup::builder().title("Voices the app remembers")
+        .description("People you have named are recognised in later meetings. What is kept is a list of numbers describing the voice, not audio.").build();
+    let known = ui.store.borrow().as_ref().map(|s| s.known_voices()).unwrap_or_default();
+    if known.is_empty() { group.add(&adw::ActionRow::builder().title("Nobody yet").subtitle("Name a speaker in a meeting and their voice is remembered.").build()) }
+    for name in known {
+        let row = adw::ActionRow::builder().title(&name).build();
+        let forget = gtk::Button::builder().label("Forget").valign(gtk::Align::Center).css_classes(["flat"]).build();
+        let (u, g, r) = (ui.clone(), group.clone(), row.clone());
+        forget.connect_clicked(move |_| { if u.with(|s| s.forget_voice(&name)).is_some() { g.remove(&r) } });
+        row.add_suffix(&forget);
+        group.add(&row);
+    }
+    page.add(&group);
+    dialog.add(&page);
+    dialog.present(Some(&ui.win));
+}
