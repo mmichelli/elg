@@ -27,9 +27,9 @@ public sealed partial class MainWindow : Window
     private readonly List<string> homePicked = new();
     private string summaryMarkdown = "";
     private string peopleKey = "\u0000";
-    private readonly TextBox title = new() { BorderThickness = new Thickness(0), FontWeight = FontWeights.Bold, FontSize = 28, MinWidth = 240, PlaceholderText = "Meeting title",
+    private readonly TextBox title = new() { BorderThickness = new Thickness(0), FontWeight = FontWeights.SemiBold, FontSize = 28, MinWidth = 240, PlaceholderText = "Meeting title",
         Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), Padding = new Thickness(0), Margin = new Thickness(0, 20, 0, 4) };
-    private readonly TextBlock status = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock status = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, FontSize = 12, Margin = new Thickness(0, 0, 150, 0) };
     private readonly ContentPresenter body = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly ContentPresenter footer = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly MarkdownBox notes = new();
@@ -71,28 +71,41 @@ public sealed partial class MainWindow : Window
         Grid.SetRow(paneFoot, 2); pane.Children.Add(paneFoot);
         split.Pane = pane;
 
-        // --- header ---
-        var header = new Grid { Padding = new Thickness(16, 10, 16, 10), ColumnSpacing = 12 };
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        header.ColumnDefinitions.Add(new ColumnDefinition());
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var toggle = new Button { Content = new SymbolIcon(Symbol.GlobalNavigationButton) }.OnClick(() => split.IsPaneOpen = !split.IsPaneOpen);
+        // --- title bar: the window's own, with the meetings button and the recording status in it ---
+        ExtendsContentIntoTitleBar = true;
+        AppWindow.TitleBar.PreferredHeightOption = Microsoft.UI.Windowing.TitleBarHeightOption.Tall;
+        var bar = new Grid { Height = 48 };
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        bar.ColumnDefinitions.Add(new ColumnDefinition());
+        var toggle = new Button { Content = new FontIcon { Glyph = "\uE700", FontSize = 16 }, Width = 40, Height = 36, Padding = new Thickness(0), Margin = new Thickness(4, 0, 4, 0),
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0) }.OnClick(() => split.IsPaneOpen = !split.IsPaneOpen);
         ToolTipService.SetToolTip(toggle, "Show or hide meetings");
-        header.Children.Add(toggle);
+        bar.Children.Add(toggle);
+        var drag = new Grid { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+        var caption = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+        if (File.Exists(icon)) caption.Children.Add(new Image { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(icon)), Width = 16, Height = 16 });
+        caption.Children.Add(new TextBlock { Text = "Note Taker", FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+        drag.Children.Add(caption);
+        drag.Children.Add(status);
+        Grid.SetColumn(drag, 1); bar.Children.Add(drag);
+        SetTitleBar(drag);
         title.HorizontalAlignment = HorizontalAlignment.Stretch;
-        Grid.SetColumn(status, 2); header.Children.Add(status);
         title.LostFocus += (_, _) => { if (IsOpen && title.Text != core.Text("title")) core.Send("set_title", new JsonObject { ["title"] = title.Text }); };
         title.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) notes.Focus(FocusState.Programmatic); };
 
+        // --- the page: a layer over the window's Mica, commands along its top ---
         var main = new Grid();
         main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         main.RowDefinitions.Add(new RowDefinition());
-        main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        main.Children.Add(header);
+        main.Children.Add(footer);
         Grid.SetRow(body, 1); main.Children.Add(body);
-        Grid.SetRow(footer, 2); main.Children.Add(footer);
-        split.Content = main;
-        Root.Children.Add(split);
+        split.PaneBackground = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        split.Content = new Border { Child = main, CornerRadius = new CornerRadius(8, 0, 0, 0), BorderThickness = new Thickness(1, 1, 0, 0),
+            Background = (Brush)Application.Current.Resources["LayerFillColorDefaultBrush"], BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"] };
+        Root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Root.RowDefinitions.Add(new RowDefinition());
+        Root.Children.Add(bar);
+        Grid.SetRow(split, 1); Root.Children.Add(split);
 
         notes.Edited += () => { if (!loading && IsOpen) core.Send("set_notes", new JsonObject { ["text"] = notes.Text }); };
         savedText.Edited += () => { if (!loading && savedPath is not null) core.Send("write_saved", new JsonObject { ["path"] = savedPath, ["text"] = savedText.Text }); };
@@ -253,7 +266,7 @@ public sealed partial class MainWindow : Window
         if (title.FocusState == FocusState.Unfocused && title.Text != wanted) title.Text = wanted;
         status.Foreground = (Brush)Application.Current.Resources[phase == "recording" ? "SystemFillColorCriticalBrush" : "TextFillColorSecondaryBrush"];
         status.Text = view is not ("meeting" or "summary") ? "" : phase == "recording"
-            ? $"● Recording {core.Text("elapsed")}" + (core.State["has_engine"]?.GetValue<bool>() == true ? "" : " · notes only (speech models not installed)")
+            ? $"●  Recording {core.Text("elapsed")}" + (core.State["has_engine"]?.GetValue<bool>() == true ? "" : " · notes only (speech models not installed)")
             : $"Stopped at {core.Text("elapsed")}";
 
         // pane
@@ -327,7 +340,7 @@ public sealed partial class MainWindow : Window
         else footer.Content = FloatBar(Plain("Choose vault folder…", "", ChooseVault, accent: true));
     }
 
-    private static TextBlock PageTitle(string text) => new() { Text = text, FontSize = 28, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis };
+    private static TextBlock PageTitle(string text) => new() { Text = text, FontSize = 28, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
     private static TextBlock Quiet(string text) => new() { Text = text, Opacity = 0.65, TextWrapping = TextWrapping.Wrap };
 
     // Show the meetings list, for one person or (null) everyone.
@@ -339,7 +352,7 @@ public sealed partial class MainWindow : Window
     // The meetings, newest first.
     private FrameworkElement HomePage(string text)
     {
-        var p = new StackPanel { Spacing = 10 };
+        var p = new StackPanel { Spacing = 6 };
         p.Children.Add(PageTitle("Meetings"));
         p.Children.Add(Quiet(homePerson is null ? text : $"Meetings with {homePerson}. Click the name again to see all."));
         // Everyone met so far: click a person to see only their meetings.
@@ -351,7 +364,7 @@ public sealed partial class MainWindow : Window
             if (homePerson == name) { b.Background = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"]; b.Foreground = (Brush)Application.Current.Resources["TextOnAccentFillColorPrimaryBrush"]; }
             everyone.Children.Add(b);
         }
-        p.Children.Add(new ScrollViewer { Content = everyone, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Auto });
+        p.Children.Add(new ScrollViewer { Content = everyone, Margin = new Thickness(0, 6, 0, 10), HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Auto });
         foreach (var m in core.State["library"]?.AsArray() ?? new JsonArray())
         {
             var path = m!["path"]!.GetValue<string>();
@@ -361,11 +374,11 @@ public sealed partial class MainWindow : Window
             row.ColumnDefinitions.Add(new ColumnDefinition());
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var name2 = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+            var name2 = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
             name2.Children.Add(new TextBlock { Text = m["title"]!.GetValue<string>(), FontWeight = FontWeights.Medium, TextTrimming = TextTrimming.CharacterEllipsis });
             name2.Children.Add(new TextBlock { Text = string.Join(", ", who), Opacity = 0.65, TextTrimming = TextTrimming.CharacterEllipsis });
             row.Children.Add(name2);
-            var date = new TextBlock { Text = m["date"]!.GetValue<string>(), Opacity = 0.65 };
+            var date = new TextBlock { Text = m["date"]!.GetValue<string>(), Opacity = 0.65, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(date, 1); row.Children.Add(date);
             // Tick earlier meetings for the next one to follow.
             var on = homePicked.Contains(path);
@@ -373,15 +386,16 @@ public sealed partial class MainWindow : Window
             tick.Margin = new Thickness(12, 0, 0, 0);
             ToolTipService.SetToolTip(tick, on ? "The next meeting follows this one. Click to undo." : "Have the next meeting follow this one");
             Grid.SetColumn(tick, 2); row.Children.Add(tick);
-            p.Children.Add(new Button { Content = row, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(12, 10, 12, 10),
-                CornerRadius = new CornerRadius(10), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0) }.OnClick(() => OpenSaved(path)));
+            p.Children.Add(new Button { Content = row, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(16, 12, 12, 12),
+                CornerRadius = new CornerRadius(4), Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
+                BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"], BorderThickness = new Thickness(1) }.OnClick(() => OpenSaved(path)));
         }
         return new ScrollViewer { Content = Column(p, 760) };
     }
 
     private static Button MeetingRow(string name, string sub, Action open)
     {
-        var p = new StackPanel();
+        var p = new StackPanel { Padding = new Thickness(4, 2, 4, 2) };
         p.Children.Add(new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis });
         p.Children.Add(new TextBlock { Text = sub, FontSize = 12, Opacity = 0.7 });
         return new Button { Content = p, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
@@ -431,7 +445,7 @@ public sealed partial class MainWindow : Window
             var keep = x!["keep"]!.GetValue<bool>();
             var line = new StackPanel { Spacing = 2 };
             var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            head.Children.Add(new TextBlock { Text = x["speaker"]!.GetValue<string>(), FontWeight = FontWeights.Bold, FontSize = 13 });
+            head.Children.Add(new TextBlock { Text = x["speaker"]!.GetValue<string>(), FontWeight = FontWeights.SemiBold, FontSize = 13 });
             head.Children.Add(new TextBlock { Text = x["at"]!.GetValue<string>(), FontSize = 12, Opacity = 0.65, VerticalAlignment = VerticalAlignment.Center });
             line.Children.Add(head);
             line.Children.Add(new TextBlock { Text = x["text"]!.GetValue<string>(), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true,
@@ -507,26 +521,43 @@ public sealed partial class MainWindow : Window
         people.Children.Add(add);
     }
 
-    private static Button Pill(string text, Action run) =>
-        new Button { Content = text, CornerRadius = new CornerRadius(16), Padding = new Thickness(12, 4, 12, 5), BorderThickness = new Thickness(0) }.OnClick(run);
+    // A standard button; "+" and "✓" are drawn with the system's icons.
+    private static Button Pill(string text, Action run)
+    {
+        object content = text switch { "+" => new FontIcon { Glyph = "\uE710", FontSize = 12 }, "✓" => new FontIcon { Glyph = "\uE73E", FontSize = 12 }, _ => text };
+        return new Button { Content = content, Padding = new Thickness(11, 5, 11, 6) }.OnClick(run);
+    }
 
-    // The controls: one small rounded bar, centred under the notes.
+    // The page's commands, along its top edge like a command bar: icon and label, the main one in the accent colour.
     private FrameworkElement FloatBar(params UIElement[] items)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right };
         foreach (var item in items) row.Children.Add(item);
-        return new Border
-        {
-            Child = row, CornerRadius = new CornerRadius(24), Padding = new Thickness(6), Margin = new Thickness(0, 6, 0, 18), HorizontalAlignment = HorizontalAlignment.Center,
-            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
-            BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"], BorderThickness = new Thickness(1),
-        };
+        return new Border { Child = row, Padding = new Thickness(12, 8, 12, 8), BorderThickness = new Thickness(0, 0, 0, 1),
+            BorderBrush = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"] };
     }
+
+    private static readonly (string, string)[] Glyphs =
+    {
+        ("Settings", "\uE713"), ("New meeting", "\uE710"), ("Get speech", "\uE896"), ("Downloading", "\uE896"), ("Download", "\uE896"), ("Choose vault", "\uE8B7"),
+        ("Look up", "\uE721"), ("Transcript", "\uE8BD"), ("Summary", "\uE8FD"), ("Stop", "\uE71A"), ("Resume", "\uE768"), ("Save now", "\uE74E"),
+        ("Back to notes", "\uE72B"), ("Copy", "\uE8C8"), ("Add what", "\uE72C"), ("All meetings", "\uE72B"), ("Rename", "\uE8AC"), ("Open in", "\uE8A7"), ("Follow-up", "\uE72A"),
+    };
 
     private static Button Plain(string text, string tip, Action run, bool accent = false)
     {
-        var b = new Button { Content = text, CornerRadius = new CornerRadius(18), Padding = new Thickness(16, 6, 16, 7), BorderThickness = new Thickness(0) }.OnClick(run);
-        if (accent) b.Style = (Style)Application.Current.Resources["AccentButtonStyle"]; else b.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        object content = text;
+        if (text == "×") content = new FontIcon { Glyph = "\uE711", FontSize = 12 };
+        else if (Glyphs.FirstOrDefault(g => text.StartsWith(g.Item1)).Item2 is { } glyph)
+        {
+            var both = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            both.Children.Add(new FontIcon { Glyph = glyph, FontSize = 16 });
+            both.Children.Add(new TextBlock { Text = text });
+            content = both;
+        }
+        var b = new Button { Content = content, Padding = new Thickness(11, 6, 11, 7) }.OnClick(run);
+        if (accent) b.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+        else { b.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent); b.BorderThickness = new Thickness(0); }
         if (tip.Length > 0) ToolTipService.SetToolTip(b, tip);
         return b;
     }
@@ -543,7 +574,7 @@ public sealed partial class MainWindow : Window
     }
 
     private FrameworkElement StoppedBar() => FloatBar(
-        new TextBlock { Text = countdown > 0 ? $"Stopped · saving in {countdown} s" : "Stopped · not saved yet", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 8, 0) },
+        new TextBlock { Text = countdown > 0 ? $"Stopped · saving in {countdown} s" : "Stopped · not saved yet", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, Margin = new Thickness(14, 0, 8, 0) },
         Plain("Resume", "Keep recording (Ctrl Z)", Resume),
         Plain("Save now", "", Save, accent: true));
 
@@ -561,7 +592,7 @@ public sealed partial class MainWindow : Window
             var lines = s?[key]?.AsArray() ?? new JsonArray();
             if (lines.Count == 0) continue;
             var kept = lines.Where(l => l!["keep"]!.GetValue<bool>()).ToList();
-            p.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.Bold, FontSize = 15, Margin = new Thickness(0, 16, 0, 0) });
+            p.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, FontSize = 16, Margin = new Thickness(0, 16, 0, 0) });
             if (kept.Count > 0) markdown.Append($"## {name}\n\n");
             foreach (var l in lines)
             {
