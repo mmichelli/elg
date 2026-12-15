@@ -45,7 +45,7 @@ public sealed class Core
                 JsonNode? reply;
                 try { reply = JsonNode.Parse(line); } catch (JsonException) { continue; }
                 if (reply is null) continue;
-                ui.TryEnqueue(() => Receive(reply));
+                ui.TryEnqueue(() => { try { Receive(reply); } catch (Exception e) { App.Note(e); } });
             }
         });
     }

@@ -21,7 +21,7 @@ public partial class App : Application
     }
 
     /// What went wrong, in a file the user can send: %LOCALAPPDATA%\NoteTaker\crash.txt
-    private static void Note(System.Exception e)
+    public static void Note(System.Exception e)
     {
         try
         {
