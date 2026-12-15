@@ -66,13 +66,15 @@ on Mac and `%LOCALAPPDATA%\NoteTaker\data` on Windows.
 
 ### Who said what
 
-Your microphone is always "Me". People on the call are told apart by voice
-("Speaker 1", "Speaker 2"). During the meeting the bar above the buttons shows
-who spoke last; press **Ctrl K** (⌘ K on Mac), type their name, and all their
-lines get it, for the rest of the meeting too. The app then keeps that
-person's voice signature in `voices.json` in its data folder and names them by
-itself in later meetings. Naming a speaker afterwards, in a saved meeting,
-teaches the app the voice as well.
+Your microphone is always "Me". People on the call are told apart by voice.
+Under the meeting title is a row with the people in the meeting: add their
+names once with **+** (several at a time, separated by commas). While someone
+talks, their name lights up. When a voice the app does not know yet is
+talking, click that person's name (or press Ctrl 1–9, ⌘ 1–9 on Mac): their
+lines get the name for the rest of the meeting, and the app keeps their voice
+signature in `voices.json` in its data folder, so next time it lights up their
+name by itself about a second and a half after they start talking. Naming a
+speaker afterwards, in a saved meeting, teaches the app the voice as well.
 
 A voice signature is a list of numbers, not audio; speech cannot be played
 back from it. It stays on this computer. Delete a name from `voices.json` to
