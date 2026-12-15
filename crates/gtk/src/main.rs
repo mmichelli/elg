@@ -54,6 +54,9 @@ pub struct Ui {
     pub saved_people: gtk::Box,
     pub home_person: RefCell<Option<String>>,
     pub home_paths: RefCell<Vec<Option<PathBuf>>>,
+    /// Earlier meetings ticked on the home screen, for the next meeting to follow.
+    pub home_picked: RefCell<Vec<PathBuf>>,
+    pub home_start: gtk::Button,
     pub transcript: gtk::Box,
     pub transcript_rev: gtk::Revealer,
     pub transcript_scroll: gtk::ScrolledWindow,
@@ -111,6 +114,8 @@ impl Ui {
 
     pub fn new_meeting(self: &Rc<Self>) {
         if self.phase() != Phase::Idle { self.show_meeting(); return }
+        let earlier = self.home_picked.take();
+        if !earlier.is_empty() { self.follow_up(&earlier); return }
         if self.with(|s| s.start("Untitled meeting")).is_none() { return }
         self.base_elapsed.set(0.0);
         self.running_since.set(Some(Instant::now()));
@@ -120,8 +125,8 @@ impl Ui {
         self.title.start_editing();
     }
 
-    /// Start a meeting that follows a saved one.
-    pub fn follow_up(self: &Rc<Self>, earlier: &std::path::Path) {
+    /// Start a meeting that follows one or more saved ones.
+    pub fn follow_up(self: &Rc<Self>, earlier: &[PathBuf]) {
         if self.phase() != Phase::Idle { self.toast("Finish the meeting that is open first"); return }
         if self.with(|s| s.follow_up(earlier)).is_none() { return }
         self.base_elapsed.set(0.0);

@@ -62,7 +62,8 @@ pub fn bundled(models: &std::path::Path, how: &Transcriber) -> Option<String> {
 /// data folder, the same on every platform:
 ///
 /// ```json
-/// { "languages": ["en", "no"], "model": "", "microphone": "", "system_audio": "", "tell_speakers_apart": true }
+/// { "languages": ["en", "no"], "model": "", "microphone": "", "system_audio": "", "tell_speakers_apart": true,
+///   "echo_cancelling": true, "noise_removal": false }
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -80,11 +81,18 @@ pub struct Transcriber {
     pub system_audio: String,
     /// Tell remote speakers apart by voice ("Speaker 1", "Speaker 2", ...).
     pub tell_speakers_apart: bool,
+    /// Remove the other people's voices from the microphone when they come
+    /// out of your loudspeakers, so they are not written down twice.
+    pub echo_cancelling: bool,
+    /// Turn down steady background noise (fans, traffic) on the microphone.
+    /// Off unless you ask: the speech model copes with noise by itself and
+    /// is slightly more accurate on the untouched microphone.
+    pub noise_removal: bool,
 }
 
 impl Default for Transcriber {
     fn default() -> Self {
-        Transcriber { languages: vec![], model: String::new(), microphone: String::new(), system_audio: String::new(), tell_speakers_apart: true }
+        Transcriber { languages: vec![], model: String::new(), microphone: String::new(), system_audio: String::new(), tell_speakers_apart: true, echo_cancelling: true, noise_removal: false }
     }
 }
 
@@ -118,6 +126,8 @@ impl Transcriber {
         put("--mic", &self.microphone);
         put("--system", &self.system_audio);
         if !self.tell_speakers_apart { a.push("--one-remote-speaker".into()) }
+        if !self.echo_cancelling { a.push("--no-echo-cancelling".into()) }
+        if self.noise_removal { a.push("--noise-removal".into()) }
         a
     }
 }

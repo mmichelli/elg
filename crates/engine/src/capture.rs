@@ -68,12 +68,17 @@ pub fn start(tx: Sender<Audio>, mic: Option<String>, system: Option<String>) -> 
     let mut streams = vec![open(&mic_dev, false, Channel::Mic, tx.clone())?];
 
     // What the computer plays.  PulseAudio and PipeWire offer it as a
-    // "monitor" input; Windows lets the output device itself be recorded.
+    // "monitor" input; Windows and macOS (14.6 or later, after the user has
+    // allowed it once) let the output device itself be recorded.
     if system.as_deref() == Some("off") { eprintln!("notetaker-engine: system audio is switched off; only the microphone is transcribed"); return Ok(streams) }
     let monitor = match &system { Some(n) => by_name(n), None => by_name("monitor") };
     let sys = match monitor {
         Some(d) => Some((d, false)),
-        None if cfg!(target_os = "windows") => host.default_output_device().map(|d| (d, true)),
+        None if cfg!(any(target_os = "windows", target_os = "macos")) => {
+            let outputs: Vec<cpal::Device> = host.output_devices().map(|d| d.collect()).unwrap_or_default();
+            let named = system.as_ref().and_then(|want| outputs.iter().find(|d| name(d).to_lowercase().contains(&want.to_lowercase())).cloned());
+            named.or_else(|| host.default_output_device()).map(|d| (d, true))
+        }
         None => None,
     };
     match sys {

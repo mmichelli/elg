@@ -20,7 +20,7 @@ struct Req {
     #[serde(default)] data_dir: String, #[serde(default)] vault: String, #[serde(default)] engine: String,
     #[serde(default)] title: String, #[serde(default)] text: String, #[serde(default)] path: String,
     #[serde(default)] query: String, #[serde(default)] index: usize, #[serde(default)] name: String,
-    #[serde(default)] old: String, #[serde(default)] all: bool,
+    #[serde(default)] old: String, #[serde(default)] all: bool, #[serde(default)] paths: Vec<String>,
 }
 
 enum Msg { Line(String), Engine(String), Tick, Eof }
@@ -102,7 +102,10 @@ impl App {
             "set_notes" => s.set_notes(&r.text).map_err(e)?,
             "set_title" => s.set_title(&r.title).map_err(e)?,
             "load_note" => { s.load_note(&PathBuf::from(&r.path)).map_err(e)?; }
-            "follow_up" => s.follow_up(&PathBuf::from(&r.path)).map_err(e)?,
+            "follow_up" => {
+                let earlier: Vec<PathBuf> = if r.paths.is_empty() { vec![PathBuf::from(&r.path)] } else { r.paths.iter().map(PathBuf::from).collect() };
+                s.follow_up(&earlier).map_err(e)?
+            }
             "add_people" => s.add_people(&r.name).map_err(e)?,
             "remove_person" => s.remove_person(&r.name).map_err(e)?,
             "name_speaking" => { s.name_speaking(&r.name).map_err(e)?; }

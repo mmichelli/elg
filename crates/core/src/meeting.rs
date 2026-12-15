@@ -144,21 +144,39 @@ impl Store {
     /// Start a meeting that follows an earlier one: the same people are
     /// already listed, and the notes begin with a link to the earlier meeting
     /// and what was decided and promised there.  The earlier file is only read.
-    pub fn follow_up(&mut self, earlier: &Path) -> Result<()> {
+    /// Start a meeting that follows one or more earlier ones: the same
+    /// people, and what was decided then copied into the notes.
+    pub fn follow_up(&mut self, earlier: &[PathBuf]) -> Result<()> {
+        let Some(first) = earlier.first() else { return self.start("") };
+        let text = fs::read_to_string(first)?;
+        let stem = first.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        let title = text.lines().next().and_then(|l| l.strip_prefix("# ")).unwrap_or(stem).trim().to_string();
+        self.start(&title)?;
+        for path in earlier { self.bring_in(path)? }
+        Ok(())
+    }
+
+    /// Bring an earlier meeting into the current one: a link to it, its
+    /// decisions and action items, and its people.  Never its whole transcript.
+    pub fn bring_in(&mut self, earlier: &Path) -> Result<()> {
+        self.open_meeting()?;
         let text = fs::read_to_string(earlier)?;
         let stem = earlier.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
-        let title = text.lines().next().and_then(|l| l.strip_prefix("# ")).unwrap_or(&stem).trim().to_string();
-        self.start(&title)?;
-        let mut notes = format!("Follows [[{stem}]]\n");
+        let shown = earlier.strip_prefix(&self.vault).unwrap_or(earlier).display().to_string();
+        if self.meeting.loaded_from.contains(&shown) { return Ok(()) }
         let carried: Vec<&str> = text.lines().skip_while(|l| *l != "## Decisions and action items").skip(1)
             .take_while(|l| !l.starts_with("## ")).filter(|l| l.starts_with("- ")).collect();
-        if !carried.is_empty() { notes.push_str(&format!("\n## From last time\n\n{}\n", carried.join("\n"))) }
-        notes.push('\n');
-        self.meeting.notes = notes;
-        self.meeting.people = people_in(&text);
-        self.meeting.loaded_from.push(earlier.strip_prefix(&self.vault).unwrap_or(earlier).display().to_string());
+        let m = &mut self.meeting;
+        if !m.notes.is_empty() && !m.notes.ends_with('\n') { m.notes.push('\n') }
+        if !m.notes.is_empty() && !m.notes.ends_with("\n\n") { m.notes.push('\n') }
+        m.notes.push_str(&format!("Follows [[{stem}]]\n"));
+        if !carried.is_empty() { m.notes.push_str(&format!("\n## From {stem}\n\n{}\n", carried.join("\n"))) }
+        m.notes.push('\n');
+        for p in people_in(&text) { if !m.people.contains(&p) { m.people.push(p) } }
+        m.loaded_from.push(shown);
         self.persist()
     }
+
     pub fn stop(&mut self) -> Result<()> {
         if self.meeting.phase != Phase::Recording { return Err(Error::WrongPhase("Nothing is being recorded")) }
         let last = self.meeting.segments.last().map_or(0.0, |s| s.at);
@@ -196,6 +214,11 @@ impl Store {
     pub fn load_note(&mut self, path: &Path) -> Result<String> {
         self.open_meeting()?;
         let text = fs::read_to_string(path)?;
+        // A saved meeting is brought in as a follow-up, not pasted whole.
+        if path.parent() == Some(self.vault.join(MEETINGS_DIR).as_path()) {
+            self.bring_in(path)?;
+            return Ok(self.meeting.notes.clone());
+        }
         let m = &mut self.meeting;
         if !m.notes.is_empty() && !m.notes.ends_with('\n') { m.notes.push('\n') }
         if !m.notes.is_empty() { m.notes.push('\n') }
@@ -601,9 +624,21 @@ mod tests {
         assert_eq!(s.everyone(), vec![("Lena".to_string(), 1), ("Tomas".to_string(), 1)]);
         assert!(fs::read_to_string(&path).unwrap().contains("People: [[Tomas]], [[Lena]]"));
         // A follow-up starts with the same people and what was decided last time.
-        s.follow_up(&path).unwrap();
+        s.follow_up(&[path.clone()]).unwrap();
         assert_eq!(s.meeting.people, vec!["Tomas", "Lena"]);
         assert!(s.meeting.notes.starts_with("Follows [["));
+        s.engine_event(seg(Channel::Mic, "", "We decided to ship on Friday.")).unwrap();
+        s.add_people("Ida").unwrap();
+        s.stop().unwrap();
+        let second = s.save().unwrap();
+        // A meeting can follow several earlier ones, and more can be brought in while it runs:
+        // picking a saved meeting as a note to load brings its decisions and people, not its transcript.
+        s.follow_up(&[path.clone()]).unwrap();
+        let notes = s.load_note(&second).unwrap();
+        assert_eq!(notes.matches("Follows [[").count(), 2);
+        assert!(notes.contains("- Decision: We decided to ship on Friday.") && !notes.contains("## Transcript"), "{notes}");
+        assert_eq!(s.meeting.people, vec!["Tomas", "Lena", "Ida"]);
+        assert_eq!(s.load_note(&second).unwrap(), notes);          // twice is once
         s.stop().unwrap();
         s.save().unwrap();
         assert!(s.forget_voice("Lena").unwrap());

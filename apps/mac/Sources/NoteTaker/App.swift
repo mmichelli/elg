@@ -76,13 +76,13 @@ struct ContentView: View {
 
     @ViewBuilder var detail: some View {
         if phase == "none" {
-            Home(person: $person, newMeeting: start) { screen = .saved($0) }
+            Home(person: $person, newMeeting: start, follow: follow) { screen = .saved($0) }
         } else if case .saved(let path) = screen {
             SavedView(path: path,
                       followUp: { core.send("follow_up", ["path": path]) { r in if r.ok == true { screen = .meeting } } },
                       showPerson: { person = $0; screen = .meeting }).id(path)
         } else if !open {
-            Home(person: $person, newMeeting: start) { screen = .saved($0) }
+            Home(person: $person, newMeeting: start, follow: follow) { screen = .saved($0) }
         } else if screen == .summary {
             SummaryView(back: { screen = .meeting })
         } else {
@@ -146,6 +146,11 @@ struct ContentView: View {
         }
     }
 
+    /// Start a meeting that follows the earlier ones ticked on the home screen.
+    func follow(_ earlier: [String]) {
+        if open { screen = .meeting; return }
+        core.send("follow_up", ["paths": earlier]) { r in if r.ok == true { screen = .meeting } }
+    }
     func start() {
         if open { screen = .meeting; return }
         notes = ""; title = "Untitled meeting"
@@ -252,7 +257,10 @@ struct Home: View {
     @EnvironmentObject var core: Core
     @Binding var person: String?
     let newMeeting: () -> Void
+    let follow: ([String]) -> Void
     let open: (String) -> Void
+    /// Earlier meetings ticked for the next one to follow.
+    @State private var picked: [String] = []
     var body: some View {
         let hasVault = core.state.phase != "none"
         VStack(alignment: .leading, spacing: 10) {
@@ -274,15 +282,25 @@ struct Home: View {
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach((core.state.library ?? []).filter { m in person == nil || (m.people ?? []).contains(person!) }) { m in
-                        Button { open(m.path) } label: {
-                            HStack {
-                                Text(m.title).fontWeight(.medium).lineLimit(1)
-                                Text((m.people ?? []).joined(separator: ", ")).foregroundStyle(.secondary).lineLimit(1)
-                                Spacer()
-                                Text(m.date).foregroundStyle(.secondary).monospacedDigit()
-                            }
-                            .padding(.horizontal, 12).padding(.vertical, 10).contentShape(Rectangle())
-                        }.buttonStyle(.plain)
+                        HStack(spacing: 4) {
+                            Button { open(m.path) } label: {
+                                HStack {
+                                    Text(m.title).fontWeight(.medium).lineLimit(1)
+                                    Text((m.people ?? []).joined(separator: ", ")).foregroundStyle(.secondary).lineLimit(1)
+                                    Spacer()
+                                    Text(m.date).foregroundStyle(.secondary).monospacedDigit()
+                                }
+                                .padding(.leading, 12).padding(.vertical, 10).contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                            // Tick earlier meetings for the next one to follow.
+                            let on = picked.contains(m.path)
+                            Button { if on { picked.removeAll { $0 == m.path } } else { picked.append(m.path) } } label: {
+                                Text(on ? "✓" : "+").frame(width: 26, height: 22)
+                                    .foregroundStyle(on ? Color.white : Color.primary)
+                                    .background(on ? Color.accentColor : Color.primary.opacity(0.07), in: Capsule())
+                            }.buttonStyle(.plain).padding(.trailing, 12)
+                             .help(on ? "The next meeting follows this one. Click to undo." : "Have the next meeting follow this one")
+                        }
                     }
                 }.padding(.bottom, 90)
             }
@@ -291,7 +309,11 @@ struct Home: View {
         .frame(maxWidth: .infinity)
         .floatBar {
             Button("Vault folder…") { core.chooseVault() }.help("Choose your Obsidian vault")
-            if hasVault { Button("New meeting", action: newMeeting).buttonStyle(.borderedProminent).keyboardShortcut("n").help("⌘N") }
+            if hasVault {
+                Button(picked.isEmpty ? "New meeting" : "New meeting · follows \(picked.count)") {
+                    if picked.isEmpty { newMeeting() } else { follow(picked); picked = [] }
+                }.buttonStyle(.borderedProminent).keyboardShortcut("n").help("⌘N")
+            }
         }
     }
 }

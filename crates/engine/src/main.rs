@@ -21,9 +21,11 @@
 //! Usage:
 //!   notetaker-engine --models DIR [--at SECONDS] [--mic NAME] [--system NAME|off]
 //!                    [--languages en,de] [--model NAME] [--voices FILE] [--one-remote-speaker]
+//!                    [--no-echo-cancelling] [--noise-removal]
 //!   notetaker-engine --models DIR --mic-wav a.wav --system-wav b.wav   (testing)
 //!   notetaker-engine --devices                                         (list inputs)
 mod capture;
+mod clean;
 
 use notetaker_core::{Channel, EngineEvent};
 use sherpa_rs::{embedding_manager::EmbeddingManager, language_id::{SpokenLanguageId, SpokenLanguageIdConfig}, silero_vad::{SileroVad, SileroVadConfig},
@@ -251,6 +253,8 @@ fn run() -> Result<(), String> {
         offset: arg("--at").and_then(|s| s.parse().ok()).unwrap_or(0.0), started: Instant::now(), live };
     let mut mic = Lane::new(models)?;
     let mut system = Lane::new(models)?;
+    let flag = |name: &str| std::env::args().any(|a| a == name);
+    let mut cleaner = clean::Cleaner::new(!flag("--no-echo-cancelling"), flag("--noise-removal"));
     eprintln!("notetaker-engine: listening");
     let drain = |lane: &mut Lane, chan: Channel, engine: &mut Engine| {
         while !lane.vad.is_empty() {
@@ -260,6 +264,11 @@ fn run() -> Result<(), String> {
         }
     };
     for (chan, samples) in rx {
+        let samples = match (&mut cleaner, chan) {
+            (Some(c), Channel::System) => { c.played(&samples); samples }
+            (Some(c), Channel::Mic) => c.microphone(&samples),
+            (None, _) => samples,
+        };
         let lane = if chan == Channel::Mic { &mut mic } else { &mut system };
         lane.feed(&samples);
         // Tell the app the moment somebody starts or stops talking, and who it

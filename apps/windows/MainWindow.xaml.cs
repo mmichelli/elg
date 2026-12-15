@@ -23,6 +23,8 @@ public sealed partial class MainWindow : Window
     private readonly StackPanel transcript = new() { Spacing = 14, Padding = new Thickness(18) };
     private readonly ScrollViewer transcriptScroll = new() { Width = 360, Visibility = Visibility.Collapsed, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private string? homePerson;
+    // Earlier meetings ticked on the home screen, for the next meeting to follow.
+    private readonly List<string> homePicked = new();
     private string summaryMarkdown = "";
     private string peopleKey = "\u0000";
     private readonly TextBox title = new() { BorderThickness = new Thickness(0), FontWeight = FontWeights.SemiBold, FontSize = 16, MinWidth = 240, PlaceholderText = "Meeting title" };
@@ -168,6 +170,13 @@ public sealed partial class MainWindow : Window
         if (core.Phase == "none") { ChooseVault(); return; }
         screen = "meeting"; savedPath = null;
         if (IsOpen) { Render(); return; }
+        if (homePicked.Count > 0)
+        {
+            var earlier = new JsonArray(); foreach (var e in homePicked) earlier.Add(e);
+            homePicked.Clear();
+            core.Send("follow_up", new JsonObject { ["paths"] = earlier }, _ => { shownScreen = ""; Render(); });
+            return;
+        }
         core.Send("start", new JsonObject { ["title"] = "Untitled meeting" }, _ => { title.Focus(FocusState.Programmatic); title.SelectAll(); });
     }
     private void Stop()
@@ -290,7 +299,7 @@ public sealed partial class MainWindow : Window
                 Plain("Follow-up", "Start a meeting with the same people, from what was decided here", () =>
                     core.Send("follow_up", new JsonObject { ["path"] = saved }, _ => { savedPath = null; screen = "meeting"; shownScreen = ""; Render(); }), accent: true));
         }
-        else if (view == "home") footer.Content = FloatBar(Plain("Vault folder…", "Choose your Obsidian vault", ChooseVault), Plain("New meeting", "Ctrl N", NewMeeting, accent: true));
+        else if (view == "home") footer.Content = FloatBar(Plain("Vault folder…", "Choose your Obsidian vault", ChooseVault), Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "Ctrl N", NewMeeting, accent: true));
         else footer.Content = FloatBar(Plain("Choose vault folder…", "", ChooseVault, accent: true));
     }
 
@@ -327,12 +336,19 @@ public sealed partial class MainWindow : Window
             var row = new Grid();
             row.ColumnDefinitions.Add(new ColumnDefinition());
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var name2 = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
             name2.Children.Add(new TextBlock { Text = m["title"]!.GetValue<string>(), FontWeight = FontWeights.Medium, TextTrimming = TextTrimming.CharacterEllipsis });
             name2.Children.Add(new TextBlock { Text = string.Join(", ", who), Opacity = 0.65, TextTrimming = TextTrimming.CharacterEllipsis });
             row.Children.Add(name2);
             var date = new TextBlock { Text = m["date"]!.GetValue<string>(), Opacity = 0.65 };
             Grid.SetColumn(date, 1); row.Children.Add(date);
+            // Tick earlier meetings for the next one to follow.
+            var on = homePicked.Contains(path);
+            var tick = Pill(on ? "✓" : "+", () => { if (on) homePicked.Remove(path); else homePicked.Add(path); shownScreen = ""; Render(); });
+            tick.Margin = new Thickness(12, 0, 0, 0);
+            ToolTipService.SetToolTip(tick, on ? "The next meeting follows this one. Click to undo." : "Have the next meeting follow this one");
+            Grid.SetColumn(tick, 2); row.Children.Add(tick);
             p.Children.Add(new Button { Content = row, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(12, 10, 12, 10),
                 CornerRadius = new CornerRadius(10), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0) }.OnClick(() => OpenSaved(path)));
         }

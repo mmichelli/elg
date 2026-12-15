@@ -22,6 +22,7 @@ cat > "$APP/Info.plist" <<PLIST
 <key>CFBundleShortVersionString</key><string>0.1.0</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSAudioCaptureUsageDescription</key><string>Note Taker listens to what the other people in your meeting say, to write the transcript. Audio is never saved or sent anywhere.</string>
 <key>NSMicrophoneUsageDescription</key><string>Note Taker listens to your meeting to write the transcript. Audio is never saved or sent anywhere.</string>
 </dict></plist>
 PLIST

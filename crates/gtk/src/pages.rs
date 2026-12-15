@@ -2,7 +2,7 @@ use crate::{load_config, lookup, Ui};
 use adw::prelude::*;
 use gtk::{glib, pango};
 use notetaker_core::{clock, Kind, Phase, VaultIndex};
-use std::{cell::{Cell, RefCell}, rc::Rc, sync::{Arc, RwLock}};
+use std::{path::PathBuf, cell::{Cell, RefCell}, rc::Rc, sync::{Arc, RwLock}};
 
 const CSS: &str = "
 .notepad { font-size: 1.1em; }
@@ -188,7 +188,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     crate::markdown::attach(&saved_text);
     let ui = Rc::new(Ui {
         win, toasts, split, stack, title, status, sidebar, vault_label, notes, loaded_from, footer, stopped_text, people, people_text, add_label, people_key: RefCell::new(String::new()),
-        summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, home_people, saved_people, home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(),
+        summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, home_people, saved_people, home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(),
         store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), config: RefCell::new(load_config()),
         engine: RefCell::new(None), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
         countdown: Cell::new(0), countdown_timer: RefCell::new(None), summary_upto: Cell::new(0),
@@ -219,7 +219,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let u = ui.clone();
     all.connect_clicked(move |_| show_person(&u, None));
     let u = ui.clone();
-    new_btn.connect_clicked(move |_| { let p = u.saved_path.borrow().clone(); if let Some(p) = p { u.follow_up(&p) } });
+    new_btn.connect_clicked(move |_| { let p = u.saved_path.borrow().clone(); if let Some(p) = p { u.follow_up(&[p]) } });
     let u = ui.clone();
     ui.home_list.connect_row_activated(move |_, row| {
         let target = u.home_paths.borrow().get(row.index() as usize).cloned();
@@ -278,11 +278,24 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
         b.append(&gtk::Label::builder().label(sub).xalign(0.0).css_classes(["caption", "dim-label"]).build());
         ui.sidebar.append(&b);
     };
-    let home_row = |title: &str, people: &str, sub: &str| {
+    let home_row = |title: &str, people: &str, sub: &str, path: Option<&PathBuf>| {
         let h = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         h.append(&gtk::Label::builder().label(title).xalign(0.0).ellipsize(pango::EllipsizeMode::End).css_classes(["meeting-name"]).build());
         h.append(&gtk::Label::builder().label(people).xalign(0.0).hexpand(true).ellipsize(pango::EllipsizeMode::End).css_classes(["dim-label"]).build());
         h.append(&gtk::Label::builder().label(sub).css_classes(["dim-label", "numeric"]).build());
+        // Tick earlier meetings for the next one to follow.
+        if let Some(path) = path {
+            let on = ui.home_picked.borrow().contains(path);
+            let t = gtk::Button::builder().label(if on { "✓" } else { "+" }).css_classes(["flat", "person"]).valign(gtk::Align::Center)
+                .tooltip_text(if on { "The next meeting follows this one. Click to undo." } else { "Have the next meeting follow this one" }).build();
+            if on { t.add_css_class("talking") }
+            let (u, path) = (ui.clone(), path.clone());
+            t.connect_clicked(move |_| {
+                { let mut picked = u.home_picked.borrow_mut(); if on { picked.retain(|p| p != &path) } else { picked.push(path.clone()) } }
+                u.refresh();
+            });
+            h.append(&t);
+        }
         ui.home_list.append(&h);
     };
     ui.home_text.set_text(if ui.store.borrow().is_none() { "Choose your Obsidian vault folder to begin. Notes and transcripts stay on this computer." }
@@ -290,14 +303,16 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     if let Some(p) = ui.home_person.borrow().as_ref() { ui.home_text.set_text(&format!("Meetings with {p}. Click the name again to see all.")) }
     let guard = ui.store.borrow();
     let Some(store) = guard.as_ref() else { return };
+    let n = ui.home_picked.borrow().len();
+    ui.home_start.set_label(&match n { 0 => "New meeting".to_string(), 1 => "New meeting · follows 1".to_string(), n => format!("New meeting · follows {n}") });
     let open = match store.meeting.phase { Phase::Recording => Some("Recording now"), Phase::Stopped => Some("Stopped, not saved yet"), Phase::Idle => None };
     if let Some(state) = open {
         side_row(&store.meeting.title, state); paths.push(None);
-        if person.is_none() { home_row(&store.meeting.title, "", state); home_paths.push(None) }
+        if person.is_none() { home_row(&store.meeting.title, "", state, None); home_paths.push(None) }
     }
     for m in store.library() {
         side_row(&m.title, &m.date); paths.push(Some(m.path.clone()));
-        if person.as_ref().is_none_or(|p| m.people.contains(p)) { home_row(&m.title, &m.people.join(", "), &m.date); home_paths.push(Some(m.path)) }
+        if person.as_ref().is_none_or(|p| m.people.contains(p)) { home_row(&m.title, &m.people.join(", "), &m.date, Some(&m.path)); home_paths.push(Some(m.path)) }
     }
     // Everyone met so far: click a person to see only their meetings.
     while let Some(c) = ui.home_people.first_child() { ui.home_people.remove(&c) }
