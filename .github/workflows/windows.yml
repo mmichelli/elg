@@ -1,5 +1,9 @@
 name: Windows
 on: [push, pull_request]
+# A newer push replaces a build of the same branch that is still waiting.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: windows-latest
