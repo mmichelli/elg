@@ -1,0 +1,196 @@
+import SwiftUI
+import AppKit
+
+enum LookupMode: String, Identifiable { case lookup, load; var id: String { rawValue } }
+
+/// The vault window: answers from the local index as you type.
+struct LookupView: View {
+    @EnvironmentObject var core: Core
+    @Environment(\.dismiss) var dismiss
+    let mode: LookupMode
+    let insert: (String) -> Void
+    @State private var query = ""
+    @State private var hits: [Hit] = []
+    @State private var selected = 0
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField(mode == .lookup ? "Search your vault" : "Find a note to load", text: $query)
+                    .textFieldStyle(.plain).font(.title3).focused($focused)
+                    .onSubmit(pick)
+                Button("Esc") { dismiss() }.keyboardShortcut(.cancelAction)
+            }.padding(14)
+            Divider()
+            Text("\(hits.count) note\(hits.count == 1 ? "" : "s") · answered from the local index").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 6)
+            ScrollViewReader { proxy in
+                List(Array(hits.enumerated()), id: \.element.id) { i, h in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(h.title).font(.headline)
+                            Text(h.folder).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Text(h.excerpt).lineLimit(3)
+                    }
+                    .padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                    .listRowBackground(i == selected ? Color.accentColor.opacity(0.18) : Color.clear)
+                    .onTapGesture { selected = i; pick() }
+                    .id(i)
+                }
+                .listStyle(.plain)
+                .onChange(of: selected) { _, new in proxy.scrollTo(new) }
+            }
+            Divider()
+            HStack(spacing: 18) {
+                Text("↑ ↓ move")
+                Text(mode == .lookup ? "Return insert the line into your notes" : "Return copy the note into your notes")
+                if mode == .lookup { Button("Open in Obsidian") { if hits.indices.contains(selected) { openInObsidian(hits[selected].path) } }.keyboardShortcut("o").buttonStyle(.link) }
+            }.font(.caption).padding(.horizontal, 14).padding(.vertical, 8)
+        }
+        .frame(width: 680, height: 440)
+        .onAppear { focused = true; search() }
+        .onChange(of: query) { _, _ in search() }
+        .onKeyPress(.downArrow) { selected = min(selected + 1, max(hits.count - 1, 0)); return .handled }
+        .onKeyPress(.upArrow) { selected = max(selected - 1, 0); return .handled }
+    }
+
+    func search() {
+        core.send(mode == .lookup ? "search" : "notes", ["query": query]) { reply in
+            hits = reply.result?.hits ?? []
+            selected = 0
+        }
+    }
+    func pick() {
+        guard hits.indices.contains(selected) else { return }
+        let h = hits[selected]
+        if mode == .lookup { insert("\(h.excerpt) ([[\(h.title)]])") } else { core.send("load_note", ["path": h.path]) }
+        dismiss()
+    }
+}
+
+func openInObsidian(_ path: String) {
+    var c = URLComponents()
+    c.scheme = "obsidian"; c.host = "open"; c.queryItems = [URLQueryItem(name: "path", value: path)]
+    if let url = c.url { NSWorkspace.shared.open(url) }
+}
+
+/// A view of the transcript: what was said up to the moment of asking.
+struct SummaryView: View {
+    @EnvironmentObject var core: Core
+    let back: () -> Void
+    var body: some View {
+        let s = core.state.summary
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text((s?.upto ?? 0) == 0 ? "Nothing has been transcribed yet."
+                     : "Covers what was said up to \(s?.until ?? ""). Every line is kept unless you drop it; dropped lines are left out of the saved note.")
+                group("Decisions", s?.decisions ?? [])
+                group("Action items", s?.actions ?? [])
+                group("Open questions", s?.questions ?? [])
+                HStack(spacing: 12) {
+                    Button("Back to notes", action: back).keyboardShortcut(.cancelAction)
+                    Button("Copy as Markdown") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(markdown(), forType: .string) }
+                    Button("Add what was said since \(s?.until ?? "")") { core.send("summarize") }.disabled(s?.more != true)
+                }.padding(.top, 12)
+            }.frame(maxWidth: 860, alignment: .leading).padding(24).frame(maxWidth: .infinity)
+        }
+    }
+
+    @ViewBuilder func group(_ name: String, _ lines: [Seg]) -> some View {
+        if !lines.isEmpty {
+            Text("\(name) (\(lines.filter(\.keep).count))").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 10)
+            ForEach(lines) { l in
+                Divider()
+                HStack(spacing: 14) {
+                    Text(l.text).strikethrough(!l.keep).foregroundStyle(l.keep ? .primary : .secondary).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(l.speaker).font(.callout.weight(.semibold))
+                    Text(l.at).font(.caption.monospacedDigit())
+                    Button(l.keep ? "Drop" : "Restore") { core.send("toggle_keep", ["index": l.index]) }.frame(width: 84)
+                }
+            }
+        }
+    }
+
+    func markdown() -> String {
+        guard let s = core.state.summary else { return "" }
+        var out = ""
+        for (name, lines) in [("Decisions", s.decisions), ("Action items", s.actions), ("Open questions", s.questions)] {
+            let kept = lines.filter(\.keep)
+            if kept.isEmpty { continue }
+            out += "## \(name)\n\n" + kept.map { "- \($0.text) (\($0.speaker), \($0.at))" }.joined(separator: "\n") + "\n\n"
+        }
+        return out
+    }
+}
+
+/// A saved meeting is its Markdown file: edits are written straight back to it.
+struct SavedView: View {
+    @EnvironmentObject var core: Core
+    let path: String
+    let newMeeting: () -> Void
+    @State private var text = ""
+    @State private var loaded = false
+    @State private var renaming = false
+    @State private var oldName = ""
+    @State private var newName = ""
+
+    var speakers: [String] {
+        var names: [String] = []
+        for line in text.split(separator: "\n") where line.hasPrefix("**") {
+            let rest = line.dropFirst(2)
+            if let end = rest.range(of: "**"), rest[end.upperBound...].hasPrefix(" (") {
+                let n = String(rest[..<end.lowerBound])
+                if !names.contains(n) { names.append(n) }
+            }
+        }
+        return names
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Text("Saved to \((path as NSString).lastPathComponent)").font(.caption).lineLimit(1).truncationMode(.middle)
+                Spacer()
+                Button("Rename a speaker…") { oldName = speakers.first ?? ""; newName = ""; renaming = true }.disabled(speakers.isEmpty)
+                Button("Open in Obsidian") { openInObsidian(path) }
+                Button("Download .md", action: download)
+                KeyButton("New meeting", keys: "⌘ N", prominent: true, action: newMeeting).keyboardShortcut("n")
+            }
+            TextEditor(text: $text).font(.system(size: 15)).scrollContentBackground(.hidden)
+                .onChange(of: text) { _, new in if loaded { core.send("write_saved", ["path": path, "text": new]) } }
+        }
+        .frame(maxWidth: 860).padding(20).frame(maxWidth: .infinity)
+        .onAppear(perform: load)
+        .sheet(isPresented: $renaming) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Rename a speaker").font(.headline)
+                Text("Every line by this speaker in this meeting is renamed.").font(.caption)
+                Picker("Speaker", selection: $oldName) { ForEach(speakers, id: \.self) { Text($0).tag($0) } }
+                TextField("Their name", text: $newName)
+                HStack {
+                    Spacer()
+                    Button("Cancel") { renaming = false }.keyboardShortcut(.cancelAction)
+                    Button("Rename") {
+                        renaming = false
+                        core.send("rename_speaker", ["path": path, "old": oldName, "name": newName]) { _ in load() }
+                    }.keyboardShortcut(.defaultAction).disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }.padding(20).frame(width: 340)
+        }
+    }
+
+    func load() {
+        loaded = false
+        core.send("read_saved", ["path": path]) { reply in
+            text = reply.result?.text ?? ""
+            DispatchQueue.main.async { loaded = true }
+        }
+    }
+    func download() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = (path as NSString).lastPathComponent
+        if panel.runModal() == .OK, let to = panel.url { try? text.write(to: to, atomically: true, encoding: .utf8) }
+    }
+}

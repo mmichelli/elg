@@ -1,0 +1,151 @@
+//! The core as a local helper process, for the Mac and Windows apps.
+//!
+//! The native app starts this program and talks to it over its standard
+//! input and output, one JSON object per line.  Nothing listens on a network
+//! port.  Every reply, and every change caused by the transcription engine,
+//! carries the complete state, so the app only ever draws what it is given.
+//!
+//!   -> {"id":1,"cmd":"open","data_dir":"...","vault":"...","engine":"path --flag"}
+//!   <- {"id":1,"ok":true,"state":{...}}
+//!   <- {"event":"changed","state":{...}}            (unasked, after engine output)
+use notetaker_core::{clock, meeting::rename_speaker_in_file, write_atomic, EngineEvent, Hit, Kind, Phase, Store, VaultIndex};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::{io::{BufRead, BufReader, Write}, path::PathBuf, process::{Child, Command, Stdio}, sync::mpsc, thread, time::{Duration, Instant, UNIX_EPOCH}};
+
+#[derive(Deserialize)]
+struct Req {
+    #[serde(default)] id: u64,
+    cmd: String,
+    #[serde(default)] data_dir: String, #[serde(default)] vault: String, #[serde(default)] engine: String,
+    #[serde(default)] title: String, #[serde(default)] text: String, #[serde(default)] path: String,
+    #[serde(default)] query: String, #[serde(default)] index: usize, #[serde(default)] name: String,
+    #[serde(default)] old: String, #[serde(default)] all: bool,
+}
+
+enum Msg { Line(String), Engine(String), Tick, Eof }
+
+struct App {
+    store: Option<Store>, index: VaultIndex, engine_cmd: String, engine: Option<Child>,
+    tx: mpsc::Sender<Msg>, since: Option<Instant>, base: f32, summary_upto: usize,
+}
+
+fn hit(h: &Hit) -> Value {
+    json!({"path": h.path, "title": h.title, "folder": h.folder, "excerpt": h.excerpt,
+           "modified": h.modified.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())})
+}
+
+impl App {
+    fn elapsed(&self) -> f32 { self.base + self.since.map_or(0.0, |t| t.elapsed().as_secs_f32()) }
+
+    fn state(&self) -> Value {
+        let Some(s) = &self.store else { return json!({"phase": "none"}) };
+        let m = &s.meeting;
+        let seg = |i: usize| { let x = &m.segments[i]; json!({"index": i, "at": clock(x.at), "speaker": x.speaker, "text": x.text,
+            "kind": x.kind.label(), "keep": x.keep, "fixed": x.fixed}) };
+        let group = |k: Kind| m.summary(self.summary_upto).into_iter().filter(|&i| m.segments[i].kind == k).map(seg).collect::<Vec<_>>();
+        json!({
+            "phase": match m.phase { Phase::Idle => "idle", Phase::Recording => "recording", Phase::Stopped => "stopped" },
+            "title": m.title, "notes": m.notes, "loaded_from": m.loaded_from, "elapsed": clock(self.elapsed()),
+            "has_engine": !self.engine_cmd.is_empty(),
+            "segments": (0..m.segments.len()).map(seg).collect::<Vec<_>>(),
+            "summary": {"upto": self.summary_upto, "until": clock(m.segments.get(self.summary_upto.wrapping_sub(1)).map_or(0.0, |s| s.at)),
+                        "more": m.segments.len() > self.summary_upto,
+                        "decisions": group(Kind::Decision), "actions": group(Kind::Action), "questions": group(Kind::Question)},
+            "library": s.library().iter().map(|l| json!({"path": l.path, "title": l.title, "date": l.date})).collect::<Vec<_>>(),
+            "vault": s.vault(), "vault_notes": self.index.len(),
+        })
+    }
+
+    fn stop_engine(&mut self) { if let Some(mut c) = self.engine.take() { let _ = c.kill(); let _ = c.wait(); } }
+    fn start_engine(&mut self) {
+        self.stop_engine();
+        let mut parts = self.engine_cmd.split_whitespace();
+        let Some(program) = parts.next() else { return };
+        let done = self.store.as_ref().map_or(0, |s| s.meeting.segments.len());
+        if let Ok(mut child) = Command::new(program).args(parts).arg("--from").arg(done.to_string())
+            .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
+            if let Some(out) = child.stdout.take() {
+                let tx = self.tx.clone();
+                thread::spawn(move || for l in BufReader::new(out).lines().map_while(Result::ok) { if tx.send(Msg::Engine(l)).is_err() { break } });
+            }
+            self.engine = Some(child);
+        }
+    }
+
+    fn handle(&mut self, r: Req) -> Result<Value, String> {
+        let e = |x: notetaker_core::Error| x.to_string();
+        let io = |x: std::io::Error| x.to_string();
+        if r.cmd == "open" {
+            let store = Store::open(&PathBuf::from(&r.data_dir), &PathBuf::from(&r.vault)).map_err(e)?;
+            self.index = VaultIndex::build(store.vault());
+            self.base = store.meeting.elapsed;
+            self.store = Some(store);
+            self.engine_cmd = r.engine;
+            return Ok(Value::Null);
+        }
+        let elapsed = self.elapsed();
+        let s = self.store.as_mut().ok_or("Choose your vault folder first")?;
+        let mut extra = Value::Null;
+        match r.cmd.as_str() {
+            "state" => {}
+            "start" => { s.start(&r.title).map_err(e)?; self.base = 0.0; self.since = Some(Instant::now()); self.summary_upto = 0; self.start_engine() }
+            "stop" => { s.set_elapsed(elapsed); s.stop().map_err(e)?; self.base = elapsed; self.since = None; self.stop_engine() }
+            "resume" => { s.resume().map_err(e)?; self.since = Some(Instant::now()); self.start_engine() }
+            "save" => { let p = s.save().map_err(e)?; self.index = VaultIndex::build(s.vault()); extra = json!({"saved": p}) }
+            "set_notes" => s.set_notes(&r.text).map_err(e)?,
+            "set_title" => s.set_title(&r.title).map_err(e)?,
+            "load_note" => { s.load_note(&PathBuf::from(&r.path)).map_err(e)?; }
+            "toggle_keep" => { s.toggle_keep(r.index).map_err(e)?; }
+            "relabel" => { s.relabel(r.index, &r.name, r.all).map_err(e)?; }
+            "summarize" => self.summary_upto = s.meeting.segments.len(),
+            "search" => extra = json!({"hits": self.index.search(&r.query, 20).iter().map(hit).collect::<Vec<_>>()}),
+            "notes" => extra = json!({"hits": self.index.notes(&r.query, 50).iter().map(hit).collect::<Vec<_>>()}),
+            "read_saved" => extra = json!({"text": std::fs::read_to_string(&r.path).map_err(io)?}),
+            "write_saved" => write_atomic(&PathBuf::from(&r.path), r.text.as_bytes()).map_err(io)?,
+            "rename_speaker" => extra = json!({"renamed": rename_speaker_in_file(&PathBuf::from(&r.path), &r.old, &r.name).map_err(e)?}),
+            other => return Err(format!("Unknown command: {other}")),
+        }
+        Ok(extra)
+    }
+}
+
+fn main() {
+    let (tx, rx) = mpsc::channel();
+    let t = tx.clone();
+    thread::spawn(move || { for l in std::io::stdin().lock().lines().map_while(Result::ok) { if t.send(Msg::Line(l)).is_err() { return } } let _ = t.send(Msg::Eof); });
+    let t = tx.clone();
+    thread::spawn(move || loop { thread::sleep(Duration::from_secs(5)); if t.send(Msg::Tick).is_err() { return } });
+    let mut app = App { store: None, index: VaultIndex::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0 };
+    let mut out = std::io::stdout();
+    let mut send = |v: Value| { let _ = writeln!(out, "{v}"); let _ = out.flush(); };
+    for msg in rx {
+        match msg {
+            Msg::Line(l) if l.trim().is_empty() => {}
+            Msg::Line(l) => match serde_json::from_str::<Req>(&l) {
+                Ok(r) => { let id = r.id; match app.handle(r) {
+                    Ok(extra) => send(json!({"id": id, "ok": true, "result": extra, "state": app.state()})),
+                    Err(e) => send(json!({"id": id, "ok": false, "error": e, "state": app.state()})),
+                }}
+                Err(e) => send(json!({"id": 0, "ok": false, "error": format!("Bad request: {e}")})),
+            },
+            Msg::Engine(l) => {
+                let recording = app.store.as_ref().is_some_and(|s| s.meeting.phase == Phase::Recording);
+                if let (true, Some(ev)) = (recording, EngineEvent::parse(&l)) {
+                    if let Some(s) = app.store.as_mut() { let _ = s.engine_event(ev); }
+                    send(json!({"event": "changed", "state": app.state()}));
+                }
+            }
+            Msg::Tick => {
+                let e = app.elapsed();
+                if let Some(s) = app.store.as_mut() { if s.meeting.phase == Phase::Recording { s.set_elapsed(e) } }
+                if app.store.is_some() && app.index.is_stale() {
+                    app.index = VaultIndex::build(app.store.as_ref().unwrap().vault());
+                    send(json!({"event": "changed", "state": app.state()}));
+                }
+            }
+            Msg::Eof => break,
+        }
+    }
+    app.stop_engine();
+}

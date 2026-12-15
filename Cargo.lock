@@ -660,6 +660,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "notetaker-service"
+version = "0.1.0"
+dependencies = [
+ "notetaker-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "num-traits"
 version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"

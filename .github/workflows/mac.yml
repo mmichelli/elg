@@ -1,0 +1,26 @@
+name: Mac
+on: [push, pull_request]
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: apps/mac/make-app.sh
+      - name: Smoke test and screenshot
+        run: |
+          mkdir -p /tmp/vault/Prep && printf '## Agenda\n- pricing\n' > /tmp/vault/Prep/Agenda.md
+          defaults write com.github.mmichelli.NoteTaker vault /tmp/vault
+          NOTETAKER_ENGINE="$PWD/target/Note Taker.app/Contents/MacOS/notetaker-engine-demo --fast" "target/Note Taker.app/Contents/MacOS/NoteTaker" &
+          sleep 8
+          screencapture -x mac-home.png || true
+          osascript -e 'tell application "System Events" to keystroke "n" using command down' || true
+          sleep 5
+          screencapture -x mac-meeting.png || true
+          pgrep NoteTaker
+      - run: cd target && zip -qry NoteTaker-mac.zip "Note Taker.app"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notetaker-mac
+          path: |
+            target/NoteTaker-mac.zip
+            mac-*.png
