@@ -15,17 +15,40 @@ Needs Rust, GTK 4.12+ and libadwaita 1.5+ (`pacman -S gtk4 libadwaita` on Arch,
 
     cargo run --release -p notetaker
 
-The first start asks for your Obsidian vault folder. Real audio capture and
-speech models are not wired in yet; to try the whole flow with a scripted
-conversation, build the demo engine and point the app at it:
+The first start asks for your Obsidian vault folder.
 
-    cargo build --release -p notetaker-engine-demo
+### Transcription
+
+The speech models are not bundled (about 700 MB). Download them once:
+
+    scripts/get-models.sh            # Linux and Mac
+    scripts\get-models.ps1           # Windows
+
+When the models are present and `notetaker-engine` sits next to the app, the
+app uses it automatically. The engine listens to the microphone ("Me") and to
+what the computer plays (the other people, told apart by voice). Audio is held
+in memory only until it is transcribed. `notetaker-engine --devices` lists the
+audio sources it can see; `--mic NAME` / `--system NAME` choose others.
+
+To try the app without a microphone, use the scripted demo engine:
+
     NOTETAKER_ENGINE=target/release/notetaker-engine-demo cargo run --release -p notetaker
+
+### Summary by a local model (optional)
+
+If you run a model server on this computer (Ollama, llama.cpp, LM Studio), the
+app can ask it to write the summary when a meeting stops. Set
+`NOTETAKER_LLM_URL=http://localhost:11434` and `NOTETAKER_LLM_MODEL=<name>`
+(or `llm_url` / `llm_model` in the app's config file). Only addresses on this
+computer are accepted.
 
 - `crates/core` – shared logic for all platforms (meeting state, crash-safe
   storage, vault index, Markdown export). No `unsafe`.
 - `crates/gtk` – the Linux app (GTK 4 / libadwaita).
-- `crates/engine-demo` – a stand-in transcription engine.
+- `crates/engine` – the transcription engine (helper process; the only part that links C++ model runtimes).
+- `crates/engine-demo` – a scripted stand-in for it.
+- `crates/service` – the core as a helper process, for the Mac and Windows apps.
+- `packaging/arch` – PKGBUILD for Arch Linux.
 
 ## Building the Mac app
 
