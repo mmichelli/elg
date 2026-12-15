@@ -1,0 +1,3 @@
+[toolchain]
+# Pinned: the speech library's build script does not yet work with the newer build-folder layout.
+channel = "1.97.0"
