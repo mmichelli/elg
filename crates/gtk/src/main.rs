@@ -67,6 +67,9 @@ pub struct Ui {
     pub vault_btn: gtk::Button,
     /// The download of the speech models, while it runs.
     pub models_job: RefCell<Option<Child>>,
+    /// The notes being written for a saved meeting, and where its words arrive.
+    pub writing: RefCell<Option<notetaker_core::writer::Job>>,
+    pub written: RefCell<Option<std::sync::mpsc::Receiver<notetaker_core::writer::Progress>>>,
     pub store: RefCell<Option<Store>>,
     pub index: Arc<RwLock<VaultIndex>>,
     pub config: RefCell<Config>,
@@ -102,10 +105,57 @@ impl Ui {
                 let engine = load_config().engine;
                 ui.config.borrow_mut().engine = engine;
                 if ui.phase() == Phase::Recording { ui.start_engine() }
-                ui.toast("Speech models installed. Meetings are transcribed from now on.");
+                ui.toast("Models installed. Meetings are transcribed and their notes written from now on.");
             } else { ui.toast("The download did not finish. Check the connection and try again.") }
             ui.refresh();
             glib::ControlFlow::Break
+        });
+    }
+
+    /// Have the notes of a saved meeting written by the model on this
+    /// computer.  The file is updated when they are done.
+    pub fn write_notes(self: &Rc<Self>, path: &std::path::Path, asked: bool) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let job = notetaker_core::writer::Job::start(&glib::user_data_dir().join("notetaker").join("models"), path, move |p| { let _ = tx.send(p); });
+        if job.is_none() {
+            if asked { self.toast("The notes cannot be written: the notes model is not installed, or nothing was transcribed") }
+            return;
+        }
+        let first = self.writing.borrow().is_none();
+        *self.writing.borrow_mut() = job;
+        *self.written.borrow_mut() = Some(rx);
+        self.show_writing();
+        if !first { return }   // the timer of the job this one replaces carries on
+        let ui = self.clone();
+        glib::timeout_add_local(std::time::Duration::from_millis(400), move || {
+            let mut done = false;
+            if let (Some(rx), Some(job)) = (ui.written.borrow().as_ref(), ui.writing.borrow_mut().as_mut()) {
+                loop { match rx.try_recv() {
+                    Ok(notetaker_core::writer::Progress::More(piece)) => job.text.push_str(&piece),
+                    Ok(notetaker_core::writer::Progress::Done(_)) | Err(std::sync::mpsc::TryRecvError::Disconnected) => { done = true; break }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                }}
+            }
+            if !done { ui.show_writing(); return glib::ControlFlow::Continue }
+            let Some(job) = ui.writing.borrow_mut().take() else { return glib::ControlFlow::Break };
+            let path = job.path.clone();
+            let ok = job.finish().is_ok();
+            ui.reindex();
+            if ui.saved_path.borrow().as_deref() == Some(path.as_path()) && ui.stack.visible_child_name().as_deref() == Some("saved") { ui.open_saved(path) }
+            ui.toast(if ok { "The notes are written" } else { "The notes could not be written" });
+            glib::ControlFlow::Break
+        });
+    }
+
+    /// Under a saved meeting's title: where it is, or that its notes are being written.
+    fn show_writing(&self) {
+        let Some(path) = self.saved_path.borrow().clone() else { return };
+        let vault = self.store.borrow().as_ref().map(|s| s.vault().to_path_buf()).unwrap_or_default();
+        let words = self.writing.borrow().as_ref().filter(|j| j.path == path).map(|j| j.text.split_whitespace().count());
+        self.saved_where.set_text(&match words {
+            Some(0) => "Writing the notes: reading the meeting…".to_string(),
+            Some(n) => format!("Writing the notes: {n} words so far…"),
+            None => path.strip_prefix(&vault).unwrap_or(&path).display().to_string(),
         });
     }
 
@@ -208,8 +258,9 @@ impl Ui {
         self.flush_notes();
         if let Some(path) = self.with(|s| s.save()) {
             self.reindex();
-            self.open_saved(path);
+            self.open_saved(path.clone());
             self.toast("Saved to your vault");
+            if notetaker_core::writer::writes(&notetaker_core::Transcriber::load(&glib::user_data_dir().join("notetaker")).languages) { self.write_notes(&path, false) }
         }
     }
 
@@ -273,11 +324,10 @@ impl Ui {
         self.saved_text.buffer().set_text(&text);
         pages::fill_saved_people(self, &text);
         self.loading.set(false);
-        let vault = self.store.borrow().as_ref().map(|s| s.vault().to_path_buf()).unwrap_or_default();
-        self.saved_where.set_text(&format!("{}", path.strip_prefix(&vault).unwrap_or(&path).display()));
         self.saved_title.set_text(&path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default());
         self.title.set_text(path.file_stem().and_then(|s| s.to_str()).unwrap_or(""));
         *self.saved_path.borrow_mut() = Some(path);
+        self.show_writing();
         self.stack.set_visible_child_name("saved");
         self.refresh();
     }
@@ -366,6 +416,7 @@ fn main() -> glib::ExitCode {
         gtk::Window::set_default_icon_name("com.github.mmichelli.NoteTaker");
         add("vault", &[], |u| u.choose_vault());
         add("models", &[], |u| u.get_models());
+        add("write", &[], |u| { let p = u.saved_path.borrow().clone(); if let Some(p) = p { u.write_notes(&p, true) } });
         add("settings", &["<Ctrl>comma"], settings::open);
         add("transcript", &["<Ctrl>t"], |u| { u.transcript_rev.set_reveal_child(!u.transcript_rev.reveals_child()); pages::fill_transcript(u) });
         add("sidebar", &["F9"], |u| u.split.set_show_sidebar(!u.split.shows_sidebar()));

@@ -93,7 +93,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     home_page.append(&gtk::ScrolledWindow::builder().child(&home_list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     let start = pill("New meeting", "Ctrl N"); start.set_action_name(Some("win.new")); start.remove_css_class("flat"); start.add_css_class("suggested-action");
     let vault_btn = pill("Vault folder…", "Choose your Obsidian vault"); vault_btn.set_action_name(Some("win.vault"));
-    let models_btn = pill("Get speech models", "Download the models that write the transcript (about 900 MB, once). Without them a meeting is notes only.");
+    let models_btn = pill("Get the models", "Download the models that write the transcript and the notes (about 2.5 GB, once). Without them a meeting is your typed notes only.");
     models_btn.set_action_name(Some("win.models"));
     let settings_btn = pill("Settings", "Vault, languages, microphone, remembered voices (Ctrl ,)"); settings_btn.set_action_name(Some("win.settings"));
     let home = floating(&column(&home_page, 720), &[&vault_btn, &settings_btn, &models_btn, &start]);
@@ -167,7 +167,9 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     saved_page.append(&saved_title); saved_page.append(&saved_where); saved_page.append(&saved_people);
     saved_page.append(&gtk::ScrolledWindow::builder().child(&saved_text).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     let all = pill("All meetings", "");
-    let saved = floating(&column(&saved_page, 720), &[&all, &rename, &obsidian, &export, &new_btn]);
+    let write = pill("Write notes", "Have the notes written again from your notes and the transcript, on this computer");
+    write.set_action_name(Some("win.write"));
+    let saved = floating(&column(&saved_page, 720), &[&all, &rename, &write, &obsidian, &export, &new_btn]);
 
     let stack = gtk::Stack::new();
     stack.add_named(&home, Some("home"));
@@ -191,7 +193,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     crate::markdown::attach(&saved_text);
     let ui = Rc::new(Ui {
         win, toasts, split, stack, title, status, sidebar, vault_label, notes, loaded_from, footer, stopped_text, people, people_text, add_label, people_key: RefCell::new(String::new()),
-        summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, home_people, saved_people, home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None),
+        summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, home_people, saved_people, home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), written: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None),
         store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), config: RefCell::new(load_config()),
         engine: RefCell::new(None), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
         countdown: Cell::new(0), countdown_timer: RefCell::new(None), summary_upto: Cell::new(0),
@@ -305,11 +307,12 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
         else { "Notes and transcripts stay on this computer, saved to your vault as Markdown." });
     // Offer the speech models when the app has its engine but not the models.
     let downloading = ui.models_job.borrow().is_some();
-    let missing = ui.config.borrow().engine.is_none() && notetaker_core::engine::fetch_models(&glib::user_data_dir().join("notetaker").join("models")).is_some();
+    let models = glib::user_data_dir().join("notetaker").join("models");
+    let missing = (ui.config.borrow().engine.is_none() || notetaker_core::writer::model_dir(&models).is_none()) && notetaker_core::engine::fetch_models(&models).is_some();
     ui.models_btn.set_visible(missing || downloading);
     ui.vault_btn.set_visible(ui.store.borrow().is_none());
     ui.models_btn.set_sensitive(!downloading);
-    ui.models_btn.set_label(if downloading { "Downloading speech models…" } else { "Get speech models" });
+    ui.models_btn.set_label(if downloading { "Downloading the models…" } else { "Get the models" });
     if let Some(p) = ui.home_person.borrow().as_ref() { ui.home_text.set_text(&format!("Meetings with {p}. Click the name again to see all.")) }
     let guard = ui.store.borrow();
     let Some(store) = guard.as_ref() else { return };

@@ -23,13 +23,17 @@ struct Req {
     #[serde(default)] old: String, #[serde(default)] all: bool, #[serde(default)] paths: Vec<String>,
 }
 
-enum Msg { Line(String), Engine(String), Models(bool), Tick, Eof }
+enum Msg { Line(String), Engine(String), Models(bool), Written(u32, notetaker_core::writer::Progress), Tick, Eof }
 
 struct App {
     store: Option<Store>, index: VaultIndex, engine_cmd: String, engine: Option<Child>,
     tx: mpsc::Sender<Msg>, since: Option<Instant>, base: f32, summary_upto: usize,
     /// Where the app keeps its data, and whether the speech models are "ready", "missing", "downloading" or "failed".
     data_dir: PathBuf, engine_given: bool, models: &'static str,
+    /// The notes being written for a saved meeting, if any.
+    writing: Option<notetaker_core::writer::Job>,
+    /// Counts the writing jobs, so a late word from a stopped one is not taken for the current one's.
+    job: u32,
 }
 
 fn hit(h: &Hit) -> Value {
@@ -52,6 +56,9 @@ impl App {
             "has_engine": !self.engine_cmd.is_empty(),
             "models": if !self.engine_cmd.is_empty() { "ready" } else { self.models },
             "can_get_models": notetaker_core::engine::fetch_models(&self.data_dir.join("models")).is_some(),
+            // True when a download would bring something: speech models, or the one that writes the notes.
+            "missing_models": notetaker_core::engine::fetch_models(&self.data_dir.join("models")).is_some() && self.models != "downloading"
+                && (self.engine_cmd.is_empty() || notetaker_core::writer::model_dir(&self.data_dir.join("models")).is_none()),
             "last_remote": s.last_remote().map(|(index, speaker, unnamed)| json!({"index": index, "speaker": speaker, "unnamed": unnamed, "text": s.meeting.segments[index].text})),
             "known_voices": s.known_voices(),
             "people": s.meeting.people,
@@ -64,6 +71,8 @@ impl App {
             "library": s.library().iter().map(|l| json!({"path": l.path, "title": l.title, "date": l.date, "people": l.people})).collect::<Vec<_>>(),
             "everyone": s.everyone().iter().map(|(name, n)| json!({"name": name, "meetings": n})).collect::<Vec<_>>(),
             "vault": s.vault(), "vault_notes": self.index.len(),
+            "can_write": notetaker_core::writer::command(&self.data_dir.join("models")).is_some(),
+            "writing": self.writing.as_ref().map(|j| json!({"path": j.path, "text": j.text})),
         })
     }
 
@@ -82,6 +91,15 @@ impl App {
         let tx = self.tx.clone();
         thread::spawn(move || { let ok = child.wait().is_ok_and(|s| s.success()); let _ = tx.send(Msg::Models(ok)); });
         Ok(())
+    }
+
+    /// Have the notes of a saved meeting written.  Quietly does nothing without the model.
+    fn write_notes(&mut self, path: &std::path::Path) -> bool {
+        let tx = self.tx.clone();
+        self.job += 1;
+        let job = self.job;
+        self.writing = notetaker_core::writer::Job::start(&self.data_dir.join("models"), path, move |p| { let _ = tx.send(Msg::Written(job, p)); });
+        self.writing.is_some()
     }
 
     fn stop_engine(&mut self) { if let Some(mut c) = self.engine.take() { let _ = c.kill(); let _ = c.wait(); } }
@@ -112,6 +130,11 @@ impl App {
             self.find_engine();
             return Ok(Value::Null);
         }
+        if r.cmd == "write_notes" {
+            if !self.write_notes(&PathBuf::from(&r.path)) { return Err("The notes cannot be written: the notes model is not installed, or nothing was transcribed".into()) }
+            return Ok(Value::Null);
+        }
+        if r.cmd == "stop_writing" { self.writing = None; return Ok(Value::Null) }
         if r.cmd == "get_models" { self.get_models()?; return Ok(Value::Null) }
         if r.cmd == "settings" {
             return Ok(json!({"transcriber": notetaker_core::Transcriber::load(&self.data_dir), "inputs": notetaker_core::engine::inputs()}));
@@ -124,13 +147,13 @@ impl App {
         }
         let elapsed = self.elapsed();
         let s = self.store.as_mut().ok_or("Choose your vault folder first")?;
-        let mut extra = Value::Null;
+        let (mut extra, mut write) = (Value::Null, None);
         match r.cmd.as_str() {
             "state" => {}
             "start" => { s.start(&r.title).map_err(e)?; self.base = 0.0; self.since = Some(Instant::now()); self.summary_upto = 0; self.start_engine() }
             "stop" => { s.set_elapsed(elapsed); s.stop().map_err(e)?; self.base = elapsed; self.since = None; self.stop_engine() }
             "resume" => { s.resume().map_err(e)?; self.since = Some(Instant::now()); self.start_engine() }
-            "save" => { let p = s.save().map_err(e)?; self.index = VaultIndex::build(s.vault()); extra = json!({"saved": p}) }
+            "save" => { let p = s.save().map_err(e)?; self.index = VaultIndex::build(s.vault()); extra = json!({"saved": p}); write = Some(p) }
             "set_notes" => s.set_notes(&r.text).map_err(e)?,
             "set_title" => s.set_title(&r.title).map_err(e)?,
             "load_note" => { s.load_note(&PathBuf::from(&r.path)).map_err(e)?; }
@@ -152,6 +175,8 @@ impl App {
             "rename_speaker" => extra = json!({"renamed": s.rename_saved_speaker(&PathBuf::from(&r.path), &r.old, &r.name).map_err(e)?}),
             other => return Err(format!("Unknown command: {other}")),
         }
+        // A saved meeting gets its notes written, unless its language is one the notes model does not write.
+        if let Some(p) = write { if notetaker_core::writer::writes(&notetaker_core::Transcriber::load(&self.data_dir).languages) { self.write_notes(&p); } }
         Ok(extra)
     }
 }
@@ -162,7 +187,7 @@ fn main() {
     thread::spawn(move || { for l in std::io::stdin().lock().lines().map_while(Result::ok) { if t.send(Msg::Line(l)).is_err() { return } } let _ = t.send(Msg::Eof); });
     let t = tx.clone();
     thread::spawn(move || loop { thread::sleep(Duration::from_secs(5)); if t.send(Msg::Tick).is_err() { return } });
-    let mut app = App { store: None, index: VaultIndex::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0, data_dir: PathBuf::new(), engine_given: false, models: "missing" };
+    let mut app = App { store: None, index: VaultIndex::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0, data_dir: PathBuf::new(), engine_given: false, models: "missing", writing: None, job: 0 };
     let mut out = std::io::stdout();
     let mut send = |v: Value| { let _ = writeln!(out, "{v}"); let _ = out.flush(); };
     for msg in rx {
@@ -188,6 +213,18 @@ fn main() {
                 // A meeting already being recorded starts being transcribed.
                 if app.store.as_ref().is_some_and(|s| s.meeting.phase == Phase::Recording) && app.engine.is_none() { app.start_engine() }
                 send(json!({"event": "changed", "state": app.state()}));
+            }
+            Msg::Written(job, _) if job != app.job => {}
+            Msg::Written(_, notetaker_core::writer::Progress::More(piece)) => {
+                if let Some(j) = app.writing.as_mut() { j.text.push_str(&piece); send(json!({"event": "changed", "state": app.state()})) }
+            }
+            Msg::Written(_, notetaker_core::writer::Progress::Done(_)) => {
+                if let Some(j) = app.writing.take() {
+                    let path = j.path.clone();
+                    let ok = j.finish().is_ok();
+                    if let Some(s) = app.store.as_ref() { app.index = VaultIndex::build(s.vault()) }
+                    send(json!({"event": "written", "path": path, "ok": ok, "state": app.state()}));
+                }
             }
             Msg::Tick => {
                 let e = app.elapsed();

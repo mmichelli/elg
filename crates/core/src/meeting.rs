@@ -164,8 +164,7 @@ impl Store {
         let stem = earlier.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
         let shown = earlier.strip_prefix(&self.vault).unwrap_or(earlier).display().to_string();
         if self.meeting.loaded_from.contains(&shown) { return Ok(()) }
-        let carried: Vec<&str> = text.lines().skip_while(|l| *l != "## Decisions and action items").skip(1)
-            .take_while(|l| !l.starts_with("## ")).filter(|l| l.starts_with("- ")).collect();
+        let carried = crate::writer::outcomes(&text);
         let m = &mut self.meeting;
         if !m.notes.is_empty() && !m.notes.ends_with('\n') { m.notes.push('\n') }
         if !m.notes.is_empty() && !m.notes.ends_with("\n\n") { m.notes.push('\n') }

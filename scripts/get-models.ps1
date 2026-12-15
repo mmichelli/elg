@@ -1,4 +1,5 @@
-# Download the speech models the app needs (about 900 MB), once.
+# Download the models the app needs, once: speech (about 900 MB) and the
+# one that writes the notes (about 1.6 GB).
 param([string]$Dir = "$env:LOCALAPPDATA\NoteTaker\data\models")
 $ErrorActionPreference = "Stop"
 $Base = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
@@ -17,5 +18,16 @@ $Lid = "sherpa-onnx-whisper-tiny"
 if (-not (Test-Path "$Lid\tiny-tokens.txt")) {
   curl.exe -fL -o lid.tar.bz2 "$Base/asr-models/$Lid.tar.bz2"
   tar -xjf lid.tar.bz2; Remove-Item lid.tar.bz2
+}
+# The model that writes the notes after a meeting.  English; see the README
+# for other languages.  Downloaded under another name first, so a download
+# that was cut off is never taken for the model.
+$Hf = "https://huggingface.co/LiquidAI"
+New-Item -ItemType Directory -Force writer | Out-Null
+if (-not (Test-Path writer\tokenizer.json)) { curl.exe -fL -o writer\tokenizer.json "$Hf/LFM2-2.6B-Transcript/resolve/main/tokenizer.json" }
+if (-not (Test-Path writer\*.gguf)) {
+  curl.exe -fL -o writer\model.part "$Hf/LFM2-2.6B-Transcript-GGUF/resolve/main/LFM2-2.6B-Transcript-Q4_K_M.gguf"
+  if ($LASTEXITCODE -ne 0) { throw "download failed" }
+  Move-Item writer\model.part writer\LFM2-2.6B-Transcript-Q4_K_M.gguf
 }
 Write-Host "Models are in $Dir"

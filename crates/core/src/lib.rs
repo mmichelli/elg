@@ -6,6 +6,7 @@ pub mod summarize;
 pub mod meeting;
 pub mod vault;
 pub mod voices;
+pub mod writer;
 
 pub use engine::{EngineEvent, Transcriber};
 pub use meeting::{Channel, Error, Kind, Meeting, Phase, SavedMeeting, Segment, Store};

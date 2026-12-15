@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Download the speech models the app needs (about 900 MB), once.
+# Download the models the app needs, once: speech (about 900 MB) and the
+# one that writes the notes (about 1.6 GB).
 # They are stored where the app looks for them; pass a folder to override.
 set -euo pipefail
 case "$(uname -s)" in
@@ -22,5 +23,15 @@ LID=sherpa-onnx-whisper-tiny
 if [ ! -f "$LID/tiny-tokens.txt" ]; then
   curl -fL -o lid.tar.bz2 "$BASE/asr-models/$LID.tar.bz2"
   tar xjf lid.tar.bz2 && rm lid.tar.bz2 && rm -rf "$LID/test_wavs"
+fi
+# The model that writes the notes after a meeting.  English; see the README
+# for other languages.  Downloaded under another name first, so a download
+# that was cut off is never taken for the model.
+HF=https://huggingface.co/LiquidAI
+mkdir -p writer
+[ -f writer/tokenizer.json ] || curl -fL -o writer/tokenizer.json "$HF/LFM2-2.6B-Transcript/resolve/main/tokenizer.json"
+if ! ls writer/*.gguf >/dev/null 2>&1; then
+  curl -fL -o writer/model.part "$HF/LFM2-2.6B-Transcript-GGUF/resolve/main/LFM2-2.6B-Transcript-Q4_K_M.gguf"
+  mv writer/model.part writer/LFM2-2.6B-Transcript-Q4_K_M.gguf
 fi
 echo "Models are in $DIR"
