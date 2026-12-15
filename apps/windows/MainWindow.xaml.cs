@@ -29,8 +29,8 @@ public sealed partial class MainWindow : Window
     private readonly TextBlock status = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly ContentPresenter body = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly ContentPresenter footer = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
-    private readonly TextBox notes = Editor();
-    private readonly TextBox savedText = Editor();
+    private readonly MarkdownBox notes = new();
+    private readonly MarkdownBox savedText = new();
     private readonly TextBlock loadedFrom = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
     private readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) };
 
@@ -40,12 +40,6 @@ public sealed partial class MainWindow : Window
     private int countdown;
     private bool loading;
     private static string ConfigPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NoteTaker", "config.json");
-
-    private static TextBox Editor() => new()
-    {
-        AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, FontSize = 15, BorderThickness = new Thickness(0),
-        VerticalAlignment = VerticalAlignment.Stretch, IsSpellCheckEnabled = false,
-    };
 
     public MainWindow()
     {
@@ -94,8 +88,8 @@ public sealed partial class MainWindow : Window
         split.Content = main;
         Root.Children.Add(split);
 
-        notes.TextChanged += (_, _) => { if (!loading && IsOpen) core.Send("set_notes", new JsonObject { ["text"] = notes.Text }); };
-        savedText.TextChanged += (_, _) => { if (!loading && savedPath is not null) core.Send("write_saved", new JsonObject { ["path"] = savedPath, ["text"] = savedText.Text }); };
+        notes.Edited += () => { if (!loading && IsOpen) core.Send("set_notes", new JsonObject { ["text"] = notes.Text }); };
+        savedText.Edited += () => { if (!loading && savedPath is not null) core.Send("write_saved", new JsonObject { ["path"] = savedPath, ["text"] = savedText.Text }); };
 
         // Shortcuts work wherever the focus is.
         Accelerator(VirtualKey.N, VirtualKeyModifiers.Control, NewMeeting);
