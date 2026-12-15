@@ -1,7 +1,22 @@
 # note-taker
 
 A native, fully local meeting-notes app: Markdown notepad, who-said-what transcript,
-summary on demand, and fast lookup in an Obsidian vault.
+finished notes written on your own computer, and fast lookup in an Obsidian vault.
+
+## What it does for you
+
+- **Starts by itself, almost.** When a call app starts using the microphone the
+  app offers to take notes (in its window and as a notification). With a
+  calendar set, the meeting arrives with its title and people filled in, and,
+  for a meeting that repeats, with what was decided last time.
+- **Writes the notes.** After a meeting is saved, a small language model on
+  your computer writes the notes from what you typed and what was said: topics,
+  decisions, and action items as tick-boxes with the person's name. It takes a
+  minute or two. What you typed and the whole transcript stay underneath.
+- **Keeps everything on the machine.** No bot joins the call, no audio is
+  kept, and nothing about a meeting is sent anywhere.
+
+See `docs/competitors.md` for how this compares with Granola and the others.
 
 - `spec/` – TLA+ specification (`MeetingNotes.tla`) with six model-checking
   configurations. Run `./check.sh /path/to/tla2tools.jar` to check them all and
@@ -24,8 +39,9 @@ Every push builds an installer for each platform (GitHub Actions, the
   It is not code-signed, so SmartScreen asks you to confirm.
 
 The first start asks for your Obsidian vault folder. Then press
-**Get speech models** on the home screen (about 900 MB, once). Until they are
-there, a meeting is notes only.
+**Get the models** on the home screen (about 2.5 GB, once: 900 MB for speech
+and 1.6 GB for writing the notes). Until they are there, a meeting is your
+typed notes only.
 
 ## Building the Linux app
 
@@ -38,10 +54,11 @@ The first start asks for your Obsidian vault folder.
 
 ### Transcription
 
-The speech models are not bundled (about 900 MB). **Get speech models** on
-the home screen downloads them, from the publishers' releases on GitHub; this
-is the only time the app uses the network, and it sends nothing. The same
-script can be run by hand:
+The models are not bundled. **Get the models** on the home screen downloads
+them from their publishers (the speech models from GitHub, the notes model
+from Hugging Face). Apart from a calendar address, if you set one, this is the
+only time the app uses the network, and it sends nothing. The same script can
+be run by hand:
 
     scripts/get-models.sh            # Linux and Mac
     scripts\get-models.ps1           # Windows
@@ -55,6 +72,48 @@ audio sources it can see; `--mic NAME` / `--system NAME` choose others.
 To try the app without a microphone, use the scripted demo engine:
 
     NOTETAKER_ENGINE=target/release/notetaker-engine-demo cargo run --release -p notetaker
+
+### Written notes
+
+When a meeting is saved, `notetaker-writer` (a helper program next to the app)
+is given your notes and the transcript and writes the notes into the saved
+file, under **Notes**; your own notes move to **My notes** and the transcript
+stays where it was. **Write notes** on a saved meeting does it again, for
+example after renaming a speaker. The helper ends when it is done, so it only
+uses memory (about 3 GB) while it writes.
+
+- The model is [LFM2-2.6B-Transcript](https://huggingface.co/LiquidAI/LFM2-2.6B-Transcript),
+  made for meeting notes on a laptop. Its licence (LFM Open License 1.0) is free
+  for personal use and for companies under 10 million USD in yearly revenue;
+  read it before using the app in a larger company.
+- It writes **English**. When the transcriber's languages are set and do not
+  include `en`, notes are not written by themselves and the saved meeting keeps
+  the lines the app picks out (summary, decisions, action items). To try
+  another language, put a Qwen3 model (`.gguf`) and its `tokenizer.json` in the
+  `models/writer` folder in place of the shipped one; in our tests Qwen3-4B
+  wrote correct but thin Norwegian notes, slowly.
+- A small model can get a detail wrong (who said it, or stating something as
+  decided that was left open). The transcript is right below the notes for
+  that reason.
+- Before the meeting is saved, **Summary** still answers at once: it shows
+  lines picked from the transcript, not written text.
+
+### Starting a meeting from the calendar, or when a call starts
+
+In **Settings**, *Calendar* takes an `.ics` file or the private address of
+one (Google Calendar: Settings, your calendar, "Secret address in iCal
+format"; Outlook: Calendar settings, Shared calendars, Publish, ICS link). It
+is read when the app starts and every ten minutes; an address is downloaded
+with the system's `curl` and nothing is sent to it. The home screen then
+shows what is on now or next, and **New meeting** during an event (from ten
+minutes before it) starts with the event's title and its people, without you
+and without meeting rooms. If a saved meeting has the same title, the new one
+follows it.
+
+*Offer to take notes when a call starts* (on by default) watches for another
+program opening the microphone: Zoom, Teams, a browser tab in a call. Only
+the list of programs using the microphone is read; nothing is listened to
+until you start. On Linux this needs `pactl` (PulseAudio or PipeWire).
 
 ### Transcriber settings and multilingual meetings
 
@@ -74,7 +133,9 @@ on Mac and `%LOCALAPPDATA%\NoteTaker\data` on Windows.
       "system_audio": "",
       "tell_speakers_apart": true,
       "echo_cancelling": true,
-      "noise_removal": false
+      "noise_removal": false,
+      "calendar": "",
+      "offer_on_call": true
     }
 
 - `languages` – the languages spoken in your meetings. Empty means any. With
