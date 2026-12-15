@@ -1,0 +1,80 @@
+// The Windows app draws what the shared Rust core tells it.  The core runs
+// as a helper process next to the app and is spoken to over its standard
+// input and output, one JSON object per line.  No network is involved.
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.UI.Dispatching;
+
+namespace NoteTaker;
+
+public sealed class Core
+{
+    private readonly Process? process;
+    private readonly DispatcherQueue ui;
+    private readonly Dictionary<int, Action<JsonNode>> waiting = new();
+    private int nextId = 1;
+
+    public JsonNode State { get; private set; } = new JsonObject { ["phase"] = "none" };
+    public event Action? Changed;
+    public event Action<string>? Failed;
+
+    public string Phase => State["phase"]?.GetValue<string>() ?? "none";
+    public string Text(string key) => State[key]?.GetValue<string>() ?? "";
+
+    public Core(DispatcherQueue ui)
+    {
+        this.ui = ui;
+        var exe = Environment.GetEnvironmentVariable("NOTETAKER_SERVICE") ?? Path.Combine(AppContext.BaseDirectory, "notetaker-service.exe");
+        try
+        {
+            process = Process.Start(new ProcessStartInfo(exe)
+            {
+                RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true,
+                StandardOutputEncoding = Encoding.UTF8, StandardInputEncoding = new UTF8Encoding(false),
+            });
+        }
+        catch (Exception) { process = null; }
+        if (process is null) return;
+        var reader = process.StandardOutput;
+        Task.Run(async () =>
+        {
+            while (await reader.ReadLineAsync() is { } line)
+            {
+                JsonNode? reply;
+                try { reply = JsonNode.Parse(line); } catch (JsonException) { continue; }
+                if (reply is null) continue;
+                ui.TryEnqueue(() => Receive(reply));
+            }
+        });
+    }
+
+    public bool Running => process is not null;
+
+    private void Receive(JsonNode reply)
+    {
+        if (reply["state"] is { } s) State = s.DeepClone();
+        if (reply["ok"]?.GetValue<bool>() == false) Failed?.Invoke(reply["error"]?.GetValue<string>() ?? "Something went wrong");
+        if (reply["id"] is { } idNode && waiting.Remove(idNode.GetValue<int>(), out var done)) done(reply);
+        Changed?.Invoke();
+    }
+
+    public void Send(string cmd, JsonObject? args = null, Action<JsonNode>? then = null)
+    {
+        if (process is null) return;
+        var body = args ?? new JsonObject();
+        body["cmd"] = cmd;
+        body["id"] = nextId;
+        if (then is not null) waiting[nextId] = then;
+        nextId++;
+        try { process.StandardInput.WriteLine(body.ToJsonString()); process.StandardInput.Flush(); }
+        catch (IOException) { Failed?.Invoke("The app's core has stopped. Please restart Note Taker."); }
+    }
+
+    public void Close()
+    {
+        try { process?.StandardInput.Close(); process?.WaitForExit(1500); if (process is { HasExited: false }) process.Kill(); }
+        catch (Exception) { }
+    }
+}

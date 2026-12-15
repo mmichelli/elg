@@ -1,0 +1,24 @@
+name: Windows
+on: [push, pull_request]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release -p notetaker-service -p notetaker-engine-demo
+      - run: dotnet publish apps/windows/NoteTaker.csproj -c Release -p:Platform=x64 -o out
+      - run: copy target\release\notetaker-service.exe out\ && copy target\release\notetaker-engine-demo.exe out\
+        shell: cmd
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force C:\vault | Out-Null
+          $env:NOTETAKER_VAULT = "C:\vault"
+          $p = Start-Process -FilePath out\NoteTaker.exe -PassThru
+          Start-Sleep -Seconds 12
+          if ($p.HasExited) { throw "NoteTaker exited with code $($p.ExitCode)" }
+          Stop-Process -Id $p.Id
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notetaker-windows-x64
+          path: out
