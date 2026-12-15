@@ -154,7 +154,7 @@ struct SavedView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(((path as NSString).lastPathComponent as NSString).deletingPathExtension).font(.system(size: 28, weight: .bold)).lineLimit(1)
             Text("Meetings/\((path as NSString).lastPathComponent)").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-            TextEditor(text: $text).font(.system(size: 15)).scrollContentBackground(.hidden)
+            MarkdownEditor(text: $text)
                 .onChange(of: text) { _, new in if loaded { core.send("write_saved", ["path": path, "text": new]) } }
         }
         .frame(maxWidth: 720).padding(.horizontal, 24).padding(.top, 28).frame(maxWidth: .infinity)

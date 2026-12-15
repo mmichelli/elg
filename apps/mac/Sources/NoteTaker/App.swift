@@ -22,6 +22,7 @@ struct ContentView: View {
     @State private var title = ""
     @State private var lookup: LookupMode?
     @State private var countdown = 0
+    @State private var showTranscript = false
     @State private var clock = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var phase: String { core.state.phase }
@@ -104,6 +105,16 @@ struct ContentView: View {
 
     // Title, people, notepad; one small floating bar for the controls.
     var meeting: some View {
+        HStack(spacing: 0) {
+            notesSide
+            if showTranscript {
+                Divider()
+                TranscriptPanel().frame(width: 340)
+            }
+        }
+    }
+
+    var notesSide: some View {
         VStack(alignment: .leading, spacing: 10) {
             TextField("Meeting title", text: $title)
                 .textFieldStyle(.plain).font(.system(size: 28, weight: .bold))
@@ -112,8 +123,7 @@ struct ContentView: View {
             if let from = core.state.loaded_from, !from.isEmpty {
                 Text("Started from \(from.joined(separator: ", ")) (a copy; the original is not changed)").font(.caption).foregroundStyle(.secondary)
             }
-            TextEditor(text: $notes)
-                .font(.system(size: 15)).scrollContentBackground(.hidden)
+            MarkdownEditor(text: $notes)
                 .onChange(of: notes) { _, new in if new != (core.state.notes ?? "") { core.send("set_notes", ["text": new]) } }
         }
         .frame(maxWidth: 720).padding(.horizontal, 24).padding(.top, 28)
@@ -125,6 +135,7 @@ struct ContentView: View {
                 Button("Save now", action: save).buttonStyle(.borderedProminent)
             } else {
                 Button("Look up") { lookup = .lookup }.keyboardShortcut(.space, modifiers: [.command, .shift]).help("Find something in your vault (⌘⇧Space)")
+                Button("Transcript") { showTranscript.toggle() }.keyboardShortcut("t").help("Show or hide what is being said (⌘T)")
                 Button("Summary") { core.send("summarize"); screen = .summary }.keyboardShortcut("m").help("Summary so far (⌘M)")
                 Button("Stop") { core.send("set_notes", ["text": notes]); core.send("stop") }
                     .keyboardShortcut("s", modifiers: [.command, .shift]).foregroundStyle(.red).help("Stop recording (⌘⇧S)")
@@ -203,6 +214,32 @@ extension View {
                 .overlay(Capsule().strokeBorder(.primary.opacity(0.08)))
                 .shadow(color: .black.opacity(0.16), radius: 12, y: 5)
                 .padding(.bottom, 20)
+        }
+    }
+}
+
+/// The live transcript: who, when, what.  The newest line stays in view.
+struct TranscriptPanel: View {
+    @EnvironmentObject var core: Core
+    var body: some View {
+        let segments = core.state.segments ?? []
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if segments.isEmpty { Text("Nothing has been said yet.").foregroundStyle(.secondary) }
+                    ForEach(segments) { s in
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 8) {
+                                Text(s.speaker).font(.callout.weight(.bold))
+                                Text(s.at).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            }
+                            Text(s.text).strikethrough(!s.keep).foregroundStyle(s.keep ? .primary : .secondary).textSelection(.enabled)
+                        }.id(s.index)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(18)
+            }
+            .onChange(of: segments.count) { _, n in if n > 0 { proxy.scrollTo(n - 1, anchor: .bottom) } }
         }
     }
 }

@@ -19,6 +19,9 @@ public sealed partial class MainWindow : Window
     private readonly TextBlock vaultLabel = new() { TextWrapping = TextWrapping.Wrap, Opacity = 0.7, FontSize = 12 };
     private readonly StackPanel people = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
     private readonly ScrollViewer peopleScroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Auto };
+    private string transcriptKey = "\u0000";
+    private readonly StackPanel transcript = new() { Spacing = 14, Padding = new Thickness(18) };
+    private readonly ScrollViewer transcriptScroll = new() { Width = 360, Visibility = Visibility.Collapsed, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private string summaryMarkdown = "";
     private string peopleKey = "\u0000";
     private readonly TextBox title = new() { BorderThickness = new Thickness(0), FontWeight = FontWeights.SemiBold, FontSize = 16, MinWidth = 240, PlaceholderText = "Meeting title" };
@@ -96,6 +99,7 @@ public sealed partial class MainWindow : Window
         // Shortcuts work wherever the focus is.
         Accelerator(VirtualKey.N, VirtualKeyModifiers.Control, NewMeeting);
         Accelerator(VirtualKey.M, VirtualKeyModifiers.Control, ShowSummary);
+        Accelerator(VirtualKey.T, VirtualKeyModifiers.Control, () => { if (screen == "meeting") ToggleTranscript(); });
         Accelerator(VirtualKey.L, VirtualKeyModifiers.Control, () => _ = Lookup(load: true));
         Accelerator(VirtualKey.Space, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => _ = Lookup(load: false));
         Accelerator(VirtualKey.S, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, Stop);
@@ -264,6 +268,7 @@ public sealed partial class MainWindow : Window
         if (view == "meeting")
         {
             FillPeople();
+            FillTranscript();
             footer.Content = phase == "stopped" ? StoppedBar() : RecordingBar();
         }
         else if (view == "summary")
@@ -341,7 +346,47 @@ public sealed partial class MainWindow : Window
         g.Children.Add(top);
         Detach(loadedFrom); Grid.SetRow(loadedFrom, 1); g.Children.Add(loadedFrom);
         Detach(notes); Grid.SetRow(notes, 2); g.Children.Add(notes);
-        return Column(g, 760);
+        // The live transcript sits beside the notes when asked for.
+        var both = new Grid();
+        both.ColumnDefinitions.Add(new ColumnDefinition());
+        both.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        both.Children.Add(Column(g, 760));
+        Detach(transcriptScroll); transcriptScroll.Content ??= transcript;
+        Grid.SetColumn(transcriptScroll, 1); both.Children.Add(transcriptScroll);
+        return both;
+    }
+
+    // Who, when, what.  Only drawn while the panel is open; the newest line stays in view.
+    private void FillTranscript()
+    {
+        if (transcriptScroll.Visibility != Visibility.Visible) return;
+        var segments = core.State["segments"]?.AsArray() ?? new JsonArray();
+        var key = string.Join("|", segments.Select(x => x!["speaker"]!.GetValue<string>() + x["keep"]!.GetValue<bool>()));
+        if (key == transcriptKey) return;
+        transcriptKey = key;
+        transcript.Children.Clear();
+        if (segments.Count == 0) transcript.Children.Add(Quiet("Nothing has been said yet."));
+        foreach (var x in segments)
+        {
+            var keep = x!["keep"]!.GetValue<bool>();
+            var line = new StackPanel { Spacing = 2 };
+            var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            head.Children.Add(new TextBlock { Text = x["speaker"]!.GetValue<string>(), FontWeight = FontWeights.Bold, FontSize = 13 });
+            head.Children.Add(new TextBlock { Text = x["at"]!.GetValue<string>(), FontSize = 12, Opacity = 0.65, VerticalAlignment = VerticalAlignment.Center });
+            line.Children.Add(head);
+            line.Children.Add(new TextBlock { Text = x["text"]!.GetValue<string>(), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true,
+                Opacity = keep ? 1 : 0.6, TextDecorations = keep ? TextDecorations.None : TextDecorations.Strikethrough });
+            transcript.Children.Add(line);
+        }
+        transcriptScroll.UpdateLayout();
+        transcriptScroll.ChangeView(null, transcriptScroll.ScrollableHeight, null);
+    }
+
+    private void ToggleTranscript()
+    {
+        transcriptScroll.Visibility = transcriptScroll.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        transcriptKey = "\u0000";
+        FillTranscript();
     }
 
     private static void Detach(FrameworkElement e) { if (e.Parent is Panel p) p.Children.Remove(e); }
@@ -432,6 +477,7 @@ public sealed partial class MainWindow : Window
         stop.Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
         return FloatBar(
             Plain("Look up", "Find something in your vault (Ctrl Shift Space)", () => _ = Lookup(load: false)),
+            Plain("Transcript", "Show or hide what is being said (Ctrl T)", ToggleTranscript),
             Plain("Summary", "Summary so far (Ctrl M)", ShowSummary),
             stop);
     }
