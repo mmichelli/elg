@@ -17,7 +17,7 @@ jobs:
           scripts/ci-seed.sh "$APP/notetaker-service" "$APP/notetaker-engine-demo" "$DATA" /tmp/vault saved
           defaults write com.github.mmichelli.NoteTaker vault /tmp/vault
           for screen in home meeting transcript summary saved settings; do
-            NOTETAKER_SHOW=$screen NOTETAKER_ENGINE="$APP/notetaker-engine-demo --fast" "$APP/NoteTaker" &
+            NOTETAKER_SHOW=$screen NOTETAKER_ENGINE="$APP/notetaker-engine-demo"$'\t'"--fast" "$APP/NoteTaker" &
             sleep 12
             pgrep NoteTaker
             screencapture -x "mac-$screen.png" || true
