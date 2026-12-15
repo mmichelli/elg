@@ -16,7 +16,7 @@ struct SavedMeeting: Decodable, Identifiable, Hashable {
     let path: String; let title: String; let date: String
     var id: String { path }
 }
-struct LastRemote: Decodable { let index: Int; let speaker: String; let unnamed: Bool; let text: String }
+struct Speaking: Decodable { let name: String; let now: Bool }
 struct AppState: Decodable {
     var phase: String = "none"
     var title: String?
@@ -24,7 +24,8 @@ struct AppState: Decodable {
     var loaded_from: [String]?
     var elapsed: String?
     var has_engine: Bool?
-    var last_remote: LastRemote?
+    var people: [String]?
+    var speaking: Speaking?
     var known_voices: [String]?
     var segments: [Seg]?
     var summary: SummaryState?

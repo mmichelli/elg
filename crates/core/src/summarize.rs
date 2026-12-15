@@ -62,7 +62,7 @@ mod tests {
     use crate::meeting::{Channel, Phase, Segment};
 
     fn meeting(lines: &[&str]) -> Meeting {
-        Meeting { phase: Phase::Stopped, title: String::new(), date: String::new(), notes: String::new(), loaded_from: vec![], elapsed: 0.0, voices: Default::default(), names: Default::default(),
+        Meeting { phase: Phase::Stopped, title: String::new(), date: String::new(), notes: String::new(), loaded_from: vec![], elapsed: 0.0, voices: Default::default(), names: Default::default(), people: vec![],
             segments: lines.iter().enumerate().map(|(i, t)| Segment { at: i as f32, chan: Channel::System, speaker: "Speaker 1".into(),
                 fixed: false, text: t.to_string(), kind: Kind::Other, keep: true, lang: String::new() }).collect() }
     }

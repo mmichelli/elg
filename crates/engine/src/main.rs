@@ -52,13 +52,13 @@ fn emit(ev: &EngineEvent) {
     }
 }
 
-struct Lane { vad: SileroVad, pending: Vec<f32>, fed: usize }
+struct Lane { vad: SileroVad, pending: Vec<f32>, fed: usize, talking: bool, speech: Vec<f32>, said: String, tries: u8 }
 
 impl Lane {
     fn new(models: &Path) -> Result<Self, String> {
         let cfg = SileroVadConfig { model: models.join("silero_vad.onnx").display().to_string(), min_silence_duration: 0.6,
             min_speech_duration: 0.25, max_speech_duration: 20.0, threshold: 0.5, sample_rate: RATE, window_size: WINDOW as i32, ..Default::default() };
-        Ok(Lane { vad: SileroVad::new(cfg, 60.0).map_err(|e| format!("voice detection model: {e}"))?, pending: vec![], fed: 0 })
+        Ok(Lane { vad: SileroVad::new(cfg, 60.0).map_err(|e| format!("voice detection model: {e}"))?, pending: vec![], fed: 0, talking: false, speech: vec![], said: String::new(), tries: 0 })
     }
     fn feed(&mut self, samples: &[f32]) {
         self.pending.extend_from_slice(samples);
@@ -149,6 +149,14 @@ impl Engine {
         } else { heard };
         self.last_lang[side] = lang.clone();
         lang
+    }
+
+    /// A quick look at who is talking, from the first second or two of speech.
+    /// Only matches voices already known; never registers a new one.
+    fn peek(&mut self, samples: Vec<f32>) -> Option<String> {
+        if !self.split_speakers { return None }
+        let emb = self.voices.compute_speaker_embedding(samples, RATE).ok()?;
+        self.known.search(&emb, 0.45)
     }
 
     /// Match the voice against the people already known and the voices heard
@@ -254,6 +262,30 @@ fn run() -> Result<(), String> {
     for (chan, samples) in rx {
         let lane = if chan == Channel::Mic { &mut mic } else { &mut system };
         lane.feed(&samples);
+        // Tell the app the moment somebody starts or stops talking, and who it
+        // is as soon as the voice is recognised, so a name can be put to them.
+        let now = lane.vad.is_speech();
+        let at = engine.offset + lane.fed as f32 / RATE as f32;
+        if now != lane.talking {
+            lane.talking = now;
+            lane.speech.clear();
+            lane.said.clear();
+            lane.tries = 0;
+            emit(&EngineEvent::Talking { chan, on: now, at, speaker: String::new() });
+        }
+        if now && chan == Channel::System && lane.said.is_empty() {
+            lane.speech.extend_from_slice(&samples);
+            // Try at 1.5 s of speech, then at 2.5 and 3.5 s; after that it is a new voice.
+            let tries = lane.tries as usize;
+            if lane.speech.len() >= RATE as usize * (3 + 2 * tries) / 2 {
+                lane.tries += 1;
+                match engine.peek(lane.speech.clone()) {
+                    Some(name) => { lane.said = name.clone(); emit(&EngineEvent::Talking { chan, on: true, at, speaker: name }) }
+                    None if lane.tries >= 3 => lane.said = "?".into(),
+                    None => {}
+                }
+            }
+        }
         drain(lane, chan, &mut engine);
     }
     // Only reached when reading files: finish what is still in the detectors.

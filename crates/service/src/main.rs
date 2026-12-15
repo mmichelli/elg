@@ -50,6 +50,8 @@ impl App {
             "has_engine": !self.engine_cmd.is_empty(),
             "last_remote": s.last_remote().map(|(index, speaker, unnamed)| json!({"index": index, "speaker": speaker, "unnamed": unnamed, "text": s.meeting.segments[index].text})),
             "known_voices": s.known_voices(),
+            "people": s.meeting.people,
+            "speaking": s.speaking().map(|(name, now)| json!({"name": name, "now": now})),
             "segments": (0..m.segments.len()).map(seg).collect::<Vec<_>>(),
             "summary": {"upto": self.summary_upto, "until": clock(m.segments.get(self.summary_upto.wrapping_sub(1)).map_or(0.0, |s| s.at)),
                         "more": m.segments.len() > self.summary_upto,
@@ -99,6 +101,9 @@ impl App {
             "set_notes" => s.set_notes(&r.text).map_err(e)?,
             "set_title" => s.set_title(&r.title).map_err(e)?,
             "load_note" => { s.load_note(&PathBuf::from(&r.path)).map_err(e)?; }
+            "add_people" => s.add_people(&r.name).map_err(e)?,
+            "remove_person" => s.remove_person(&r.name).map_err(e)?,
+            "name_speaking" => { s.name_speaking(&r.name).map_err(e)?; }
             "forget_voice" => { s.forget_voice(&r.name).map_err(e)?; }
             "toggle_keep" => { s.toggle_keep(r.index).map_err(e)?; }
             "relabel" => { s.relabel(r.index, &r.name, r.all).map_err(e)?; }

@@ -17,6 +17,8 @@ public sealed partial class MainWindow : Window
     private readonly SplitView split = new() { DisplayMode = SplitViewDisplayMode.Inline, IsPaneOpen = false, OpenPaneLength = 260 };
     private readonly StackPanel meetings = new() { Spacing = 2 };
     private readonly TextBlock vaultLabel = new() { TextWrapping = TextWrapping.Wrap, Opacity = 0.7, FontSize = 12 };
+    private readonly StackPanel people = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
+    private readonly ScrollViewer peopleScroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Auto };
     private readonly TextBox title = new() { BorderThickness = new Thickness(0), FontWeight = FontWeights.SemiBold, FontSize = 16, MinWidth = 240, PlaceholderText = "Meeting title" };
     private readonly TextBlock status = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly ContentPresenter body = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
@@ -95,7 +97,16 @@ public sealed partial class MainWindow : Window
         Accelerator(VirtualKey.L, VirtualKeyModifiers.Control, () => _ = Lookup(load: true));
         Accelerator(VirtualKey.Space, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => _ = Lookup(load: false));
         Accelerator(VirtualKey.S, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, Stop);
-        Accelerator(VirtualKey.K, VirtualKeyModifiers.Control, () => { if (screen == "meeting") _ = NameSpeaker(); });
+        // Ctrl+1..9: the person at that place in the row is the one talking.
+        for (var n = 0; n < 9; n++)
+        {
+            var at = n;
+            Accelerator(VirtualKey.Number1 + n, VirtualKeyModifiers.Control, () =>
+            {
+                var list = core.State["people"]?.AsArray();
+                if (screen == "meeting" && list is not null && at < list.Count) core.Send("name_speaking", new JsonObject { ["name"] = list[at]!.GetValue<string>() });
+            });
+        }
         Accelerator(VirtualKey.Escape, VirtualKeyModifiers.None, () => { if (screen == "summary") { screen = "meeting"; Render(); } });
         Root.KeyDown += (_, e) =>
         {
@@ -193,10 +204,9 @@ public sealed partial class MainWindow : Window
     /// A button that shows its shortcut, so the keys can be learned by looking.
     private static Button KeyButton(string label, string keys, Action run, bool accent = false)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        row.Children.Add(new TextBlock { Text = label });
-        if (keys.Length > 0) row.Children.Add(new TextBlock { Text = keys, FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = 12, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
-        var b = new Button { Content = row, MinHeight = 36 }.OnClick(run);
+        // The shortcut shows when the pointer rests on the button.
+        var b = new Button { Content = label, MinHeight = 36, CornerRadius = new CornerRadius(18), Padding = new Thickness(16, 6, 16, 7) }.OnClick(run);
+        if (keys.Length > 0) ToolTipService.SetToolTip(b, keys);
         if (accent) b.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         return b;
     }
@@ -252,10 +262,8 @@ public sealed partial class MainWindow : Window
         if (view != "meeting") footer.Content = null;
         else
         {
-            var rows = new StackPanel();
-            if (SpeakingBar() is { } speaking) rows.Children.Add(speaking);
-            rows.Children.Add(phase == "stopped" ? StoppedBar() : RecordingBar());
-            footer.Content = rows;
+            FillPeople();
+            footer.Content = phase == "stopped" ? StoppedBar() : RecordingBar();
         }
     }
 
@@ -285,10 +293,12 @@ public sealed partial class MainWindow : Window
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         g.RowDefinitions.Add(new RowDefinition());
         var top = new Grid();
-        top.Children.Add(new Grid { VerticalAlignment = VerticalAlignment.Center, Children = { Heading("Your notes (Markdown)") } });
-        var load = KeyButton("Load a note from your vault", "Ctrl L", () => _ = Lookup(load: true));
-        load.HorizontalAlignment = HorizontalAlignment.Right;
-        top.Children.Add(load);
+        top.ColumnDefinitions.Add(new ColumnDefinition());
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Detach(peopleScroll); top.Children.Add(peopleScroll);
+        var load = Pill("Start from a note", () => _ = Lookup(load: true));
+        ToolTipService.SetToolTip(load, "Copy a note from your vault into these notes (Ctrl L)");
+        Grid.SetColumn(load, 1); top.Children.Add(load);
         g.Children.Add(top);
         Detach(loadedFrom); Grid.SetRow(loadedFrom, 1); g.Children.Add(loadedFrom);
         Detach(notes); Grid.SetRow(notes, 2); g.Children.Add(notes);
@@ -310,47 +320,20 @@ public sealed partial class MainWindow : Window
         return g;
     }
 
-    private FrameworkElement RecordingBar() => Bar(
-        KeyButton("Summary so far", "Ctrl M", ShowSummary),
-        KeyButton("Look up in vault", "Ctrl Shift Space", () => _ = Lookup(load: false)),
-        new Border(),
-        KeyButton("Stop", "Ctrl Shift S", Stop));
-
-    // Who is talking on the other side, and a quick way to name them.
-    private FrameworkElement? SpeakingBar()
+    private FrameworkElement RecordingBar()
     {
-        var who = core.State["last_remote"];
-        if (who is null) return null;
-        var unnamed = who["unnamed"]?.GetValue<bool>() ?? false;
-        var label = new TextBlock { Text = $"{(core.Phase == "recording" ? "Last to speak:" : "Last spoke:")} {who["speaker"]?.GetValue<string>()}", VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-        return Bar(new Border { Child = label }, KeyButton(unnamed ? "Who is this?" : "Rename", "Ctrl K", () => _ = NameSpeaker()));
+        var stop = Plain("Stop", "Stop recording (Ctrl Shift S)", Stop);
+        stop.Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
+        return FloatBar(
+            Plain("Look up", "Find something in your vault (Ctrl Shift Space)", () => _ = Lookup(load: false)),
+            Plain("Summary", "Summary so far (Ctrl M)", ShowSummary),
+            stop);
     }
 
-    private async Task NameSpeaker()
-    {
-        var who = core.State["last_remote"];
-        if (who is null) { await Tell("Nobody on the call has spoken yet."); return; }
-        var index = who["index"]!.GetValue<int>();
-        var name = new TextBox { PlaceholderText = "Their name" };
-        var panel = new StackPanel { Spacing = 8, Width = 320 };
-        panel.Children.Add(new TextBlock { Text = $"They just said: “{who["text"]?.GetValue<string>()}”", TextWrapping = TextWrapping.Wrap });
-        panel.Children.Add(new TextBlock { Text = "Their lines get this name, and their voice is remembered on this PC for later meetings.", TextWrapping = TextWrapping.Wrap, FontSize = 12 });
-        panel.Children.Add(name);
-        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = $"Who is {who["speaker"]?.GetValue<string>()}?", Content = panel, PrimaryButtonText = "Name", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary };
-        ContentDialogResult result;
-        try { result = await dialog.ShowAsync(); } catch (Exception) { return; }
-        if (result != ContentDialogResult.Primary || string.IsNullOrWhiteSpace(name.Text)) return;
-        core.Send("relabel", new JsonObject { ["index"] = index, ["name"] = name.Text.Trim(), ["all"] = true });
-    }
-
-    private FrameworkElement StoppedBar()
-    {
-        var words = new StackPanel();
-        words.Children.Add(new TextBlock { Text = "Recording stopped", FontWeight = FontWeights.SemiBold });
-        words.Children.Add(new TextBlock { FontSize = 12, Text = countdown > 0
-            ? $"Saving to your vault in {countdown} second{(countdown == 1 ? "" : "s")}. Nothing but text is kept." : "Not saved yet." });
-        return Bar(new Border { Child = words }, KeyButton("Resume recording", "Ctrl Z", Resume, accent: true), new Button { Content = "Save now", MinHeight = 36 }.OnClick(Save));
-    }
+    private FrameworkElement StoppedBar() => FloatBar(
+        new TextBlock { Text = countdown > 0 ? $"Stopped · saving in {countdown} s" : "Stopped · not saved yet", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 8, 0) },
+        Plain("Resume", "Keep recording (Ctrl Z)", Resume),
+        Plain("Save now", "", Save, accent: true));
 
     private FrameworkElement SummaryPage()
     {

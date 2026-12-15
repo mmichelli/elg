@@ -18,6 +18,9 @@ pub enum EngineEvent {
     Voice { speaker: String, signature: Vec<f32> },
     /// The diarizer changed its mind about who said segment `index` (0-based).
     Speaker { index: usize, speaker: String },
+    /// Somebody started (`on`) or stopped talking on a channel, `at` seconds into the meeting.
+    /// `speaker` is filled in as soon as the voice is recognised, while they are still talking.
+    Talking { chan: Channel, on: bool, at: f32, #[serde(default)] speaker: String },
     /// How far behind the microphone the transcript is, in seconds.
     Lag { seconds: f32 },
 }

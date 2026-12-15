@@ -56,12 +56,15 @@ pub struct Meeting {
     /// Engine labels the user has given a name ("Speaker 2" -> "Tomas").
     #[serde(default)]
     pub names: BTreeMap<String, String>,
+    /// The people in this meeting, as the user listed them or as their voices were recognised.
+    #[serde(default)]
+    pub people: Vec<String>,
 }
 
 impl Meeting {
     fn idle() -> Self {
         Meeting { phase: Phase::Idle, title: String::new(), date: String::new(), notes: String::new(),
-                  loaded_from: vec![], segments: vec![], elapsed: 0.0, voices: BTreeMap::new(), names: BTreeMap::new() }
+                  loaded_from: vec![], segments: vec![], elapsed: 0.0, voices: BTreeMap::new(), names: BTreeMap::new(), people: vec![] }
     }
     /// Indexes of the first `upto` segments that belong in a summary.
     pub fn summary(&self, upto: usize) -> Vec<usize> {
@@ -98,7 +101,13 @@ pub struct Store {
     data_dir: PathBuf,
     vault: PathBuf,
     pub meeting: Meeting,
+    /// Somebody on the call is talking right now: since when, and who, once the voice is recognised.
+    talking: Option<(f32, String)>,
+    /// A name the user clicked while that person was still mid-sentence.
+    pending: Option<(String, f32)>,
 }
+
+fn anonymous(label: &str) -> bool { label.is_empty() || label.starts_with("Speaker ") || label == "Them" }
 
 pub const MEETINGS_DIR: &str = "Meetings";
 
@@ -111,7 +120,7 @@ impl Store {
             .and_then(|b| serde_json::from_slice::<Meeting>(&b).ok())
             .unwrap_or_else(Meeting::idle);
         if meeting.phase == Phase::Recording { meeting.phase = Phase::Stopped }
-        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting };
+        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, talking: None, pending: None };
         s.persist()?;
         Ok(s)
     }
@@ -134,6 +143,7 @@ impl Store {
         let last = self.meeting.segments.last().map_or(0.0, |s| s.at);
         self.meeting.elapsed = self.meeting.elapsed.max(last);
         self.meeting.phase = Phase::Stopped;
+        (self.talking, self.pending) = (None, None);
         self.persist()
     }
     /// Undo the stop.  Possible until the meeting is saved.
@@ -191,7 +201,15 @@ impl Store {
                 let (speaker, fixed) = match self.meeting.names.get(&speaker) { Some(n) => (n.clone(), true), None => (speaker, false) };
                 let kind = tag(&text);
                 self.meeting.elapsed = self.meeting.elapsed.max(at);
+                if chan == Channel::System && !anonymous(&speaker) && !self.meeting.people.contains(&speaker) { self.meeting.people.push(speaker.clone()) }
                 self.meeting.segments.push(Segment { at, chan, speaker, fixed, text, kind, keep: true, lang });
+                // The user clicked a name while this was being said.
+                if chan == Channel::System {
+                    if let Some((name, since)) = self.pending.take() {
+                        if at >= since - 2.0 && at <= since + 1.0 { self.relabel(self.meeting.segments.len() - 1, &name, true)?; }
+                        else if at < since - 2.0 { self.pending = Some((name, since)) }   // an older line still catching up
+                    }
+                }
             }
             EngineEvent::Speaker { index, speaker } => {
                 // The diarizer never wins against the user, and never touches the mic channel.
@@ -201,6 +219,14 @@ impl Store {
                 }
             }
             EngineEvent::Voice { speaker, signature } => { self.meeting.voices.insert(speaker, signature); }
+            EngineEvent::Talking { chan, on, at, speaker } => {
+                if chan == Channel::System {
+                    let since = self.talking.as_ref().map_or(at, |t| t.0);
+                    let who = self.meeting.names.get(&speaker).cloned().unwrap_or(speaker);
+                    self.talking = on.then_some((since, who));
+                }
+                return Ok(());
+            }
             EngineEvent::Lag { .. } => return Ok(()),
         }
         self.persist()
@@ -216,6 +242,7 @@ impl Store {
             // Keep the name for the rest of this meeting, and the voice for the next ones.
             for n in self.meeting.names.values_mut() { if *n == old { *n = name.into() } }
             self.meeting.names.insert(old.clone(), name.into());
+            if !self.meeting.people.iter().any(|p| p == name) { self.meeting.people.push(name.into()) }
             let mut book = VoiceBook::load(&self.data_dir);
             // A new voice gets the name; a voice already known under the old name is renamed.
             let sig = self.meeting.voices.remove(&old).or_else(|| book.known.remove(&old));
@@ -288,7 +315,41 @@ impl Store {
     /// just) speaking.  `true` if that voice has no name yet.
     pub fn last_remote(&self) -> Option<(usize, &str, bool)> {
         let (i, s) = self.meeting.segments.iter().enumerate().rev().find(|(_, s)| s.chan == Channel::System)?;
-        Some((i, s.speaker.as_str(), !s.fixed && (s.speaker.starts_with("Speaker ") || s.speaker == "Them")))
+        Some((i, s.speaker.as_str(), !s.fixed && anonymous(&s.speaker)))
+    }
+
+    /// List the people in the meeting; several names can be given with commas.
+    pub fn add_people(&mut self, names: &str) -> Result<()> {
+        self.open_meeting()?;
+        for n in names.split([',', ';', '\n']).map(str::trim).filter(|n| !n.is_empty() && *n != ME) {
+            if !self.meeting.people.iter().any(|p| p == n) { self.meeting.people.push(n.into()) }
+        }
+        self.persist()
+    }
+    pub fn remove_person(&mut self, name: &str) -> Result<()> {
+        self.meeting.people.retain(|p| p != name);
+        self.persist()
+    }
+    /// The user clicked a person's name: that is who is talking.  If they are
+    /// mid-sentence the name lands on that sentence when it arrives (false);
+    /// otherwise it goes to whoever spoke last (true).
+    pub fn name_speaking(&mut self, name: &str) -> Result<bool> {
+        self.add_people(name)?;
+        if let (Phase::Recording, Some((since, who))) = (self.meeting.phase, self.talking.as_mut()) {
+            *who = name.trim().to_string();
+            self.pending = Some((name.trim().into(), *since));
+            return Ok(false);
+        }
+        let (index, _, _) = self.last_remote().ok_or(Error::WrongPhase("Nobody on the call has spoken yet"))?;
+        self.relabel(index, name, true)?;
+        Ok(true)
+    }
+    /// Who to show as speaking: `(name, talking right now)`.  The name is empty
+    /// while a voice that has no name yet is talking.
+    pub fn speaking(&self) -> Option<(String, bool)> {
+        if let Some((_, who)) = &self.talking { return Some((if anonymous(who) { String::new() } else { who.clone() }, true)) }
+        let (_, who, unnamed) = self.last_remote()?;
+        Some((if unnamed { String::new() } else { who.to_string() }, false))
     }
 
     /// Saved meetings, newest first.  The files are the meetings; there is no second copy.
@@ -464,6 +525,35 @@ mod tests {
         assert_eq!(s.known_voices(), vec!["Lena", "Tomas"]);
         assert!(s.forget_voice("Lena").unwrap());
         assert_eq!(s.known_voices(), vec!["Tomas"]);
+    }
+
+    #[test]
+    fn clicking_a_name_labels_whoever_is_talking() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("x").unwrap();
+        s.add_people("Tomas, Lena").unwrap();
+        assert_eq!(s.meeting.people, vec!["Tomas", "Lena"]);
+        // Nobody is mid-sentence: the click names whoever spoke last.
+        s.engine_event(seg(Channel::System, "Speaker 1", "hello there")).unwrap();
+        assert_eq!(s.speaking(), Some((String::new(), false)));
+        assert!(s.name_speaking("Tomas").unwrap());
+        assert_eq!(s.meeting.segments[0].speaker, "Tomas");
+        // Somebody is mid-sentence: the click waits for that sentence.
+        let talk = |on, speaker: &str| EngineEvent::Talking { chan: Channel::System, on, at: 20.0, speaker: speaker.into() };
+        s.engine_event(talk(true, "")).unwrap();
+        assert_eq!(s.speaking(), Some((String::new(), true)));
+        assert!(!s.name_speaking("Lena").unwrap());
+        assert_eq!(s.speaking(), Some(("Lena".into(), true)));
+        s.engine_event(talk(false, "")).unwrap();
+        s.engine_event(EngineEvent::Segment { at: 19.6, chan: Channel::System, speaker: "Speaker 2".into(), text: "my turn".into(), lang: String::new() }).unwrap();
+        assert_eq!(s.meeting.segments[1].speaker, "Lena");
+        // Both names now stick, and a recognised voice shows its name while still talking.
+        s.engine_event(talk(true, "Speaker 1")).unwrap();
+        assert_eq!(s.speaking(), Some(("Tomas".into(), true)));
+        s.engine_event(seg(Channel::System, "Speaker 1", "again")).unwrap();
+        s.engine_event(seg(Channel::System, "Speaker 2", "and me")).unwrap();
+        assert_eq!((s.meeting.segments[2].speaker.as_str(), s.meeting.segments[3].speaker.as_str()), ("Tomas", "Lena"));
     }
 
     #[test]

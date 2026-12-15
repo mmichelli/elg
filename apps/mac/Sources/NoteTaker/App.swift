@@ -22,9 +22,6 @@ struct ContentView: View {
     @State private var title = ""
     @State private var lookup: LookupMode?
     @State private var countdown = 0
-    @State private var naming = false
-    @State private var namingIndex = 0
-    @State private var voiceName = ""
     @State private var clock = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var phase: String { core.state.phase }
@@ -38,6 +35,12 @@ struct ContentView: View {
                 .toolbar {
                     ToolbarItem(placement: .principal) { titleView }
                     ToolbarItem(placement: .primaryAction) { status }
+                    ToolbarItem(placement: .primaryAction) {
+                        if open, screen == .meeting {
+                            Button { lookup = .load } label: { Image(systemName: "doc.badge.plus") }
+                                .keyboardShortcut("l").help("Start from a note in your vault (⌘L)")
+                        }
+                    }
                 }
         }
         .sheet(item: $lookup) { mode in
@@ -84,13 +87,8 @@ struct ContentView: View {
     }
 
     var titleView: some View {
-        Group {
-            if open, screen == .meeting {
-                TextField("Meeting title", text: $title)
-                    .textFieldStyle(.plain).font(.headline).multilineTextAlignment(.center).frame(minWidth: 220)
-                    .onSubmit { core.send("set_title", ["title": title]) }
-            } else { Text(open ? (core.state.title ?? "") : "").font(.headline) }
-        }
+        // On the meeting screen the title is in the page itself.
+        Text(open && screen != .meeting ? (core.state.title ?? "") : "").font(.headline)
     }
 
     var status: some View {
@@ -104,62 +102,41 @@ struct ContentView: View {
         }
     }
 
+    // Title, people, notepad; one small floating bar for the controls.
     var meeting: some View {
-        VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("Your notes (Markdown)").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                    Spacer()
-                    KeyButton("Load a note from your vault", keys: "⌘ L") { lookup = .load }.keyboardShortcut("l")
-                }
-                if let from = core.state.loaded_from, !from.isEmpty {
-                    Text("Started from \(from.joined(separator: ", ")) (a copy; the original is not changed)").font(.caption)
-                }
-                TextEditor(text: $notes)
-                    .font(.system(size: 15)).scrollContentBackground(.hidden)
-                    .onChange(of: notes) { _, new in if new != (core.state.notes ?? "") { core.send("set_notes", ["text": new]) } }
+        VStack(alignment: .leading, spacing: 10) {
+            TextField("Meeting title", text: $title)
+                .textFieldStyle(.plain).font(.system(size: 28, weight: .bold))
+                .onSubmit { core.send("set_title", ["title": title]) }
+            PeopleRow()
+            if let from = core.state.loaded_from, !from.isEmpty {
+                Text("Started from \(from.joined(separator: ", ")) (a copy; the original is not changed)").font(.caption).foregroundStyle(.secondary)
             }
-            .frame(maxWidth: 720).padding(.horizontal, 20).padding(.top, 20)
-            .frame(maxWidth: .infinity)
-            Divider()
-            // Who is talking on the other side, and a quick way to name them.
-            if let who = core.state.last_remote {
-                HStack(spacing: 12) {
-                    Text("\(phase == "recording" ? "Last to speak:" : "Last spoke:") \(who.speaker)").lineLimit(1)
-                    Spacer()
-                    KeyButton(who.unnamed ? "Who is this?" : "Rename", keys: "⌘ K") { voiceName = ""; namingIndex = who.index; naming = true }.keyboardShortcut("k")
+            TextEditor(text: $notes)
+                .font(.system(size: 15)).scrollContentBackground(.hidden)
+                .onChange(of: notes) { _, new in if new != (core.state.notes ?? "") { core.send("set_notes", ["text": new]) } }
+        }
+        .frame(maxWidth: 720).padding(.horizontal, 24).padding(.top, 28)
+        .frame(maxWidth: .infinity)
+        .overlay(alignment: .bottom) {
+            HStack(spacing: 4) {
+                if phase == "stopped" {
+                    Text(countdown > 0 ? "Stopped · saving in \(countdown) s" : "Stopped · not saved yet").padding(.horizontal, 10)
+                    Button("Resume") { countdown = 0; core.send("resume") }.keyboardShortcut("z").help("Keep recording (⌘Z)")
+                    Button("Save now", action: save).buttonStyle(.borderedProminent)
+                } else {
+                    Button("Look up") { lookup = .lookup }.keyboardShortcut(.space, modifiers: [.command, .shift]).help("Find something in your vault (⌘⇧Space)")
+                    Button("Summary") { core.send("summarize"); screen = .summary }.keyboardShortcut("m").help("Summary so far (⌘M)")
+                    Button("Stop") { core.send("set_notes", ["text": notes]); core.send("stop") }
+                        .keyboardShortcut("s", modifiers: [.command, .shift]).foregroundStyle(.red).help("Stop recording (⌘⇧S)")
                 }
-                .padding(.horizontal, 20).padding(.vertical, 8)
-                .alert("Who is \(who.speaker)?", isPresented: $naming) {
-                    TextField("Their name", text: $voiceName)
-                    Button("Name") {
-                        let name = voiceName.trimmingCharacters(in: .whitespaces)
-                        if !name.isEmpty { core.send("relabel", ["index": namingIndex, "name": name, "all": true]) }
-                    }
-                    Button("Cancel", role: .cancel) {}
-                } message: {
-                    Text("They just said: “\(who.text)”\n\nTheir lines get this name, and their voice is remembered on this Mac for later meetings.")
-                }
-                Divider()
             }
-            if phase == "stopped" {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Recording stopped").font(.headline)
-                        Text(countdown > 0 ? "Saving to your vault in \(countdown) second\(countdown == 1 ? "" : "s"). Nothing but text is kept." : "Not saved yet.").font(.caption)
-                    }
-                    Spacer()
-                    KeyButton("Resume recording", keys: "⌘ Z", prominent: true) { countdown = 0; core.send("resume") }.keyboardShortcut("z")
-                    Button("Save now", action: save)
-                }.padding(.horizontal, 20).padding(.vertical, 12)
-            } else {
-                HStack(spacing: 12) {
-                    KeyButton("Summary so far", keys: "⌘ M") { core.send("summarize"); screen = .summary }.keyboardShortcut("m")
-                    KeyButton("Look up in vault", keys: "⌘ ⇧ Space") { lookup = .lookup }.keyboardShortcut(.space, modifiers: [.command, .shift])
-                    Spacer()
-                    KeyButton("Stop", keys: "⌘ ⇧ S") { core.send("set_notes", ["text": notes]); core.send("stop") }.keyboardShortcut("s", modifiers: [.command, .shift])
-                }.padding(.horizontal, 20).padding(.vertical, 12)
-            }
+            .buttonStyle(.borderless).buttonBorderShape(.capsule).controlSize(.large)
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(.regularMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(.primary.opacity(0.08)))
+            .shadow(color: .black.opacity(0.16), radius: 12, y: 5)
+            .padding(.bottom, 20)
         }
     }
 
@@ -174,6 +151,52 @@ struct ContentView: View {
         countdown = 0
         core.send("set_notes", ["text": notes])
         core.send("save") { reply in if let p = reply.result?.saved { screen = .saved(p) } }
+    }
+}
+
+/// The people in the meeting as pills.  The one who is talking is lit;
+/// clicking a name says "this is who is talking".
+struct PeopleRow: View {
+    @EnvironmentObject var core: Core
+    @State private var adding = false
+    @State private var names = ""
+
+    var body: some View {
+        let people = core.state.people ?? []
+        let speaking = core.state.speaking
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(Array(people.enumerated()), id: \.element) { i, name in
+                    let lit = speaking?.name == name
+                    let talking = lit && speaking?.now == true
+                    Button { core.send("name_speaking", ["name": name]) } label: {
+                        Text(name).padding(.horizontal, 12).padding(.vertical, 5)
+                            .foregroundStyle(talking ? Color.white : Color.primary)
+                            .background(talking ? Color.accentColor : Color.primary.opacity(0.07), in: Capsule())
+                            .overlay(Capsule().strokeBorder(Color.accentColor, lineWidth: lit && !talking ? 1.5 : 0))
+                    }
+                    .buttonStyle(.plain)
+                    .help(i < 9 ? "Click while they talk (⌘\(i + 1))" : "Click while they talk")
+                    .contextMenu { Button("Remove \(name)") { core.send("remove_person", ["name": name]) } }
+                    .background { if i < 9 { Button("") { core.send("name_speaking", ["name": name]) }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)"))).opacity(0) } }
+                }
+                if let s = speaking, s.name.isEmpty {
+                    Text(s.now ? "New voice talking – who?" : "New voice – who was it?").fontWeight(.semibold).foregroundStyle(Color.accentColor).padding(.horizontal, 6)
+                }
+                Button { adding = true } label: {
+                    Text(people.isEmpty ? "+ Add people" : "+").padding(.horizontal, 12).padding(.vertical, 5).background(Color.primary.opacity(0.07), in: Capsule())
+                }
+                .buttonStyle(.plain).help("Add the people in this meeting")
+                .popover(isPresented: $adding, arrowEdge: .bottom) {
+                    TextField("Names, separated by commas", text: $names)
+                        .textFieldStyle(.roundedBorder).frame(width: 260).padding(12)
+                        .onSubmit {
+                            if !names.trimmingCharacters(in: .whitespaces).isEmpty { core.send("add_people", ["name": names]) }
+                            names = ""; adding = false
+                        }
+                }
+            }
+        }
     }
 }
 

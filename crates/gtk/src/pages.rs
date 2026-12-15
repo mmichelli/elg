@@ -5,18 +5,25 @@ use notetaker_core::{clock, Kind, Phase, VaultIndex};
 use std::{cell::{Cell, RefCell}, rc::Rc, sync::{Arc, RwLock}};
 
 const CSS: &str = "
-.keycap { font-family: monospace; font-size: 0.8em; padding: 1px 6px; border-radius: 4px; background: alpha(currentColor, 0.1); }
 .notepad { font-size: 1.1em; }
 .notepad text { background: none; }
-.bar { padding: 10px 18px; border-top: 1px solid alpha(currentColor, 0.15); }
+.doc-title { font-size: 1.9em; font-weight: 800; }
+.person, .person > button { border-radius: 999px; }
+.person { padding: 2px 12px; min-height: 26px; font-weight: 500; background: alpha(currentColor, 0.07); }
+.person.talking { background: @accent_bg_color; color: @accent_fg_color; }
+.person.last { box-shadow: inset 0 0 0 1.5px @accent_bg_color; }
+.voice-hint { color: @accent_color; font-weight: 600; margin: 0 6px; }
+.floatbar { background: @popover_bg_color; border-radius: 999px; padding: 5px; box-shadow: 0 6px 24px alpha(black, 0.16), 0 0 0 1px alpha(currentColor, 0.08); }
+.floatbar button { padding: 4px 16px; font-weight: 500; }
+.stop { color: @destructive_color; }
 ";
 
-/// A button with its shortcut shown on it, so the keys can be learned by looking.
+/// A button whose shortcut shows when the pointer rests on it.
 fn key_button(label: &str, keys: &str, action: &str) -> gtk::Button {
-    let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-    b.append(&gtk::Label::new(Some(label)));
-    if !keys.is_empty() { let k = gtk::Label::new(Some(keys)); k.add_css_class("keycap"); b.append(&k); }
-    gtk::Button::builder().child(&b).action_name(action).build()
+    let button = gtk::Button::builder().label(label).build();
+    if !keys.is_empty() { button.set_tooltip_text(Some(keys)) }
+    if !action.is_empty() { button.set_action_name(Some(action)) }
+    button
 }
 fn heading(text: &str) -> gtk::Label {
     let l = gtk::Label::builder().label(text).xalign(0.0).build();
@@ -49,9 +56,11 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let toggle = gtk::Button::builder().icon_name("sidebar-show-symbolic").tooltip_text("Show or hide meetings (F9)").action_name("win.sidebar").build();
     header.pack_start(&toggle);
     let title = gtk::EditableLabel::builder().text("").tooltip_text("Rename meeting").build();
-    title.add_css_class("heading");
-    header.set_title_widget(Some(&title));
+    header.set_title_widget(Some(&gtk::Label::new(None)));
+    header.add_css_class("flat");
+    let load = gtk::Button::builder().icon_name("document-open-symbolic").tooltip_text("Start from a note in your vault (Ctrl L)").action_name("win.load").build();
     let status = gtk::Label::new(None);
+    header.pack_end(&load);
     header.pack_end(&status);
 
     // --- home ---
@@ -63,44 +72,41 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     home_buttons.append(&gtk::Button::builder().label("Choose vault folder…").action_name("win.vault").css_classes(["pill"]).build());
     home.set_child(Some(&home_buttons));
 
-    // --- meeting: the notepad ---
-    let notes = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(24).css_classes(["notepad"]).build();
-    let top = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    let notes_head = heading("Your notes (Markdown)"); notes_head.set_hexpand(true);
-    top.append(&notes_head);
-    top.append(&key_button("Load a note from your vault", "Ctrl L", "win.load"));
-    let loaded_from = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["caption"]).visible(false).build();
-    let pad = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    pad.set_margin_top(24);
-    pad.append(&top); pad.append(&loaded_from);
+    // --- meeting: title, people, notepad; one small floating bar for the controls ---
+    title.add_css_class("doc-title");
+    let people = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    let people_text = gtk::Label::builder().css_classes(["voice-hint"]).visible(false).build();
+    let people_add = gtk::Entry::builder().placeholder_text("Names, separated by commas").width_chars(26).build();
+    let add_pop = gtk::Popover::builder().child(&people_add).build();
+    let add_label = gtk::Label::new(Some("+ Add people"));
+    let add_btn = gtk::MenuButton::builder().child(&add_label).popover(&add_pop).tooltip_text("Add the people in this meeting").css_classes(["flat", "person"]).build();
+    let people_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    people_row.append(&people); people_row.append(&people_text); people_row.append(&add_btn);
+    let people_scroll = gtk::ScrolledWindow::builder().child(&people_row).vscrollbar_policy(gtk::PolicyType::Never).build();
+    let notes = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(110).css_classes(["notepad"]).build();
+    let loaded_from = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["caption", "dim-label"]).visible(false).build();
+    let pad = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    pad.set_margin_top(36);
+    pad.append(&title); pad.append(&people_scroll); pad.append(&loaded_from);
     pad.append(&gtk::ScrolledWindow::builder().child(&notes).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
 
-    let rec_bar = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(12).css_classes(["bar"]).build();
-    rec_bar.append(&key_button("Summary so far", "Ctrl M", "win.summary"));
-    rec_bar.append(&key_button("Look up in vault", "Ctrl Shift Space", "win.lookup"));
-    let stop = key_button("Stop", "Ctrl Shift S", "win.stop"); stop.set_hexpand(true); stop.set_halign(gtk::Align::End);
+    let plain = |label: &str, tip: &str, action: &str| gtk::Button::builder().label(label).tooltip_text(tip).action_name(action).css_classes(["flat", "pill"]).build();
+    let rec_bar = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+    rec_bar.append(&plain("Look up", "Find something in your vault (Ctrl Shift Space)", "win.lookup"));
+    rec_bar.append(&plain("Summary", "Summary so far (Ctrl M)", "win.summary"));
+    let stop = plain("Stop", "Stop recording (Ctrl Shift S)", "win.stop"); stop.add_css_class("stop");
     rec_bar.append(&stop);
-    let stopped_bar = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(12).css_classes(["bar"]).build();
-    let stopped_words = gtk::Box::new(gtk::Orientation::Vertical, 2); stopped_words.set_hexpand(true);
-    let st = gtk::Label::builder().label("Recording stopped").xalign(0.0).css_classes(["heading"]).build();
-    let stopped_text = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["caption"]).build();
-    stopped_words.append(&st); stopped_words.append(&stopped_text);
-    stopped_bar.append(&stopped_words);
-    let resume = key_button("Resume recording", "Ctrl Z", "win.resume"); resume.add_css_class("suggested-action");
-    stopped_bar.append(&resume);
-    stopped_bar.append(&gtk::Button::builder().label("Save now").action_name("win.save").build());
-    // Who is talking on the other side right now, and a quick way to name them.
-    let speaking = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(12).css_classes(["bar"]).visible(false).build();
-    let speaking_text = gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(pango::EllipsizeMode::End).build();
-    let speaking_btn = key_button("Who is this?", "Ctrl K", "win.who");
-    speaking.append(&speaking_text); speaking.append(&speaking_btn);
-    let footer = gtk::Stack::new();
+    let stopped_bar = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    let stopped_text = gtk::Label::builder().margin_start(14).margin_end(8).build();
+    stopped_bar.append(&stopped_text);
+    stopped_bar.append(&plain("Resume", "Keep recording (Ctrl Z)", "win.resume"));
+    let save = plain("Save now", "", "win.save"); save.remove_css_class("flat"); save.add_css_class("suggested-action");
+    stopped_bar.append(&save);
+    let footer = gtk::Stack::builder().hhomogeneous(false).halign(gtk::Align::Center).valign(gtk::Align::End).margin_bottom(22).css_classes(["floatbar"]).build();
     footer.add_named(&rec_bar, Some("recording"));
     footer.add_named(&stopped_bar, Some("stopped"));
-    let meeting = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    meeting.append(&column(&pad, 720));
-    meeting.append(&speaking);
-    meeting.append(&footer);
+    let meeting = gtk::Overlay::builder().child(&column(&pad, 720)).build();
+    meeting.add_overlay(&footer);
 
     // --- summary ---
     let summary_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
@@ -148,7 +154,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     win.add_breakpoint(narrow);
 
     let ui = Rc::new(Ui {
-        win, toasts, split, stack, title, status, sidebar, vault_label, notes, loaded_from, footer, stopped_text, speaking, speaking_text, speaking_btn,
+        win, toasts, split, stack, title, status, sidebar, vault_label, notes, loaded_from, footer, stopped_text, people, people_text, add_label, people_key: RefCell::new(String::new()),
         summary_box, summary_more, saved_text, saved_where,
         store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), config: RefCell::new(load_config()),
         engine: RefCell::new(None), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
@@ -156,6 +162,11 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         saved_path: RefCell::new(None), sidebar_paths: RefCell::new(vec![]), loading: Cell::new(false),
     });
 
+    let u = ui.clone();
+    people_add.connect_activate(move |e| {
+        let names = e.text().to_string();
+        if u.with(|s| s.add_people(&names)).is_some() { e.set_text(""); add_pop.popdown(); u.refresh(); u.notes.grab_focus(); }
+    });
     let u = ui.clone();
     ui.notes.buffer().connect_changed(move |_| if !u.loading.get() { u.flush_notes() });
     let u = ui.clone();
@@ -294,27 +305,37 @@ fn summary_markdown(ui: &Rc<Ui>) -> String {
     out
 }
 
-/// Name the voice that is speaking now.  The name is used for the rest of the
-/// meeting and the voice is remembered for later ones.
-pub fn name_speaker(ui: &Rc<Ui>) {
-    let found = ui.store.borrow().as_ref().and_then(|s| s.last_remote().map(|(i, who, _)| (i, who.to_string(), s.meeting.segments[i].text.clone())));
-    let Some((index, who, said)) = found else { ui.toast("Nobody on the call has spoken yet"); return };
-    let entry = gtk::Entry::builder().placeholder_text("Their name").activates_default(true).build();
-    let d = adw::AlertDialog::new(Some(&format!("Who is {who}?")), Some(&format!("They just said: \u{201c}{said}\u{201d}\n\nTheir lines get this name, and their voice is remembered on this computer for later meetings.")));
-    d.set_extra_child(Some(&entry));
-    d.add_responses(&[("cancel", "Cancel"), ("name", "Name")]);
-    d.set_response_appearance("name", adw::ResponseAppearance::Suggested);
-    d.set_default_response(Some("name"));
-    d.set_close_response("cancel");
-    let u = ui.clone();
-    let e = entry.clone();
-    d.connect_response(None, move |_, resp| {
-        let name = e.text().trim().to_string();
-        if resp == "name" && !name.is_empty() { u.with(|s| s.relabel(index, &name, true)); u.refresh(); }
-        u.notes.grab_focus();
-    });
-    d.present(Some(&ui.win));
-    entry.grab_focus();
+/// The people row: one button per person.  The one who is talking is lit;
+/// clicking a name says "this is who is talking".  Right-click removes a name.
+pub fn fill_people(ui: &Rc<Ui>) {
+    let (people, speaking) = match ui.store.borrow().as_ref() { Some(s) => (s.meeting.people.clone(), s.speaking()), None => (vec![], None) };
+    let key = format!("{people:?}{speaking:?}");
+    if *ui.people_key.borrow() == key { return }
+    *ui.people_key.borrow_mut() = key;
+    while let Some(c) = ui.people.first_child() { ui.people.remove(&c) }
+    let lit = speaking.as_ref().map(|s| s.0.clone()).unwrap_or_default();
+    let now = speaking.as_ref().is_some_and(|s| s.1);
+    for (i, name) in people.iter().enumerate() {
+        let b = gtk::Button::builder().label(name).css_classes(["flat", "person"]).build();
+        b.set_tooltip_text(Some(&if i < 9 { format!("Click while they talk (Ctrl {}). Right-click to remove.", i + 1) } else { "Click while they talk. Right-click to remove.".to_string() }));
+        if *name == lit { b.add_css_class(if now { "talking" } else { "last" }) }
+        let (u, n) = (ui.clone(), name.clone());
+        b.connect_clicked(move |_| name_speaking(&u, &n));
+        let right = gtk::GestureClick::builder().button(3).build();
+        let (u, n) = (ui.clone(), name.clone());
+        right.connect_pressed(move |_, _, _, _| { u.with(|s| s.remove_person(&n)); u.refresh() });
+        b.add_controller(right);
+        ui.people.append(&b);
+    }
+    // A voice without a name: say so, next to the names it could be.
+    let unknown = speaking.as_ref().is_some_and(|s| s.0.is_empty());
+    ui.people_text.set_visible(unknown);
+    ui.people_text.set_text(if now { "New voice talking \u{2013} who?" } else { "New voice \u{2013} who was it?" });
+    ui.add_label.set_text(if people.is_empty() { "+ Add people" } else { "+" });
+}
+
+pub fn name_speaking(ui: &Rc<Ui>, name: &str) {
+    if ui.with(|s| s.name_speaking(name)).is_some() { ui.refresh() }
 }
 
 /// Fix a speaker name everywhere in a saved meeting.

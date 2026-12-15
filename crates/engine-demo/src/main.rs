@@ -20,7 +20,13 @@ fn main() {
     ];
     let mut out = std::io::stdout();
     for (i, (chan, speaker, text)) in script.iter().enumerate().skip(from) {
-        sleep(Duration::from_millis(if fast { 150 } else { 2500 }));
+        let pause = Duration::from_millis(if fast { 150 } else { 2500 });
+        let say = |ev: EngineEvent| { let mut o = std::io::stdout(); let _ = writeln!(o, "{}", serde_json::to_string(&ev).unwrap()).and_then(|_| o.flush()); };
+        sleep(pause / 2);
+        let at = 8.0 + i as f32 * 21.0;
+        say(EngineEvent::Talking { chan: *chan, on: true, at, speaker: if i >= 4 { speaker.to_string() } else { String::new() } });
+        sleep(pause / 2);
+        say(EngineEvent::Talking { chan: *chan, on: false, at: at + 3.0, speaker: String::new() });
         let ev = EngineEvent::Segment { at: 8.0 + i as f32 * 21.0, chan: *chan, speaker: speaker.to_string(), text: text.to_string(), lang: "en".into() };
         if writeln!(out, "{}", serde_json::to_string(&ev).unwrap()).and_then(|_| out.flush()).is_err() { return }
     }

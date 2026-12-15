@@ -38,9 +38,10 @@ pub struct Ui {
     pub loaded_from: gtk::Label,
     pub footer: gtk::Stack,
     pub stopped_text: gtk::Label,
-    pub speaking: gtk::Box,
-    pub speaking_text: gtk::Label,
-    pub speaking_btn: gtk::Button,
+    pub people: gtk::Box,
+    pub people_text: gtk::Label,
+    pub people_key: RefCell<String>,
+    pub add_label: gtk::Label,
     pub summary_box: gtk::Box,
     pub summary_more: gtk::Button,
     pub saved_text: gtk::TextView,
@@ -197,15 +198,9 @@ impl Ui {
         self.footer.set_visible_child_name(if phase == Phase::Stopped { "stopped" } else { "recording" });
         let n = self.countdown.get();
         self.stopped_text.set_text(&if self.countdown_timer.borrow().is_some() {
-            format!("Saving to your vault in {n} second{}. Nothing but text is kept.", if n == 1 { "" } else { "s" })
-        } else { "Not saved yet.".to_string() });
-        let who = self.store.borrow().as_ref().and_then(|s| s.last_remote().map(|(_, who, unnamed)| (who.to_string(), unnamed)));
-        self.speaking.set_visible(phase != Phase::Idle && who.is_some());
-        if let Some((who, unnamed)) = who {
-            self.speaking_text.set_text(&format!("{} {who}", if phase == Phase::Recording { "Last to speak:" } else { "Last spoke:" }));
-            let label = self.speaking_btn.child().and_then(|c| c.first_child()).and_downcast::<gtk::Label>();
-            if let Some(l) = label { l.set_text(if unnamed { "Who is this?" } else { "Rename" }) }
-        }
+            format!("Stopped \u{00b7} saving in {n} s")
+        } else { "Stopped \u{00b7} not saved yet".to_string() });
+        pages::fill_people(self);
         let from = self.store.borrow().as_ref().map(|s| s.meeting.loaded_from.join(", ")).unwrap_or_default();
         self.loaded_from.set_visible(!from.is_empty());
         self.loaded_from.set_text(&format!("Started from {from} (a copy; the original is not changed)"));
@@ -295,7 +290,17 @@ fn main() -> glib::ExitCode {
         add("summary", &["<Ctrl>m"], |u| pages::show_summary(u, true));
         add("lookup", &["<Ctrl><Shift>space"], |u| lookup::open(u, lookup::Mode::Lookup));
         add("load", &["<Ctrl>l"], |u| { if u.phase() == Phase::Idle { u.toast("Start a meeting first") } else { lookup::open(u, lookup::Mode::Load) } });
-        add("who", &["<Ctrl>k"], |u| { if u.stack.visible_child_name().as_deref() == Some("meeting") { pages::name_speaker(u) } });
+        // Ctrl+1..9: the person at that place in the row is the one talking.
+        for n in 1..=9usize {
+            let a = gio::SimpleAction::new(&format!("person{n}"), None);
+            let u = ui.clone();
+            a.connect_activate(move |_, _| {
+                let name = u.store.borrow().as_ref().and_then(|s| s.meeting.people.get(n - 1).cloned());
+                if let (Some(name), Some("meeting")) = (name, u.stack.visible_child_name().as_deref()) { pages::name_speaking(&u, &name) }
+            });
+            ui.win.add_action(&a);
+            app.set_accels_for_action(&format!("win.person{n}"), &[&format!("<Ctrl>{n}")]);
+        }
         add("vault", &[], |u| u.choose_vault());
         add("sidebar", &["F9"], |u| u.split.set_show_sidebar(!u.split.shows_sidebar()));
 
@@ -317,7 +322,9 @@ fn main() -> glib::ExitCode {
                 let Some(ev) = EngineEvent::parse(&line) else { continue };
                 if let EngineEvent::Lag { seconds } = ev { u.lag.set(seconds) }
                 if u.phase() == Phase::Recording {
+                    let show = matches!(ev, EngineEvent::Talking { .. } | EngineEvent::Segment { .. });
                     if let Some(s) = u.store.borrow_mut().as_mut() { let _ = s.engine_event(ev); }
+                    if show { pages::fill_people(&u) }
                 }
             }
         });
