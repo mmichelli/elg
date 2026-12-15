@@ -41,7 +41,7 @@ public sealed partial class MainWindow : Window
     private string? savedPath;
     private string? writingPath;   // the meeting whose notes are being written, as last seen
     // The offer on the home screen: a call that has started, or the calendar's meeting.
-    private readonly InfoBar offer = new() { IsOpen = false, Severity = InfoBarSeverity.Informational, IsIconVisible = false, Margin = new Thickness(0, 4, 0, 6) };
+    private InfoBar offer = new();
     private string? caller, notNow;
     private int ticks;
     private readonly TextBlock savedWhere = new() { Opacity = 0.65, TextWrapping = TextWrapping.Wrap };
@@ -165,7 +165,6 @@ public sealed partial class MainWindow : Window
         };
         clock.Start();
         RegisterGlobalKey();
-        offer.CloseButtonClick += (_, _) => { notNow = caller; Render(); };
         try
         {
             // Clicking the notification brings the app forward and starts the notes.
@@ -461,7 +460,11 @@ public sealed partial class MainWindow : Window
             if (homePerson == name) { b.Background = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"]; b.Foreground = (Brush)Application.Current.Resources["TextOnAccentFillColorPrimaryBrush"]; }
             everyone.Children.Add(b);
         }
-        Detach(offer); p.Children.Add(offer);
+        // A new bar with each home page: a control can sit in one page only.
+        offer = new InfoBar { IsOpen = false, Severity = InfoBarSeverity.Informational, IsIconVisible = false, Margin = new Thickness(0, 4, 0, 6) };
+        offer.CloseButtonClick += (_, _) => { notNow = caller; Render(); };
+        FillOffer();
+        p.Children.Add(offer);
         p.Children.Add(new ScrollViewer { Content = everyone, Margin = new Thickness(0, 6, 0, 10), HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Auto });
         foreach (var m in core.State["library"]?.AsArray() ?? new JsonArray())
         {
@@ -507,24 +510,24 @@ public sealed partial class MainWindow : Window
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         g.RowDefinitions.Add(new RowDefinition());
-        Detach(title); g.Children.Add(title);
+        Detach(title); g.Children.Add(title); held[title] = g;
         var top = new Grid();
         top.ColumnDefinitions.Add(new ColumnDefinition());
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Detach(peopleScroll); top.Children.Add(peopleScroll);
+        Detach(peopleScroll); top.Children.Add(peopleScroll); held[peopleScroll] = top;
         var load = Pill("Start from a note", () => _ = Lookup(load: true));
         ToolTipService.SetToolTip(load, "Copy a note from your vault into these notes (Ctrl L)");
         Grid.SetColumn(load, 1); top.Children.Add(load);
         Grid.SetRow(top, 1); g.Children.Add(top);
-        Detach(loadedFrom); Grid.SetRow(loadedFrom, 2); g.Children.Add(loadedFrom);
-        Detach(notes); Grid.SetRow(notes, 3); g.Children.Add(notes);
+        Detach(loadedFrom); Grid.SetRow(loadedFrom, 2); g.Children.Add(loadedFrom); held[loadedFrom] = g;
+        Detach(notes); Grid.SetRow(notes, 3); g.Children.Add(notes); held[notes] = g;
         // The live transcript sits beside the notes when asked for.
         var both = new Grid();
         both.ColumnDefinitions.Add(new ColumnDefinition());
         both.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         both.Children.Add(Column(g, 760));
         Detach(transcriptScroll); transcriptScroll.Content ??= transcript;
-        Grid.SetColumn(transcriptScroll, 1); both.Children.Add(transcriptScroll);
+        Grid.SetColumn(transcriptScroll, 1); both.Children.Add(transcriptScroll); held[transcriptScroll] = both;
         return both;
     }
 
@@ -561,7 +564,14 @@ public sealed partial class MainWindow : Window
         FillTranscript();
     }
 
-    private static void Detach(FrameworkElement e) { if (e.Parent is Panel p) p.Children.Remove(e); }
+    // Where each reused control sits now.  (Parent is not set until the page is on screen,
+    // and a page can be replaced before that.)
+    private readonly Dictionary<FrameworkElement, Panel> held = new();
+    private void Detach(FrameworkElement e)
+    {
+        if (held.Remove(e, out var was)) was.Children.Remove(e);
+        if (e.Parent is Panel p) p.Children.Remove(e);
+    }
 
     private FrameworkElement Bar(params UIElement[] items)
     {
@@ -726,7 +736,7 @@ public sealed partial class MainWindow : Window
         var path = savedPath!;
         g.Children.Add(PageTitle(Path.GetFileNameWithoutExtension(path)));
         var where = new StackPanel { Spacing = 8 };
-        Detach(savedWhere); where.Children.Add(savedWhere);
+        Detach(savedWhere); where.Children.Add(savedWhere); held[savedWhere] = where;
         // The people in this meeting, each a way to their other meetings.
         var pills = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         var entry = (core.State["library"]?.AsArray() ?? new JsonArray()).FirstOrDefault(m => m!["path"]!.GetValue<string>() == path);
@@ -739,7 +749,7 @@ public sealed partial class MainWindow : Window
         }
         where.Children.Add(pills);
         Grid.SetRow(where, 1); g.Children.Add(where);
-        Detach(savedText); Grid.SetRow(savedText, 2); g.Children.Add(savedText);
+        Detach(savedText); Grid.SetRow(savedText, 2); g.Children.Add(savedText); held[savedText] = g;
         return Column(g, 760);
     }
 
