@@ -19,6 +19,7 @@ public sealed partial class MainWindow : Window
     private readonly TextBlock vaultLabel = new() { TextWrapping = TextWrapping.Wrap, Opacity = 0.7, FontSize = 12 };
     private readonly StackPanel people = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
     private readonly ScrollViewer peopleScroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Auto };
+    private string peopleKey = "\u0000";
     private readonly TextBox title = new() { BorderThickness = new Thickness(0), FontWeight = FontWeights.SemiBold, FontSize = 16, MinWidth = 240, PlaceholderText = "Meeting title" };
     private readonly TextBlock status = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly ContentPresenter body = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
@@ -318,6 +319,73 @@ public sealed partial class MainWindow : Window
             g.Children.Add(items[i]);
         }
         return g;
+    }
+
+    // The people in the meeting as pills.  The one who is talking is lit;
+    // clicking a name says "this is who is talking".
+    private void FillPeople()
+    {
+        var names = core.State["people"]?.AsArray().Select(n => n!.GetValue<string>()).ToList() ?? new List<string>();
+        var speaking = core.State["speaking"];
+        // Only redraw when something changed, so an open "add people" box is not closed under the user.
+        var key = string.Join("\n", names) + "|" + speaking?.ToJsonString();
+        if (key == peopleKey) return;
+        peopleKey = key;
+        peopleScroll.Content ??= people;
+        people.Children.Clear();
+        var lit = speaking?["name"]?.GetValue<string>() ?? "";
+        var now = speaking?["now"]?.GetValue<bool>() ?? false;
+        var accent = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+        for (var i = 0; i < names.Count; i++)
+        {
+            var name = names[i];
+            var b = Pill(name, () => core.Send("name_speaking", new JsonObject { ["name"] = name }));
+            ToolTipService.SetToolTip(b, i < 9 ? $"Click while they talk (Ctrl {i + 1}). Right-click to remove." : "Click while they talk. Right-click to remove.");
+            if (name == lit && now) { b.Background = accent; b.Foreground = (Brush)Application.Current.Resources["TextOnAccentFillColorPrimaryBrush"]; }
+            else if (name == lit) { b.BorderBrush = accent; b.BorderThickness = new Thickness(1.5); }
+            var remove = new MenuFlyoutItem { Text = $"Remove {name}" };
+            remove.Click += (_, _) => core.Send("remove_person", new JsonObject { ["name"] = name });
+            b.ContextFlyout = new MenuFlyout { Items = { remove } };
+            people.Children.Add(b);
+        }
+        if (speaking is not null && lit.Length == 0)
+            people.Children.Add(new TextBlock { Text = now ? "New voice talking – who?" : "New voice – who was it?", FontWeight = FontWeights.SemiBold, Foreground = accent, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 6, 0) });
+        var box = new TextBox { PlaceholderText = "Names, separated by commas", Width = 260 };
+        var flyout = new Flyout { Content = box };
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key != VirtualKey.Enter) return;
+            if (!string.IsNullOrWhiteSpace(box.Text)) core.Send("add_people", new JsonObject { ["name"] = box.Text });
+            flyout.Hide();
+        };
+        var add = Pill(names.Count == 0 ? "+ Add people" : "+", () => { });
+        add.Flyout = flyout;
+        ToolTipService.SetToolTip(add, "Add the people in this meeting");
+        people.Children.Add(add);
+    }
+
+    private static Button Pill(string text, Action run) =>
+        new Button { Content = text, CornerRadius = new CornerRadius(16), Padding = new Thickness(12, 4, 12, 5), BorderThickness = new Thickness(0) }.OnClick(run);
+
+    // The controls: one small rounded bar, centred under the notes.
+    private FrameworkElement FloatBar(params UIElement[] items)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        foreach (var item in items) row.Children.Add(item);
+        return new Border
+        {
+            Child = row, CornerRadius = new CornerRadius(24), Padding = new Thickness(6), Margin = new Thickness(0, 6, 0, 18), HorizontalAlignment = HorizontalAlignment.Center,
+            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
+            BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"], BorderThickness = new Thickness(1),
+        };
+    }
+
+    private static Button Plain(string text, string tip, Action run, bool accent = false)
+    {
+        var b = new Button { Content = text, CornerRadius = new CornerRadius(18), Padding = new Thickness(16, 6, 16, 7), BorderThickness = new Thickness(0) }.OnClick(run);
+        if (accent) b.Style = (Style)Application.Current.Resources["AccentButtonStyle"]; else b.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        if (tip.Length > 0) ToolTipService.SetToolTip(b, tip);
+        return b;
     }
 
     private FrameworkElement RecordingBar()
