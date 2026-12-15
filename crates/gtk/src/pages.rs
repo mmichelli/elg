@@ -1,0 +1,327 @@
+use crate::{load_config, lookup, Ui};
+use adw::prelude::*;
+use gtk::{glib, pango};
+use notetaker_core::{clock, Kind, Phase, VaultIndex};
+use std::{cell::{Cell, RefCell}, rc::Rc, sync::{Arc, RwLock}};
+
+const CSS: &str = "
+.keycap { font-family: monospace; font-size: 0.8em; padding: 1px 6px; border-radius: 4px; background: alpha(currentColor, 0.1); }
+.notepad { font-size: 1.1em; }
+.notepad text { background: none; }
+.bar { padding: 10px 18px; border-top: 1px solid alpha(currentColor, 0.15); }
+";
+
+/// A button with its shortcut shown on it, so the keys can be learned by looking.
+fn key_button(label: &str, keys: &str, action: &str) -> gtk::Button {
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    b.append(&gtk::Label::new(Some(label)));
+    if !keys.is_empty() { let k = gtk::Label::new(Some(keys)); k.add_css_class("keycap"); b.append(&k); }
+    gtk::Button::builder().child(&b).action_name(action).build()
+}
+fn heading(text: &str) -> gtk::Label {
+    let l = gtk::Label::builder().label(text).xalign(0.0).build();
+    l.add_css_class("heading"); l.add_css_class("dim-label");
+    l
+}
+fn column(child: &impl IsA<gtk::Widget>, width: i32) -> adw::Clamp {
+    adw::Clamp::builder().maximum_size(width).child(child).margin_start(18).margin_end(18).build()
+}
+
+pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> Rc<Ui> {
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string(CSS);
+    gtk::style_context_add_provider_for_display(&gtk::gdk::Display::default().expect("a display"), &provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+
+    // --- sidebar: closed until asked for ---
+    let sidebar = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["navigation-sidebar"]).build();
+    let vault_label = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["caption", "dim-label"]).build();
+    let change = gtk::Button::builder().label("Change vault…").action_name("win.vault").halign(gtk::Align::Start).css_classes(["flat"]).build();
+    let side = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    side.set_margin_top(12); side.set_margin_bottom(12); side.set_margin_start(8); side.set_margin_end(8);
+    let side_head = heading("Meetings"); side_head.set_margin_start(8);
+    side.append(&side_head);
+    side.append(&gtk::ScrolledWindow::builder().child(&sidebar).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
+    side.append(&vault_label);
+    side.append(&change);
+
+    // --- header ---
+    let header = adw::HeaderBar::new();
+    let toggle = gtk::Button::builder().icon_name("sidebar-show-symbolic").tooltip_text("Show or hide meetings (F9)").action_name("win.sidebar").build();
+    header.pack_start(&toggle);
+    let title = gtk::EditableLabel::builder().text("").tooltip_text("Rename meeting").build();
+    title.add_css_class("heading");
+    header.set_title_widget(Some(&title));
+    let status = gtk::Label::new(None);
+    header.pack_end(&status);
+
+    // --- home ---
+    let home = adw::StatusPage::builder().title("No meeting open").description("Notes and transcript stay on this computer and are saved to your vault as Markdown.").build();
+    let home_buttons = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    home_buttons.set_halign(gtk::Align::Center);
+    let start = key_button("New meeting", "Ctrl N", "win.new"); start.add_css_class("suggested-action"); start.add_css_class("pill");
+    home_buttons.append(&start);
+    home_buttons.append(&gtk::Button::builder().label("Choose vault folder…").action_name("win.vault").css_classes(["pill"]).build());
+    home.set_child(Some(&home_buttons));
+
+    // --- meeting: the notepad ---
+    let notes = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(24).css_classes(["notepad"]).build();
+    let top = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    let notes_head = heading("Your notes (Markdown)"); notes_head.set_hexpand(true);
+    top.append(&notes_head);
+    top.append(&key_button("Load a note from your vault", "Ctrl L", "win.load"));
+    let loaded_from = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["caption"]).visible(false).build();
+    let pad = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    pad.set_margin_top(24);
+    pad.append(&top); pad.append(&loaded_from);
+    pad.append(&gtk::ScrolledWindow::builder().child(&notes).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
+
+    let rec_bar = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(12).css_classes(["bar"]).build();
+    rec_bar.append(&key_button("Summary so far", "Ctrl M", "win.summary"));
+    rec_bar.append(&key_button("Look up in vault", "Ctrl Shift Space", "win.lookup"));
+    let stop = key_button("Stop", "Ctrl Shift S", "win.stop"); stop.set_hexpand(true); stop.set_halign(gtk::Align::End);
+    rec_bar.append(&stop);
+    let stopped_bar = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(12).css_classes(["bar"]).build();
+    let stopped_words = gtk::Box::new(gtk::Orientation::Vertical, 2); stopped_words.set_hexpand(true);
+    let st = gtk::Label::builder().label("Recording stopped").xalign(0.0).css_classes(["heading"]).build();
+    let stopped_text = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["caption"]).build();
+    stopped_words.append(&st); stopped_words.append(&stopped_text);
+    stopped_bar.append(&stopped_words);
+    let resume = key_button("Resume recording", "Ctrl Z", "win.resume"); resume.add_css_class("suggested-action");
+    stopped_bar.append(&resume);
+    stopped_bar.append(&gtk::Button::builder().label("Save now").action_name("win.save").build());
+    let footer = gtk::Stack::new();
+    footer.add_named(&rec_bar, Some("recording"));
+    footer.add_named(&stopped_bar, Some("stopped"));
+    let meeting = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    meeting.append(&column(&pad, 720));
+    meeting.append(&footer);
+
+    // --- summary ---
+    let summary_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    let summary_more = gtk::Button::with_label("Add what was said since");
+    let copy = gtk::Button::with_label("Copy as Markdown");
+    let back = gtk::Button::builder().label("Back to notes").tooltip_text("Esc").build();
+    let sum_buttons = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    sum_buttons.append(&back); sum_buttons.append(&copy); sum_buttons.append(&summary_more);
+    let sum_page = gtk::Box::new(gtk::Orientation::Vertical, 18);
+    sum_page.set_margin_top(24); sum_page.set_margin_bottom(24);
+    sum_page.append(&summary_box); sum_page.append(&sum_buttons);
+    let summary = gtk::ScrolledWindow::builder().child(&column(&sum_page, 860)).hscrollbar_policy(gtk::PolicyType::Never).build();
+
+    // --- saved meeting: the file itself, editable ---
+    let saved_text = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(24).css_classes(["notepad"]).build();
+    let saved_where = gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(pango::EllipsizeMode::Middle).css_classes(["caption"]).build();
+    let saved_top = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    let new_btn = key_button("New meeting", "Ctrl N", "win.new"); new_btn.add_css_class("suggested-action");
+    let rename = gtk::Button::with_label("Rename a speaker…");
+    let obsidian = gtk::Button::with_label("Open in Obsidian");
+    let export = gtk::Button::with_label("Download .md");
+    saved_top.append(&saved_where);
+    for b in [&rename, &obsidian, &export, &new_btn] { saved_top.append(b) }
+    let saved_page = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    saved_page.set_margin_top(18);
+    saved_page.append(&saved_top);
+    saved_page.append(&gtk::ScrolledWindow::builder().child(&saved_text).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
+
+    let stack = gtk::Stack::new();
+    stack.add_named(&home, Some("home"));
+    stack.add_named(&meeting, Some("meeting"));
+    stack.add_named(&summary, Some("summary"));
+    stack.add_named(&column(&saved_page, 860), Some("saved"));
+
+    let toasts = adw::ToastOverlay::new();
+    toasts.set_child(Some(&stack));
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(&header);
+    view.set_content(Some(&toasts));
+    let split = adw::OverlaySplitView::builder().sidebar(&side).content(&view).show_sidebar(false).min_sidebar_width(240.0).build();
+    let win = adw::ApplicationWindow::builder().application(app).title("Note Taker").default_width(1100).default_height(760).width_request(360).height_request(420).content(&split).build();
+    // Under 700 px the sidebar slides over the notes instead of squeezing them.
+    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MaxWidth, 700.0, adw::LengthUnit::Px));
+    narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
+    win.add_breakpoint(narrow);
+
+    let ui = Rc::new(Ui {
+        win, toasts, split, stack, title, status, sidebar, vault_label, notes, loaded_from, footer, stopped_text,
+        summary_box, summary_more, saved_text, saved_where,
+        store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), config: RefCell::new(load_config()),
+        engine: RefCell::new(None), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
+        countdown: Cell::new(0), countdown_timer: RefCell::new(None), summary_upto: Cell::new(0),
+        saved_path: RefCell::new(None), sidebar_paths: RefCell::new(vec![]), loading: Cell::new(false),
+    });
+
+    let u = ui.clone();
+    ui.notes.buffer().connect_changed(move |_| if !u.loading.get() { u.flush_notes() });
+    let u = ui.clone();
+    ui.title.connect_editing_notify(move |t| {
+        if !t.is_editing() && u.stack.visible_child_name().as_deref() == Some("meeting") && u.phase() != Phase::Idle {
+            let text = t.text().to_string();
+            u.with(|s| s.set_title(&text));
+            crate::pages::fill_sidebar(&u);
+            u.notes.grab_focus();
+        }
+    });
+    let u = ui.clone();
+    ui.sidebar.connect_row_activated(move |_, row| {
+        let target = u.sidebar_paths.borrow().get(row.index() as usize).cloned();
+        match target { Some(Some(p)) => u.open_saved(p), Some(None) => u.show_meeting(), None => {} }
+    });
+    let u = ui.clone();
+    back.connect_clicked(move |_| u.show_meeting());
+    let u = ui.clone();
+    ui.summary_more.connect_clicked(move |_| show_summary(&u, true));
+    let u = ui.clone();
+    copy.connect_clicked(move |_| { u.win.clipboard().set_text(&summary_markdown(&u)); u.toast("Summary copied") });
+    let esc = gtk::EventControllerKey::new();
+    let u = ui.clone();
+    esc.connect_key_pressed(move |_, key, _, _| {
+        if key == gtk::gdk::Key::Escape && u.stack.visible_child_name().as_deref() == Some("summary") { u.show_meeting(); return glib::Propagation::Stop }
+        glib::Propagation::Proceed
+    });
+    ui.win.add_controller(esc);
+
+    // Saved meeting: every edit is written straight back to the file.
+    let u = ui.clone();
+    ui.saved_text.buffer().connect_changed(move |b| {
+        if u.loading.get() { return }
+        if let Some(p) = u.saved_path.borrow().as_ref() {
+            if let Err(e) = notetaker_core::write_atomic(p, b.text(&b.start_iter(), &b.end_iter(), false).as_bytes()) { u.toast(&format!("Could not save: {e}")) }
+        }
+    });
+    let u = ui.clone();
+    obsidian.connect_clicked(move |_| if let Some(p) = u.saved_path.borrow().as_ref() { lookup::open_in_obsidian(&u, p) });
+    let u = ui.clone();
+    export.connect_clicked(move |_| {
+        let Some(p) = u.saved_path.borrow().clone() else { return };
+        let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("meeting.md").to_string();
+        let u2 = u.clone();
+        gtk::FileDialog::builder().title("Download a copy").initial_name(name).build().save(Some(&u.win), gtk::gio::Cancellable::NONE, move |res| {
+            if let Some(to) = res.ok().and_then(|f| f.path()) {
+                match std::fs::copy(&p, &to) { Ok(_) => u2.toast("Copy saved"), Err(e) => u2.toast(&format!("Could not save the copy: {e}")) }
+            }
+        });
+    });
+    let u = ui.clone();
+    rename.connect_clicked(move |_| rename_speaker(&u));
+    ui
+}
+
+pub fn fill_sidebar(ui: &Rc<Ui>) {
+    ui.sidebar.remove_all();
+    let mut paths = vec![];
+    let row = |title: &str, sub: &str| {
+        let b = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        b.set_margin_top(6); b.set_margin_bottom(6);
+        b.append(&gtk::Label::builder().label(title).xalign(0.0).ellipsize(pango::EllipsizeMode::End).build());
+        b.append(&gtk::Label::builder().label(sub).xalign(0.0).css_classes(["caption", "dim-label"]).build());
+        ui.sidebar.append(&b);
+    };
+    let guard = ui.store.borrow();
+    let Some(store) = guard.as_ref() else { return };
+    match store.meeting.phase {
+        Phase::Recording => { row(&store.meeting.title, "Recording now"); paths.push(None) }
+        Phase::Stopped => { row(&store.meeting.title, "Stopped, not saved yet"); paths.push(None) }
+        Phase::Idle => {}
+    }
+    for m in store.library() { row(&m.title, &m.date); paths.push(Some(m.path)) }
+    *ui.sidebar_paths.borrow_mut() = paths;
+}
+
+/// The summary is a view of the transcript: what was said up to the moment
+/// of asking, minus small talk.  Dropped lines stay visible, struck through.
+pub fn show_summary(ui: &Rc<Ui>, extend: bool) {
+    if ui.phase() == Phase::Idle { ui.toast("Start a meeting first"); return }
+    ui.flush_notes();
+    let guard = ui.store.borrow();
+    let m = &guard.as_ref().unwrap().meeting;
+    if extend { ui.summary_upto.set(m.segments.len()) }
+    let upto = ui.summary_upto.get();
+    let b = &ui.summary_box;
+    while let Some(c) = b.first_child() { b.remove(&c) }
+    let until = m.segments.get(upto.wrapping_sub(1)).map_or(0.0, |s| s.at);
+    let intro = if upto == 0 { "Nothing has been transcribed yet.".to_string() } else {
+        format!("Covers what was said up to {}. Every line is kept unless you drop it; dropped lines are left out of the saved note.", clock(until)) };
+    b.append(&gtk::Label::builder().label(intro).xalign(0.0).wrap(true).build());
+    let lines = m.summary(upto);
+    for (kind, name) in [(Kind::Decision, "Decisions"), (Kind::Action, "Action items"), (Kind::Question, "Open questions")] {
+        let mine: Vec<usize> = lines.iter().copied().filter(|&i| m.segments[i].kind == kind).collect();
+        if mine.is_empty() { continue }
+        let h = heading(&format!("{name} ({})", mine.iter().filter(|&&i| m.segments[i].keep).count()));
+        h.set_margin_top(14);
+        b.append(&h);
+        for i in mine {
+            let s = &m.segments[i];
+            b.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 14);
+            let text = gtk::Label::builder().xalign(0.0).wrap(true).hexpand(true).build();
+            if s.keep { text.set_text(&s.text) } else { text.set_markup(&format!("<s>{}</s>", glib::markup_escape_text(&s.text))); text.add_css_class("dim-label") }
+            row.append(&text);
+            row.append(&gtk::Label::builder().label(&s.speaker).css_classes(["heading"]).build());
+            row.append(&gtk::Label::builder().label(clock(s.at)).css_classes(["caption", "numeric"]).build());
+            let btn = gtk::Button::builder().label(if s.keep { "Drop" } else { "Restore" }).width_request(84).build();
+            let u = ui.clone();
+            btn.connect_clicked(move |_| { u.with(|st| st.toggle_keep(i)); show_summary(&u, false) });
+            row.append(&btn);
+            b.append(&row);
+        }
+    }
+    if upto > 0 && lines.is_empty() { b.append(&gtk::Label::builder().label("No decisions, action items or questions so far.").xalign(0.0).css_classes(["dim-label"]).build()) }
+    ui.summary_more.set_label(&format!("Add what was said since {}", clock(until)));
+    ui.summary_more.set_sensitive(m.segments.len() > upto);
+    drop(guard);
+    ui.stack.set_visible_child_name("summary");
+    ui.refresh();
+}
+
+fn summary_markdown(ui: &Rc<Ui>) -> String {
+    let guard = ui.store.borrow();
+    let Some(store) = guard.as_ref() else { return String::new() };
+    let m = &store.meeting;
+    let mut out = String::new();
+    for (kind, name) in [(Kind::Decision, "Decisions"), (Kind::Action, "Action items"), (Kind::Question, "Open questions")] {
+        let mine: Vec<_> = m.summary(ui.summary_upto.get()).into_iter().map(|i| &m.segments[i]).filter(|s| s.kind == kind && s.keep).collect();
+        if mine.is_empty() { continue }
+        out.push_str(&format!("## {name}\n\n"));
+        for s in mine { out.push_str(&format!("- {} ({}, {})\n", s.text, s.speaker, clock(s.at))) }
+        out.push('\n');
+    }
+    out
+}
+
+/// Fix a speaker name everywhere in a saved meeting.
+fn rename_speaker(ui: &Rc<Ui>) {
+    let Some(path) = ui.saved_path.borrow().clone() else { return };
+    let b = ui.saved_text.buffer();
+    let text = b.text(&b.start_iter(), &b.end_iter(), false).to_string();
+    let mut names: Vec<String> = vec![];
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("**") {
+            if let Some((name, after)) = rest.split_once("**") {
+                if after.starts_with(" (") && !names.iter().any(|n| n == name) { names.push(name.to_string()) }
+            }
+        }
+    }
+    if names.is_empty() { ui.toast("This meeting has no transcript"); return }
+    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    let who = gtk::DropDown::from_strings(&refs);
+    let entry = gtk::Entry::builder().placeholder_text("Their name").activates_default(true).build();
+    let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    body.append(&who); body.append(&entry);
+    let d = adw::AlertDialog::new(Some("Rename a speaker"), Some("Every line by this speaker in this meeting is renamed."));
+    d.set_extra_child(Some(&body));
+    d.add_responses(&[("cancel", "Cancel"), ("rename", "Rename")]);
+    d.set_response_appearance("rename", adw::ResponseAppearance::Suggested);
+    d.set_default_response(Some("rename"));
+    d.set_close_response("cancel");
+    let u = ui.clone();
+    d.connect_response(None, move |_, resp| {
+        let new = entry.text().trim().to_string();
+        if resp != "rename" || new.is_empty() { return }
+        let old = &names[who.selected() as usize];
+        match notetaker_core::meeting::rename_speaker_in_file(&path, old, &new) {
+            Ok(n) => { u.open_saved(path.clone()); u.toast(&format!("Renamed {n} line{}", if n == 1 { "" } else { "s" })) }
+            Err(e) => u.toast(&format!("Could not rename: {e}")),
+        }
+    });
+    d.present(Some(&ui.win));
+}

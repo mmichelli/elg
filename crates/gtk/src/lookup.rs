@@ -1,0 +1,111 @@
+//! The vault window: answers from the local index as you type.  The same
+//! window is used to look something up and to load a note into the notepad.
+use crate::Ui;
+use adw::prelude::*;
+use gtk::{gdk, gio, glib, pango};
+use notetaker_core::{Hit, Phase};
+use std::{cell::RefCell, path::Path, rc::Rc};
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Mode { Lookup, Load }
+
+pub fn open_in_obsidian(ui: &Rc<Ui>, path: &Path) {
+    let uri = format!("obsidian://open?path={}", glib::Uri::escape_string(path.to_string_lossy().as_ref(), None::<&str>, true));
+    let u = ui.clone();
+    gtk::UriLauncher::new(&uri).launch(Some(&ui.win), gio::Cancellable::NONE, move |r| if r.is_err() { u.toast("Could not open Obsidian") });
+}
+
+pub fn open(ui: &Rc<Ui>, mode: Mode) {
+    if ui.store.borrow().is_none() { ui.toast("Choose your vault folder first"); return }
+    let entry = gtk::SearchEntry::builder().placeholder_text(if mode == Mode::Lookup { "Search your vault" } else { "Find a note to load" }).hexpand(true).build();
+    entry.set_search_delay(0);
+    let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Browse).build();
+    let count = gtk::Label::builder().xalign(0.0).css_classes(["caption", "dim-label"]).margin_start(12).build();
+    let hint = gtk::Label::builder().xalign(0.0).css_classes(["caption"]).margin_start(12).margin_bottom(8).margin_top(4)
+        .label(if mode == Mode::Lookup { "↑ ↓ move    Enter insert the line at your cursor    Ctrl O open in Obsidian    Esc close" }
+               else { "↑ ↓ move    Enter copy the note into your notes    Esc close" }).build();
+    let body = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    top.set_margin_top(12); top.set_margin_start(12); top.set_margin_end(12);
+    top.append(&entry);
+    body.append(&top); body.append(&count);
+    body.append(&gtk::ScrolledWindow::builder().child(&list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
+    body.append(&hint);
+    let win = gtk::Window::builder().transient_for(&ui.win).modal(true).default_width(680).default_height(440)
+        .title(if mode == Mode::Lookup { "Look up in vault" } else { "Load a note from your vault" }).child(&body).build();
+
+    let hits: Rc<RefCell<Vec<Hit>>> = Rc::default();
+    let fill = {
+        let (ui, list, hits, count) = (ui.clone(), list.clone(), hits.clone(), count.clone());
+        move |q: &str| {
+            let found = match ui.index.read() {
+                Ok(ix) => if mode == Mode::Lookup { ix.search(q, 20) } else { ix.notes(q, 50) },
+                Err(_) => vec![],
+            };
+            list.remove_all();
+            for h in &found {
+                let when: chrono::DateTime<chrono::Local> = h.modified.into();
+                let meta = [h.folder.as_str(), &format!("edited {}", when.format("%-d %b"))].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" · ");
+                let head = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+                head.append(&gtk::Label::builder().label(&h.title).css_classes(["heading"]).xalign(0.0).build());
+                head.append(&gtk::Label::builder().label(meta).css_classes(["caption", "dim-label"]).xalign(0.0).ellipsize(pango::EllipsizeMode::End).build());
+                let row = gtk::Box::new(gtk::Orientation::Vertical, 4);
+                row.set_margin_top(8); row.set_margin_bottom(8); row.set_margin_start(6); row.set_margin_end(6);
+                row.append(&head);
+                row.append(&gtk::Label::builder().label(&h.excerpt).xalign(0.0).wrap(true).lines(3).ellipsize(pango::EllipsizeMode::End).build());
+                list.append(&row);
+            }
+            if let Some(first) = list.row_at_index(0) { list.select_row(Some(&first)) }
+            count.set_text(&if q.trim().is_empty() && mode == Mode::Lookup { "Answered from the local index".to_string() }
+                else { format!("{} note{} · answered from the local index", found.len(), if found.len() == 1 { "" } else { "s" }) });
+            *hits.borrow_mut() = found;
+        }
+    };
+    fill("");
+    let f = fill.clone();
+    entry.connect_search_changed(move |e| f(&e.text()));
+
+    let pick = {
+        let (ui, list, hits, win) = (ui.clone(), list.clone(), hits.clone(), win.clone());
+        move || {
+            let Some(hit) = list.selected_row().and_then(|r| hits.borrow().get(r.index() as usize).cloned()) else { return };
+            match mode {
+                Mode::Lookup if ui.phase() != Phase::Idle && ui.stack.visible_child_name().as_deref() == Some("meeting") => {
+                    ui.notes.buffer().insert_at_cursor(&format!("{} ([[{}]])", hit.excerpt, hit.title));
+                }
+                Mode::Lookup => { ui.win.clipboard().set_text(&hit.excerpt); ui.toast("Line copied") }
+                Mode::Load => {
+                    ui.flush_notes();
+                    if ui.with(|s| s.load_note(&hit.path)).is_some() { ui.show_meeting() }
+                }
+            }
+            win.close();
+        }
+    };
+    let p = pick.clone();
+    entry.connect_activate(move |_| p());
+    let p = pick.clone();
+    list.connect_row_activated(move |_, _| p());
+
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let (ui2, list2, hits2, win2) = (ui.clone(), list.clone(), hits.clone(), win.clone());
+    keys.connect_key_pressed(move |_, key, _, mods| {
+        let step = |d: i32| {
+            let at = list2.selected_row().map_or(-1, |r| r.index());
+            if let Some(r) = list2.row_at_index((at + d).max(0)) { list2.select_row(Some(&r)); }
+        };
+        match key {
+            gdk::Key::Escape => win2.close(),
+            gdk::Key::Down => step(1),
+            gdk::Key::Up => step(-1),
+            gdk::Key::o if mods.contains(gdk::ModifierType::CONTROL_MASK) && mode == Mode::Lookup => {
+                if let Some(h) = list2.selected_row().and_then(|r| hits2.borrow().get(r.index() as usize).cloned()) { open_in_obsidian(&ui2, &h.path) }
+            }
+            _ => return glib::Propagation::Proceed,
+        }
+        glib::Propagation::Stop
+    });
+    win.add_controller(keys);
+    win.present();
+}

@@ -1,0 +1,386 @@
+use crate::{clock, engine::EngineEvent, write_atomic};
+use serde::{Deserialize, Serialize};
+use std::{fmt, fs, path::{Path, PathBuf}};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Phase { Idle, Recording, Stopped }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Channel { Mic, System }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind { Decision, Action, Question, Other }
+
+impl Kind {
+    pub fn label(self) -> &'static str {
+        match self { Kind::Decision => "Decision", Kind::Action => "Action", Kind::Question => "Question", Kind::Other => "" }
+    }
+}
+
+pub const ME: &str = "Me";
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Segment {
+    pub at: f32,
+    pub chan: Channel,
+    pub speaker: String,
+    /// True once the user has chosen the speaker; the diarizer may then never change it.
+    pub fixed: bool,
+    pub text: String,
+    pub kind: Kind,
+    /// False once the user drops the line from the summary and the saved note.
+    pub keep: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Meeting {
+    pub phase: Phase,
+    pub title: String,
+    pub date: String,
+    /// The notepad, as Markdown.  Only the user changes it.
+    pub notes: String,
+    /// Vault notes that were copied into the notepad.
+    pub loaded_from: Vec<String>,
+    pub segments: Vec<Segment>,
+    pub elapsed: f32,
+}
+
+impl Meeting {
+    fn idle() -> Self {
+        Meeting { phase: Phase::Idle, title: String::new(), date: String::new(), notes: String::new(),
+                  loaded_from: vec![], segments: vec![], elapsed: 0.0 }
+    }
+    /// Indexes of the first `upto` segments that belong in a summary.
+    pub fn summary(&self, upto: usize) -> Vec<usize> {
+        (0..upto.min(self.segments.len())).filter(|&i| self.segments[i].kind != Kind::Other).collect()
+    }
+    pub fn speakers(&self) -> Vec<String> {
+        let mut v: Vec<String> = vec![];
+        for s in &self.segments { if !v.contains(&s.speaker) { v.push(s.speaker.clone()) } }
+        v
+    }
+}
+
+#[derive(Debug)]
+pub enum Error { WrongPhase(&'static str), NoSuchLine, Io(std::io::Error) }
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Error::WrongPhase(m) => write!(f, "{m}"),
+            Error::NoSuchLine => write!(f, "That line does not exist"),
+            Error::Io(e) => write!(f, "{e}"),
+        }
+    }
+}
+impl std::error::Error for Error {}
+impl From<std::io::Error> for Error { fn from(e: std::io::Error) -> Self { Error::Io(e) } }
+type Result<T> = std::result::Result<T, Error>;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SavedMeeting { pub path: PathBuf, pub title: String, pub date: String }
+
+/// The meeting in progress, kept on disk after every change so that a crash
+/// loses nothing (promise 7), plus the saved meetings in the vault.
+pub struct Store {
+    data_dir: PathBuf,
+    vault: PathBuf,
+    pub meeting: Meeting,
+}
+
+pub const MEETINGS_DIR: &str = "Meetings";
+
+impl Store {
+    /// Open the app's state.  A recording that was cut off by a crash comes
+    /// back as stopped, so it is still saved (spec: Crash).
+    pub fn open(data_dir: &Path, vault: &Path) -> Result<Self> {
+        fs::create_dir_all(data_dir)?;
+        let mut meeting = fs::read(data_dir.join("current.json")).ok()
+            .and_then(|b| serde_json::from_slice::<Meeting>(&b).ok())
+            .unwrap_or_else(Meeting::idle);
+        if meeting.phase == Phase::Recording { meeting.phase = Phase::Stopped }
+        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting };
+        s.persist()?;
+        Ok(s)
+    }
+    pub fn vault(&self) -> &Path { &self.vault }
+
+    fn persist(&self) -> Result<()> {
+        let p = self.data_dir.join("current.json");
+        if self.meeting.phase == Phase::Idle { let _ = fs::remove_file(p); return Ok(()) }
+        Ok(write_atomic(&p, &serde_json::to_vec(&self.meeting).expect("meeting serialises"))?)
+    }
+
+    pub fn start(&mut self, title: &str) -> Result<()> {
+        if self.meeting.phase != Phase::Idle { return Err(Error::WrongPhase("A meeting is already open")) }
+        self.meeting = Meeting { phase: Phase::Recording, title: title.trim().into(),
+            date: chrono::Local::now().format("%Y-%m-%d").to_string(), ..Meeting::idle() };
+        self.persist()
+    }
+    pub fn stop(&mut self) -> Result<()> {
+        if self.meeting.phase != Phase::Recording { return Err(Error::WrongPhase("Nothing is being recorded")) }
+        let last = self.meeting.segments.last().map_or(0.0, |s| s.at);
+        self.meeting.elapsed = self.meeting.elapsed.max(last);
+        self.meeting.phase = Phase::Stopped;
+        self.persist()
+    }
+    /// Undo the stop.  Possible until the meeting is saved.
+    pub fn resume(&mut self) -> Result<()> {
+        if self.meeting.phase != Phase::Stopped { return Err(Error::WrongPhase("There is no stopped meeting to resume")) }
+        self.meeting.phase = Phase::Recording;
+        self.persist()
+    }
+    pub fn set_title(&mut self, title: &str) -> Result<()> {
+        self.open_meeting()?;
+        self.meeting.title = title.trim().into();
+        self.persist()
+    }
+    pub fn set_elapsed(&mut self, secs: f32) { self.meeting.elapsed = secs }
+
+    fn open_meeting(&self) -> Result<()> {
+        if self.meeting.phase == Phase::Idle { Err(Error::WrongPhase("No meeting is open")) } else { Ok(()) }
+    }
+
+    /// The user typed in the notepad (spec: TypeNote / EditNote).
+    pub fn set_notes(&mut self, markdown: &str) -> Result<()> {
+        self.open_meeting()?;
+        if self.meeting.notes != markdown { self.meeting.notes = markdown.into(); self.persist()?; }
+        Ok(())
+    }
+
+    /// Copy a vault note into the notepad (spec: LoadNote).  The file is read
+    /// from disk right now and is never written to.  Returns the new notepad.
+    pub fn load_note(&mut self, path: &Path) -> Result<String> {
+        self.open_meeting()?;
+        let text = fs::read_to_string(path)?;
+        let m = &mut self.meeting;
+        if !m.notes.is_empty() && !m.notes.ends_with('\n') { m.notes.push('\n') }
+        if !m.notes.is_empty() { m.notes.push('\n') }
+        m.notes.push_str(text.trim_end());
+        m.notes.push('\n');
+        let shown = path.strip_prefix(&self.vault).unwrap_or(path).display().to_string();
+        if !m.loaded_from.contains(&shown) { m.loaded_from.push(shown) }
+        self.persist()?;
+        Ok(self.meeting.notes.clone())
+    }
+
+    /// Apply what the transcription engine reported (spec: Transcribe / Rediarize).
+    pub fn engine_event(&mut self, ev: EngineEvent) -> Result<()> {
+        self.open_meeting()?;
+        match ev {
+            EngineEvent::Segment { at, chan, speaker, text } => {
+                // My microphone is me; system audio is somebody else (promise 1).
+                let speaker = match chan {
+                    Channel::Mic => ME.to_string(),
+                    Channel::System if speaker.trim().is_empty() || speaker == ME => "Speaker 1".to_string(),
+                    Channel::System => speaker,
+                };
+                let kind = tag(&text);
+                self.meeting.elapsed = self.meeting.elapsed.max(at);
+                self.meeting.segments.push(Segment { at, chan, speaker, fixed: false, text, kind, keep: true });
+            }
+            EngineEvent::Speaker { index, speaker } => {
+                // The diarizer never wins against the user, and never touches the mic channel.
+                match self.meeting.segments.get_mut(index) {
+                    Some(s) if !s.fixed && s.chan == Channel::System && speaker != ME && !speaker.trim().is_empty() => s.speaker = speaker,
+                    _ => return Ok(()),
+                }
+            }
+            EngineEvent::Lag { .. } => return Ok(()),
+        }
+        self.persist()
+    }
+
+    /// Fix a speaker name (spec: Relabel).  With `all`, every line that has
+    /// the same current name is renamed.  Returns how many lines changed.
+    pub fn relabel(&mut self, index: usize, name: &str, all: bool) -> Result<usize> {
+        let name = name.trim();
+        let old = self.meeting.segments.get(index).ok_or(Error::NoSuchLine)?.speaker.clone();
+        let mut n = 0;
+        for (i, s) in self.meeting.segments.iter_mut().enumerate() {
+            if i == index || (all && s.speaker == old) { s.speaker = name.into(); s.fixed = true; n += 1 }
+        }
+        self.persist()?;
+        Ok(n)
+    }
+
+    /// Drop a line from the summary and the saved note, or restore it (spec: ToggleKeep).
+    pub fn toggle_keep(&mut self, index: usize) -> Result<bool> {
+        let s = self.meeting.segments.get_mut(index).ok_or(Error::NoSuchLine)?;
+        s.keep = !s.keep;
+        let k = s.keep;
+        self.persist()?;
+        Ok(k)
+    }
+
+    /// Save the stopped meeting as one Markdown file in the vault (spec: Save).
+    /// An existing file is never overwritten (promise 9).  Nothing but text is
+    /// written: there is no audio to keep (promise 10).
+    pub fn save(&mut self) -> Result<PathBuf> {
+        if self.meeting.phase != Phase::Stopped { return Err(Error::WrongPhase("Stop the meeting before saving")) }
+        let dir = self.vault.join(MEETINGS_DIR);
+        fs::create_dir_all(&dir)?;
+        let title = if self.meeting.title.is_empty() { "Untitled meeting".to_string() } else { self.meeting.title.clone() };
+        let safe: String = title.chars().map(|c| if "/\\:*?\"<>|#^[]".contains(c) { '-' } else { c }).collect();
+        let base = format!("{} {}", self.meeting.date, safe.trim());
+        let mut path = dir.join(format!("{base}.md"));
+        let mut n = 2;
+        while path.exists() { path = dir.join(format!("{base} ({n}).md")); n += 1 }
+        write_atomic(&path, render(&self.meeting, &title).as_bytes())?;
+        self.meeting = Meeting::idle();
+        self.persist()?;
+        Ok(path)
+    }
+
+    /// Saved meetings, newest first.  The files are the meetings; there is no second copy.
+    pub fn library(&self) -> Vec<SavedMeeting> {
+        let mut v: Vec<SavedMeeting> = fs::read_dir(self.vault.join(MEETINGS_DIR)).into_iter().flatten().flatten()
+            .filter_map(|e| {
+                let path = e.path();
+                if path.extension()? != "md" { return None }
+                let stem = path.file_stem()?.to_str()?.to_string();
+                let (date, title) = match stem.split_once(' ') {
+                    Some((d, t)) if d.len() == 10 && d.as_bytes()[4] == b'-' => (d.to_string(), t.to_string()),
+                    _ => (String::new(), stem),
+                };
+                Some(SavedMeeting { path, title, date })
+            }).collect();
+        v.sort_by(|a, b| b.path.cmp(&a.path));
+        v
+    }
+}
+
+/// Rename a speaker in a saved meeting file.  The file is re-read and written
+/// in one step, so edits made in Obsidian meanwhile are kept (assumption A7).
+pub fn rename_speaker_in_file(path: &Path, old: &str, new: &str) -> Result<usize> {
+    let text = fs::read_to_string(path)?;
+    let (from, to) = (format!("**{old}**"), format!("**{}**", new.trim()));
+    let n = text.matches(&from).count();
+    if n > 0 { write_atomic(path, text.replace(&from, &to).as_bytes())? }
+    Ok(n)
+}
+
+fn render(m: &Meeting, title: &str) -> String {
+    let mut o = format!("# {title}\n\n{}", m.date);
+    if m.elapsed > 0.0 { o.push_str(&format!(" · {} min", (m.elapsed / 60.0).ceil() as u32)) }
+    o.push_str("\n\n## Notes\n\n");
+    o.push_str(if m.notes.trim().is_empty() { "_No notes typed._" } else { m.notes.trim_end() });
+    o.push('\n');
+    let picked: Vec<&Segment> = m.segments.iter().filter(|s| s.keep && s.kind != Kind::Other).collect();
+    if !picked.is_empty() {
+        o.push_str("\n## Decisions and action items\n\n");
+        for s in picked { o.push_str(&format!("- {}: {} (**{}**, {})\n", s.kind.label(), s.text, s.speaker, clock(s.at))) }
+    }
+    if !m.segments.is_empty() {
+        o.push_str("\n## Transcript\n\n");
+        for s in &m.segments { o.push_str(&format!("**{}** ({}): {}\n\n", s.speaker, clock(s.at), s.text)) }
+    }
+    o
+}
+
+/// A stand-in for the small decision model: simple wording rules.  It only
+/// decides which lines a summary offers; the user can drop any of them.
+pub fn tag(text: &str) -> Kind {
+    let t = text.to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|w| t.contains(w));
+    if has(&["i'll ", "i will ", "can you ", "could you ", "need to ", "needs to ", "action item", "follow up", "send ", "draft "]) && !t.trim_end().ends_with('?') {
+        Kind::Action
+    } else if has(&["we decided", "decided", "agreed", "let's go with", "we'll go with", "we will ", "we'll ", "stays at", "goes first", "go live", "final:"]) && !t.trim_end().ends_with('?') {
+        Kind::Decision
+    } else if t.trim_end().ends_with('?') && t.split_whitespace().count() > 3 {
+        Kind::Question
+    } else { Kind::Other }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn seg(chan: Channel, speaker: &str, text: &str) -> EngineEvent {
+        EngineEvent::Segment { at: 1.0, chan, speaker: speaker.into(), text: text.into() }
+    }
+    fn dirs() -> (tempfile::TempDir, PathBuf, PathBuf) {
+        let t = tempfile::tempdir().unwrap();
+        let (d, v) = (t.path().join("data"), t.path().join("vault"));
+        fs::create_dir_all(&v).unwrap();
+        (t, d, v)
+    }
+
+    #[test]
+    fn crash_while_recording_comes_back_stopped_with_everything() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Pricing").unwrap();
+        s.set_notes("- a note").unwrap();
+        s.engine_event(seg(Channel::System, "Speaker 1", "We decided to ship.")).unwrap();
+        drop(s); // crash
+        let mut s = Store::open(&d, &v).unwrap();
+        assert_eq!(s.meeting.phase, Phase::Stopped);
+        assert_eq!(s.meeting.notes, "- a note");
+        assert_eq!(s.meeting.segments.len(), 1);
+        let p = s.save().unwrap();
+        assert!(fs::read_to_string(p).unwrap().contains("- a note"));
+        assert_eq!(s.meeting.phase, Phase::Idle);
+        assert_eq!(Store::open(&d, &v).unwrap().meeting.phase, Phase::Idle);
+    }
+
+    #[test]
+    fn mic_is_me_and_user_fixed_speaker_beats_diarizer() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("x").unwrap();
+        s.engine_event(seg(Channel::Mic, "Speaker 9", "hello")).unwrap();
+        s.engine_event(seg(Channel::System, "Me", "hi")).unwrap();
+        s.engine_event(seg(Channel::System, "Speaker 1", "again")).unwrap();
+        assert_eq!(s.meeting.segments[0].speaker, "Me");
+        assert_eq!(s.meeting.segments[1].speaker, "Speaker 1");
+        s.engine_event(EngineEvent::Speaker { index: 0, speaker: "Speaker 2".into() }).unwrap();
+        assert_eq!(s.meeting.segments[0].speaker, "Me");
+        assert_eq!(s.relabel(1, "Anna", true).unwrap(), 2);
+        s.engine_event(EngineEvent::Speaker { index: 1, speaker: "Speaker 2".into() }).unwrap();
+        assert_eq!(s.meeting.segments[1].speaker, "Anna");
+    }
+
+    #[test]
+    fn saving_never_overwrites_and_dropped_lines_are_left_out_of_the_summary() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        let mut paths = vec![];
+        for _ in 0..2 {
+            s.start("Same title").unwrap();
+            s.engine_event(seg(Channel::System, "", "We decided to wait.")).unwrap();
+            s.engine_event(seg(Channel::Mic, "", "I'll send the email.")).unwrap();
+            assert_eq!(s.meeting.summary(2), vec![0, 1]);
+            assert!(!s.toggle_keep(1).unwrap());
+            assert!(s.save().is_err());
+            s.stop().unwrap();
+            s.resume().unwrap();
+            s.stop().unwrap();
+            paths.push(s.save().unwrap());
+        }
+        assert_ne!(paths[0], paths[1]);
+        let text = fs::read_to_string(&paths[0]).unwrap();
+        assert!(text.contains("- Decision: We decided to wait."));
+        assert!(!text.contains("- Action"));
+        assert!(text.contains("**Me** (00:01): I'll send the email."));
+        assert_eq!(s.library().len(), 2);
+        assert_eq!(rename_speaker_in_file(&paths[0], "Speaker 1", "Lena").unwrap(), 2);
+    }
+
+    #[test]
+    fn loading_a_note_copies_it_and_leaves_the_original_alone() {
+        let (_t, d, v) = dirs();
+        let note = v.join("agenda.md");
+        fs::write(&note, "## Agenda\n- pricing\n").unwrap();
+        let mut s = Store::open(&d, &v).unwrap();
+        assert!(s.load_note(&note).is_err());
+        s.start("x").unwrap();
+        s.set_notes("mine").unwrap();
+        let n = s.load_note(&note).unwrap();
+        assert_eq!(n, "mine\n\n## Agenda\n- pricing\n");
+        s.set_notes("changed").unwrap();
+        assert_eq!(fs::read_to_string(&note).unwrap(), "## Agenda\n- pricing\n");
+        assert_eq!(s.meeting.loaded_from, vec!["agenda.md"]);
+    }
+}

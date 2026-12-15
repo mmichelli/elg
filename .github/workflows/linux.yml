@@ -1,0 +1,16 @@
+name: Linux
+on: [push, pull_request]
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev
+      - run: cargo test --workspace
+      - run: cargo build --release -p notetaker -p notetaker-engine-demo
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notetaker-linux-x86_64
+          path: |
+            target/release/notetaker
+            target/release/notetaker-engine-demo

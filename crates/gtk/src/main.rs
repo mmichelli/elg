@@ -1,0 +1,317 @@
+//! The Linux app: GTK 4 and libadwaita, so it looks and behaves like any
+//! other GNOME application and follows the system's light or dark style.
+mod lookup;
+mod pages;
+
+use adw::prelude::*;
+use gtk::{gdk, gio, glib};
+use notetaker_core::{clock, EngineEvent, Phase, Store, VaultIndex};
+use serde::{Deserialize, Serialize};
+use std::{cell::{Cell, RefCell}, io::{BufRead, BufReader}, path::PathBuf, process::{Child, Command, Stdio},
+          rc::Rc, sync::{Arc, RwLock}, time::Instant};
+
+#[derive(Default, Serialize, Deserialize)]
+pub struct Config { pub vault: Option<PathBuf>, pub engine: Option<String> }
+
+fn config_path() -> PathBuf { glib::user_config_dir().join("notetaker").join("config.json") }
+fn load_config() -> Config {
+    let mut c: Config = std::fs::read(config_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    if let Ok(v) = std::env::var("NOTETAKER_VAULT") { c.vault = Some(v.into()) }
+    if let Ok(e) = std::env::var("NOTETAKER_ENGINE") { c.engine = Some(e) }
+    c
+}
+
+pub struct Ui {
+    pub win: adw::ApplicationWindow,
+    pub toasts: adw::ToastOverlay,
+    pub split: adw::OverlaySplitView,
+    pub stack: gtk::Stack,
+    pub title: gtk::EditableLabel,
+    pub status: gtk::Label,
+    pub sidebar: gtk::ListBox,
+    pub vault_label: gtk::Label,
+    pub notes: gtk::TextView,
+    pub loaded_from: gtk::Label,
+    pub footer: gtk::Stack,
+    pub stopped_text: gtk::Label,
+    pub summary_box: gtk::Box,
+    pub summary_more: gtk::Button,
+    pub saved_text: gtk::TextView,
+    pub saved_where: gtk::Label,
+    pub store: RefCell<Option<Store>>,
+    pub index: Arc<RwLock<VaultIndex>>,
+    pub config: RefCell<Config>,
+    pub engine: RefCell<Option<Child>>,
+    pub events: async_channel::Sender<String>,
+    pub running_since: Cell<Option<Instant>>,
+    pub base_elapsed: Cell<f32>,
+    pub lag: Cell<f32>,
+    pub countdown: Cell<u32>,
+    pub countdown_timer: RefCell<Option<glib::SourceId>>,
+    pub summary_upto: Cell<usize>,
+    pub saved_path: RefCell<Option<PathBuf>>,
+    pub sidebar_paths: RefCell<Vec<Option<PathBuf>>>,
+    pub loading: Cell<bool>,
+}
+
+impl Ui {
+    pub fn toast(&self, text: &str) { self.toasts.add_toast(adw::Toast::new(text)) }
+    pub fn phase(&self) -> Phase { self.store.borrow().as_ref().map_or(Phase::Idle, |s| s.meeting.phase) }
+    /// Run `f` on the store and show any refusal to the user.
+    pub fn with<T>(&self, f: impl FnOnce(&mut Store) -> Result<T, notetaker_core::Error>) -> Option<T> {
+        let mut guard = self.store.borrow_mut();
+        let Some(store) = guard.as_mut() else { drop(guard); self.toast("Choose your vault folder first"); return None };
+        match f(store) { Ok(v) => Some(v), Err(e) => { drop(guard); self.toast(&e.to_string()); None } }
+    }
+
+    fn elapsed(&self) -> f32 { self.base_elapsed.get() + self.running_since.get().map_or(0.0, |t| t.elapsed().as_secs_f32()) }
+
+    fn start_engine(self: &Rc<Self>) {
+        self.stop_engine();
+        let Some(cmd) = self.config.borrow().engine.clone() else { return };
+        let mut parts = cmd.split_whitespace();
+        let Some(program) = parts.next() else { return };
+        let done = self.store.borrow().as_ref().map_or(0, |s| s.meeting.segments.len());
+        match Command::new(program).args(parts).arg("--from").arg(done.to_string())
+            .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
+            Ok(mut child) => {
+                if let Some(out) = child.stdout.take() {
+                    let tx = self.events.clone();
+                    std::thread::spawn(move || for line in BufReader::new(out).lines().map_while(Result::ok) {
+                        if tx.send_blocking(line).is_err() { break }
+                    });
+                }
+                *self.engine.borrow_mut() = Some(child);
+            }
+            Err(e) => self.toast(&format!("Could not start transcription: {e}")),
+        }
+    }
+    fn stop_engine(&self) {
+        if let Some(mut c) = self.engine.borrow_mut().take() { let _ = c.kill(); let _ = c.wait(); }
+    }
+
+    pub fn new_meeting(self: &Rc<Self>) {
+        if self.phase() != Phase::Idle { self.show_meeting(); return }
+        if self.with(|s| s.start("Untitled meeting")).is_none() { return }
+        self.base_elapsed.set(0.0);
+        self.running_since.set(Some(Instant::now()));
+        self.start_engine();
+        self.show_meeting();
+        self.title.grab_focus();
+        self.title.start_editing();
+    }
+
+    pub fn stop(self: &Rc<Self>) {
+        if self.phase() != Phase::Recording { return }
+        let e = self.elapsed();
+        if self.with(|s| { s.set_elapsed(e); s.stop() }).is_none() { return }
+        self.base_elapsed.set(e);
+        self.running_since.set(None);
+        self.stop_engine();
+        self.show_meeting();
+        self.begin_countdown();
+    }
+
+    /// After stopping, wait a few seconds before saving so the stop can be undone.
+    pub fn begin_countdown(self: &Rc<Self>) {
+        self.cancel_countdown();
+        self.countdown.set(5);
+        self.refresh();
+        let ui = self.clone();
+        let id = glib::timeout_add_seconds_local(1, move || {
+            let left = ui.countdown.get().saturating_sub(1);
+            ui.countdown.set(left);
+            if left == 0 { *ui.countdown_timer.borrow_mut() = None; ui.save_now(); return glib::ControlFlow::Break }
+            ui.refresh();
+            glib::ControlFlow::Continue
+        });
+        *self.countdown_timer.borrow_mut() = Some(id);
+    }
+    fn cancel_countdown(&self) { if let Some(id) = self.countdown_timer.borrow_mut().take() { id.remove() } }
+
+    pub fn resume(self: &Rc<Self>) {
+        if self.phase() != Phase::Stopped { return }
+        self.cancel_countdown();
+        if self.with(|s| s.resume()).is_none() { return }
+        self.running_since.set(Some(Instant::now()));
+        self.start_engine();
+        self.show_meeting();
+    }
+
+    pub fn save_now(self: &Rc<Self>) {
+        if self.phase() != Phase::Stopped { return }
+        self.cancel_countdown();
+        self.flush_notes();
+        if let Some(path) = self.with(|s| s.save()) {
+            self.reindex();
+            self.open_saved(path);
+            self.toast("Saved to your vault");
+        }
+    }
+
+    pub fn flush_notes(&self) {
+        if self.phase() == Phase::Idle { return }
+        let b = self.notes.buffer();
+        let text = b.text(&b.start_iter(), &b.end_iter(), false).to_string();
+        self.with(|s| s.set_notes(&text));
+    }
+
+    pub fn show_meeting(self: &Rc<Self>) {
+        if self.phase() == Phase::Idle { self.stack.set_visible_child_name("home"); self.refresh(); return }
+        let (notes, title) = { let g = self.store.borrow(); let m = &g.as_ref().unwrap().meeting; (m.notes.clone(), m.title.clone()) };
+        self.loading.set(true);
+        let b = self.notes.buffer();
+        if b.text(&b.start_iter(), &b.end_iter(), false) != notes.as_str() { b.set_text(&notes) }
+        self.title.set_text(&title);
+        self.loading.set(false);
+        self.stack.set_visible_child_name("meeting");
+        self.refresh();
+        self.notes.grab_focus();
+    }
+
+    /// Bring every label in line with the state.
+    pub fn refresh(self: &Rc<Self>) {
+        let page = self.stack.visible_child_name().unwrap_or_default();
+        let phase = self.phase();
+        let in_meeting = page == "meeting" || page == "summary";
+        self.title.set_visible(page != "home");
+        self.title.set_editable(page == "meeting");
+        self.status.remove_css_class("error");
+        let status = if !in_meeting { String::new() } else { match phase {
+            Phase::Recording => {
+                self.status.add_css_class("error");
+                let lag = self.lag.get();
+                let behind = if self.config.borrow().engine.is_none() { " · notes only, no transcription engine set up".to_string() }
+                    else if lag >= 1.0 { format!(" · transcript is {} s behind", lag.round()) } else { String::new() };
+                format!("● Recording {}{behind}", clock(self.elapsed()))
+            }
+            Phase::Stopped => format!("Stopped at {}", clock(self.elapsed())),
+            Phase::Idle => String::new(),
+        }};
+        self.status.set_text(&status);
+        self.footer.set_visible_child_name(if phase == Phase::Stopped { "stopped" } else { "recording" });
+        let n = self.countdown.get();
+        self.stopped_text.set_text(&if self.countdown_timer.borrow().is_some() {
+            format!("Saving to your vault in {n} second{}. Nothing but text is kept.", if n == 1 { "" } else { "s" })
+        } else { "Not saved yet.".to_string() });
+        let from = self.store.borrow().as_ref().map(|s| s.meeting.loaded_from.join(", ")).unwrap_or_default();
+        self.loaded_from.set_visible(!from.is_empty());
+        self.loaded_from.set_text(&format!("Started from {from} (a copy; the original is not changed)"));
+        pages::fill_sidebar(self);
+    }
+
+    pub fn open_saved(self: &Rc<Self>, path: PathBuf) {
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        self.loading.set(true);
+        self.saved_text.buffer().set_text(&text);
+        self.loading.set(false);
+        let vault = self.store.borrow().as_ref().map(|s| s.vault().to_path_buf()).unwrap_or_default();
+        self.saved_where.set_text(&format!("Saved to {}", path.strip_prefix(&vault).unwrap_or(&path).display()));
+        self.title.set_text(path.file_stem().and_then(|s| s.to_str()).unwrap_or(""));
+        *self.saved_path.borrow_mut() = Some(path);
+        self.stack.set_visible_child_name("saved");
+        self.refresh();
+    }
+
+    /// Rebuild the vault index off the main thread; lookups keep using the old one meanwhile.
+    pub fn reindex(&self) {
+        let Some(root) = self.store.borrow().as_ref().map(|s| s.vault().to_path_buf()) else { return };
+        let index = self.index.clone();
+        std::thread::spawn(move || { let fresh = VaultIndex::build(&root); *index.write().unwrap() = fresh; });
+    }
+
+    pub fn set_vault(self: &Rc<Self>, vault: PathBuf) {
+        let data = glib::user_data_dir().join("notetaker");
+        match Store::open(&data, &vault) {
+            Ok(s) => {
+                self.vault_label.set_text(&format!("Vault: {}", vault.display()));
+                self.base_elapsed.set(s.meeting.elapsed);
+                *self.store.borrow_mut() = Some(s);
+                self.config.borrow_mut().vault = Some(vault);
+                let _ = std::fs::create_dir_all(config_path().parent().unwrap());
+                let _ = notetaker_core::write_atomic(&config_path(), &serde_json::to_vec_pretty(&*self.config.borrow()).unwrap());
+                self.reindex();
+                self.show_meeting();
+                // A meeting cut off by a crash comes back stopped and is saved like any other.
+                if self.phase() == Phase::Stopped { self.begin_countdown() }
+            }
+            Err(e) => self.toast(&format!("Could not open that folder: {e}")),
+        }
+    }
+
+    pub fn choose_vault(self: &Rc<Self>) {
+        let ui = self.clone();
+        gtk::FileDialog::builder().title("Choose your Obsidian vault folder").build()
+            .select_folder(Some(&self.win), gio::Cancellable::NONE, move |res| {
+                if let Some(p) = res.ok().and_then(|f| f.path()) { ui.set_vault(p) }
+            });
+    }
+}
+
+fn main() -> glib::ExitCode {
+    let app = adw::Application::builder().application_id("com.github.mmichelli.NoteTaker").build();
+    app.connect_activate(|app| {
+        if let Some(w) = app.active_window() { w.present(); return }
+        let (tx, rx) = async_channel::unbounded::<String>();
+        let ui = pages::build(app, tx);
+        let add = |name: &str, accel: &[&str], f: fn(&Rc<Ui>)| {
+            let a = gio::SimpleAction::new(name, None);
+            let u = ui.clone();
+            a.connect_activate(move |_, _| f(&u));
+            ui.win.add_action(&a);
+            app.set_accels_for_action(&format!("win.{name}"), accel);
+        };
+        add("new", &["<Ctrl>n"], |u| u.new_meeting());
+        add("stop", &["<Ctrl><Shift>s"], |u| u.stop());
+        add("resume", &[], |u| u.resume());
+        add("save", &[], |u| u.save_now());
+        add("summary", &["<Ctrl>m"], |u| pages::show_summary(u, true));
+        add("lookup", &["<Ctrl><Shift>space"], |u| lookup::open(u, lookup::Mode::Lookup));
+        add("load", &["<Ctrl>l"], |u| { if u.phase() == Phase::Idle { u.toast("Start a meeting first") } else { lookup::open(u, lookup::Mode::Load) } });
+        add("vault", &[], |u| u.choose_vault());
+        add("sidebar", &["F9"], |u| u.split.set_show_sidebar(!u.split.shows_sidebar()));
+
+        // Ctrl+Z undoes the stop; while recording it stays the notepad's own undo.
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let u = ui.clone();
+        keys.connect_key_pressed(move |_, key, _, mods| {
+            if key == gdk::Key::z && mods == gdk::ModifierType::CONTROL_MASK && u.phase() == Phase::Stopped
+                && u.stack.visible_child_name().as_deref() == Some("meeting") { u.resume(); return glib::Propagation::Stop }
+            glib::Propagation::Proceed
+        });
+        ui.win.add_controller(keys);
+
+        // Events from the transcription helper process.
+        let u = ui.clone();
+        glib::spawn_future_local(async move {
+            while let Ok(line) = rx.recv().await {
+                let Some(ev) = EngineEvent::parse(&line) else { continue };
+                if let EngineEvent::Lag { seconds } = ev { u.lag.set(seconds) }
+                if u.phase() == Phase::Recording {
+                    if let Some(s) = u.store.borrow_mut().as_mut() { let _ = s.engine_event(ev); }
+                }
+            }
+        });
+        // The clock, and a regular check for vault changes made in Obsidian.
+        let u = ui.clone();
+        let ticks = Cell::new(0u32);
+        glib::timeout_add_seconds_local(1, move || {
+            if u.phase() == Phase::Recording { u.refresh() }
+            ticks.set(ticks.get() + 1);
+            if ticks.get() % 5 == 0 {
+                if u.phase() == Phase::Recording { let e = u.elapsed(); if let Some(s) = u.store.borrow_mut().as_mut() { s.set_elapsed(e) } u.flush_notes(); }
+                let (index, u2) = (u.index.clone(), u.clone());
+                if index.read().map(|i| i.is_stale()).unwrap_or(false) { u2.reindex() }
+            }
+            glib::ControlFlow::Continue
+        });
+        let u = ui.clone();
+        ui.win.connect_close_request(move |_| { u.flush_notes(); u.stop_engine(); glib::Propagation::Proceed });
+
+        let vault = ui.config.borrow().vault.clone();
+        match vault { Some(v) if v.is_dir() => ui.set_vault(v), _ => ui.refresh() }
+        ui.win.present();
+    });
+    app.run()
+}
