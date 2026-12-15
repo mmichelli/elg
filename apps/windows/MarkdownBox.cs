@@ -104,8 +104,11 @@ public sealed class MarkdownBox : RichEditBox
                 while (hashes < line.Length && line[hashes] == '#') hashes++;
                 if (hashes is >= 1 and <= 3 && line.Length > hashes && line[hashes] == ' ')
                 {
-                    var h = Part(0, line.Length);
-                    h.Bold = FormatEffect.On; h.Size = new[] { 17.5f, 14.5f, 12.5f }[hashes - 1];
+                    // Set on a copy and handed back: the size does not take when set on the range's own format.
+                    var whole = Document.GetRange(at, at + line.Length);
+                    var h = whole.CharacterFormat.GetClone();
+                    h.Bold = FormatEffect.On; h.Size = new[] { 19f, 15.5f, 13f }[hashes - 1];
+                    whole.CharacterFormat = h;
                     Marker(0, hashes + 1);
                 }
                 else if (line.StartsWith("> "))

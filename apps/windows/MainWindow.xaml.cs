@@ -27,7 +27,8 @@ public sealed partial class MainWindow : Window
     private readonly List<string> homePicked = new();
     private string summaryMarkdown = "";
     private string peopleKey = "\u0000";
-    private readonly TextBox title = new() { BorderThickness = new Thickness(0), FontWeight = FontWeights.SemiBold, FontSize = 16, MinWidth = 240, PlaceholderText = "Meeting title" };
+    private readonly TextBox title = new() { BorderThickness = new Thickness(0), FontWeight = FontWeights.Bold, FontSize = 28, MinWidth = 240, PlaceholderText = "Meeting title",
+        Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), Padding = new Thickness(0), Margin = new Thickness(0, 20, 0, 4) };
     private readonly TextBlock status = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly ContentPresenter body = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly ContentPresenter footer = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
@@ -78,7 +79,7 @@ public sealed partial class MainWindow : Window
         var toggle = new Button { Content = new SymbolIcon(Symbol.GlobalNavigationButton) }.OnClick(() => split.IsPaneOpen = !split.IsPaneOpen);
         ToolTipService.SetToolTip(toggle, "Show or hide meetings");
         header.Children.Add(toggle);
-        Grid.SetColumn(title, 1); title.HorizontalAlignment = HorizontalAlignment.Left; header.Children.Add(title);
+        title.HorizontalAlignment = HorizontalAlignment.Stretch;
         Grid.SetColumn(status, 2); header.Children.Add(status);
         title.LostFocus += (_, _) => { if (IsOpen && title.Text != core.Text("title")) core.Send("set_title", new JsonObject { ["title"] = title.Text }); };
         title.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) notes.Focus(FocusState.Programmatic); };
@@ -130,7 +131,8 @@ public sealed partial class MainWindow : Window
                 if (demo == 1 && want == "saved" && core.State["library"]?.AsArray().FirstOrDefault() is { } m) OpenSaved(m["path"]!.GetValue<string>());
                 if (demo == 1 && want is "meeting" or "transcript" or "summary") NewMeeting();
                 if (demo == 2 && want is "meeting" or "transcript" or "summary") core.Send("add_people", new JsonObject { ["name"] = "Anna, Tomas" });
-                if (demo == 5 && want == "summary") { screen = "summary"; Render(); }
+                if (demo == 1) AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(0, 0, 1024, 740));
+                if (demo == 5 && want == "summary") { screen = "summary"; core.Send("summarize"); }
                 if (demo == 5 && want == "transcript") ToggleTranscript();
                 if (demo == 2 && want == "settings") Settings();
             }
@@ -391,7 +393,9 @@ public sealed partial class MainWindow : Window
         var g = new Grid { RowSpacing = 8 };
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         g.RowDefinitions.Add(new RowDefinition());
+        Detach(title); g.Children.Add(title);
         var top = new Grid();
         top.ColumnDefinitions.Add(new ColumnDefinition());
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -399,9 +403,9 @@ public sealed partial class MainWindow : Window
         var load = Pill("Start from a note", () => _ = Lookup(load: true));
         ToolTipService.SetToolTip(load, "Copy a note from your vault into these notes (Ctrl L)");
         Grid.SetColumn(load, 1); top.Children.Add(load);
-        g.Children.Add(top);
-        Detach(loadedFrom); Grid.SetRow(loadedFrom, 1); g.Children.Add(loadedFrom);
-        Detach(notes); Grid.SetRow(notes, 2); g.Children.Add(notes);
+        Grid.SetRow(top, 1); g.Children.Add(top);
+        Detach(loadedFrom); Grid.SetRow(loadedFrom, 2); g.Children.Add(loadedFrom);
+        Detach(notes); Grid.SetRow(notes, 3); g.Children.Add(notes);
         // The live transcript sits beside the notes when asked for.
         var both = new Grid();
         both.ColumnDefinitions.Add(new ColumnDefinition());

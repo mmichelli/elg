@@ -79,7 +79,7 @@ struct ContentView: View {
                 }
                 if demo == 2, ["meeting", "transcript", "summary"].contains(want) { core.send("add_people", ["name": "Anna, Tomas"]) }
                 if demo == 5 {
-                    if want == "summary" { screen = .summary }
+                    if want == "summary" { core.send("summarize"); screen = .summary }
                     if want == "transcript" { showTranscript = true }
                 }
             }
