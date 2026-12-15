@@ -76,6 +76,18 @@ signature in `voices.json` in its data folder, so next time it lights up their
 name by itself about a second and a half after they start talking. Naming a
 speaker afterwards, in a saved meeting, teaches the app the voice as well.
 
+### Finding a person's meetings, and follow-ups
+
+Every saved meeting lists who was in it (`People: [[Tomas]], [[Lena]]`, so in
+Obsidian each person's page links back to their meetings). The home screen
+shows everyone you have met; click a person to see only their meetings. The
+people on a saved meeting are clickable the same way. **Follow-up** on a saved
+meeting starts a new one with the same people already listed and the earlier
+decisions and action items copied into the notes.
+
+During a meeting, **Transcript** (Ctrl T) shows what is being said beside your
+notes. Notes are shown as formatted Markdown while you type.
+
 A voice signature is a list of numbers, not audio; speech cannot be played
 back from it. It stays on this computer. Delete a name from `voices.json` to
 forget that person.

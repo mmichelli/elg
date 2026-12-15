@@ -23,6 +23,7 @@ struct ContentView: View {
     @State private var lookup: LookupMode?
     @State private var countdown = 0
     @State private var showTranscript = false
+    @State private var person: String?
     @State private var clock = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var phase: String { core.state.phase }
@@ -75,11 +76,13 @@ struct ContentView: View {
 
     @ViewBuilder var detail: some View {
         if phase == "none" {
-            Home(newMeeting: start) { screen = .saved($0) }
+            Home(person: $person, newMeeting: start) { screen = .saved($0) }
         } else if case .saved(let path) = screen {
-            SavedView(path: path, newMeeting: start).id(path)
+            SavedView(path: path,
+                      followUp: { core.send("follow_up", ["path": path]) { r in if r.ok == true { screen = .meeting } } },
+                      showPerson: { person = $0; screen = .meeting }).id(path)
         } else if !open {
-            Home(newMeeting: start) { screen = .saved($0) }
+            Home(person: $person, newMeeting: start) { screen = .saved($0) }
         } else if screen == .summary {
             SummaryView(back: { screen = .meeting })
         } else {
@@ -247,6 +250,7 @@ struct TranscriptPanel: View {
 /// The meetings, newest first.
 struct Home: View {
     @EnvironmentObject var core: Core
+    @Binding var person: String?
     let newMeeting: () -> Void
     let open: (String) -> Void
     var body: some View {
@@ -255,12 +259,25 @@ struct Home: View {
             Text("Meetings").font(.system(size: 28, weight: .bold))
             Text(hasVault ? "Notes and transcripts stay on this Mac, saved to your vault as Markdown."
                           : "Choose your Obsidian vault folder to begin. Notes and transcripts stay on this Mac.").foregroundStyle(.secondary)
+            // Everyone met so far: click a person to see only their meetings.
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(core.state.everyone ?? []) { p in
+                        Button { person = person == p.name ? nil : p.name } label: {
+                            Text(p.name).padding(.horizontal, 12).padding(.vertical, 5)
+                                .foregroundStyle(person == p.name ? Color.white : Color.primary)
+                                .background(person == p.name ? Color.accentColor : Color.primary.opacity(0.07), in: Capsule())
+                        }.buttonStyle(.plain).help("\(p.meetings) meeting\(p.meetings == 1 ? "" : "s")")
+                    }
+                }
+            }
             ScrollView {
                 VStack(spacing: 0) {
-                    ForEach(core.state.library ?? []) { m in
+                    ForEach((core.state.library ?? []).filter { m in person == nil || (m.people ?? []).contains(person!) }) { m in
                         Button { open(m.path) } label: {
                             HStack {
                                 Text(m.title).fontWeight(.medium).lineLimit(1)
+                                Text((m.people ?? []).joined(separator: ", ")).foregroundStyle(.secondary).lineLimit(1)
                                 Spacer()
                                 Text(m.date).foregroundStyle(.secondary).monospacedDigit()
                             }

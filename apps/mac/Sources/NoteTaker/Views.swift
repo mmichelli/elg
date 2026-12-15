@@ -131,7 +131,8 @@ struct SummaryView: View {
 struct SavedView: View {
     @EnvironmentObject var core: Core
     let path: String
-    let newMeeting: () -> Void
+    let followUp: () -> Void
+    let showPerson: (String?) -> Void
     @State private var text = ""
     @State private var loaded = false
     @State private var renaming = false
@@ -154,15 +155,24 @@ struct SavedView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(((path as NSString).lastPathComponent as NSString).deletingPathExtension).font(.system(size: 28, weight: .bold)).lineLimit(1)
             Text("Meetings/\((path as NSString).lastPathComponent)").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            // The people in this meeting, each a way to their other meetings.
+            HStack(spacing: 6) {
+                ForEach(core.state.library?.first { $0.path == path }?.people ?? [], id: \.self) { name in
+                    Button { showPerson(name) } label: {
+                        Text(name).padding(.horizontal, 12).padding(.vertical, 5).background(Color.primary.opacity(0.07), in: Capsule())
+                    }.buttonStyle(.plain).help("Other meetings with \(name)")
+                }
+            }
             MarkdownEditor(text: $text)
                 .onChange(of: text) { _, new in if loaded { core.send("write_saved", ["path": path, "text": new]) } }
         }
         .frame(maxWidth: 720).padding(.horizontal, 24).padding(.top, 28).frame(maxWidth: .infinity)
         .floatBar {
+            Button("All meetings") { showPerson(nil) }
             Button("Rename speaker") { oldName = speakers.first ?? ""; newName = ""; renaming = true }.disabled(speakers.isEmpty)
             Button("Open in Obsidian") { openInObsidian(path) }
             Button("Download", action: download).help("Save a copy as a .md file")
-            Button("New meeting", action: newMeeting).buttonStyle(.borderedProminent).keyboardShortcut("n").help("⌘N")
+            Button("Follow-up", action: followUp).buttonStyle(.borderedProminent).help("Start a meeting with the same people, from what was decided here")
         }
         .onAppear(perform: load)
         .sheet(isPresented: $renaming) {

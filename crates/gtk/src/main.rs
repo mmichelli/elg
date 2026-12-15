@@ -50,6 +50,10 @@ pub struct Ui {
     pub saved_title: gtk::Label,
     pub home_list: gtk::ListBox,
     pub home_text: gtk::Label,
+    pub home_people: gtk::Box,
+    pub saved_people: gtk::Box,
+    pub home_person: RefCell<Option<String>>,
+    pub home_paths: RefCell<Vec<Option<PathBuf>>>,
     pub transcript: gtk::Box,
     pub transcript_rev: gtk::Revealer,
     pub transcript_scroll: gtk::ScrolledWindow,
@@ -114,6 +118,16 @@ impl Ui {
         self.show_meeting();
         self.title.grab_focus();
         self.title.start_editing();
+    }
+
+    /// Start a meeting that follows a saved one.
+    pub fn follow_up(self: &Rc<Self>, earlier: &std::path::Path) {
+        if self.phase() != Phase::Idle { self.toast("Finish the meeting that is open first"); return }
+        if self.with(|s| s.follow_up(earlier)).is_none() { return }
+        self.base_elapsed.set(0.0);
+        self.running_since.set(Some(Instant::now()));
+        self.start_engine();
+        self.show_meeting();
     }
 
     pub fn stop(self: &Rc<Self>) {
@@ -222,6 +236,7 @@ impl Ui {
         let text = std::fs::read_to_string(&path).unwrap_or_default();
         self.loading.set(true);
         self.saved_text.buffer().set_text(&text);
+        pages::fill_saved_people(self, &text);
         self.loading.set(false);
         let vault = self.store.borrow().as_ref().map(|s| s.vault().to_path_buf()).unwrap_or_default();
         self.saved_where.set_text(&format!("{}", path.strip_prefix(&vault).unwrap_or(&path).display()));

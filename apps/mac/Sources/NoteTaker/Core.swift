@@ -13,10 +13,11 @@ struct SummaryState: Decodable {
     let decisions: [Seg]; let actions: [Seg]; let questions: [Seg]
 }
 struct SavedMeeting: Decodable, Identifiable, Hashable {
-    let path: String; let title: String; let date: String
+    let path: String; let title: String; let date: String; var people: [String]?
     var id: String { path }
 }
 struct Speaking: Decodable { let name: String; let now: Bool }
+struct Person: Decodable, Identifiable { let name: String; let meetings: Int; var id: String { name } }
 struct AppState: Decodable {
     var phase: String = "none"
     var title: String?
@@ -25,6 +26,7 @@ struct AppState: Decodable {
     var elapsed: String?
     var has_engine: Bool?
     var people: [String]?
+    var everyone: [Person]?
     var speaking: Speaking?
     var known_voices: [String]?
     var segments: [Seg]?

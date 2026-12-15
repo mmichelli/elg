@@ -56,7 +56,8 @@ impl App {
             "summary": {"upto": self.summary_upto, "until": clock(m.segments.get(self.summary_upto.wrapping_sub(1)).map_or(0.0, |s| s.at)),
                         "more": m.segments.len() > self.summary_upto,
                         "decisions": group(Kind::Decision), "actions": group(Kind::Action), "questions": group(Kind::Question)},
-            "library": s.library().iter().map(|l| json!({"path": l.path, "title": l.title, "date": l.date})).collect::<Vec<_>>(),
+            "library": s.library().iter().map(|l| json!({"path": l.path, "title": l.title, "date": l.date, "people": l.people})).collect::<Vec<_>>(),
+            "everyone": s.everyone().iter().map(|(name, n)| json!({"name": name, "meetings": n})).collect::<Vec<_>>(),
             "vault": s.vault(), "vault_notes": self.index.len(),
         })
     }
@@ -101,6 +102,7 @@ impl App {
             "set_notes" => s.set_notes(&r.text).map_err(e)?,
             "set_title" => s.set_title(&r.title).map_err(e)?,
             "load_note" => { s.load_note(&PathBuf::from(&r.path)).map_err(e)?; }
+            "follow_up" => s.follow_up(&PathBuf::from(&r.path)).map_err(e)?,
             "add_people" => s.add_people(&r.name).map_err(e)?,
             "remove_person" => s.remove_person(&r.name).map_err(e)?,
             "name_speaking" => { s.name_speaking(&r.name).map_err(e)?; }

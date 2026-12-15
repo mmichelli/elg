@@ -93,7 +93,8 @@ impl From<std::io::Error> for Error { fn from(e: std::io::Error) -> Self { Error
 type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct SavedMeeting { pub path: PathBuf, pub title: String, pub date: String }
+pub struct SavedMeeting { pub path: PathBuf, pub title: String, pub date: String, /// Who was in it, besides the user.
+    pub people: Vec<String> }
 
 /// The meeting in progress, kept on disk after every change so that a crash
 /// loses nothing (promise 7), plus the saved meetings in the vault.
@@ -105,6 +106,8 @@ pub struct Store {
     talking: Option<(f32, String)>,
     /// A name the user clicked while that person was still mid-sentence.
     pending: Option<(String, f32)>,
+    /// Who was in each saved meeting, remembered until the file changes.
+    people_cache: std::cell::RefCell<std::collections::HashMap<PathBuf, (std::time::SystemTime, Vec<String>)>>,
 }
 
 fn anonymous(label: &str) -> bool { label.is_empty() || label.starts_with("Speaker ") || label == "Them" }
@@ -120,7 +123,7 @@ impl Store {
             .and_then(|b| serde_json::from_slice::<Meeting>(&b).ok())
             .unwrap_or_else(Meeting::idle);
         if meeting.phase == Phase::Recording { meeting.phase = Phase::Stopped }
-        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, talking: None, pending: None };
+        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, talking: None, pending: None, people_cache: Default::default() };
         s.persist()?;
         Ok(s)
     }
@@ -136,6 +139,24 @@ impl Store {
         if self.meeting.phase != Phase::Idle { return Err(Error::WrongPhase("A meeting is already open")) }
         self.meeting = Meeting { phase: Phase::Recording, title: title.trim().into(),
             date: chrono::Local::now().format("%Y-%m-%d").to_string(), ..Meeting::idle() };
+        self.persist()
+    }
+    /// Start a meeting that follows an earlier one: the same people are
+    /// already listed, and the notes begin with a link to the earlier meeting
+    /// and what was decided and promised there.  The earlier file is only read.
+    pub fn follow_up(&mut self, earlier: &Path) -> Result<()> {
+        let text = fs::read_to_string(earlier)?;
+        let stem = earlier.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
+        let title = text.lines().next().and_then(|l| l.strip_prefix("# ")).unwrap_or(&stem).trim().to_string();
+        self.start(&title)?;
+        let mut notes = format!("Follows [[{stem}]]\n");
+        let carried: Vec<&str> = text.lines().skip_while(|l| *l != "## Decisions and action items").skip(1)
+            .take_while(|l| !l.starts_with("## ")).filter(|l| l.starts_with("- ")).collect();
+        if !carried.is_empty() { notes.push_str(&format!("\n## From last time\n\n{}\n", carried.join("\n"))) }
+        notes.push('\n');
+        self.meeting.notes = notes;
+        self.meeting.people = people_in(&text);
+        self.meeting.loaded_from.push(earlier.strip_prefix(&self.vault).unwrap_or(earlier).display().to_string());
         self.persist()
     }
     pub fn stop(&mut self) -> Result<()> {
@@ -242,6 +263,8 @@ impl Store {
             // Keep the name for the rest of this meeting, and the voice for the next ones.
             for n in self.meeting.names.values_mut() { if *n == old { *n = name.into() } }
             self.meeting.names.insert(old.clone(), name.into());
+            // A corrected name replaces the wrong one in the list of people.
+            if !anonymous(&old) && !self.meeting.people.iter().any(|p| p == name) { self.meeting.people.retain(|p| *p != old) }
             if !self.meeting.people.iter().any(|p| p == name) { self.meeting.people.push(name.into()) }
             let mut book = VoiceBook::load(&self.data_dir);
             // A new voice gets the name; a voice already known under the old name is renamed.
@@ -363,11 +386,45 @@ impl Store {
                     Some((d, t)) if d.len() == 10 && d.as_bytes()[4] == b'-' => (d.to_string(), t.to_string()),
                     _ => (String::new(), stem),
                 };
-                Some(SavedMeeting { path, title, date })
+                let changed = e.metadata().and_then(|m| m.modified()).ok()?;
+                let mut cache = self.people_cache.borrow_mut();
+                let people = match cache.get(&path) {
+                    Some((when, people)) if *when == changed => people.clone(),
+                    _ => {
+                        let people = people_in(&fs::read_to_string(&path).unwrap_or_default());
+                        cache.insert(path.clone(), (changed, people.clone()));
+                        people
+                    }
+                };
+                Some(SavedMeeting { path, title, date, people })
             }).collect();
         v.sort_by(|a, b| b.path.cmp(&a.path));
         v
     }
+
+    /// Everyone met so far, with how many saved meetings they were in; most first.
+    pub fn everyone(&self) -> Vec<(String, usize)> {
+        let mut count: BTreeMap<String, usize> = BTreeMap::new();
+        for m in self.library() { for p in m.people { *count.entry(p).or_default() += 1 } }
+        let mut v: Vec<_> = count.into_iter().collect();
+        v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        v
+    }
+}
+
+/// Who was in a saved meeting: the people listed in it and everyone named in
+/// its transcript.  Not the user, and not voices that never got a name.
+pub fn people_in(text: &str) -> Vec<String> {
+    let mut people: Vec<String> = vec![];
+    let mut add = |n: &str| { let n = n.trim(); if !n.is_empty() && n != ME && !anonymous(n) && !people.iter().any(|p| p == n) { people.push(n.to_string()) } };
+    for line in text.lines() {
+        if let Some(list) = line.strip_prefix("People: ") {
+            for part in list.split("[[").skip(1) { if let Some((name, _)) = part.split_once("]]") { add(name) } }
+        } else if let Some(rest) = line.strip_prefix("**") {
+            if let Some((name, after)) = rest.split_once("**") { if after.starts_with(" (") { add(name) } }
+        }
+    }
+    people
 }
 
 /// Rename a speaker in a saved meeting file.  The file is re-read and written
@@ -376,13 +433,29 @@ pub fn rename_speaker_in_file(path: &Path, old: &str, new: &str) -> Result<usize
     let text = fs::read_to_string(path)?;
     let (from, to) = (format!("**{old}**"), format!("**{}**", new.trim()));
     let n = text.matches(&from).count();
-    if n > 0 { write_atomic(path, text.replace(&from, &to).as_bytes())? }
+    if n > 0 {
+        // The list of people follows: the old name goes, the new one is on it.
+        let new = new.trim();
+        let text: String = text.replace(&from, &to).split('\n').map(|line| match line.strip_prefix("People: ") {
+            Some(list) => {
+                let mut names: Vec<&str> = list.split("[[").skip(1).filter_map(|p| p.split_once("]]")).map(|p| p.0).filter(|n| *n != old).collect();
+                if !names.contains(&new) && !anonymous(new) { names.push(new) }
+                format!("People: {}", names.iter().map(|n| format!("[[{n}]]")).collect::<Vec<_>>().join(", "))
+            }
+            None => line.to_string(),
+        }).collect::<Vec<_>>().join("\n");
+        write_atomic(path, text.as_bytes())?
+    }
     Ok(n)
 }
 
 fn render(m: &Meeting, title: &str) -> String {
     let mut o = format!("# {title}\n\n{}", m.date);
     if m.elapsed > 0.0 { o.push_str(&format!(" · {} min", (m.elapsed / 60.0).ceil() as u32)) }
+    // Links, so that in Obsidian each person's page lists the meetings they were in.
+    let mut people = m.people.clone();
+    for s in &m.segments { if s.chan == Channel::System && !anonymous(&s.speaker) && !people.contains(&s.speaker) { people.push(s.speaker.clone()) } }
+    if !people.is_empty() { o.push_str(&format!("\n\nPeople: {}", people.iter().map(|n| format!("[[{n}]]")).collect::<Vec<_>>().join(", "))) }
     o.push_str("\n\n## Notes\n\n");
     o.push_str(if m.notes.trim().is_empty() { "_No notes typed._" } else { m.notes.trim_end() });
     o.push('\n');
@@ -523,6 +596,16 @@ mod tests {
         // Speaker 1 was never named during the meeting; naming them in the saved file still works.
         assert_eq!(s.rename_saved_speaker(&path, "Speaker 1", "Lena").unwrap(), 1);
         assert_eq!(s.known_voices(), vec!["Lena", "Tomas"]);
+        // The saved meeting knows who was in it, so their meetings can be found.
+        assert_eq!(s.library()[0].people, vec!["Tomas", "Lena"]);
+        assert_eq!(s.everyone(), vec![("Lena".to_string(), 1), ("Tomas".to_string(), 1)]);
+        assert!(fs::read_to_string(&path).unwrap().contains("People: [[Tomas]], [[Lena]]"));
+        // A follow-up starts with the same people and what was decided last time.
+        s.follow_up(&path).unwrap();
+        assert_eq!(s.meeting.people, vec!["Tomas", "Lena"]);
+        assert!(s.meeting.notes.starts_with("Follows [["));
+        s.stop().unwrap();
+        s.save().unwrap();
         assert!(s.forget_voice("Lena").unwrap());
         assert_eq!(s.known_voices(), vec!["Tomas"]);
     }

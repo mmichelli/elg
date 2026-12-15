@@ -22,6 +22,7 @@ public sealed partial class MainWindow : Window
     private string transcriptKey = "\u0000";
     private readonly StackPanel transcript = new() { Spacing = 14, Padding = new Thickness(18) };
     private readonly ScrollViewer transcriptScroll = new() { Width = 360, Visibility = Visibility.Collapsed, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+    private string? homePerson;
     private string summaryMarkdown = "";
     private string peopleKey = "\u0000";
     private readonly TextBox title = new() { BorderThickness = new Thickness(0), FontWeight = FontWeights.SemiBold, FontSize = 16, MinWidth = 240, PlaceholderText = "Meeting title" };
@@ -288,10 +289,12 @@ public sealed partial class MainWindow : Window
         else if (view == "saved" && savedPath is { } saved)
         {
             footer.Content = FloatBar(
+                Plain("All meetings", "", () => ShowPerson(null)),
                 Plain("Rename speaker", "Give a speaker their name everywhere in this meeting", () => _ = RenameSpeaker(saved)),
                 Plain("Open in Obsidian", "", () => _ = Launcher.LaunchUriAsync(new Uri("obsidian://open?path=" + Uri.EscapeDataString(saved)))),
                 Plain("Download", "Save a copy as a .md file", () => _ = Download(saved)),
-                Plain("New meeting", "Ctrl N", NewMeeting, accent: true));
+                Plain("Follow-up", "Start a meeting with the same people, from what was decided here", () =>
+                    core.Send("follow_up", new JsonObject { ["path"] = saved }, _ => { savedPath = null; screen = "meeting"; shownScreen = ""; Render(); }), accent: true));
         }
         else if (view == "home") footer.Content = FloatBar(Plain("Vault folder…", "Choose your Obsidian vault", ChooseVault), Plain("New meeting", "Ctrl N", NewMeeting, accent: true));
         else footer.Content = FloatBar(Plain("Choose vault folder…", "", ChooseVault, accent: true));
@@ -300,19 +303,40 @@ public sealed partial class MainWindow : Window
     private static TextBlock PageTitle(string text) => new() { Text = text, FontSize = 28, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis };
     private static TextBlock Quiet(string text) => new() { Text = text, Opacity = 0.65, TextWrapping = TextWrapping.Wrap };
 
+    // Show the meetings list, for one person or (null) everyone.
+    private void ShowPerson(string? person)
+    {
+        homePerson = person; savedPath = null; screen = "meeting"; shownScreen = ""; Render();
+    }
+
     // The meetings, newest first.
     private FrameworkElement HomePage(string text)
     {
         var p = new StackPanel { Spacing = 10 };
         p.Children.Add(PageTitle("Meetings"));
-        p.Children.Add(Quiet(text));
+        p.Children.Add(Quiet(homePerson is null ? text : $"Meetings with {homePerson}. Click the name again to see all."));
+        // Everyone met so far: click a person to see only their meetings.
+        var everyone = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        foreach (var e in core.State["everyone"]?.AsArray() ?? new JsonArray())
+        {
+            var name = e!["name"]!.GetValue<string>();
+            var b = Pill(name, () => ShowPerson(homePerson == name ? null : name));
+            if (homePerson == name) { b.Background = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"]; b.Foreground = (Brush)Application.Current.Resources["TextOnAccentFillColorPrimaryBrush"]; }
+            everyone.Children.Add(b);
+        }
+        p.Children.Add(new ScrollViewer { Content = everyone, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Auto });
         foreach (var m in core.State["library"]?.AsArray() ?? new JsonArray())
         {
             var path = m!["path"]!.GetValue<string>();
+            var who = (m["people"]?.AsArray() ?? new JsonArray()).Select(x => x!.GetValue<string>()).ToList();
+            if (homePerson is not null && !who.Contains(homePerson)) continue;
             var row = new Grid();
             row.ColumnDefinitions.Add(new ColumnDefinition());
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.Children.Add(new TextBlock { Text = m["title"]!.GetValue<string>(), FontWeight = FontWeights.Medium, TextTrimming = TextTrimming.CharacterEllipsis });
+            var name2 = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+            name2.Children.Add(new TextBlock { Text = m["title"]!.GetValue<string>(), FontWeight = FontWeights.Medium, TextTrimming = TextTrimming.CharacterEllipsis });
+            name2.Children.Add(new TextBlock { Text = string.Join(", ", who), Opacity = 0.65, TextTrimming = TextTrimming.CharacterEllipsis });
+            row.Children.Add(name2);
             var date = new TextBlock { Text = m["date"]!.GetValue<string>(), Opacity = 0.65 };
             Grid.SetColumn(date, 1); row.Children.Add(date);
             p.Children.Add(new Button { Content = row, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(12, 10, 12, 10),
@@ -536,9 +560,83 @@ public sealed partial class MainWindow : Window
         g.RowDefinitions.Add(new RowDefinition());
         var path = savedPath!;
         g.Children.Add(PageTitle(Path.GetFileNameWithoutExtension(path)));
-        var where = Quiet("Meetings\\" + Path.GetFileName(path)); Grid.SetRow(where, 1); g.Children.Add(where);
+        var where = new StackPanel { Spacing = 8 };
+        where.Children.Add(Quiet("Meetings\\" + Path.GetFileName(path)));
+        // The people in this meeting, each a way to their other meetings.
+        var pills = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        var entry = (core.State["library"]?.AsArray() ?? new JsonArray()).FirstOrDefault(m => m!["path"]!.GetValue<string>() == path);
+        foreach (var x in entry?["people"]?.AsArray() ?? new JsonArray())
+        {
+            var name = x!.GetValue<string>();
+            var b = Pill(name, () => ShowPerson(name));
+            ToolTipService.SetToolTip(b, $"Other meetings with {name}");
+            pills.Children.Add(b);
+        }
+        where.Children.Add(pills);
+        Grid.SetRow(where, 1); g.Children.Add(where);
         Detach(savedText); Grid.SetRow(savedText, 2); g.Children.Add(savedText);
         return Column(g, 760);
+    }
+
+    private async Task Tell(string message)
+    {
+        if (Root.XamlRoot is null) return;
+        try { await new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Note Taker", Content = message, CloseButtonText = "OK" }.ShowAsync(); }
+        catch (Exception) { /* another dialog is already open */ }
+    }
+
+    /// The vault window: answers from the local index as you type.
+    private async Task Lookup(bool load)
+    {
+        if (core.Phase == "none" || Root.XamlRoot is null) return;
+        if (load && !IsOpen) { await Tell("Start a meeting first."); return; }
+        var box = new TextBox { PlaceholderText = load ? "Find a note to load" : "Search your vault" };
+        var list = new ListView { Height = 300, SelectionMode = ListViewSelectionMode.Single };
+        var count = new TextBlock { FontSize = 12, Opacity = 0.7 };
+        var hits = new List<JsonNode>();
+        void Search() => core.Send(load ? "notes" : "search", new JsonObject { ["query"] = box.Text }, reply =>
+        {
+            hits = (reply["result"]?["hits"]?.AsArray() ?? new JsonArray()).Select(h => h!).ToList();
+            list.Items.Clear();
+            foreach (var h in hits)
+            {
+                var row = new StackPanel { Padding = new Thickness(0, 6, 0, 6), Spacing = 2 };
+                var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+                head.Children.Add(new TextBlock { Text = h["title"]!.GetValue<string>(), FontWeight = FontWeights.SemiBold });
+                head.Children.Add(new TextBlock { Text = h["folder"]!.GetValue<string>(), FontSize = 12, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
+                row.Children.Add(head);
+                row.Children.Add(new TextBlock { Text = h["excerpt"]!.GetValue<string>(), TextWrapping = TextWrapping.Wrap, MaxLines = 3 });
+                list.Items.Add(row);
+            }
+            if (hits.Count > 0) list.SelectedIndex = 0;
+            count.Text = $"{hits.Count} note{(hits.Count == 1 ? "" : "s")} · answered from the local index";
+        });
+        box.TextChanged += (_, _) => Search();
+        var panel = new StackPanel { Spacing = 8, Width = 560 };
+        panel.Children.Add(box); panel.Children.Add(count); panel.Children.Add(list);
+        panel.Children.Add(new TextBlock { FontSize = 12, Text = load ? "↑ ↓ move    Enter copy the note into your notes    Esc close"
+            : "↑ ↓ move    Enter insert the line at your cursor    Esc close" });
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot, Title = load ? "Load a note from your vault" : "Look up in vault", Content = panel,
+            PrimaryButtonText = load ? "Load" : "Insert", SecondaryButtonText = load ? "" : "Open in Obsidian", CloseButtonText = "Close", DefaultButton = ContentDialogButton.Primary,
+        };
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key == VirtualKey.Down && list.SelectedIndex < hits.Count - 1) { list.SelectedIndex++; e.Handled = true; }
+            if (e.Key == VirtualKey.Up && list.SelectedIndex > 0) { list.SelectedIndex--; e.Handled = true; }
+        };
+        Search();
+        ContentDialogResult result;
+        try { result = await dialog.ShowAsync(); } catch (Exception) { return; }
+        var i = list.SelectedIndex;
+        if (i < 0 || i >= hits.Count) return;
+        var hit = hits[i];
+        if (result == ContentDialogResult.Secondary) { _ = Launcher.LaunchUriAsync(new Uri("obsidian://open?path=" + Uri.EscapeDataString(hit["path"]!.GetValue<string>()))); return; }
+        if (result != ContentDialogResult.Primary) return;
+        if (load) { core.Send("set_notes", new JsonObject { ["text"] = notes.Text }); core.Send("load_note", new JsonObject { ["path"] = hit["path"]!.GetValue<string>() }); return; }
+        var line = $"{hit["excerpt"]!.GetValue<string>()} ([[{hit["title"]!.GetValue<string>()}]])";
+        if (IsOpen && screen == "meeting") { var at = notes.SelectionStart; notes.Text = notes.Text.Insert(at, line); notes.SelectionStart = at + line.Length; notes.Focus(FocusState.Programmatic); }
     }
 
     private async Task RenameSpeaker(string path)

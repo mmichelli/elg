@@ -87,7 +87,9 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let home_list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["meetings"]).build();
     let home_page = gtk::Box::new(gtk::Orientation::Vertical, 10);
     home_page.set_margin_top(36);
+    let home_people = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     home_page.append(&home_title); home_page.append(&home_text);
+    home_page.append(&gtk::ScrolledWindow::builder().child(&home_people).vscrollbar_policy(gtk::PolicyType::Never).build());
     home_page.append(&gtk::ScrolledWindow::builder().child(&home_list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     let start = pill("New meeting", "Ctrl N"); start.set_action_name(Some("win.new")); start.remove_css_class("flat"); start.add_css_class("suggested-action");
     let vault_btn = pill("Vault folder…", "Choose your Obsidian vault"); vault_btn.set_action_name(Some("win.vault"));
@@ -102,7 +104,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let add_label = gtk::Label::new(Some("+ Add people"));
     let add_btn = gtk::MenuButton::builder().child(&add_label).popover(&add_pop).tooltip_text("Add the people in this meeting").css_classes(["flat", "person"]).build();
     let people_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    people_row.append(&people); people_row.append(&people_text); people_row.append(&add_btn);
+    people_row.append(&people); people_row.append(&add_btn); people_row.append(&people_text);
     let people_scroll = gtk::ScrolledWindow::builder().child(&people_row).vscrollbar_policy(gtk::PolicyType::Never).build();
     let notes = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(110).css_classes(["notepad"]).build();
     let loaded_from = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["caption", "dim-label"]).visible(false).build();
@@ -152,15 +154,17 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let saved_text = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(110).css_classes(["notepad"]).build();
     let saved_title = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::End).css_classes(["doc-title"]).build();
     let saved_where = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).css_classes(["dim-label"]).build();
-    let new_btn = pill("New meeting", "Ctrl N"); new_btn.set_action_name(Some("win.new")); new_btn.remove_css_class("flat"); new_btn.add_css_class("suggested-action");
+    let new_btn = pill("Follow-up", "Start a meeting with the same people, from what was decided here"); new_btn.remove_css_class("flat"); new_btn.add_css_class("suggested-action");
     let rename = pill("Rename speaker", "Give a speaker their name everywhere in this meeting");
     let obsidian = pill("Open in Obsidian", "");
     let export = pill("Download", "Save a copy as a .md file");
     let saved_page = gtk::Box::new(gtk::Orientation::Vertical, 10);
     saved_page.set_margin_top(36);
-    saved_page.append(&saved_title); saved_page.append(&saved_where);
+    let saved_people = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    saved_page.append(&saved_title); saved_page.append(&saved_where); saved_page.append(&saved_people);
     saved_page.append(&gtk::ScrolledWindow::builder().child(&saved_text).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
-    let saved = floating(&column(&saved_page, 720), &[&rename, &obsidian, &export, &new_btn]);
+    let all = pill("All meetings", "");
+    let saved = floating(&column(&saved_page, 720), &[&all, &rename, &obsidian, &export, &new_btn]);
 
     let stack = gtk::Stack::new();
     stack.add_named(&home, Some("home"));
@@ -184,7 +188,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     crate::markdown::attach(&saved_text);
     let ui = Rc::new(Ui {
         win, toasts, split, stack, title, status, sidebar, vault_label, notes, loaded_from, footer, stopped_text, people, people_text, add_label, people_key: RefCell::new(String::new()),
-        summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(),
+        summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, home_people, saved_people, home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(),
         store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), config: RefCell::new(load_config()),
         engine: RefCell::new(None), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
         countdown: Cell::new(0), countdown_timer: RefCell::new(None), summary_upto: Cell::new(0),
@@ -213,8 +217,12 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         match target { Some(Some(p)) => u.open_saved(p), Some(None) => u.show_meeting(), None => {} }
     });
     let u = ui.clone();
+    all.connect_clicked(move |_| show_person(&u, None));
+    let u = ui.clone();
+    new_btn.connect_clicked(move |_| { let p = u.saved_path.borrow().clone(); if let Some(p) = p { u.follow_up(&p) } });
+    let u = ui.clone();
     ui.home_list.connect_row_activated(move |_, row| {
-        let target = u.sidebar_paths.borrow().get(row.index() as usize).cloned();
+        let target = u.home_paths.borrow().get(row.index() as usize).cloned();
         match target { Some(Some(p)) => u.open_saved(p), Some(None) => u.show_meeting(), None => {} }
     });
     let u = ui.clone();
@@ -261,28 +269,67 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     ui.sidebar.remove_all();
     ui.home_list.remove_all();
     let mut paths = vec![];
-    let row = |title: &str, sub: &str| {
+    let person = ui.home_person.borrow().clone();
+    let mut home_paths = vec![];
+    let side_row = |title: &str, sub: &str| {
         let b = gtk::Box::new(gtk::Orientation::Vertical, 2);
         b.set_margin_top(6); b.set_margin_bottom(6);
         b.append(&gtk::Label::builder().label(title).xalign(0.0).ellipsize(pango::EllipsizeMode::End).build());
         b.append(&gtk::Label::builder().label(sub).xalign(0.0).css_classes(["caption", "dim-label"]).build());
         ui.sidebar.append(&b);
+    };
+    let home_row = |title: &str, people: &str, sub: &str| {
         let h = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        h.append(&gtk::Label::builder().label(title).xalign(0.0).hexpand(true).ellipsize(pango::EllipsizeMode::End).css_classes(["meeting-name"]).build());
+        h.append(&gtk::Label::builder().label(title).xalign(0.0).ellipsize(pango::EllipsizeMode::End).css_classes(["meeting-name"]).build());
+        h.append(&gtk::Label::builder().label(people).xalign(0.0).hexpand(true).ellipsize(pango::EllipsizeMode::End).css_classes(["dim-label"]).build());
         h.append(&gtk::Label::builder().label(sub).css_classes(["dim-label", "numeric"]).build());
         ui.home_list.append(&h);
     };
     ui.home_text.set_text(if ui.store.borrow().is_none() { "Choose your Obsidian vault folder to begin. Notes and transcripts stay on this computer." }
         else { "Notes and transcripts stay on this computer, saved to your vault as Markdown." });
+    if let Some(p) = ui.home_person.borrow().as_ref() { ui.home_text.set_text(&format!("Meetings with {p}. Click the name again to see all.")) }
     let guard = ui.store.borrow();
     let Some(store) = guard.as_ref() else { return };
-    match store.meeting.phase {
-        Phase::Recording => { row(&store.meeting.title, "Recording now"); paths.push(None) }
-        Phase::Stopped => { row(&store.meeting.title, "Stopped, not saved yet"); paths.push(None) }
-        Phase::Idle => {}
+    let open = match store.meeting.phase { Phase::Recording => Some("Recording now"), Phase::Stopped => Some("Stopped, not saved yet"), Phase::Idle => None };
+    if let Some(state) = open {
+        side_row(&store.meeting.title, state); paths.push(None);
+        if person.is_none() { home_row(&store.meeting.title, "", state); home_paths.push(None) }
     }
-    for m in store.library() { row(&m.title, &m.date); paths.push(Some(m.path)) }
+    for m in store.library() {
+        side_row(&m.title, &m.date); paths.push(Some(m.path.clone()));
+        if person.as_ref().is_none_or(|p| m.people.contains(p)) { home_row(&m.title, &m.people.join(", "), &m.date); home_paths.push(Some(m.path)) }
+    }
+    // Everyone met so far: click a person to see only their meetings.
+    while let Some(c) = ui.home_people.first_child() { ui.home_people.remove(&c) }
+    for (name, n) in store.everyone() {
+        let b = gtk::Button::builder().label(&name).css_classes(["flat", "person"]).tooltip_text(format!("{n} meeting{}", if n == 1 { "" } else { "s" })).build();
+        let lit = person.as_ref() == Some(&name);
+        if lit { b.add_css_class("talking") }
+        let u = ui.clone();
+        b.connect_clicked(move |_| show_person(&u, if lit { None } else { Some(name.clone()) }));
+        ui.home_people.append(&b);
+    }
+    drop(guard);
     *ui.sidebar_paths.borrow_mut() = paths;
+    *ui.home_paths.borrow_mut() = home_paths;
+}
+
+/// Show the meetings list, for one person or (None) everyone.
+pub fn show_person(ui: &Rc<Ui>, person: Option<String>) {
+    *ui.home_person.borrow_mut() = person;
+    ui.stack.set_visible_child_name("home");
+    ui.refresh();
+}
+
+/// The people in a saved meeting, each a way to their other meetings.
+pub fn fill_saved_people(ui: &Rc<Ui>, text: &str) {
+    while let Some(c) = ui.saved_people.first_child() { ui.saved_people.remove(&c) }
+    for name in notetaker_core::meeting::people_in(text) {
+        let b = gtk::Button::builder().label(&name).css_classes(["flat", "person"]).tooltip_text(format!("Other meetings with {name}")).build();
+        let u = ui.clone();
+        b.connect_clicked(move |_| show_person(&u, Some(name.clone())));
+        ui.saved_people.append(&b);
+    }
 }
 
 /// The summary is a view of the transcript: what was said up to the moment
