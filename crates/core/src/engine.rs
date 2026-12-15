@@ -124,11 +124,16 @@ pub struct Transcriber {
     /// Off unless you ask: the speech model copes with noise by itself and
     /// is slightly more accurate on the untouched microphone.
     pub noise_removal: bool,
+    /// Your calendar: an .ics file, or the private address of one.  The
+    /// meeting's title and people are taken from it.  Empty for none.
+    pub calendar: String,
+    /// Offer to take notes when a call app starts using the microphone.
+    pub offer_on_call: bool,
 }
 
 impl Default for Transcriber {
     fn default() -> Self {
-        Transcriber { languages: vec![], model: String::new(), microphone: String::new(), system_audio: String::new(), tell_speakers_apart: true, echo_cancelling: true, noise_removal: false }
+        Transcriber { languages: vec![], model: String::new(), microphone: String::new(), system_audio: String::new(), tell_speakers_apart: true, echo_cancelling: true, noise_removal: false, calendar: String::new(), offer_on_call: true }
     }
 }
 

@@ -23,7 +23,7 @@ struct Req {
     #[serde(default)] old: String, #[serde(default)] all: bool, #[serde(default)] paths: Vec<String>,
 }
 
-enum Msg { Line(String), Engine(String), Models(bool), Written(u32, notetaker_core::writer::Progress), Tick, Eof }
+enum Msg { Line(String), Engine(String), Models(bool), Written(u32, notetaker_core::writer::Progress), Calendar(Vec<notetaker_core::calendar::Event>), Tick, Eof }
 
 struct App {
     store: Option<Store>, index: VaultIndex, engine_cmd: String, engine: Option<Child>,
@@ -34,11 +34,17 @@ struct App {
     writing: Option<notetaker_core::writer::Job>,
     /// Counts the writing jobs, so a late word from a stopped one is not taken for the current one's.
     job: u32,
+    /// Today's meetings from the calendar, and how many ticks ago they were read.
+    events: Vec<notetaker_core::calendar::Event>, events_age: u32,
 }
 
 fn hit(h: &Hit) -> Value {
     json!({"path": h.path, "title": h.title, "folder": h.folder, "excerpt": h.excerpt,
            "modified": h.modified.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())})
+}
+
+fn event(e: &notetaker_core::calendar::Event) -> Value {
+    json!({"title": e.title, "time": notetaker_core::calendar::times(e), "people": e.people})
 }
 
 impl App {
@@ -71,6 +77,10 @@ impl App {
             "library": s.library().iter().map(|l| json!({"path": l.path, "title": l.title, "date": l.date, "people": l.people})).collect::<Vec<_>>(),
             "everyone": s.everyone().iter().map(|(name, n)| json!({"name": name, "meetings": n})).collect::<Vec<_>>(),
             "vault": s.vault(), "vault_notes": self.index.len(),
+            "calendar": {
+                "now": notetaker_core::calendar::current(&self.events, notetaker_core::calendar::now()).map(event),
+                "next": notetaker_core::calendar::next(&self.events, notetaker_core::calendar::now()).map(event) },
+            "offer_on_call": notetaker_core::Transcriber::load(&self.data_dir).offer_on_call,
             "can_write": notetaker_core::writer::command(&self.data_dir.join("models")).is_some(),
             "writing": self.writing.as_ref().map(|j| json!({"path": j.path, "text": j.text})),
         })
@@ -91,6 +101,14 @@ impl App {
         let tx = self.tx.clone();
         thread::spawn(move || { let ok = child.wait().is_ok_and(|s| s.success()); let _ = tx.send(Msg::Models(ok)); });
         Ok(())
+    }
+
+    /// Read the calendar again, on a thread of its own: it may be an address to download.
+    fn read_calendar(&mut self) {
+        self.events_age = 0;
+        let (tx, dir) = (self.tx.clone(), self.data_dir.clone());
+        let known: Vec<String> = self.store.as_ref().map(|s| s.everyone().into_iter().map(|(n, _)| n).collect()).unwrap_or_default();
+        thread::spawn(move || { let _ = tx.send(Msg::Calendar(notetaker_core::calendar::today(&dir, &known))); });
     }
 
     /// Have the notes of a saved meeting written.  Quietly does nothing without the model.
@@ -128,6 +146,7 @@ impl App {
             self.engine_given = !r.engine.is_empty();
             self.engine_cmd = r.engine;
             self.find_engine();
+            self.read_calendar();
             return Ok(Value::Null);
         }
         if r.cmd == "write_notes" {
@@ -143,6 +162,7 @@ impl App {
             let t: notetaker_core::Transcriber = serde_json::from_str(&r.text).map_err(|e| format!("Bad settings: {e}"))?;
             t.save(&self.data_dir).map_err(io)?;
             self.find_engine();
+            self.read_calendar();
             return Ok(Value::Null);
         }
         let elapsed = self.elapsed();
@@ -150,7 +170,12 @@ impl App {
         let (mut extra, mut write) = (Value::Null, None);
         match r.cmd.as_str() {
             "state" => {}
-            "start" => { s.start(&r.title).map_err(e)?; self.base = 0.0; self.since = Some(Instant::now()); self.summary_upto = 0; self.start_engine() }
+            "start" => {
+                // A meeting started without a title of its own is the one the calendar says is on.
+                match notetaker_core::calendar::current(&self.events, notetaker_core::calendar::now()) {
+                    Some(ev) if r.title.is_empty() || r.title == "Untitled meeting" => s.start_event(&ev.title, &ev.people).map_err(e)?,
+                    _ => s.start(&r.title).map_err(e)?,
+                } self.base = 0.0; self.since = Some(Instant::now()); self.summary_upto = 0; self.start_engine() }
             "stop" => { s.set_elapsed(elapsed); s.stop().map_err(e)?; self.base = elapsed; self.since = None; self.stop_engine() }
             "resume" => { s.resume().map_err(e)?; self.since = Some(Instant::now()); self.start_engine() }
             "save" => { let p = s.save().map_err(e)?; self.index = VaultIndex::build(s.vault()); extra = json!({"saved": p}); write = Some(p) }
@@ -187,7 +212,7 @@ fn main() {
     thread::spawn(move || { for l in std::io::stdin().lock().lines().map_while(Result::ok) { if t.send(Msg::Line(l)).is_err() { return } } let _ = t.send(Msg::Eof); });
     let t = tx.clone();
     thread::spawn(move || loop { thread::sleep(Duration::from_secs(5)); if t.send(Msg::Tick).is_err() { return } });
-    let mut app = App { store: None, index: VaultIndex::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0, data_dir: PathBuf::new(), engine_given: false, models: "missing", writing: None, job: 0 };
+    let mut app = App { store: None, index: VaultIndex::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0, data_dir: PathBuf::new(), engine_given: false, models: "missing", writing: None, job: 0, events: vec![], events_age: 0 };
     let mut out = std::io::stdout();
     let mut send = |v: Value| { let _ = writeln!(out, "{v}"); let _ = out.flush(); };
     for msg in rx {
@@ -226,7 +251,15 @@ fn main() {
                     send(json!({"event": "written", "path": path, "ok": ok, "state": app.state()}));
                 }
             }
+            Msg::Calendar(events) => {
+                let changed = events != app.events;
+                app.events = events;
+                if changed { send(json!({"event": "changed", "state": app.state()})) }
+            }
             Msg::Tick => {
+                // The calendar is read again every ten minutes.
+                app.events_age += 1;
+                if app.store.is_some() && app.events_age >= 120 { app.read_calendar() }
                 let e = app.elapsed();
                 if let Some(s) = app.store.as_mut() { if s.meeting.phase == Phase::Recording { s.set_elapsed(e) } }
                 if app.store.is_some() && app.index.is_stale() {

@@ -141,9 +141,20 @@ impl Store {
             date: chrono::Local::now().format("%Y-%m-%d").to_string(), ..Meeting::idle() };
         self.persist()
     }
-    /// Start a meeting that follows an earlier one: the same people are
-    /// already listed, and the notes begin with a link to the earlier meeting
-    /// and what was decided and promised there.  The earlier file is only read.
+    /// Start the meeting the calendar says is on: its title and its people.
+    /// When it is one of a series, it follows the last one, so the notes
+    /// begin with what was decided and promised then.
+    pub fn start_event(&mut self, title: &str, people: &[String]) -> Result<()> {
+        let again = format!("{title} (");
+        match self.library().into_iter().find(|m| m.title == title || m.title.starts_with(&again)) {
+            Some(last) => { self.follow_up(&[last.path])?; self.meeting.title = title.trim().into() }
+            None => self.start(title)?,
+        }
+        for n in people.iter().map(|n| n.trim()).filter(|n| !n.is_empty() && *n != ME) {
+            if !self.meeting.people.iter().any(|p| p == n) { self.meeting.people.push(n.into()) }
+        }
+        self.persist()
+    }
     /// Start a meeting that follows one or more earlier ones: the same
     /// people, and what was decided then copied into the notes.
     pub fn follow_up(&mut self, earlier: &[PathBuf]) -> Result<()> {
