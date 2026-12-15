@@ -18,6 +18,9 @@ struct SavedMeeting: Decodable, Identifiable, Hashable {
 }
 /// The notes of a saved meeting while the model on this Mac is writing them.
 struct Writing: Decodable { let path: String; let text: String }
+/// A meeting from the calendar, and what the calendar says is on now and next.
+struct CalendarEvent: Decodable, Equatable { let title: String; let time: String; let people: [String] }
+struct CalendarState: Decodable { var now: CalendarEvent?; var next: CalendarEvent? }
 struct Speaking: Decodable { let name: String; let now: Bool }
 struct Person: Decodable, Identifiable { let name: String; let meetings: Int; var id: String { name } }
 struct AppState: Decodable {
@@ -30,6 +33,8 @@ struct AppState: Decodable {
     var models: String?
     var can_get_models: Bool?
     var missing_models: Bool?
+    var calendar: CalendarState?
+    var offer_on_call: Bool?
     var can_write: Bool?
     var writing: Writing?
     var people: [String]?

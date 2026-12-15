@@ -9,6 +9,8 @@ struct Transcriber: Codable {
     var tell_speakers_apart = true
     var echo_cancelling = true
     var noise_removal = false
+    var calendar = ""
+    var offer_on_call = true
 }
 
 /// Settings: where the vault is, how meetings are transcribed, and the
@@ -53,6 +55,12 @@ struct SettingsView: View {
                     Toggle(isOn: $t.noise_removal) { Text("Remove background noise"); Text("Rarely needed: the speech model copes with noise by itself.") }
                 } header: { Text("Transcription") } footer: { Text("Used from the next time a recording starts.").foregroundStyle(.secondary) }
                 Section {
+                    TextField("Calendar", text: $t.calendar, prompt: Text("an .ics file, or its private address")).onSubmit(save)
+                    Toggle(isOn: $t.offer_on_call) { Text("Offer to take notes when a call starts"); Text("When another app starts using the microphone. Nothing is recorded until you say so.") }
+                } header: { Text("Starting a meeting") } footer: {
+                    Text("A new meeting takes its title and people from the calendar event that is on. An address is only downloaded from; nothing about your meetings is sent.").foregroundStyle(.secondary)
+                }
+                Section {
                     let known = core.state.known_voices ?? []
                     if known.isEmpty { Text("Nobody yet. Name a speaker in a meeting and their voice is remembered.").foregroundStyle(.secondary) }
                     ForEach(known, id: \.self) { name in
@@ -77,6 +85,7 @@ struct SettingsView: View {
         .onChange(of: t.tell_speakers_apart) { _, _ in save() }
         .onChange(of: t.echo_cancelling) { _, _ in save() }
         .onChange(of: t.noise_removal) { _, _ in save() }
+        .onChange(of: t.offer_on_call) { _, _ in save() }
     }
 
     func save() {

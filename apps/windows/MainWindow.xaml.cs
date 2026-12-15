@@ -40,6 +40,10 @@ public sealed partial class MainWindow : Window
     private string screen = "meeting";      // meeting | summary | saved
     private string? savedPath;
     private string? writingPath;   // the meeting whose notes are being written, as last seen
+    // The offer on the home screen: a call that has started, or the calendar's meeting.
+    private readonly InfoBar offer = new() { IsOpen = false, Severity = InfoBarSeverity.Informational, IsIconVisible = false, Margin = new Thickness(0, 4, 0, 6) };
+    private string? caller, notNow;
+    private int ticks;
     private readonly TextBlock savedWhere = new() { Opacity = 0.65, TextWrapping = TextWrapping.Wrap };
     private string shownScreen = "";
     private int countdown;
@@ -151,6 +155,8 @@ public sealed partial class MainWindow : Window
                 if (demo == 5 && want == "transcript") ToggleTranscript();
                 if (demo == 2 && want == "settings") Settings();
             }
+            if (++ticks % 3 == 0) WatchForCalls();
+            if (ticks % 30 == 0 && core.Phase == "idle") Render();   // "next" becomes "now" as the clock moves
             if (core.Phase == "recording") core.Send("state");
             if (core.Phase == "stopped" && countdown > 0)
             {
@@ -159,6 +165,15 @@ public sealed partial class MainWindow : Window
         };
         clock.Start();
         RegisterGlobalKey();
+        offer.CloseButtonClick += (_, _) => { notNow = caller; Render(); };
+        try
+        {
+            // Clicking the notification brings the app forward and starts the notes.
+            Microsoft.Windows.AppNotifications.AppNotificationManager.Default.NotificationInvoked += (_, _) => DispatcherQueue.TryEnqueue(() => { Activate(); NewMeeting(); });
+            Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Register();
+            canNotify = true;
+        }
+        catch (Exception) { /* no notifications on this system; the offer still shows in the window */ }
 
         if (!core.Running) { _ = Tell("The app's core (notetaker-service.exe) could not be started."); }
         var vault = Environment.GetEnvironmentVariable("NOTETAKER_VAULT") ?? ReadConfig("vault");
@@ -167,6 +182,68 @@ public sealed partial class MainWindow : Window
     }
 
     private bool IsOpen => core.Phase is "recording" or "stopped";
+    private bool canNotify;
+
+    /// The program that has the microphone open, as Windows records it for its
+    /// privacy settings: a use that has started and not stopped.  Not this app.
+    private static string? MicrophoneUser()
+    {
+        try
+        {
+            using var root = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone");
+            if (root is null) return null;
+            string? Using(Microsoft.Win32.RegistryKey parent, bool paths)
+            {
+                foreach (var name in parent.GetSubKeyNames())
+                {
+                    if (name == "NonPackaged") continue;
+                    using var key = parent.OpenSubKey(name);
+                    if (key?.GetValue("LastUsedTimeStop") is not long stop || stop != 0 || key.GetValue("LastUsedTimeStart") is not long start || start == 0) continue;
+                    var app = paths ? Path.GetFileNameWithoutExtension(name.Replace('#', '\\')) : name.Split('_')[0].Split('.').Last();
+                    if (app.Contains("notetaker", StringComparison.OrdinalIgnoreCase) || app.Length == 0) continue;
+                    return char.ToUpperInvariant(app[0]) + app[1..];
+                }
+                return null;
+            }
+            using var desktop = root.OpenSubKey("NonPackaged");
+            return (desktop is null ? null : Using(desktop, paths: true)) ?? Using(root, paths: false);
+        }
+        catch (Exception) { return null; }
+    }
+
+    /// Notice a call starting and offer to take notes, in the window and as a notification.
+    private void WatchForCalls()
+    {
+        var found = core.Phase == "idle" && core.State["offer_on_call"]?.GetValue<bool>() != false ? MicrophoneUser() : null;
+        if (found == caller) return;
+        if (found is null) notNow = null;
+        else if (canNotify)
+        {
+            try
+            {
+                var n = new Microsoft.Windows.AppNotifications.Builder.AppNotificationBuilder().AddText($"{found} is using the microphone").AddText("Take notes of this call?")
+                    .AddButton(new Microsoft.Windows.AppNotifications.Builder.AppNotificationButton("Start notes").AddArgument("action", "start")).BuildNotification();
+                Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Show(n);
+            }
+            catch (Exception) { canNotify = false; }
+        }
+        caller = found;
+        Render();
+    }
+
+    /// The offer on the home screen, from the call that has started and the calendar.
+    private void FillOffer()
+    {
+        var now = core.State["calendar"]?["now"];
+        var next = core.State["calendar"]?["next"];
+        string Line(JsonNode e) { var who = string.Join(", ", (e["people"]?.AsArray() ?? new JsonArray()).Select(x => x!.GetValue<string>())); return $"{e["title"]!.GetValue<string>()} · {e["time"]!.GetValue<string>()}" + (who.Length > 0 ? " · " + who : ""); }
+        var asking = caller is not null && caller != notNow;
+        offer.IsClosable = asking;
+        offer.Title = asking ? $"{caller} is using the microphone" : now is not null ? "Now" : "Next";
+        offer.Message = asking ? (now is not null ? $"Start notes for {now["title"]!.GetValue<string>()}?" : "Take notes of this call?") : now is not null ? Line(now) : next is not null ? Line(next) : "";
+        offer.ActionButton = asking || now is not null ? new Button { Content = "Start notes", Style = (Style)Application.Current.Resources["AccentButtonStyle"] }.OnClick(NewMeeting) : null;
+        offer.IsOpen = core.Phase == "idle" && (asking || now is not null || next is not null);
+    }
 
     private void Accelerator(VirtualKey key, VirtualKeyModifiers mods, Action run)
     {
@@ -209,7 +286,9 @@ public sealed partial class MainWindow : Window
             core.Send("follow_up", new JsonObject { ["paths"] = earlier }, _ => { shownScreen = ""; Render(); });
             return;
         }
-        core.Send("start", new JsonObject { ["title"] = "Untitled meeting" }, _ => { title.Focus(FocusState.Programmatic); title.SelectAll(); });
+        // With a calendar event on, the meeting arrives already named; otherwise the title is the first thing to type.
+        var named = core.State["calendar"]?["now"] is not null;
+        core.Send("start", new JsonObject { ["title"] = "Untitled meeting" }, _ => { if (named) notes.Focus(FocusState.Programmatic); else { title.Focus(FocusState.Programmatic); title.SelectAll(); } });
     }
     private void Stop()
     {
@@ -299,6 +378,7 @@ public sealed partial class MainWindow : Window
             savedWhere.Text = nowWriting != savedPath ? "Meetings\\" + Path.GetFileName(savedPath) : words == 0 ? "Writing the notes: reading the meeting…" : $"Writing the notes: {words} words so far…";
         }
 
+        FillOffer();
         if (view == "summary") { body.Content = SummaryPage(); }
         else if (view != shownScreen)
         {
@@ -381,6 +461,7 @@ public sealed partial class MainWindow : Window
             if (homePerson == name) { b.Background = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"]; b.Foreground = (Brush)Application.Current.Resources["TextOnAccentFillColorPrimaryBrush"]; }
             everyone.Children.Add(b);
         }
+        Detach(offer); p.Children.Add(offer);
         p.Children.Add(new ScrollViewer { Content = everyone, Margin = new Thickness(0, 6, 0, 10), HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Auto });
         foreach (var m in core.State["library"]?.AsArray() ?? new JsonArray())
         {
@@ -705,6 +786,12 @@ public sealed partial class MainWindow : Window
         var echo = Switch("Cancel echo", "Keeps the others' voices out of your own lines on loudspeakers", Flag("echo_cancelling", true));
         var noise = Switch("Remove background noise", "Rarely needed", Flag("noise_removal", false));
 
+        panel.Children.Add(Head("Starting a meeting"));
+        var calendar = new TextBox { Header = "Calendar", PlaceholderText = "an .ics file, or its private address", Text = Str("calendar") };
+        panel.Children.Add(calendar);
+        panel.Children.Add(Small("A new meeting takes its title and people from the calendar event that is on. An address is only downloaded from; nothing about your meetings is sent."));
+        var offerOn = Switch("Offer to take notes when a call starts", "When another app starts using the microphone", Flag("offer_on_call", true));
+
         panel.Children.Add(Head("Voices the app remembers"));
         panel.Children.Add(Small("People you have named are recognised in later meetings. What is kept is a list of numbers describing the voice, not audio."));
         var known = (core.State["known_voices"]?.AsArray() ?? new JsonArray()).Select(x => x!.GetValue<string>()).ToList();
@@ -734,6 +821,7 @@ public sealed partial class MainWindow : Window
             ["microphone"] = microphone.SelectedIndex <= 0 ? "" : names[microphone.SelectedIndex],
             ["system_audio"] = listen.IsOn ? keptSystem : "off",
             ["tell_speakers_apart"] = apart.IsOn, ["echo_cancelling"] = echo.IsOn, ["noise_removal"] = noise.IsOn,
+            ["calendar"] = calendar.Text.Trim(), ["offer_on_call"] = offerOn.IsOn,
         };
         core.Send("set_settings", new JsonObject { ["text"] = settings.ToJsonString() });
         if (change) ChooseVault();
