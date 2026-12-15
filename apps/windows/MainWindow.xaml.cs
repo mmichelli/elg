@@ -390,7 +390,7 @@ public sealed partial class MainWindow : Window
                 CornerRadius = new CornerRadius(4), Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
                 BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"], BorderThickness = new Thickness(1) }.OnClick(() => OpenSaved(path)));
         }
-        return new ScrollViewer { Content = Column(p, 760) };
+        return new ScrollViewer { Content = new Grid { Children = { Column(p, 760) } } };   // the grid keeps the column centred
     }
 
     private static Button MeetingRow(string name, string sub, Action open)
@@ -616,7 +616,7 @@ public sealed partial class MainWindow : Window
             if (kept.Count > 0) markdown.Append('\n');
         }
         summaryMarkdown = markdown.ToString();
-        return new ScrollViewer { Content = Column(p, 760) };
+        return new ScrollViewer { Content = new Grid { Children = { Column(p, 760) } } };   // the grid keeps the column centred
     }
 
     private FrameworkElement SavedPage()
