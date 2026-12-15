@@ -111,7 +111,33 @@ MUTANTS = [
   'WF_vars(AnswerLookup) /\\ ', '', {"LookupAnswered"}),
  ("app is not obliged to re-index", "Vault",
   '        /\\ \\A n \\in NoteIds : WF_vars(Reindex(n))', '', {"IndexCatchesUp"}),
+ ("a voice nobody named shows up as a person", "People",
+  's \\in known THEN people \\cup {s} ELSE people', 's \\in Remote THEN people \\cup {s} ELSE people', {"PeopleAreNamed"}),
+ ("listing a person makes the app remember a voice", "People",
+  "    /\\ people' = people \\cup {p}\n    /\\ UNCHANGED <<phase, audio, notes, transcript, library, vault, index, known, volatile, sent>>",
+  "    /\\ people' = people \\cup {p}\n    /\\ known' = known \\cup {p}\n    /\\ UNCHANGED <<phase, audio, notes, transcript, library, vault, index, volatile, sent>>", {"KnownIsUsers"}),
+ ("a crash forgets the voices the app knew", "People",
+  "library, vault, index, people, known, sent>>", "library, vault, index, people, sent>>\n    /\\ known' = {}", {"KnownIsUsers"}),
+ ("the saved meeting does not list its people", "People",
+  'people |-> people \\cup Named])', 'people |-> {}])', {"SaveListsPeople"}),
+ ("the saved meeting leaves out a speaker the user named", "People",
+  'people |-> people \\cup Named])', 'people |-> people])', {"SaveListsPeople"}),
+ ("renaming a speaker in a saved meeting does not update its people", "People",
+  'THEN @ \\cup {s} ELSE @]', 'THEN @ ELSE @]', {"RenameListsPerson"}),
+ ("a follow-up carries over small talk", "People",
+  'LAMBDA l : l.keep /\\ l.kind # Other)', 'LAMBDA l : l.keep)', {"FollowUpIsACopy"}),
+ ("a follow-up brings people who were not in the earlier meeting", "People",
+  "    /\\ people' = library[m].people\n", "    /\\ people' = Remote\n", {"FollowUpIsACopy"}),
+ ("a follow-up empties the notes of the earlier meeting", "People",
+  "    /\\ people' = library[m].people\n    /\\ UNCHANGED <<audio, transcript, library, vault,",
+  "    /\\ people' = library[m].people\n    /\\ library' = [library EXCEPT ![m].mine = <<>>]\n    /\\ UNCHANGED <<audio, transcript, vault,", {"LibraryIsUsers"}),
+ ("opening the transcript panel stops the recording", "People",
+  "    /\\ panel' = ~panel\n    /\\ UNCHANGED <<durable, facts, pending, shown, ask, summary, sent>>",
+  "    /\\ panel' = ~panel /\\ phase' = \"stopped\"\n    /\\ UNCHANGED <<audio, notes, transcript, library, vault, index, people, known, facts, pending, shown, ask, summary, sent>>", {"PanelIsAView"}),
+ ("the next meeting starts with the last meeting's people", "People",
+  "    /\\ people' = {} /\\ panel' = FALSE", "    /\\ people' = people /\\ panel' = FALSE", {"IdleIsClean"}),
 ]
+
 
 def run(jar, workdir, cfg):
     out = subprocess.run(

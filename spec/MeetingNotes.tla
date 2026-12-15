@@ -41,6 +41,19 @@
 (*      and no meeting file ever disappears.                               *)
 (*  10. AUDIO IS NOT KEPT - the recording exists only until the meeting    *)
 (*      is saved; a saved meeting contains text, never audio.              *)
+(*  11. PEOPLE - a meeting has a list of the people in it.  The user      *)
+(*      puts names on it, naming a speaker puts that name on it, and a     *)
+(*      voice the app recognises puts its name on it; a voice nobody has   *)
+(*      named never does.  The saved meeting lists them, so a person's     *)
+(*      meetings can be found from the meeting files alone.  The app       *)
+(*      remembers a voice only for someone the user has named, and         *)
+(*      forgets it when told to.                                           *)
+(*  12. FOLLOW-UP - a new meeting can be started from a saved one.  It     *)
+(*      begins with the same people and with a copy of what was decided    *)
+(*      there (kept lines only).  The earlier meeting is only read.        *)
+(*  13. THE TRANSCRIPT CAN BE WATCHED - a panel shows the transcript       *)
+(*      while the meeting runs.  It is a view: opening or closing it       *)
+(*      changes nothing else, and the recording carries on.                *)
 (*                                                                         *)
 (* WHAT THE SPEC ASSUMES (the implementation must make these true)         *)
 (*   A1. The mic channel carries only the local voice: echo of the remote  *)
@@ -66,9 +79,10 @@
 (* Abstractions: a chunk of audio is (channel, topic); a vault note is the *)
 (* one topic it is about; all model output is reduced to topics, kinds     *)
 (* and references to segments.  The language of a line is not modelled.    *)
-(* A remembered voice (a signature kept under a name the user gave) only   *)
-(* changes which label Diarize proposes; the user's own label still wins   *)
-(* (UserEditsWin), so it adds no new behaviour here.                       *)
+(* A person is a speaker label; a remembered voice is a label the          *)
+(* diarizer may propose with its name already on it.  Not modelled: that   *)
+(* naming one line names every line by the same voice, and the exact       *)
+(* moment a click lands while somebody is mid-sentence.                    *)
 (***************************************************************************)
 EXTENDS Naturals, Sequences, FiniteSets
 
@@ -87,17 +101,19 @@ Other    == "other"                  \* small talk: never in a summary
 NoNote   == "absent"                 \* a NoteId with no file behind it
 Auto     == "auto"                   \* speaker chosen by the diarizer, not the user
 Keyed    == "typed"                  \* a notepad line the user typed, not loaded
+Carried  == "carried"                \* a notepad line carried over from an earlier meeting
 NoQuery  == "none"                   \* no lookup waiting / shown
 None     == MaxChunks + 1            \* no summary asked / shown
 Speakers == {Me} \cup Remote
 Channels == {"mic", "system"}
 On(f)    == f \in Features
 
-ASSUME /\ Me \notin Remote /\ Remote # {} /\ Auto \notin Remote /\ Keyed \notin NoteIds
+ASSUME /\ Me \notin Remote /\ Remote # {} /\ Auto \notin Remote /\ Keyed \notin NoteIds /\ Carried \notin NoteIds
        /\ NoNote \notin Topics /\ NoQuery \notin Topics
        /\ Other \in Kinds
        /\ MaxChunks \in Nat /\ MaxNotes \in Nat /\ MaxMeetings \in Nat
-       /\ Features \subseteq {"lookup", "summary", "facts", "crash", "library", "load"}
+       /\ Features \subseteq {"lookup", "summary", "facts", "crash", "library", "load",
+                         "people", "followup", "transcript"}
 
 VARIABLES
     \* ---- durable: survives a crash ----
@@ -108,17 +124,20 @@ VARIABLES
     library,     \* saved meetings: Markdown files in the vault, oldest first
     vault,       \* the user's Obsidian vault (changes behind our back)
     index,       \* the app's local snapshot of the vault
+    people,      \* the people in the meeting that is open
+    known,       \* people whose voice the app remembers, across meetings
     \* ---- volatile: gone after a crash ----
     facts,       \* fact cards on screen
     pending,     \* the lookup the user just asked for, or NoQuery
     shown,       \* the lookup answer on screen
     ask,         \* a summary was requested at this audio length, or None
     summary,     \* the summary on screen covers this many segments, or None
+    panel,       \* TRUE while the transcript panel is open
     \* ---- must stay empty ----
     sent         \* everything that has ever left the device
 
-durable  == <<phase, audio, notes, transcript, library, vault, index>>
-volatile == <<facts, pending, shown, ask, summary>>
+durable  == <<phase, audio, notes, transcript, library, vault, index, people, known>>
+volatile == <<facts, pending, shown, ask, summary, panel>>
 vars     == <<durable, volatile, sent>>
 
 Chunk   == [chan : Channels, topic : Topics]
@@ -127,9 +146,10 @@ Segment == [chan : Channels, topic : Topics, kind : Kinds,
             fixed : Speakers \cup {Auto},    \* the speaker the user chose, if any
             keep : BOOLEAN]                  \* FALSE once the user drops the line
 Typed   == [at : 0..MaxChunks, topic : Topics,
-            src : NoteIds \cup {Keyed}]     \* the vault note it was loaded from, if any
+            src : NoteIds \cup {Keyed, Carried}]   \* where the line came from
 Line    == [speaker : Speakers, topic : Topics, kind : Kinds, keep : BOOLEAN]
-Export  == [mine : Seq(Typed), ai : SUBSET Topics, transcript : Seq(Line)]
+Export  == [mine : Seq(Typed), ai : SUBSET Topics, transcript : Seq(Line),
+            people : SUBSET Remote]         \* who was in it, besides the user
 Fact    == [seg : 1..MaxChunks, note : NoteIds, topic : Topics]
 Answer  == [query : Topics \cup {NoQuery}, notes : SUBSET NoteIds, excerpt : BOOLEAN]
 
@@ -148,6 +168,25 @@ KeptSaid == {transcript[i].topic : i \in {j \in 1..Len(transcript) : transcript[
 \* decision model did not tag as small talk and the user has not dropped.  A summary is only ever a view
 \* of the transcript, so it cannot say anything that is not in it, and a
 \* later speaker correction shows up in it automatically.
+\* Remote speakers who have a name: the user chose it, or the voice was
+\* recognised.  They are listed in the saved meeting whatever else is.
+Named == {transcript[i].speaker : i \in {j \in 1..Len(transcript) :
+              /\ transcript[j].chan = "system"
+              /\ transcript[j].fixed # Auto \/ transcript[j].speaker \in known}} \cap Remote
+
+\* (11) A person's meetings: read off the meeting files, nothing else.
+MeetingsWith(p) == {m \in 1..Len(library) : p \in library[m].people}
+
+\* (12) What a follow-up carries over from saved meeting m: its decisions
+\* and action items, kept lines only, in order.  (MaxNotes bounds the model.)
+Carry(m) ==
+    LET kept == SelectSeq(library[m].transcript, LAMBDA l : l.keep /\ l.kind # Other)
+        n    == IF Len(kept) < MaxNotes THEN Len(kept) ELSE MaxNotes
+    IN  [i \in 1..n |-> [at |-> 0, topic |-> kept[i].topic, src |-> Carried]]
+
+\* (13) What the transcript panel shows: every line so far, dropped or not.
+PanelLines == IF panel THEN 1..Len(transcript) ELSE {}
+
 SummaryLines(k) == {i \in 1..k : transcript[i].kind # Other /\ transcript[i].keep}
 
 -----------------------------------------------------------------------------
@@ -159,6 +198,7 @@ Init ==
     /\ facts = {}
     /\ pending = NoQuery  /\ shown = NoAnswer
     /\ ask = None  /\ summary = None
+    /\ people = {} /\ known = {} /\ panel = FALSE
     /\ sent = {}
 
 (*************************** the user ************************************)
@@ -166,33 +206,33 @@ Start ==
     /\ phase = "idle"
     /\ Len(library) < MaxMeetings
     /\ phase' = "recording"
-    /\ UNCHANGED <<audio, notes, transcript, library, vault, index, volatile, sent>>
+    /\ UNCHANGED <<audio, notes, transcript, library, vault, index, volatile, people, known, panel, sent>>
 
 Stop ==
     /\ phase = "recording"
     /\ phase' = "stopped"
-    /\ UNCHANGED <<audio, notes, transcript, library, vault, index, volatile, sent>>
+    /\ UNCHANGED <<audio, notes, transcript, library, vault, index, volatile, people, known, panel, sent>>
 
 \* Undo the stop: carry on recording the same meeting.  Possible until the
 \* meeting is saved (the app waits a few seconds before saving).
 Resume ==
     /\ phase = "stopped"
     /\ phase' = "recording"
-    /\ UNCHANGED <<audio, notes, transcript, library, vault, index, volatile, sent>>
+    /\ UNCHANGED <<audio, notes, transcript, library, vault, index, volatile, people, known, panel, sent>>
 
 \* Drop a line from the summary and the saved note, or restore it.
 ToggleKeep(i) ==
     /\ On("summary")
     /\ i \in 1..Len(transcript)
     /\ transcript' = [transcript EXCEPT ![i].keep = ~@]
-    /\ UNCHANGED <<phase, audio, notes, library, vault, index, volatile, sent>>
+    /\ UNCHANGED <<phase, audio, notes, library, vault, index, volatile, people, known, panel, sent>>
 
 \* Type a new line into the notepad.
 TypeNote(t) ==
     /\ phase # "idle"
     /\ Len(notes) < MaxNotes
     /\ notes' = Append(notes, [at |-> Len(audio), topic |-> t, src |-> Keyed])
-    /\ UNCHANGED <<phase, audio, transcript, library, vault, index, volatile, sent>>
+    /\ UNCHANGED <<phase, audio, transcript, library, vault, index, volatile, people, known, panel, sent>>
 
 \* Load vault note n into the notepad.  The file is read from disk, not
 \* from the index, so the copy is what the note says right now.  The line
@@ -203,21 +243,65 @@ LoadNote(n) ==
     /\ Len(notes) < MaxNotes
     /\ vault[n] # NoNote
     /\ notes' = Append(notes, [at |-> Len(audio), topic |-> vault[n], src |-> n])
-    /\ UNCHANGED <<phase, audio, transcript, library, vault, index, volatile, sent>>
+    /\ UNCHANGED <<phase, audio, transcript, library, vault, index, volatile, people, known, panel, sent>>
 
 \* Rewrite a line already in the notepad.
 EditNote(i, t) ==
     /\ i \in 1..Len(notes)
     /\ notes[i].topic # t
     /\ notes' = [notes EXCEPT ![i].topic = t]
-    /\ UNCHANGED <<phase, audio, transcript, library, vault, index, volatile, sent>>
+    /\ UNCHANGED <<phase, audio, transcript, library, vault, index, volatile, people, known, panel, sent>>
 
 \* Fix a speaker.  The choice is remembered: the diarizer may never change it.
 Relabel(i, s) ==
     /\ i \in 1..Len(transcript)
     /\ transcript[i].speaker # s
     /\ transcript' = [transcript EXCEPT ![i].speaker = s, ![i].fixed = s]
+    \* Naming somebody puts them on the list; naming a voice remembers it.
+    /\ people' = IF On("people") /\ s \in Remote THEN people \cup {s} ELSE people
+    /\ known'  = IF On("people") /\ s \in Remote /\ transcript[i].chan = "system"
+                 THEN known \cup {s} ELSE known
     /\ UNCHANGED <<phase, audio, notes, library, vault, index, volatile, sent>>
+
+\* Put a person on the list of the meeting, or take them off.
+AddPerson(p) ==
+    /\ On("people")
+    /\ phase # "idle"
+    /\ p \in Remote \ people
+    /\ people' = people \cup {p}
+    /\ UNCHANGED <<phase, audio, notes, transcript, library, vault, index, known, volatile, sent>>
+
+RemovePerson(p) ==
+    /\ On("people")
+    /\ p \in people
+    /\ people' = people \ {p}
+    /\ UNCHANGED <<phase, audio, notes, transcript, library, vault, index, known, volatile, sent>>
+
+\* Forget somebody's voice.
+ForgetVoice(p) ==
+    /\ On("people")
+    /\ p \in known
+    /\ known' = known \ {p}
+    /\ UNCHANGED <<phase, audio, notes, transcript, library, vault, index, people, volatile, sent>>
+
+\* Start a meeting that follows saved meeting m: same people, and a copy
+\* of what was decided there.  Meeting m itself is only read.
+FollowUp(m) ==
+    /\ On("followup")
+    /\ phase = "idle"
+    /\ m \in 1..Len(library)
+    /\ Len(library) < MaxMeetings
+    /\ phase' = "recording"
+    /\ notes' = Carry(m)
+    /\ people' = library[m].people
+    /\ UNCHANGED <<audio, transcript, library, vault, index, known, volatile, sent>>
+
+\* Open or close the transcript panel.
+TogglePanel ==
+    /\ On("transcript")
+    /\ phase # "idle"
+    /\ panel' = ~panel
+    /\ UNCHANGED <<durable, facts, pending, shown, ask, summary, sent>>
 
 \* --- editing a saved meeting, in the app or directly in Obsidian ---
 \* Add a line to the notes of saved meeting m.
@@ -227,7 +311,7 @@ LibAddNote(m, t) ==
     /\ Len(library[m].mine) < MaxNotes
     /\ library' = [library EXCEPT ![m].mine =
                       Append(@, [at |-> Len(library[m].transcript), topic |-> t, src |-> Keyed])]
-    /\ UNCHANGED <<phase, audio, notes, transcript, vault, index, volatile, sent>>
+    /\ UNCHANGED <<phase, audio, notes, transcript, vault, index, volatile, people, known, panel, sent>>
 
 \* Rewrite a line in the notes of saved meeting m.
 LibEditNote(m, i, t) ==
@@ -236,7 +320,7 @@ LibEditNote(m, i, t) ==
     /\ i \in 1..Len(library[m].mine)
     /\ library[m].mine[i].topic # t
     /\ library' = [library EXCEPT ![m].mine[i].topic = t]
-    /\ UNCHANGED <<phase, audio, notes, transcript, vault, index, volatile, sent>>
+    /\ UNCHANGED <<phase, audio, notes, transcript, vault, index, volatile, people, known, panel, sent>>
 
 \* Fix a speaker in saved meeting m.
 LibRelabel(m, i, s) ==
@@ -244,21 +328,23 @@ LibRelabel(m, i, s) ==
     /\ m \in 1..Len(library)
     /\ i \in 1..Len(library[m].transcript)
     /\ library[m].transcript[i].speaker # s
-    /\ library' = [library EXCEPT ![m].transcript[i].speaker = s]
-    /\ UNCHANGED <<phase, audio, notes, transcript, vault, index, volatile, sent>>
+    \* The file's list of people follows the rename.
+    /\ library' = [library EXCEPT ![m].transcript[i].speaker = s,
+                                  ![m].people = IF On("people") /\ s \in Remote THEN @ \cup {s} ELSE @]
+    /\ UNCHANGED <<phase, audio, notes, transcript, vault, index, volatile, people, known, panel, sent>>
 
 \* Edit the vault in Obsidian: create, rewrite or delete a note.
 EditVault(n, t) ==
     /\ vault[n] # t
     /\ vault' = [vault EXCEPT ![n] = t]
-    /\ UNCHANGED <<phase, audio, notes, transcript, library, index, volatile, sent>>
+    /\ UNCHANGED <<phase, audio, notes, transcript, library, index, volatile, people, known, panel, sent>>
 
 \* The hotkey: ask the vault about q.  Allowed in every phase.
 KeyPress(q) ==
     /\ On("lookup")
     /\ pending = NoQuery
     /\ pending' = q
-    /\ UNCHANGED <<durable, facts, shown, ask, summary, sent>>
+    /\ UNCHANGED <<durable, facts, shown, ask, summary, people, known, panel, sent>>
 
 \* "Summarise the meeting so far" - asked while it is still running.
 AskSummary ==
@@ -266,7 +352,7 @@ AskSummary ==
     /\ phase = "recording"
     /\ ask = None
     /\ ask' = Len(audio)
-    /\ UNCHANGED <<durable, facts, pending, shown, summary, sent>>
+    /\ UNCHANGED <<durable, facts, pending, shown, summary, people, known, panel, sent>>
 
 (*************************** the world ***********************************)
 \* The app dies and restarts (crash, power loss, forced quit).  Everything
@@ -277,15 +363,15 @@ Crash ==
     /\ phase' = IF phase = "recording" THEN "stopped" ELSE phase
     /\ facts' = {}
     /\ pending' = NoQuery /\ shown' = NoAnswer
-    /\ ask' = None /\ summary' = None
-    /\ UNCHANGED <<audio, notes, transcript, library, vault, index, sent>>
+    /\ ask' = None /\ summary' = None /\ panel' = FALSE
+    /\ UNCHANGED <<audio, notes, transcript, library, vault, index, people, known, sent>>
 
 (*************************** the app *************************************)
 Capture(c) ==
     /\ phase = "recording"
     /\ Len(audio) < MaxChunks
     /\ audio' = Append(audio, c)
-    /\ UNCHANGED <<phase, notes, transcript, library, vault, index, volatile, sent>>
+    /\ UNCHANGED <<phase, notes, transcript, library, vault, index, volatile, people, known, panel, sent>>
 
 \* Transcribe the next chunk, strictly in order - trailing the recording
 \* while it runs, finishing the tail after it stops.  Mic is always "me";
@@ -296,10 +382,12 @@ Transcribe ==
     /\ Len(transcript) < Len(audio)
     /\ LET c == audio[Len(transcript) + 1] IN
        \E s \in (IF c.chan = "mic" THEN {Me} ELSE Remote), k \in Kinds :
-          transcript' = Append(transcript,
+          /\ transcript' = Append(transcript,
               [chan |-> c.chan, topic |-> c.topic, kind |-> k,
                speaker |-> s, fixed |-> Auto, keep |-> TRUE])
-    /\ UNCHANGED <<phase, audio, notes, library, vault, index, volatile, sent>>
+          \* A voice the app recognises goes on the list by itself.
+          /\ people' = IF On("people") /\ s \in known THEN people \cup {s} ELSE people
+    /\ UNCHANGED <<phase, audio, notes, library, vault, index, known, volatile, sent>>
 
 \* With more audio the diarizer may re-cluster: a system-audio segment the
 \* user has not fixed moves to another remote speaker.
@@ -310,7 +398,7 @@ Rediarize(i, s) ==
     /\ transcript[i].fixed = Auto
     /\ s \in Remote \ {transcript[i].speaker}
     /\ transcript' = [transcript EXCEPT ![i].speaker = s]
-    /\ UNCHANGED <<phase, audio, notes, library, vault, index, volatile, sent>>
+    /\ UNCHANGED <<phase, audio, notes, library, vault, index, volatile, people, known, panel, sent>>
 
 \* Re-read one note from disk.  Fact cards that the new content no longer
 \* supports are withdrawn in the same step.
@@ -319,7 +407,7 @@ Reindex(n) ==
     /\ index' = [index EXCEPT ![n] = vault[n]]
     /\ facts' = {f \in facts : f.note # n \/ f.topic = vault[n]}
     /\ UNCHANGED <<phase, audio, notes, transcript, library, vault,
-                   pending, shown, ask, summary, sent>>
+                   pending, shown, ask, summary, people, known, panel, sent>>
 
 \* Show a fact card: segment i mentions what indexed note n is about.
 Surface(i, n) ==
@@ -328,7 +416,7 @@ Surface(i, n) ==
     /\ index[n] = transcript[i].topic
     /\ [seg |-> i, note |-> n, topic |-> index[n]] \notin facts
     /\ facts' = facts \cup {[seg |-> i, note |-> n, topic |-> index[n]]}
-    /\ UNCHANGED <<durable, pending, shown, ask, summary, sent>>
+    /\ UNCHANGED <<durable, pending, shown, ask, summary, people, known, panel, sent>>
 
 \* Answer the hotkey.  Its ONLY precondition is that a question is waiting,
 \* and it reads nothing but the index: no model, no disk scan, no transcript.
@@ -336,7 +424,7 @@ AnswerLookup ==
     /\ pending # NoQuery
     /\ shown' = [query |-> pending, notes |-> Hits(pending), excerpt |-> FALSE]
     /\ pending' = NoQuery
-    /\ UNCHANGED <<durable, facts, ask, summary, sent>>
+    /\ UNCHANGED <<durable, facts, ask, summary, people, known, panel, sent>>
 
 \* Later, the small model may highlight an excerpt in the notes already on
 \* screen - only while that answer is still what the index says.
@@ -346,7 +434,7 @@ Highlight ==
     /\ shown.notes # {}
     /\ shown.notes = Hits(shown.query)
     /\ shown' = [shown EXCEPT !.excerpt = TRUE]
-    /\ UNCHANGED <<durable, facts, pending, ask, summary, sent>>
+    /\ UNCHANGED <<durable, facts, pending, ask, summary, people, known, panel, sent>>
 
 \* Deliver the summary once the transcript has caught up with the moment of
 \* asking.
@@ -355,11 +443,12 @@ Summarize ==
     /\ Len(transcript) >= ask
     /\ summary' = ask
     /\ ask' = None
-    /\ UNCHANGED <<durable, facts, pending, shown, sent>>
+    /\ UNCHANGED <<durable, facts, pending, shown, people, known, panel, sent>>
 
 \* Save the meeting - automatically, once every chunk has been transcribed.
 \* The new file is the user's lines, untouched, the tagged transcript, and
-\* a summary: some of the things that were said in lines the user has kept.
+\* a summary: some of the things that were said in lines the user has kept,
+\* and the people who were in it.
 \* In the same step the audio is deleted and the app is ready for the next
 \* meeting.
 Save ==
@@ -367,11 +456,13 @@ Save ==
     /\ AllTranscribed
     /\ \E ai \in SUBSET KeptSaid :
           library' = Append(library,
-                [mine |-> notes, ai |-> ai, transcript |-> Render(transcript)])
+                [mine |-> notes, ai |-> ai, transcript |-> Render(transcript),
+                 people |-> people \cup Named])
     /\ phase' = "idle"
     /\ audio' = <<>> /\ notes' = <<>> /\ transcript' = <<>>
     /\ facts' = {} /\ ask' = None /\ summary' = None
-    /\ UNCHANGED <<vault, index, pending, shown, sent>>
+    /\ people' = {} /\ panel' = FALSE
+    /\ UNCHANGED <<vault, index, pending, shown, known, sent>>
 
 -----------------------------------------------------------------------------
 UserNotes    == \/ \E t \in Topics : TypeNote(t)
@@ -383,9 +474,13 @@ UserLibEdits == \E m \in 1..MaxMeetings :
                     \/ \E t \in Topics : LibAddNote(m, t)
                     \/ \E i \in 1..MaxNotes, t \in Topics : LibEditNote(m, i, t)
                     \/ \E i \in 1..MaxChunks, s \in Speakers : LibRelabel(m, i, s)
+UserPeople   == \E p \in Remote : AddPerson(p) \/ RemovePerson(p)
+UserForgets  == \E p \in Remote : ForgetVoice(p)
+FollowUps    == \E m \in 1..MaxMeetings : FollowUp(m)
 UserEdits    == \E n \in NoteIds, t \in Topics \cup {NoNote} : EditVault(n, t)
 
 Next ==
+    \/ UserPeople \/ UserForgets \/ FollowUps \/ TogglePanel
     \/ Start \/ Stop \/ Resume \/ UserDrops \/ UserNotes \/ UserRelabels \/ UserLibEdits \/ UserEdits
     \/ \E q \in Topics : KeyPress(q)
     \/ AskSummary \/ Crash
@@ -418,6 +513,7 @@ TypeOK ==
     /\ shown \in Answer
     /\ ask \in 0..MaxChunks \cup {None}
     /\ summary \in 0..MaxChunks \cup {None}
+    /\ people \subseteq Remote /\ known \subseteq Remote /\ panel \in BOOLEAN
 
 \* (2) 100% local.
 NoEgress == sent = {}
@@ -469,6 +565,7 @@ IdleIsClean ==
     phase = "idle" =>
         /\ audio = <<>> /\ notes = <<>> /\ transcript = <<>>
         /\ facts = {} /\ ask = None /\ summary = None
+        /\ people = {} /\ ~panel
 
 (*********************** safety: what may change *************************)
 \* The meeting only moves forward.
@@ -497,14 +594,14 @@ KeepIsUsers ==
         \A i \in 1..Len(transcript) : transcript'[i].keep = transcript[i].keep ]_vars
 
 \* (6) Only the user changes the notepad.
-NotesAreUsers == [][notes' # notes => UserNotes \/ Save]_vars
+NotesAreUsers == [][notes' # notes => UserNotes \/ FollowUps \/ Save]_vars
 
 \* (6) A loaded line is an exact copy of its note as the vault held it at
 \* that moment (the vault itself, not the possibly stale index).
 LoadIsACopy ==
     [][ Len(notes') > Len(notes) =>
           LET l == notes'[Len(notes')] IN
-            l.src # Keyed => (vault[l.src] # NoNote /\ l.topic = vault[l.src]) ]_vars
+            l.src \in NoteIds => (vault[l.src] # NoNote /\ l.topic = vault[l.src]) ]_vars
 
 \* (3) Only the user changes the vault.  In particular, loading a note
 \* into the notepad leaves the note itself untouched.
@@ -549,6 +646,52 @@ ExcerptKeepsAnswer ==
 \* (5) A delivered summary covers everything captured when it was asked for.
 SummaryCoversRequest ==
     [][(summary' # summary /\ summary' # None) => (ask # None /\ summary' = ask)]_vars
+
+\* (11) Somebody gets onto the list because the user put them there or
+\* named them, because a follow-up brought them, or because the app
+\* recognised a voice it remembers.  A voice nobody named never does.
+PeopleAreNamed ==
+    [][ \A p \in people' \ people :
+          UserPeople \/ UserRelabels \/ FollowUps \/ p \in known ]_vars
+
+\* (11) The app remembers a voice only when the user names it, and
+\* forgets one only when the user says so.
+KnownIsUsers == [][known' # known => UserRelabels \/ UserForgets]_vars
+
+\* (11) The saved meeting lists everyone on the list and every remote
+\* speaker who has a name.
+SaveListsPeople ==
+    [][ Len(library') > Len(library) =>
+          library'[Len(library')].people = people \cup Named ]_vars
+
+\* (11) Renaming a speaker in a saved meeting puts that person on its list,
+\* so the meeting is found under the new name.
+RenameListsPerson ==
+    [][ \A m \in 1..Len(library) : \A i \in 1..Len(library[m].transcript) :
+          LET new == library'[m].transcript[i].speaker IN
+            (new # library[m].transcript[i].speaker /\ new \in Remote /\ On("people"))
+                => m \in {x \in 1..Len(library') : new \in library'[x].people} ]_vars
+
+\* (12) A meeting starts empty, or as a follow-up: the people of one saved
+\* meeting, and notes that are copies of lines that meeting kept as
+\* decisions.  (LibraryIsUsers shows the earlier meeting is not changed.)
+FollowUpIsACopy ==
+    [][ (phase = "idle" /\ phase' = "recording") =>
+          \/ notes' = <<>> /\ people' = {}
+          \/ \E m \in 1..Len(library) :
+                /\ people' = library[m].people
+                /\ \A i \in 1..Len(notes') :
+                      /\ notes'[i].src = Carried
+                      /\ \E j \in 1..Len(library[m].transcript) :
+                            LET l == library[m].transcript[j] IN
+                              l.keep /\ l.kind # Other /\ l.topic = notes'[i].topic ]_vars
+
+\* (13) Opening or closing the transcript panel changes nothing else.  It
+\* closes by itself only when the meeting is saved or the app restarts.
+PanelIsAView ==
+    [][ panel' # panel =>
+          \/ Crash \/ Save
+          \/ UNCHANGED <<durable, facts, pending, shown, ask, summary, sent>> ]_vars
 
 (***************************** liveness **********************************)
 \* (4) Every key press gets its answer.
