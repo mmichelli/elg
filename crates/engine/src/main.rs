@@ -192,6 +192,13 @@ fn main() {
 fn run() -> Result<(), String> {
     let models = arg("--models").or_else(|| std::env::var("NOTETAKER_MODELS").ok()).ok_or("say where the models are with --models DIR")?;
     let models = Path::new(&models);
+    // Listen first: the models take a few seconds to load, and what is said
+    // meanwhile waits in memory instead of being missed.
+    let (tx, rx) = mpsc::channel::<Audio>();
+    let files = (arg("--mic-wav"), arg("--system-wav"));
+    let live = files.0.is_none() && files.1.is_none();
+    let _streams = if live { capture::start(tx, arg("--mic"), arg("--system"))? } else { capture::play_files(tx, files.0, files.1)?; vec![] };
+    let started = Instant::now();
     let wanted = arg("--model").unwrap_or_default().to_lowercase();
     let mut folders: Vec<PathBuf> = std::fs::read_dir(models).map_err(|e| format!("{}: {e}", models.display()))?.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
     // The folder the user asked for comes first.
@@ -235,10 +242,6 @@ fn run() -> Result<(), String> {
     let voices = EmbeddingExtractor::new(ExtractorConfig { model: models.join("speaker.onnx").display().to_string(), ..Default::default() })
         .map_err(|e| format!("speaker model: {e}"))?;
     let dim = voices.embedding_size as i32;
-    let (tx, rx) = mpsc::channel::<Audio>();
-    let files = (arg("--mic-wav"), arg("--system-wav"));
-    let live = files.0.is_none() && files.1.is_none();
-    let _streams = if live { capture::start(tx, arg("--mic"), arg("--system"))? } else { capture::play_files(tx, files.0, files.1)?; vec![] };
 
     let mut known = EmbeddingManager::new(dim);
     // People the user has named before: {"known": {"Anna": [..numbers..]}}
@@ -250,12 +253,12 @@ fn run() -> Result<(), String> {
     }
     let mut engine = Engine { asr, whisper, detector, languages, last_lang: [String::new(), String::new()],
         split_speakers: !std::env::args().any(|a| a == "--one-remote-speaker"), voices, known, speakers: 0, last_remote: None, heard: VecDeque::new(),
-        offset: arg("--at").and_then(|s| s.parse().ok()).unwrap_or(0.0), started: Instant::now(), live };
+        offset: arg("--at").and_then(|s| s.parse().ok()).unwrap_or(0.0), started, live };
     let mut mic = Lane::new(models)?;
     let mut system = Lane::new(models)?;
     let flag = |name: &str| std::env::args().any(|a| a == name);
     let mut cleaner = clean::Cleaner::new(!flag("--no-echo-cancelling"), flag("--noise-removal"));
-    eprintln!("notetaker-engine: listening");
+    eprintln!("notetaker-engine: ready after {:.1} s", started.elapsed().as_secs_f32());
     let drain = |lane: &mut Lane, chan: Channel, engine: &mut Engine| {
         while !lane.vad.is_empty() {
             let seg = lane.vad.front();

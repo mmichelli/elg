@@ -58,6 +58,31 @@ pub fn bundled(models: &std::path::Path, how: &Transcriber) -> Option<String> {
     })
 }
 
+/// True when the speech models are in `models`.
+pub fn has_models(models: &std::path::Path) -> bool {
+    std::fs::read_dir(models).is_ok_and(|d| d.flatten().any(|e| e.path().join("tokens.txt").exists()))
+        && models.join("silero_vad.onnx").exists() && models.join("speaker.onnx").exists()
+}
+
+/// The command that downloads the speech models into `models`: a script
+/// shipped with the app, run only when the user asks.  It fetches the
+/// models from their publishers on GitHub and sends nothing.  `None` when
+/// the app was built without the script or without the engine.
+pub fn fetch_models(models: &std::path::Path) -> Option<std::process::Command> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    if !dir.join(if cfg!(windows) { "notetaker-engine.exe" } else { "notetaker-engine" }).exists() { return None }
+    let script = if cfg!(windows) { "get-models.ps1" } else { "get-models.sh" };
+    let found = [dir.join(script), dir.join("../Resources").join(script), dir.join("../share/notetaker").join(script)].into_iter().find(|p| p.exists())?;
+    let mut c = if cfg!(windows) {
+        let mut c = std::process::Command::new("powershell");
+        c.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]);
+        c
+    } else { std::process::Command::new("bash") };
+    c.arg(found).arg(models);
+    Some(c)
+}
+
 /// How the transcriber is set up.  One file, `transcriber.json` in the app's
 /// data folder, the same on every platform:
 ///

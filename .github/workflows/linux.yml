@@ -8,12 +8,15 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev libasound2-dev libpulse-dev
       - run: cargo test --workspace
       - run: cargo build --release -p notetaker -p notetaker-engine -p notetaker-engine-demo
+      - run: packaging/linux/make-tarball.sh
       - uses: actions/upload-artifact@v4
         with:
           name: notetaker-linux-x86_64
-          path: |
-            target/release/notetaker
-            target/release/notetaker-engine-demo
-            target/release/notetaker-engine
-            target/release/*.so
-            scripts/get-models.sh
+          path: target/notetaker-linux-x86_64.tar.gz
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: target/notetaker-linux-x86_64.tar.gz
+permissions:
+  contents: write

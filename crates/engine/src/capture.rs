@@ -71,7 +71,12 @@ pub fn start(tx: Sender<Audio>, mic: Option<String>, system: Option<String>) -> 
     // "monitor" input; Windows and macOS (14.6 or later, after the user has
     // allowed it once) let the output device itself be recorded.
     if system.as_deref() == Some("off") { eprintln!("notetaker-engine: system audio is switched off; only the microphone is transcribed"); return Ok(streams) }
-    let monitor = match &system { Some(n) => by_name(n), None => by_name("monitor") };
+    // Prefer the monitor of the output the user is listening on to any other monitor.
+    let listening_on = host.default_output_device().map(|d| format!("monitor of {}", name(&d).to_lowercase()));
+    let monitor = match &system {
+        Some(n) => by_name(n),
+        None => listening_on.and_then(|want| inputs.iter().find(|d| name(d).to_lowercase() == want).cloned()).or_else(|| by_name("monitor")),
+    };
     let sys = match monitor {
         Some(d) => Some((d, false)),
         None if cfg!(any(target_os = "windows", target_os = "macos")) => {

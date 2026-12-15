@@ -6,22 +6,36 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: apps/mac/make-app.sh
-      - name: Smoke test and screenshot
+      - name: Smoke test and screenshots
         run: |
-          mkdir -p /tmp/vault/Prep && printf '## Agenda\n- pricing\n' > /tmp/vault/Prep/Agenda.md
+          APP="$PWD/target/Note Taker.app/Contents/MacOS"
+          DATA="$HOME/Library/Application Support/NoteTaker"
+          scripts/ci-seed.sh "$APP/notetaker-service" "$APP/notetaker-engine-demo" "$DATA" /tmp/vault saved
           defaults write com.github.mmichelli.NoteTaker vault /tmp/vault
-          NOTETAKER_ENGINE="$PWD/target/Note Taker.app/Contents/MacOS/notetaker-engine-demo --fast" "target/Note Taker.app/Contents/MacOS/NoteTaker" &
-          sleep 8
-          screencapture -x mac-home.png || true
-          osascript -e 'tell application "System Events" to keystroke "n" using command down' || true
-          sleep 5
-          screencapture -x mac-meeting.png || true
-          pgrep NoteTaker
-          "target/Note Taker.app/Contents/MacOS/notetaker-engine" --devices
-      - run: cd target && zip -qry NoteTaker-mac.zip "Note Taker.app"
+          for screen in home meeting transcript summary saved; do
+            NOTETAKER_SHOW=$screen NOTETAKER_ENGINE="$APP/notetaker-engine-demo --fast" "$APP/NoteTaker" &
+            sleep 12
+            pgrep NoteTaker
+            screencapture -x "mac-$screen.png" || true
+            pkill NoteTaker || true
+            sleep 2
+            rm -f "$DATA/current.json"
+            if [ -f "mac-$screen.png" ]; then
+              sips -Z 1300 -s format jpeg -s formatOptions 40 "mac-$screen.png" --out "mac-$screen.jpg" >/dev/null
+              echo "SHOT-BEGIN mac-$screen"; base64 -i "mac-$screen.jpg"; echo "SHOT-END"
+            fi
+          done
+          "$APP/notetaker-engine" --devices
       - uses: actions/upload-artifact@v4
         with:
           name: notetaker-mac
           path: |
-            target/NoteTaker-mac.zip
+            target/NoteTaker.dmg
             mac-*.png
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: target/NoteTaker.dmg
+permissions:
+  contents: write

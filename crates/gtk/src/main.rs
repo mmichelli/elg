@@ -62,6 +62,9 @@ pub struct Ui {
     pub transcript_scroll: gtk::ScrolledWindow,
     pub transcript_key: RefCell<String>,
     pub load_btn: gtk::Button,
+    pub models_btn: gtk::Button,
+    /// The download of the speech models, while it runs.
+    pub models_job: RefCell<Option<Child>>,
     pub store: RefCell<Option<Store>>,
     pub index: Arc<RwLock<VaultIndex>>,
     pub config: RefCell<Config>,
@@ -79,6 +82,31 @@ pub struct Ui {
 }
 
 impl Ui {
+    /// Download the speech models (the user asked), then start using them.
+    pub fn get_models(self: &Rc<Self>) {
+        if self.models_job.borrow().is_some() { return }
+        let Some(mut command) = notetaker_core::engine::fetch_models(&glib::user_data_dir().join("notetaker").join("models")) else { return };
+        match command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+            Ok(child) => *self.models_job.borrow_mut() = Some(child),
+            Err(e) => { self.toast(&format!("Could not start the download: {e}")); return }
+        }
+        self.refresh();
+        let ui = self.clone();
+        glib::timeout_add_seconds_local(1, move || {
+            let done = ui.models_job.borrow_mut().as_mut().and_then(|c| c.try_wait().ok().flatten());
+            let Some(status) = done else { return glib::ControlFlow::Continue };
+            ui.models_job.borrow_mut().take();
+            if status.success() {
+                let engine = load_config().engine;
+                ui.config.borrow_mut().engine = engine;
+                if ui.phase() == Phase::Recording { ui.start_engine() }
+                ui.toast("Speech models installed. Meetings are transcribed from now on.");
+            } else { ui.toast("The download did not finish. Check the connection and try again.") }
+            ui.refresh();
+            glib::ControlFlow::Break
+        });
+    }
+
     pub fn toast(&self, text: &str) { self.toasts.add_toast(adw::Toast::new(text)) }
     pub fn phase(&self) -> Phase { self.store.borrow().as_ref().map_or(Phase::Idle, |s| s.meeting.phase) }
     /// Run `f` on the store and show any refusal to the user.
@@ -333,7 +361,9 @@ fn main() -> glib::ExitCode {
             ui.win.add_action(&a);
             app.set_accels_for_action(&format!("win.person{n}"), &[&format!("<Ctrl>{n}")]);
         }
+        gtk::Window::set_default_icon_name("com.github.mmichelli.NoteTaker");
         add("vault", &[], |u| u.choose_vault());
+        add("models", &[], |u| u.get_models());
         add("transcript", &["<Ctrl>t"], |u| { u.transcript_rev.set_reveal_child(!u.transcript_rev.reveals_child()); pages::fill_transcript(u) });
         add("sidebar", &["F9"], |u| u.split.set_show_sidebar(!u.split.shows_sidebar()));
 

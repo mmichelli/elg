@@ -23,11 +23,13 @@ struct Req {
     #[serde(default)] old: String, #[serde(default)] all: bool, #[serde(default)] paths: Vec<String>,
 }
 
-enum Msg { Line(String), Engine(String), Tick, Eof }
+enum Msg { Line(String), Engine(String), Models(bool), Tick, Eof }
 
 struct App {
     store: Option<Store>, index: VaultIndex, engine_cmd: String, engine: Option<Child>,
     tx: mpsc::Sender<Msg>, since: Option<Instant>, base: f32, summary_upto: usize,
+    /// Where the app keeps its data, and whether the speech models are "ready", "missing", "downloading" or "failed".
+    data_dir: PathBuf, engine_given: bool, models: &'static str,
 }
 
 fn hit(h: &Hit) -> Value {
@@ -48,6 +50,8 @@ impl App {
             "phase": match m.phase { Phase::Idle => "idle", Phase::Recording => "recording", Phase::Stopped => "stopped" },
             "title": m.title, "notes": m.notes, "loaded_from": m.loaded_from, "elapsed": clock(self.elapsed()),
             "has_engine": !self.engine_cmd.is_empty(),
+            "models": if !self.engine_cmd.is_empty() { "ready" } else { self.models },
+            "can_get_models": notetaker_core::engine::fetch_models(&self.data_dir.join("models")).is_some(),
             "last_remote": s.last_remote().map(|(index, speaker, unnamed)| json!({"index": index, "speaker": speaker, "unnamed": unnamed, "text": s.meeting.segments[index].text})),
             "known_voices": s.known_voices(),
             "people": s.meeting.people,
@@ -60,6 +64,23 @@ impl App {
             "everyone": s.everyone().iter().map(|(name, n)| json!({"name": name, "meetings": n})).collect::<Vec<_>>(),
             "vault": s.vault(), "vault_notes": self.index.len(),
         })
+    }
+
+    /// Use the engine shipped with the app, once its models are there.
+    fn find_engine(&mut self) {
+        if self.engine_given { return }
+        self.engine_cmd = notetaker_core::engine::bundled(&self.data_dir.join("models"), &notetaker_core::Transcriber::load(&self.data_dir)).unwrap_or_default();
+    }
+
+    /// Download the speech models; the app hears about the result as a "changed" event.
+    fn get_models(&mut self) -> Result<(), String> {
+        if self.models == "downloading" { return Ok(()) }
+        let mut command = notetaker_core::engine::fetch_models(&self.data_dir.join("models")).ok_or("This copy of the app cannot download the speech models")?;
+        let mut child = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| format!("Could not start the download: {e}"))?;
+        self.models = "downloading";
+        let tx = self.tx.clone();
+        thread::spawn(move || { let ok = child.wait().is_ok_and(|s| s.success()); let _ = tx.send(Msg::Models(ok)); });
+        Ok(())
     }
 
     fn stop_engine(&mut self) { if let Some(mut c) = self.engine.take() { let _ = c.kill(); let _ = c.wait(); } }
@@ -84,12 +105,13 @@ impl App {
             self.index = VaultIndex::build(store.vault());
             self.base = store.meeting.elapsed;
             self.store = Some(store);
-            self.engine_cmd = if r.engine.is_empty() { {
-                let data = PathBuf::from(&r.data_dir);
-                notetaker_core::engine::bundled(&data.join("models"), &notetaker_core::Transcriber::load(&data))
-            }.unwrap_or_default() } else { r.engine };
+            self.data_dir = PathBuf::from(&r.data_dir);
+            self.engine_given = !r.engine.is_empty();
+            self.engine_cmd = r.engine;
+            self.find_engine();
             return Ok(Value::Null);
         }
+        if r.cmd == "get_models" { self.get_models()?; return Ok(Value::Null) }
         let elapsed = self.elapsed();
         let s = self.store.as_mut().ok_or("Choose your vault folder first")?;
         let mut extra = Value::Null;
@@ -130,7 +152,7 @@ fn main() {
     thread::spawn(move || { for l in std::io::stdin().lock().lines().map_while(Result::ok) { if t.send(Msg::Line(l)).is_err() { return } } let _ = t.send(Msg::Eof); });
     let t = tx.clone();
     thread::spawn(move || loop { thread::sleep(Duration::from_secs(5)); if t.send(Msg::Tick).is_err() { return } });
-    let mut app = App { store: None, index: VaultIndex::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0 };
+    let mut app = App { store: None, index: VaultIndex::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0, data_dir: PathBuf::new(), engine_given: false, models: "missing" };
     let mut out = std::io::stdout();
     let mut send = |v: Value| { let _ = writeln!(out, "{v}"); let _ = out.flush(); };
     for msg in rx {
@@ -149,6 +171,13 @@ fn main() {
                     if let Some(s) = app.store.as_mut() { let _ = s.engine_event(ev); }
                     send(json!({"event": "changed", "state": app.state()}));
                 }
+            }
+            Msg::Models(ok) => {
+                app.models = if ok { "ready" } else { "failed" };
+                app.find_engine();
+                // A meeting already being recorded starts being transcribed.
+                if app.store.as_ref().is_some_and(|s| s.meeting.phase == Phase::Recording) && app.engine.is_none() { app.start_engine() }
+                send(json!({"event": "changed", "state": app.state()}));
             }
             Msg::Tick => {
                 let e = app.elapsed();

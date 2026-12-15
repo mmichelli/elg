@@ -40,6 +40,7 @@ public sealed partial class MainWindow : Window
     private string? savedPath;
     private string shownScreen = "";
     private int countdown;
+    private int demo;
     private bool loading;
     private static string ConfigPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NoteTaker", "config.json");
 
@@ -48,6 +49,8 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         SystemBackdrop = new MicaBackdrop();
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1200, 820));
+        var icon = Path.Combine(AppContext.BaseDirectory, "notetaker.ico");
+        if (File.Exists(icon)) AppWindow.SetIcon(icon);
         core = new Core(DispatcherQueue);
         core.Changed += Render;
         core.Failed += message => _ = Tell(message);
@@ -119,6 +122,16 @@ public sealed partial class MainWindow : Window
 
         clock.Tick += (_, _) =>
         {
+            // For screenshots in CI: NOTETAKER_SHOW=home|meeting|transcript|summary|saved walks to one screen.
+            if (core.Phase != "none" && Environment.GetEnvironmentVariable("NOTETAKER_SHOW") is { } want)
+            {
+                demo++;
+                if (demo == 1 && want == "saved" && core.State["library"]?.AsArray().FirstOrDefault() is { } m) OpenSaved(m["path"]!.GetValue<string>());
+                if (demo == 1 && want is "meeting" or "transcript" or "summary") NewMeeting();
+                if (demo == 2 && want is "meeting" or "transcript" or "summary") core.Send("add_people", new JsonObject { ["name"] = "Anna, Tomas" });
+                if (demo == 5 && want == "summary") { screen = "summary"; Render(); }
+                if (demo == 5 && want == "transcript") ToggleTranscript();
+            }
             if (core.Phase == "recording") core.Send("state");
             if (core.Phase == "stopped" && countdown > 0)
             {
@@ -298,6 +311,13 @@ public sealed partial class MainWindow : Window
                 Plain("Download", "Save a copy as a .md file", () => _ = Download(saved)),
                 Plain("Follow-up", "Start a meeting with the same people, from what was decided here", () =>
                     core.Send("follow_up", new JsonObject { ["path"] = saved }, _ => { savedPath = null; screen = "meeting"; shownScreen = ""; Render(); }), accent: true));
+        }
+        else if (view == "home" && core.State["has_engine"]?.GetValue<bool>() != true && core.State["can_get_models"]?.GetValue<bool>() == true)
+        {
+            var busy = core.Text("models") == "downloading";
+            var get = Plain(busy ? "Downloading speech models…" : "Get speech models", "Download the models that write the transcript (about 800 MB, once). Without them a meeting is notes only.", () => core.Send("get_models"));
+            get.IsEnabled = !busy;
+            footer.Content = FloatBar(Plain("Vault folder…", "Choose your Obsidian vault", ChooseVault), get, Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "Ctrl N", NewMeeting, accent: true));
         }
         else if (view == "home") footer.Content = FloatBar(Plain("Vault folder…", "Choose your Obsidian vault", ChooseVault), Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "Ctrl N", NewMeeting, accent: true));
         else footer.Content = FloatBar(Plain("Choose vault folder…", "", ChooseVault, accent: true));

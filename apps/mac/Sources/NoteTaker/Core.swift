@@ -25,6 +25,8 @@ struct AppState: Decodable {
     var loaded_from: [String]?
     var elapsed: String?
     var has_engine: Bool?
+    var models: String?
+    var can_get_models: Bool?
     var people: [String]?
     var everyone: [Person]?
     var speaking: Speaking?

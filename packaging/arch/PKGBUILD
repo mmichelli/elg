@@ -6,7 +6,7 @@ pkgdesc="Local meeting notes with who-said-what transcript and Obsidian lookup"
 arch=('x86_64')
 url="https://github.com/mmichelli/note-taker"
 license=('MIT')
-depends=('gtk4' 'libadwaita' 'alsa-lib' 'libpulse')
+depends=('gtk4' 'libadwaita' 'alsa-lib' 'libpulse' 'curl' 'bzip2')
 makedepends=('rust' 'git' 'clang')
 source=("git+$url.git")
 sha256sums=('SKIP')
@@ -21,8 +21,10 @@ package() {
   install -Dm755 target/release/notetaker "$pkgdir/usr/lib/notetaker/notetaker"
   install -Dm755 target/release/notetaker-engine "$pkgdir/usr/lib/notetaker/notetaker-engine"
   install -Dm755 -t "$pkgdir/usr/lib/notetaker" target/release/*.so
-  install -Dm755 scripts/get-models.sh "$pkgdir/usr/bin/notetaker-get-models"
+  install -Dm755 scripts/get-models.sh "$pkgdir/usr/lib/notetaker/get-models.sh"
   install -d "$pkgdir/usr/bin"
   ln -s /usr/lib/notetaker/notetaker "$pkgdir/usr/bin/notetaker"
-  install -Dm644 packaging/arch/notetaker.desktop "$pkgdir/usr/share/applications/com.github.mmichelli.NoteTaker.desktop"
+  ln -s /usr/lib/notetaker/get-models.sh "$pkgdir/usr/bin/notetaker-get-models"
+  install -Dm644 packaging/linux/notetaker.desktop "$pkgdir/usr/share/applications/com.github.mmichelli.NoteTaker.desktop"
+  install -Dm644 packaging/icons/notetaker.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/com.github.mmichelli.NoteTaker.svg"
 }

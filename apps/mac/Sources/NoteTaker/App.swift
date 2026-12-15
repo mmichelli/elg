@@ -24,6 +24,7 @@ struct ContentView: View {
     @State private var countdown = 0
     @State private var showTranscript = false
     @State private var person: String?
+    @State private var demo = 0
     @State private var clock = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var phase: String { core.state.phase }
@@ -66,6 +67,19 @@ struct ContentView: View {
             GlobalHotKey.register()
         }
         .onReceive(clock) { _ in
+            // For screenshots in CI: NOTETAKER_SHOW=home|meeting|transcript|summary|saved walks to one screen.
+            if phase != "none", let want = ProcessInfo.processInfo.environment["NOTETAKER_SHOW"] {
+                demo += 1
+                if demo == 1 {
+                    if want == "saved", let m = core.state.library?.first { screen = .saved(m.path) }
+                    if ["meeting", "transcript", "summary"].contains(want) { start() }
+                }
+                if demo == 2, want != "home", want != "saved" { core.send("add_people", ["name": "Anna, Tomas"]) }
+                if demo == 5 {
+                    if want == "summary" { screen = .summary }
+                    if want == "transcript" { showTranscript = true }
+                }
+            }
             if phase == "recording" { core.send("state") }
             if phase == "stopped" && countdown > 0 {
                 countdown -= 1
@@ -309,6 +323,11 @@ struct Home: View {
         .frame(maxWidth: .infinity)
         .floatBar {
             Button("Vault folder…") { core.chooseVault() }.help("Choose your Obsidian vault")
+            if hasVault && core.state.has_engine != true && core.state.can_get_models == true {
+                let busy = core.state.models == "downloading"
+                Button(busy ? "Downloading speech models…" : "Get speech models") { core.send("get_models") }.disabled(busy)
+                    .help("Download the models that write the transcript (about 800 MB, once). Without them a meeting is notes only.")
+            }
             if hasVault {
                 Button(picked.isEmpty ? "New meeting" : "New meeting · follows \(picked.count)") {
                     if picked.isEmpty { newMeeting() } else { follow(picked); picked = [] }
