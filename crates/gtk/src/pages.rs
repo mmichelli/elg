@@ -16,6 +16,8 @@ const CSS: &str = "
 .floatbar { background: @popover_bg_color; border-radius: 999px; padding: 5px; box-shadow: 0 6px 24px alpha(black, 0.16), 0 0 0 1px alpha(currentColor, 0.08); }
 .floatbar button { padding: 4px 16px; font-weight: 500; }
 .stop { color: @destructive_color; }
+.transcript { border-left: 1px solid alpha(currentColor, 0.1); }
+.who { font-weight: 700; font-size: 0.9em; }
 .section { font-weight: 700; font-size: 1.05em; }
 .quiet { font-weight: 400; opacity: 0.7; }
 .meetings { background: none; }
@@ -112,6 +114,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let plain = |label: &str, tip: &str, action: &str| gtk::Button::builder().label(label).tooltip_text(tip).action_name(action).css_classes(["flat", "pill"]).build();
     let rec_bar = gtk::Box::new(gtk::Orientation::Horizontal, 2);
     rec_bar.append(&plain("Look up", "Find something in your vault (Ctrl Shift Space)", "win.lookup"));
+    rec_bar.append(&plain("Transcript", "Show or hide what is being said (Ctrl T)", "win.transcript"));
     rec_bar.append(&plain("Summary", "Summary so far (Ctrl M)", "win.summary"));
     let stop = plain("Stop", "Stop recording (Ctrl Shift S)", "win.stop"); stop.add_css_class("stop");
     rec_bar.append(&stop);
@@ -124,8 +127,15 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let footer = gtk::Stack::builder().hhomogeneous(false).halign(gtk::Align::Center).valign(gtk::Align::End).margin_bottom(22).css_classes(["floatbar"]).build();
     footer.add_named(&rec_bar, Some("recording"));
     footer.add_named(&stopped_bar, Some("stopped"));
-    let meeting = gtk::Overlay::builder().child(&column(&pad, 720)).build();
-    meeting.add_overlay(&footer);
+    let notes_side = gtk::Overlay::builder().child(&column(&pad, 720)).hexpand(true).build();
+    notes_side.add_overlay(&footer);
+    // The live transcript, beside the notes when asked for.
+    let transcript = gtk::Box::new(gtk::Orientation::Vertical, 14);
+    transcript.set_margin_top(18); transcript.set_margin_bottom(24); transcript.set_margin_start(18); transcript.set_margin_end(18);
+    let transcript_scroll = gtk::ScrolledWindow::builder().child(&transcript).hscrollbar_policy(gtk::PolicyType::Never).width_request(360).css_classes(["transcript"]).build();
+    let transcript_rev = gtk::Revealer::builder().child(&transcript_scroll).transition_type(gtk::RevealerTransitionType::SlideLeft).reveal_child(false).build();
+    let meeting = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    meeting.append(&notes_side); meeting.append(&transcript_rev);
 
     // --- summary ---
     let summary_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
@@ -170,9 +180,11 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
     win.add_breakpoint(narrow);
 
+    crate::markdown::attach(&notes);
+    crate::markdown::attach(&saved_text);
     let ui = Rc::new(Ui {
         win, toasts, split, stack, title, status, sidebar, vault_label, notes, loaded_from, footer, stopped_text, people, people_text, add_label, people_key: RefCell::new(String::new()),
-        summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, load_btn: load.clone(),
+        summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(),
         store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), config: RefCell::new(load_config()),
         engine: RefCell::new(None), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
         countdown: Cell::new(0), countdown_timer: RefCell::new(None), summary_upto: Cell::new(0),
@@ -224,7 +236,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     ui.saved_text.buffer().connect_changed(move |b| {
         if u.loading.get() { return }
         if let Some(p) = u.saved_path.borrow().as_ref() {
-            if let Err(e) = notetaker_core::write_atomic(p, b.text(&b.start_iter(), &b.end_iter(), false).as_bytes()) { u.toast(&format!("Could not save: {e}")) }
+            if let Err(e) = notetaker_core::write_atomic(p, b.text(&b.start_iter(), &b.end_iter(), true).as_bytes()) { u.toast(&format!("Could not save: {e}")) }
         }
     });
     let u = ui.clone();
@@ -286,7 +298,7 @@ pub fn show_summary(ui: &Rc<Ui>, extend: bool) {
     while let Some(c) = b.first_child() { b.remove(&c) }
     let until = m.segments.get(upto.wrapping_sub(1)).map_or(0.0, |s| s.at);
     let intro = if upto == 0 { "Nothing has been transcribed yet.".to_string() } else {
-        format!("What was said up to {}. Drop a line to leave it out of the saved note.", clock(until)) };
+        format!("What was said up to {}. Press \u{00d7} on a line to leave it out of the saved note.", clock(until)) };
     b.append(&gtk::Label::builder().label(intro).xalign(0.0).wrap(true).css_classes(["dim-label"]).build());
     let lines = m.summary(upto);
     for (kind, name) in [(Kind::Decision, "Decisions"), (Kind::Action, "Action items"), (Kind::Question, "Open questions")] {
@@ -304,7 +316,8 @@ pub fn show_summary(ui: &Rc<Ui>, extend: bool) {
             words.append(&text);
             words.append(&gtk::Label::builder().label(format!("{} \u{00b7} {}", s.speaker, clock(s.at))).xalign(0.0).css_classes(["caption", "dim-label"]).build());
             row.append(&words);
-            let btn = gtk::Button::builder().label(if s.keep { "Drop" } else { "Restore" }).valign(gtk::Align::Center).css_classes(["flat", "pill", "quiet"]).build();
+            let btn = gtk::Button::builder().label(if s.keep { "\u{00d7}" } else { "Undo" }).valign(gtk::Align::Center).css_classes(["flat", "circular", "quiet"])
+                .tooltip_text(if s.keep { "Leave this line out of the saved note" } else { "Put this line back" }).build();
             let u = ui.clone();
             btn.connect_clicked(move |_| { u.with(|st| st.toggle_keep(i)); show_summary(&u, false) });
             row.append(&btn);
@@ -364,6 +377,36 @@ pub fn fill_people(ui: &Rc<Ui>) {
     ui.add_label.set_text(if people.is_empty() { "+ Add people" } else { "+" });
 }
 
+/// The transcript panel: who, when, what.  Only drawn while it is open.
+pub fn fill_transcript(ui: &Rc<Ui>) {
+    if !ui.transcript_rev.reveals_child() { return }
+    let guard = ui.store.borrow();
+    let Some(store) = guard.as_ref() else { return };
+    let segs = &store.meeting.segments;
+    let key = format!("{}{:?}", segs.len(), segs.iter().map(|s| (&s.speaker, s.keep)).collect::<Vec<_>>());
+    if *ui.transcript_key.borrow() == key { return }
+    *ui.transcript_key.borrow_mut() = key;
+    let b = &ui.transcript;
+    while let Some(c) = b.first_child() { b.remove(&c) }
+    if segs.is_empty() {
+        b.append(&gtk::Label::builder().label("Nothing has been said yet.").xalign(0.0).wrap(true).css_classes(["dim-label"]).build());
+    }
+    for s in segs {
+        let line = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        let head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        head.append(&gtk::Label::builder().label(&s.speaker).css_classes(["who"]).build());
+        head.append(&gtk::Label::builder().label(clock(s.at)).css_classes(["caption", "dim-label", "numeric"]).build());
+        line.append(&head);
+        let text = gtk::Label::builder().xalign(0.0).wrap(true).selectable(true).build();
+        if s.keep { text.set_text(&s.text) } else { text.set_markup(&format!("<s>{}</s>", glib::markup_escape_text(&s.text))); text.add_css_class("dim-label") }
+        line.append(&text);
+        b.append(&line);
+    }
+    // Keep the newest line in view.
+    let scroll = ui.transcript_scroll.clone();
+    glib::idle_add_local_once(move || { let a = scroll.vadjustment(); a.set_value(a.upper()) });
+}
+
 pub fn name_speaking(ui: &Rc<Ui>, name: &str) {
     if ui.with(|s| s.name_speaking(name)).is_some() { ui.refresh() }
 }
@@ -372,7 +415,7 @@ pub fn name_speaking(ui: &Rc<Ui>, name: &str) {
 fn rename_speaker(ui: &Rc<Ui>) {
     let Some(path) = ui.saved_path.borrow().clone() else { return };
     let b = ui.saved_text.buffer();
-    let text = b.text(&b.start_iter(), &b.end_iter(), false).to_string();
+    let text = b.text(&b.start_iter(), &b.end_iter(), true).to_string();
     let mut names: Vec<String> = vec![];
     for line in text.lines() {
         if let Some(rest) = line.strip_prefix("**") {

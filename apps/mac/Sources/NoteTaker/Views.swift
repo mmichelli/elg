@@ -86,7 +86,7 @@ struct SummaryView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Summary").font(.system(size: 28, weight: .bold))
                 Text((s?.upto ?? 0) == 0 ? "Nothing has been transcribed yet."
-                     : "What was said up to \(s?.until ?? ""). Drop a line to leave it out of the saved note.").foregroundStyle(.secondary)
+                     : "What was said up to \(s?.until ?? ""). Press × on a line to leave it out of the saved note.").foregroundStyle(.secondary)
                 group("Decisions", s?.decisions ?? [])
                 group("Action items", s?.actions ?? [])
                 group("Open questions", s?.questions ?? [])
@@ -108,7 +108,8 @@ struct SummaryView: View {
                         Text(l.text).strikethrough(!l.keep).foregroundStyle(l.keep ? .primary : .secondary)
                         Text("\(l.speaker) · \(l.at)").font(.caption).foregroundStyle(.secondary)
                     }.frame(maxWidth: .infinity, alignment: .leading)
-                    Button(l.keep ? "Drop" : "Restore") { core.send("toggle_keep", ["index": l.index]) }.buttonStyle(.borderless).foregroundStyle(.secondary)
+                    Button(l.keep ? "×" : "Undo") { core.send("toggle_keep", ["index": l.index]) }.buttonStyle(.borderless).foregroundStyle(.secondary)
+                        .help(l.keep ? "Leave this line out of the saved note" : "Put this line back")
                 }.padding(.top, 4)
             }
         }

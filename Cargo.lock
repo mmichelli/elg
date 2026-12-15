@@ -1578,6 +1578,7 @@ dependencies = [
  "gtk4",
  "libadwaita",
  "notetaker-core",
+ "regex",
  "serde",
  "serde_json",
 ]

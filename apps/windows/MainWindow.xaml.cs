@@ -448,7 +448,7 @@ public sealed partial class MainWindow : Window
         var upto = s?["upto"]?.GetValue<int>() ?? 0;
         var until = s?["until"]?.GetValue<string>() ?? "";
         p.Children.Add(PageTitle("Summary"));
-        p.Children.Add(Quiet(upto == 0 ? "Nothing has been transcribed yet." : $"What was said up to {until}. Drop a line to leave it out of the saved note."));
+        p.Children.Add(Quiet(upto == 0 ? "Nothing has been transcribed yet." : $"What was said up to {until}. Press × on a line to leave it out of the saved note."));
         var markdown = new System.Text.StringBuilder();
         foreach (var (key, name) in new[] { ("decisions", "Decisions"), ("actions", "Action items"), ("questions", "Open questions") })
         {
@@ -470,7 +470,7 @@ public sealed partial class MainWindow : Window
                 var words = new StackPanel { Spacing = 2 };
                 words.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Opacity = keep ? 1 : 0.6, TextDecorations = keep ? TextDecorations.None : TextDecorations.Strikethrough });
                 words.Children.Add(new TextBlock { Text = who, FontSize = 12, Opacity = 0.65 });
-                var drop = Plain(keep ? "Drop" : "Restore", "", () => core.Send("toggle_keep", new JsonObject { ["index"] = index }));
+                var drop = Plain(keep ? "×" : "Undo", keep ? "Leave this line out of the saved note" : "Put this line back", () => core.Send("toggle_keep", new JsonObject { ["index"] = index }));
                 drop.Opacity = 0.7; drop.VerticalAlignment = VerticalAlignment.Center;
                 Grid.SetColumn(drop, 1);
                 row.Children.Add(words); row.Children.Add(drop);

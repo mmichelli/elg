@@ -1,5 +1,6 @@
 //! The Linux app: GTK 4 and libadwaita, so it looks and behaves like any
 //! other GNOME application and follows the system's light or dark style.
+mod markdown;
 mod lookup;
 mod pages;
 
@@ -49,6 +50,10 @@ pub struct Ui {
     pub saved_title: gtk::Label,
     pub home_list: gtk::ListBox,
     pub home_text: gtk::Label,
+    pub transcript: gtk::Box,
+    pub transcript_rev: gtk::Revealer,
+    pub transcript_scroll: gtk::ScrolledWindow,
+    pub transcript_key: RefCell<String>,
     pub load_btn: gtk::Button,
     pub store: RefCell<Option<Store>>,
     pub index: Arc<RwLock<VaultIndex>>,
@@ -162,7 +167,7 @@ impl Ui {
     pub fn flush_notes(&self) {
         if self.phase() == Phase::Idle { return }
         let b = self.notes.buffer();
-        let text = b.text(&b.start_iter(), &b.end_iter(), false).to_string();
+        let text = b.text(&b.start_iter(), &b.end_iter(), true).to_string();
         self.with(|s| s.set_notes(&text));
     }
 
@@ -171,7 +176,7 @@ impl Ui {
         let (notes, title) = { let g = self.store.borrow(); let m = &g.as_ref().unwrap().meeting; (m.notes.clone(), m.title.clone()) };
         self.loading.set(true);
         let b = self.notes.buffer();
-        if b.text(&b.start_iter(), &b.end_iter(), false) != notes.as_str() { b.set_text(&notes) }
+        if b.text(&b.start_iter(), &b.end_iter(), true) != notes.as_str() { b.set_text(&notes) }
         self.title.set_text(&title);
         self.loading.set(false);
         self.stack.set_visible_child_name("meeting");
@@ -206,6 +211,7 @@ impl Ui {
             format!("Stopped \u{00b7} saving in {n} s")
         } else { "Stopped \u{00b7} not saved yet".to_string() });
         pages::fill_people(self);
+        pages::fill_transcript(self);
         let from = self.store.borrow().as_ref().map(|s| s.meeting.loaded_from.join(", ")).unwrap_or_default();
         self.loaded_from.set_visible(!from.is_empty());
         self.loaded_from.set_text(&format!("Started from {from} (a copy; the original is not changed)"));
@@ -308,6 +314,7 @@ fn main() -> glib::ExitCode {
             app.set_accels_for_action(&format!("win.person{n}"), &[&format!("<Ctrl>{n}")]);
         }
         add("vault", &[], |u| u.choose_vault());
+        add("transcript", &["<Ctrl>t"], |u| { u.transcript_rev.set_reveal_child(!u.transcript_rev.reveals_child()); pages::fill_transcript(u) });
         add("sidebar", &["F9"], |u| u.split.set_show_sidebar(!u.split.shows_sidebar()));
 
         // Ctrl+Z undoes the stop; while recording it stays the notepad's own undo.
@@ -330,7 +337,7 @@ fn main() -> glib::ExitCode {
                 if u.phase() == Phase::Recording {
                     let show = matches!(ev, EngineEvent::Talking { .. } | EngineEvent::Segment { .. });
                     if let Some(s) = u.store.borrow_mut().as_mut() { let _ = s.engine_event(ev); }
-                    if show { pages::fill_people(&u) }
+                    if show { pages::fill_people(&u); pages::fill_transcript(&u) }
                 }
             }
         });
