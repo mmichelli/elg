@@ -45,6 +45,9 @@ public sealed partial class MainWindow : Window
     private string? caller, notNow;
     // The call an open meeting is recording, and the offer to stop once it has let go of the microphone.
     private string? onCall; private int callGone;
+    private string? justRecorded;   // no new offer for the call whose meeting has just been saved
+    private int seenRev;            // the core's count of note changes that were not typing, as last taken in
+    private string renderKey = "";
     private readonly InfoBar ended = new() { IsOpen = false, IsClosable = true, Severity = InfoBarSeverity.Informational, IsIconVisible = false, Title = "Has the call ended?" };
     private int ticks;
     private readonly TextBlock savedWhere = new() { Opacity = 0.65, TextWrapping = TextWrapping.Wrap };
@@ -134,7 +137,8 @@ public sealed partial class MainWindow : Window
         Grid.SetRow(split, 1); Root.Children.Add(split);
 
         notes.Edited += () => { if (!loading && IsOpen) PushNotes(); };
-        savedText.Edited += () => { if (!loading && savedPath is not null) core.Send("write_saved", new JsonObject { ["path"] = savedPath, ["text"] = savedText.Text }); };
+        // While the notes are being written the file is the model's to finish.
+        savedText.Edited += () => { if (!loading && savedPath is not null && writingPath != savedPath) core.Send("write_saved", new JsonObject { ["path"] = savedPath, ["text"] = savedText.Text }); };
 
         // Shortcuts work wherever the focus is.
         Accelerator(VirtualKey.N, VirtualKeyModifiers.Control, NewMeeting);
@@ -194,7 +198,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception) { /* no notifications on this system; the offer still shows in the window */ }
 
-        if (!core.Running) { _ = Tell("The app's core (notetaker-service.exe) could not be started."); }
+        if (!core.Running) Root.Loaded += (_, _) => _ = Tell("The app's core (notetaker-service.exe) could not be started.");
         var vault = Environment.GetEnvironmentVariable("NOTETAKER_VAULT") ?? ReadConfig("vault");
         if (!string.IsNullOrEmpty(vault) && Directory.Exists(vault)) OpenVault(vault);
         Render();
@@ -236,7 +240,7 @@ public sealed partial class MainWindow : Window
         var offers = core.State["offer_on_call"]?.GetValue<bool>() != false;
         if (core.Phase != "recording") askedEnded = false;
         if (core.Phase != "recording" || !offers) { onCall = null; ended.IsOpen = false; }
-        else if (MicrophoneUser() is { } talking) { onCall = talking; callGone = 0; ended.IsOpen = false; }
+        else if (MicrophoneUser() is { } talking) { onCall = talking; justRecorded = talking; callGone = 0; ended.IsOpen = false; }
         else if (onCall is not null && ++callGone == 2 && !askedEnded)
         {
             askedEnded = true;
@@ -256,6 +260,7 @@ public sealed partial class MainWindow : Window
             }
         }
         var found = core.Phase == "idle" && offers ? MicrophoneUser() : null;
+        if (core.Phase == "idle") { if (found is null) justRecorded = null; else if (found == justRecorded) found = null; }
         if (found == caller) return;
         if (found is null) notNow = null;
         else if (canNotify)
@@ -329,7 +334,14 @@ public sealed partial class MainWindow : Window
         }
         // With a calendar event on, the meeting arrives already named; otherwise the title is the first thing to type.
         var named = core.State["calendar"]?["now"] is not null;
-        core.Send("start", new JsonObject { ["title"] = "Untitled meeting" }, _ => { if (named) notes.Focus(FocusState.Programmatic); else { title.Focus(FocusState.Programmatic); title.SelectAll(); } });
+        core.Send("start", new JsonObject { ["title"] = "Untitled meeting" }, _ =>
+        {
+            // Once the meeting page is on screen: a control that is not there yet cannot take the keyboard.
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                if (named) notes.Focus(FocusState.Programmatic); else { title.Focus(FocusState.Programmatic); title.SelectAll(); }
+            });
+        });
     }
     private void Stop()
     {
@@ -391,10 +403,19 @@ public sealed partial class MainWindow : Window
             ? $"●  Recording {core.Text("elapsed")}" + (core.State["has_engine"]?.GetValue<bool>() == true ? "" : " · notes only (speech models not installed)")
             : $"Stopped at {core.Text("elapsed")}";
 
+        // Most of what follows is rebuilt, and a rebuilt button loses a click that is under way: so only
+        // when something other than the clock, the notes or the words being written has changed.
+        var seen = core.State.DeepClone() as JsonObject ?? new JsonObject();
+        foreach (var fast in new[] { "elapsed", "notes", "notes_from" }) seen.Remove(fast);
+        if (seen["writing"] is JsonObject w) w.Remove("text");
+        var key = seen.ToJsonString() + $"|{view}|{shownScreen}|{countdown}|{string.Join(",", homePicked)}|{homePerson}|{caller}|{notNow}|{savedPath}";
+        var changed = key != renderKey;
+        renderKey = key;
+
         // pane
-        meetings.Children.Clear();
-        if (IsOpen) meetings.Children.Add(MeetingRow(core.Text("title"), phase == "recording" ? "Recording now" : "Stopped, not saved yet", () => { screen = "meeting"; savedPath = null; Render(); }));
-        foreach (var m in core.State["library"]?.AsArray() ?? new JsonArray())
+        if (changed) meetings.Children.Clear();
+        if (changed && IsOpen) meetings.Children.Add(MeetingRow(core.Text("title"), phase == "recording" ? "Recording now" : "Stopped, not saved yet", () => { screen = "meeting"; savedPath = null; Render(); }));
+        foreach (var m in (changed ? core.State["library"]?.AsArray() : null) ?? new JsonArray())
         {
             var path = m!["path"]!.GetValue<string>();
             meetings.Children.Add(MeetingRow(m["title"]!.GetValue<string>(), m["date"]!.GetValue<string>(), () => OpenSaved(path)));
@@ -402,10 +423,27 @@ public sealed partial class MainWindow : Window
         vaultLabel.Text = "Vault: " + (core.State["vault"]?.GetValue<string>() ?? "not chosen");
 
         // notes arriving from the core (a loaded note, or a restart)
-        var coreNotes = core.Text("notes").Replace("\n", "\r");
-        // The core's notes (a loaded note, a follow-up) are taken only once it has seen everything typed here:
-        // a reply to an earlier key press must never put older text back.
-        if (IsOpen && (core.State["notes_from"]?.GetValue<int>() ?? 0) >= sentNotes && notes.Text.Replace("\r\n", "\r") != coreNotes) { loading = true; notes.Text = coreNotes; notes.SelectionStart = notes.Text.Length; loading = false; }
+        var coreNotes = core.Text("notes").Replace("\r\n", "\n").Replace("\n", "\r");
+        // The core says when its notes changed by something other than typing (a loaded note, a follow-up,
+        // a meeting found again).  Only then, and only once it has seen everything typed here, is the
+        // editor's text replaced: a reply to an earlier key press must never put older text back.
+        var rev = core.State["notes_rev"]?.GetValue<int>() ?? 0;
+        if (IsOpen && rev != seenRev && (core.State["notes_from"]?.GetValue<int>() ?? 0) >= sentNotes)
+        {
+            seenRev = rev;
+            if (notes.Text != coreNotes) { loading = true; notes.Text = coreNotes; notes.SelectionStart = notes.Text.Length; loading = false; }
+            // What was typed after the core stopped last time belongs to the meeting it left open.
+            try
+            {
+                if (File.Exists(Rescue))
+                {
+                    var kept = File.ReadAllText(Rescue).Replace("\r\n", "\n").Replace("\n", "\r");
+                    File.Delete(Rescue);
+                    if (kept != notes.Text) { loading = true; notes.Text = kept; notes.SelectionStart = kept.Length; loading = false; PushNotes(); }
+                }
+            }
+            catch (IOException) { }
+        }
         var from = string.Join(", ", (core.State["loaded_from"]?.AsArray() ?? new JsonArray()).Select(x => x!.GetValue<string>()));
         loadedFrom.Text = from.Length == 0 ? "" : $"Started from {from} (a copy; the original is not changed)";
         loadedFrom.Visibility = from.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -421,6 +459,7 @@ public sealed partial class MainWindow : Window
             savedWhere.Text = nowWriting != savedPath ? "Meetings\\" + Path.GetFileName(savedPath) : words == 0 ? "Writing the notes: reading the meeting…" : $"Writing the notes: {words} words so far…";
         }
 
+        if (!changed) return;
         FillOffer();
         if (view == "summary") { body.Content = SummaryPage(); }
         else if (view != shownScreen)
@@ -887,7 +926,8 @@ public sealed partial class MainWindow : Window
     private async Task Tell(string message)
     {
         if (Root.XamlRoot is null) return;
-        if (IsOpen || core.Stopped)
+        // A line in the meeting page while a meeting is on screen; a dialog anywhere else.
+        if (IsOpen && shownScreen is "meeting")
         {
             trouble.Message = message + (core.Stopped ? $" What you type is kept in {Rescue}." : "");
             trouble.IsOpen = true;
@@ -948,7 +988,7 @@ public sealed partial class MainWindow : Window
         if (result != ContentDialogResult.Primary) return;
         if (load) { PushNotes(); core.Send("load_note", new JsonObject { ["path"] = hit["path"]!.GetValue<string>() }); return; }
         var line = $"{hit["excerpt"]!.GetValue<string>()} ([[{hit["title"]!.GetValue<string>()}]])";
-        if (IsOpen && screen == "meeting") { var at = notes.SelectionStart; notes.Text = notes.Text.Insert(at, line); notes.SelectionStart = at + line.Length; notes.Focus(FocusState.Programmatic); }
+        if (IsOpen && screen == "meeting") { var at = notes.SelectionStart; notes.Text = notes.Text.Insert(at, line); notes.SelectionStart = at + line.Length; notes.Focus(FocusState.Programmatic); PushNotes(); }
     }
 
     private async Task RenameSpeaker(string path)

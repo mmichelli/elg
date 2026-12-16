@@ -175,8 +175,9 @@ struct SavedView: View {
                     }.buttonStyle(.plain).help("Other meetings with \(name)")
                 }
             }
-            MarkdownEditor(text: $text)
-                .onChange(of: text) { _, new in if loaded { core.send("write_saved", ["path": path, "text": new]) } }
+            // While the notes are being written the file is the model's to finish.
+            MarkdownEditor(text: $text, editable: writingWords == nil)
+                .onChange(of: text) { _, new in if loaded && writingWords == nil { core.send("write_saved", ["path": path, "text": new]) } }
         }
         .frame(maxWidth: 720).padding(.horizontal, 24).padding(.top, 28).frame(maxWidth: .infinity)
         .floatBar {

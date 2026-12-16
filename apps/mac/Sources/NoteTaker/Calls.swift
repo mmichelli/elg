@@ -61,7 +61,9 @@ enum Calls {
     /// The app that is probably on the call: one the system lists as recording,
     /// else the frontmost call app, else any that is running.
     static func caller() -> String? {
-        if let listed = recorders() { return listed.first }
+        // The system's list names the app for certain.  A call whose sound runs in a helper
+        // program is not on it, so an empty list falls back to the microphone being in use.
+        if let named = recorders()?.first { return named }
         guard microphoneInUse() else { return nil }
         let name: (NSRunningApplication) -> String? = { app in
             guard let id = app.bundleIdentifier else { return nil }
@@ -103,19 +105,77 @@ enum Calls {
     }
 }
 
+/// Watches for a call starting and ending, for as long as the app runs.
+final class CallWatch: ObservableObject {
+    static let shared = CallWatch()
+    /// A call app has the microphone and no meeting is open: offer to take notes.
+    @Published var caller: String?
+    /// The user said "not now" to this caller.
+    @Published var notNow: String?
+    /// In an open meeting, the call app that has let go of the microphone.
+    @Published var ended: String?
+
+    private var core: Core?
+    private var timer: Timer?
+    private var ticks = 0
+    private var onCall: String?      // the call the open meeting is recording
+    private var gone = 0
+    private var asked = false        // "has the call ended?" once in a meeting is enough
+    private var justRecorded: String?   // no new offer for the call whose meeting has just been saved
+
+    func start(_ core: Core) {
+        guard timer == nil else { return }
+        self.core = core
+        SystemCalendar.read(into: core)
+        timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in self?.tick() }
+    }
+
+    private func tick() {
+        guard let core else { return }
+        ticks += 1
+        if ticks % 200 == 0 { SystemCalendar.read(into: core) }   // every ten minutes
+        let phase = core.state.phase
+        guard core.state.offer_on_call != false else { caller = nil; ended = nil; onCall = nil; return }
+        if phase == "recording" {
+            if caller != nil { caller = nil; Calls.withdraw() }
+            guard let listed = Calls.recorders() else { return }
+            if let name = listed.first {
+                if ended != nil { ended = nil; Calls.withdraw() }
+                onCall = name; justRecorded = name; gone = 0
+            } else if let name = onCall {
+                gone += 1
+                if gone == 2 && !asked {
+                    // Never stop by itself: a call app can let go of the microphone for a moment.
+                    asked = true; ended = name; onCall = nil
+                    if !NSApp.isActive { Calls.notifyEnded() }   // with the notes in front, the bar is enough
+                }
+            }
+            return
+        }
+        if ended != nil { ended = nil; Calls.withdraw() }
+        onCall = nil
+        guard phase == "idle" else { return }
+        asked = false
+        var found = Calls.caller()
+        if found == nil { justRecorded = nil }
+        if found != nil && found == justRecorded { found = nil }
+        if found == caller { return }
+        if let found { Calls.notify(found) } else { notNow = nil; Calls.withdraw() }
+        caller = found
+    }
+}
+
 /// On the home screen: a call that has started, or the meeting the calendar says is on.
 struct OfferBanner: View {
     @EnvironmentObject var core: Core
+    @ObservedObject private var watch = CallWatch.shared
     let start: () -> Void
-    @State private var caller: String?
-    @State private var notNow: String?
-    @State private var ticks = 0
-    @State private var clock = Timer.publish(every: 3, on: .main, in: .common).autoconnect()
 
     var body: some View {
         let now = core.state.calendar?.now
         let next = core.state.calendar?.next
-        let asking = caller != nil && caller != notNow
+        let caller = watch.caller
+        let asking = caller != nil && caller != watch.notNow
         let people: (CalendarEvent) -> String = { $0.people.isEmpty ? "" : " · " + $0.people.joined(separator: ", ") }
         let text: String? = asking ? (now.map { "\(caller!) is using the microphone. Start notes for \($0.title)?" } ?? "\(caller!) is using the microphone. Take notes of this call?")
             : now.map { "Now: \($0.title) · \($0.time)\(people($0))" } ?? next.map { "Next: \($0.title) · \($0.time)\(people($0))" }
@@ -123,67 +183,31 @@ struct OfferBanner: View {
             if let text, core.state.phase == "idle" {
                 HStack(spacing: 10) {
                     Text(text).frame(maxWidth: .infinity, alignment: .leading)
-                    if asking { Button("Not now") { notNow = caller } }
+                    if asking { Button("Not now") { watch.notNow = caller } }
                     if asking || now != nil { Button("Start notes", action: start).buttonStyle(.borderedProminent) }
                 }
                 .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 10)
                 .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
             }
         }
-        .onAppear { SystemCalendar.read(into: core) }
-        .onReceive(clock) { _ in
-            ticks += 1
-            if ticks % 200 == 0 { SystemCalendar.read(into: core) }   // every ten minutes
-            guard core.state.phase == "idle", core.state.offer_on_call != false else { caller = nil; return }
-            let found = Calls.caller()
-            if found == caller { return }
-            if let found { Calls.notify(found) } else { notNow = nil; Calls.withdraw() }
-            caller = found
-        }
     }
 }
 
 /// In an open meeting: the call app has let go of the microphone, so offer to stop.
-/// It never stops by itself: a call app can let go for a moment.
 struct CallEndedBanner: View {
     @EnvironmentObject var core: Core
+    @ObservedObject private var watch = CallWatch.shared
     let stop: () -> Void
-    @State private var onCall: String?
-    @State private var gone = 0
-    @State private var ended: String?
-    @State private var asked = false   // once in a meeting is enough
-    @State private var clock = Timer.publish(every: 3, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        Group {
-            if let ended, core.state.phase == "recording" {
-                HStack(spacing: 10) {
-                    Text("\(ended) has left the microphone. Has the call ended?").frame(maxWidth: .infinity, alignment: .leading)
-                    Button("Keep recording") { self.ended = nil; Calls.withdraw() }
-                    Button("Stop and save", action: stop).buttonStyle(.borderedProminent)
-                }
-                .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 10)
-                .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+        if let ended = watch.ended, core.state.phase == "recording" {
+            HStack(spacing: 10) {
+                Text("\(ended) has left the microphone. Has the call ended?").frame(maxWidth: .infinity, alignment: .leading)
+                Button("Keep recording") { watch.ended = nil; Calls.withdraw() }
+                Button("Stop and save", action: stop).buttonStyle(.borderedProminent)
             }
-        }
-        .onReceive(clock) { _ in
-            guard core.state.phase == "recording", core.state.offer_on_call != false, let listed = Calls.recorders() else {
-                if ended != nil { Calls.withdraw() }
-                onCall = nil; ended = nil
-                if core.state.phase != "recording" { asked = false }
-                return
-            }
-            if let name = listed.first {
-                if ended != nil { Calls.withdraw() }
-                onCall = name; gone = 0; ended = nil
-            } else if let name = onCall {
-                gone += 1
-                if gone == 2 && !asked {
-                    asked = true; ended = name; onCall = nil
-                    // With the notes in front, the bar in the window is enough.
-                    if !NSApp.isActive { Calls.notifyEnded() }
-                }
-            }
+            .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 10)
+            .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
         }
     }
 }

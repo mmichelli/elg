@@ -22,6 +22,8 @@ struct ContentView: View {
     // What the core was last told the notes are, and in which request.
     @State private var sentNotes = ""
     @State private var sentId = 0
+    @State private var seenRev = 0
+    @FocusState private var titleFocused: Bool
     @State private var title = ""
     @State private var lookup: LookupMode?
     @State private var countdown = 0
@@ -65,7 +67,10 @@ struct ContentView: View {
         framed
         .onChange(of: core.state.notes ?? "") { _, _ in adopt() }
         .onChange(of: core.state.notes_from ?? 0) { _, _ in adopt() }
-        .onChange(of: core.state.title ?? "") { _, new in if new != title { title = new } }
+        .onChange(of: core.state.notes_rev ?? 0) { _, _ in adopt() }
+        .onChange(of: core.state.title ?? "") { _, new in if new != title && !titleFocused { title = new } }
+        // The title is sent when the cursor leaves it, not only on Return.
+        .onChange(of: titleFocused) { _, focused in if !focused && open && title != (core.state.title ?? "") { core.send("set_title", ["title": title]) } }
         .onChange(of: phase) { old, new in
             // A stop can be undone for a few seconds; then the meeting is saved.
             // A meeting found again after a restart leaves time to press Resume: the call may still be going on.
@@ -73,6 +78,7 @@ struct ContentView: View {
             if new == "recording" || new == "stopped" { if case .saved = screen { screen = .meeting } }
         }
         .onAppear {
+            CallWatch.shared.start(core)
             GlobalHotKey.action = {
                 NSApp.activate(ignoringOtherApps: true)
                 if core.state.phase != "none" && lookup == nil { lookup = .lookup }
@@ -149,6 +155,7 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 10) {
             TextField("Meeting title", text: $title)
                 .textFieldStyle(.plain).font(.system(size: 28, weight: .bold))
+                .focused($titleFocused)
                 .onSubmit { core.send("set_title", ["title": title]) }
             PeopleRow()
             if let from = core.state.loaded_from, !from.isEmpty {
@@ -204,18 +211,24 @@ struct ContentView: View {
 
     /// Tell the core what the notes are now.
     func push() {
+        core.keep(notes)   // first, in case the core is gone
         sentNotes = notes
         sentId = core.sendNotes(notes)
-        core.keep(notes)
     }
 
     /// Take the notes from the core (a loaded note, a follow-up, a meeting found again
     /// after a restart), but only once it has seen everything typed here: a reply to an
     /// earlier key press must never put older text back into the notes.
     func adopt() {
-        guard (core.state.notes_from ?? 0) >= sentId else { return }
+        // The core says when its notes changed by something other than typing; only then is
+        // the editor's text replaced, so nothing typed in the meantime is touched.
+        let rev = core.state.notes_rev ?? 0
+        guard rev != seenRev, (core.state.notes_from ?? 0) >= sentId else { return }
+        seenRev = rev
         let theirs = core.state.notes ?? ""
         if theirs != notes { sentNotes = theirs; notes = theirs }
+        // What was typed after the core stopped last time belongs to the meeting it left open.
+        if open, let kept = core.takeKept(), kept != notes { notes = kept; push() }
     }
 
     func save() {

@@ -28,6 +28,7 @@ struct AppState: Decodable {
     var title: String?
     var notes: String?
     var notes_from: Int?
+    var notes_rev: Int?
     var loaded_from: [String]?
     var elapsed: String?
     var has_engine: Bool?
@@ -71,6 +72,8 @@ final class Core: ObservableObject {
     private var waiting: [Int: (Reply) -> Void] = [:]
 
     init() {
+        // Writing to a core that has stopped must fail quietly, not end the app.
+        signal(SIGPIPE, SIG_IGN)
         let p = Process()
         let env = ProcessInfo.processInfo.environment
         p.executableURL = env["NOTETAKER_SERVICE"].map { URL(fileURLWithPath: $0) }
@@ -81,7 +84,7 @@ final class Core: ObservableObject {
         p.standardOutput = stdout
         stdout.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
-            if data.isEmpty { return }
+            if data.isEmpty { handle.readabilityHandler = nil; return }   // the core has closed its end
             DispatchQueue.main.async { self?.receive(data) }
         }
         p.terminationHandler = { [weak self] _ in
@@ -104,6 +107,13 @@ final class Core: ObservableObject {
     deinit { quitting = true; process?.terminate() }
 
     /// Keep the notes somewhere safe when the core is no longer there to keep them.
+    /// Notes kept while the core was gone, handed back once: the file is removed.
+    func takeKept() -> String? {
+        guard let text = try? String(contentsOf: Core.rescue, encoding: .utf8) else { return nil }
+        try? FileManager.default.removeItem(at: Core.rescue)
+        return text
+    }
+
     func keep(_ notes: String) {
         guard stopped else { return }
         try? FileManager.default.createDirectory(at: Core.rescue.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -135,7 +145,7 @@ final class Core: ObservableObject {
         body["id"] = nextId
         if let then { waiting[nextId] = then }
         nextId += 1
-        guard let input, var data = try? JSONSerialization.data(withJSONObject: body) else { return }
+        guard !stopped, let input, var data = try? JSONSerialization.data(withJSONObject: body) else { return }
         data.append(0x0A)
         try? input.write(contentsOf: data)
     }

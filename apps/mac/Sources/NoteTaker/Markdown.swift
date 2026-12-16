@@ -6,6 +6,7 @@ import AppKit
 
 struct MarkdownEditor: NSViewRepresentable {
     @Binding var text: String
+    var editable = true
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -28,7 +29,9 @@ struct MarkdownEditor: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
-        guard let view = scroll.documentView as? NSTextView, view.string != text else { return }
+        guard let view = scroll.documentView as? NSTextView else { return }
+        if view.isEditable != editable { view.isEditable = editable }
+        guard view.string != text else { return }
         view.string = text
         Coordinator.style(view)
     }

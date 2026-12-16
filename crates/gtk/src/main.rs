@@ -78,6 +78,8 @@ pub struct Ui {
     pub ended: RefCell<Option<adw::Toast>>,
     /// The question has been put in this meeting: once is enough.
     pub asked_ended: Cell<bool>,
+    /// The call whose meeting has just been saved: no new offer for it until it lets go of the microphone.
+    pub just_recorded: RefCell<Option<String>>,
     /// The notes being written for a saved meeting, and where its words arrive.
     pub writing: RefCell<Option<notetaker_core::writer::Job>>,
     pub written: RefCell<Option<std::sync::mpsc::Receiver<notetaker_core::writer::Progress>>>,
@@ -242,6 +244,7 @@ impl Ui {
             // the microphone for a moment.
             match notetaker_core::calls::using_microphone() {
                 Some(name) => {
+                    *self.just_recorded.borrow_mut() = Some(name.clone());
                     *self.on_call.borrow_mut() = Some(name); self.call_gone.set(0);
                     if let Some(t) = self.ended.take() { t.dismiss(); app.withdraw_notification("ended"); }
                 }
@@ -268,7 +271,8 @@ impl Ui {
             if self.caller.take().is_some() { self.refresh() }
             return;
         }
-        let caller = notetaker_core::calls::using_microphone();
+        let mut caller = notetaker_core::calls::using_microphone();
+        if caller.is_none() { self.just_recorded.take(); } else if caller == *self.just_recorded.borrow() { caller = None }
         if caller == *self.caller.borrow() { return }
         if caller.is_none() { self.not_now.take(); app.withdraw_notification("call"); }
         if let Some(name) = &caller {
