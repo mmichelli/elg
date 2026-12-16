@@ -2259,6 +2259,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "notetaker-mcp"
+version = "0.1.0"
+dependencies = [
+ "notetaker-core",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "notetaker-service"
 version = "0.1.0"
 dependencies = [

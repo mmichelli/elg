@@ -4,7 +4,7 @@
 #   apps/mac/make-app.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-cargo build --release -p notetaker-service -p notetaker-engine -p notetaker-engine-demo -p notetaker-writer
+cargo build --release -p notetaker-service -p notetaker-engine -p notetaker-engine-demo -p notetaker-writer -p notetaker-mcp
 swift build -c release --package-path apps/mac
 APP="target/Note Taker.app/Contents"
 rm -rf "target/Note Taker.app"; mkdir -p "$APP/MacOS" "$APP/Resources"
@@ -17,7 +17,7 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns "$ICONS" -o "$APP/Resources/NoteTaker.icns"
 cp apps/mac/.build/release/NoteTaker "$APP/MacOS/NoteTaker"
-cp target/release/notetaker-service target/release/notetaker-engine target/release/notetaker-engine-demo target/release/notetaker-writer "$APP/MacOS/"
+cp target/release/notetaker-service target/release/notetaker-engine target/release/notetaker-engine-demo target/release/notetaker-writer target/release/notetaker-mcp "$APP/MacOS/"
 cp target/release/*.dylib "$APP/MacOS/"
 cat > "$APP/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

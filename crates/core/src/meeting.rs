@@ -127,6 +127,8 @@ impl Store {
         if meeting.phase == Phase::Recording { meeting.phase = Phase::Stopped }
         let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, talking: None, pending: None, people_cache: Default::default() };
         s.persist()?;
+        // Where the vault is, for the programs beside the app that are not told (the assistant's server).
+        let _ = crate::write_atomic(&data_dir.join("vault"), vault.to_string_lossy().as_bytes());
         Ok(s)
     }
     pub fn vault(&self) -> &Path { &self.vault }

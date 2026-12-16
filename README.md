@@ -147,6 +147,43 @@ readable only by your user account, not in the system keychain. It is handed
 to the system's `curl` on its standard input, so it is never on a command
 line. Typing a new key replaces it; to forget it, delete the file.
 
+### Letting an assistant look after the app
+
+`notetaker-mcp`, installed beside the app, is a
+[Model Context Protocol](https://modelcontextprotocol.io) server. Any
+assistant that speaks the protocol can use it: Claude (the desktop app or
+Claude Code), or a local model in a client such as LM Studio. With Claude Code:
+
+```sh
+claude mcp add note-taker -- notetaker-mcp
+```
+
+On a Mac the program is inside the app
+(`/Applications/Note Taker.app/Contents/MacOS/notetaker-mcp`); on Windows it is
+`notetaker-mcp.exe` in the app's folder. It finds the app's data and your
+vault by itself once the app has run (`--data` and `--vault` say otherwise).
+
+The assistant can then:
+
+- list saved meetings, by person or title, and read a meeting's notes and transcript;
+- search the vault, as the lookup key does;
+- have a meeting's notes written again, and name a speaker throughout a meeting;
+- read and change the settings: languages, microphone, telling speakers apart,
+  echo and noise, the offer when a call starts, and who writes the notes;
+- say how the app is set up (models installed, a meeting in progress), and
+  forget a remembered voice.
+
+What it cannot do, on purpose: start or stop a recording (that is done in the
+app, where you can see it), or set the calendar, a provider's address, an API
+key or a command to run. An assistant reads transcripts, and a transcript is
+whatever somebody said in a meeting; those four could send your meetings
+somewhere or run a program, so only you set them, in Settings. It can switch
+to a provider you have already set up, never to one you have not. It reads
+only files in the meetings folder.
+
+Changes made while the app is open show the next time the app reads them:
+settings at the next recording, a meeting's text when it is next opened.
+
 ### Starting a meeting from the calendar, or when a call starts
 
 In **Settings**, *Calendar* takes an `.ics` file or the private address of
@@ -279,6 +316,7 @@ quotes them, so it can only say what was said. No language model is involved.
 - `crates/core` – shared logic for all platforms (meeting state, crash-safe
   storage, vault index, Markdown export). No `unsafe`.
 - `crates/gtk` – the Linux app (GTK 4 / libadwaita).
+- `crates/mcp` – `notetaker-mcp`, the server an AI assistant uses to look after the app.
 - `crates/engine` – the transcription engine (helper process; the only part that links C++ model runtimes).
 - `crates/engine-demo` – a scripted stand-in for it.
 - `crates/service` – the core as a helper process, for the Mac and Windows apps.
