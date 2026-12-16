@@ -8,7 +8,7 @@
 //!   -> {"id":1,"cmd":"open","data_dir":"...","vault":"...","engine":"path --flag"}
 //!   <- {"id":1,"ok":true,"state":{...}}
 //!   <- {"event":"changed","state":{...}}            (unasked, after engine output)
-use notetaker_core::{clock, write_atomic, EngineEvent, Hit, Kind, Phase, Store, VaultIndex};
+use notetaker_core::{clock, write_atomic, Asked, Checker, EngineEvent, Hit, Kind, Phase, Store, Verdict, VaultIndex};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{io::{BufRead, BufReader, Write}, path::PathBuf, process::{Child, Stdio}, sync::mpsc, thread, time::{Duration, Instant, UNIX_EPOCH}};
@@ -24,13 +24,17 @@ struct Req {
     #[serde(default)] events: Vec<Given>,
     /// A provider's API key, only with "set_writer"; absent leaves the kept one alone.
     #[serde(default)] key: Option<String>,
+    /// With "set_notes" and "set_line": the notepad line the cursor is on.  No tick lands there.
+    #[serde(default)] line: Option<usize>,
+    /// With "set_notes": how many of the checker's ticks the app had shown ("ticks_made").
+    #[serde(default)] seen_ticks: Option<u64>,
 }
 
 /// A meeting from the system's own calendar, as the app read it: times in seconds since 1970.
 #[derive(Deserialize)]
 struct Given { title: String, start: i64, end: i64, #[serde(default)] people: Vec<String> }
 
-enum Msg { Line(String), Engine(String), Models(bool), Written(u32, notetaker_core::writer::Progress), Calendar(Vec<notetaker_core::calendar::Event>), Tick, Control, Eof }
+enum Msg { Line(String), Engine(String), Models(bool), Written(u32, notetaker_core::writer::Progress), Calendar(Vec<notetaker_core::calendar::Event>), Checked(Asked, Verdict), Tick, Control, Eof }
 
 struct App {
     store: Option<Store>, index: VaultIndex, engine_cmd: String, engine: Option<Child>,
@@ -51,6 +55,8 @@ struct App {
     events: Vec<notetaker_core::calendar::Event>, events_age: u32,
     /// Today's meetings from the calendar file, and from the system's calendar; `events` is both.
     from_file: Vec<notetaker_core::calendar::Event>, from_system: Vec<notetaker_core::calendar::Event>,
+    /// The checklist checker, while a meeting is being recorded and one is installed.
+    checker: Option<Checker>,
 }
 
 fn hit(h: &Hit) -> Value {
@@ -63,6 +69,32 @@ fn event(e: &notetaker_core::calendar::Event) -> Value {
 }
 
 impl App {
+    fn new(tx: mpsc::Sender<Msg>) -> App {
+        App { store: None, index: VaultIndex::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0,
+              data_dir: PathBuf::new(), engine_given: false, models: "missing", writing: None, job: 0, notes_from: 0, notes_rev: 0,
+              events: vec![], events_age: 0, from_file: vec![], from_system: vec![], checker: None }
+    }
+
+    /// A line from the transcription engine.  A finished turn goes to the
+    /// checker with the open checklist items.  True if it was applied.
+    fn on_engine(&mut self, line: &str) -> bool {
+        let Some(s) = self.store.as_mut() else { return false };
+        let Some(ev) = EngineEvent::parse(line) else { return false };
+        if s.meeting.phase != Phase::Recording { return false }
+        let (turn, lang) = match &ev { EngineEvent::Segment { text, lang, .. } => (Some(text.clone()), lang.clone()), _ => (None, String::new()) };
+        let _ = s.engine_event(ev);
+        if let (Some(turn), Some(c)) = (turn, self.checker.as_mut()) { c.ask(s.meeting.segments.len() - 1, &turn, &lang, s.open_items()) }
+        true
+    }
+
+    /// The checker's answer about one turn.  True if the notes changed: the app then takes them.
+    fn on_checked(&mut self, asked: Asked, verdict: Verdict) -> bool {
+        let Some(s) = self.store.as_mut() else { return false };
+        let ticked = s.checked(&asked, &verdict).map(|t| !t.is_empty()).unwrap_or(false);
+        if ticked { self.notes_rev += 1 }
+        ticked
+    }
+
     fn elapsed(&self) -> f32 { self.base + self.since.map_or(0.0, |t| t.elapsed().as_secs_f32()) }
 
     fn state(&self) -> Value {
@@ -73,7 +105,7 @@ impl App {
         let group = |k: Kind| m.summary(self.summary_upto).into_iter().filter(|&i| m.segments[i].kind == k).map(seg).collect::<Vec<_>>();
         json!({
             "phase": match m.phase { Phase::Idle => "idle", Phase::Recording => "recording", Phase::Stopped => "stopped" },
-            "title": m.title, "notes": m.notes, "notes_from": self.notes_from, "notes_rev": self.notes_rev, "loaded_from": m.loaded_from, "elapsed": clock(self.elapsed()),
+            "title": m.title, "notes": m.notes, "notes_from": self.notes_from, "notes_rev": self.notes_rev, "ticks_made": s.ticks_made(), "loaded_from": m.loaded_from, "elapsed": clock(self.elapsed()),
             "has_engine": !self.engine_cmd.is_empty(),
             "models": if self.models == "downloading" { "downloading" } else if !self.engine_cmd.is_empty() { "ready" } else { self.models },
             "can_get_models": notetaker_core::engine::fetch_models(&self.data_dir.join("models")).is_some(),
@@ -150,9 +182,11 @@ impl App {
         Ok(())
     }
 
-    fn stop_engine(&mut self) { if let Some(mut c) = self.engine.take() { let _ = c.kill(); let _ = c.wait(); } }
+    fn stop_engine(&mut self) { self.checker = None; if let Some(mut c) = self.engine.take() { let _ = c.kill(); let _ = c.wait(); } }
     fn start_engine(&mut self) {
         self.stop_engine();
+        let tx = self.tx.clone();
+        self.checker = notetaker_core::checker::find().and_then(|c| Checker::start(c, move |a, v| { let _ = tx.send(Msg::Checked(a, v)); }).ok());
         let done = self.store.as_ref().map_or(0, |s| s.meeting.segments.len());
         let Some(mut command) = notetaker_core::engine::command(&self.engine_cmd, done, self.elapsed()) else { return };
         if let Ok(mut child) = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
@@ -234,8 +268,15 @@ impl App {
                 // Counted even when it changes nothing, so the app knows this one has been seen.  A key
                 // pressed just as the meeting was saved has nowhere to go and is no error.
                 self.notes_from = r.id;
-                if s.meeting.phase != notetaker_core::Phase::Idle { s.set_notes(&text).map_err(e)? }
+                if s.meeting.phase != notetaker_core::Phase::Idle {
+                    let seen = r.seen_ticks.unwrap_or(s.ticks_made());
+                    s.set_notes_seen(&text, seen).map_err(e)?;
+                    let landed = !s.set_editing_line(r.line).map_err(e)?.is_empty();
+                    // A tick the app had not shown was kept, or one waiting for the cursor landed.
+                    if landed || s.meeting.notes != text { self.notes_rev += 1 }
+                }
             }
+            "set_line" => { if !s.set_editing_line(r.line).map_err(e)?.is_empty() { self.notes_rev += 1 } }
             "set_title" => s.set_title(&r.title).map_err(e)?,
             "load_note" => { s.load_note(&PathBuf::from(&r.path)).map_err(e)?; }
             "follow_up" => {
@@ -291,7 +332,7 @@ fn main() {
     thread::spawn(move || loop { thread::sleep(Duration::from_secs(5)); if t.send(Msg::Tick).is_err() { return } });
     let t = tx.clone();
     thread::spawn(move || loop { thread::sleep(Duration::from_secs(1)); if t.send(Msg::Control).is_err() { return } });
-    let mut app = App { store: None, index: VaultIndex::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0, data_dir: PathBuf::new(), engine_given: false, models: "missing", writing: None, job: 0, notes_from: 0, notes_rev: 0, events: vec![], events_age: 0, from_file: vec![], from_system: vec![] };
+    let mut app = App::new(tx);
     let mut out = std::io::stdout();
     let mut send = |v: Value| { let _ = writeln!(out, "{v}"); let _ = out.flush(); };
     for msg in rx {
@@ -304,13 +345,8 @@ fn main() {
                 }}
                 Err(e) => send(json!({"id": 0, "ok": false, "error": format!("Bad request: {e}")})),
             },
-            Msg::Engine(l) => {
-                let recording = app.store.as_ref().is_some_and(|s| s.meeting.phase == Phase::Recording);
-                if let (true, Some(ev)) = (recording, EngineEvent::parse(&l)) {
-                    if let Some(s) = app.store.as_mut() { let _ = s.engine_event(ev); }
-                    send(json!({"event": "changed", "state": app.state()}));
-                }
-            }
+            Msg::Engine(l) => { if app.on_engine(&l) { send(json!({"event": "changed", "state": app.state()})) } }
+            Msg::Checked(asked, verdict) => { if app.on_checked(asked, verdict) { send(json!({"event": "changed", "state": app.state()})) } }
             Msg::Models(ok) => {
                 app.models = if ok { "ready" } else { "failed" };
                 app.find_engine();
@@ -371,4 +407,40 @@ fn main() {
         }
     }
     app.stop_engine();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn req(v: Value) -> Req { serde_json::from_value(v).unwrap() }
+
+    #[test]
+    fn a_tick_reaches_the_app_through_notes_rev() {
+        let t = tempfile::tempdir().unwrap();
+        let (data, vault) = (t.path().join("data"), t.path().join("vault"));
+        std::fs::create_dir_all(&vault).unwrap();
+        let (tx, _rx) = mpsc::channel();
+        let mut app = App::new(tx);
+        app.handle(req(json!({"id": 1, "cmd": "open", "data_dir": data, "vault": vault}))).unwrap();
+        app.handle(req(json!({"id": 2, "cmd": "start", "title": "Sync"}))).unwrap();
+        app.handle(req(json!({"id": 3, "cmd": "set_notes", "text": "- [ ] pricing\n", "line": 0}))).unwrap();
+        assert!(app.on_engine(r#"{"event":"segment","at":1.0,"chan":"system","speaker":"","text":"Pricing stays."}"#));
+        let rev = app.state()["notes_rev"].as_u64().unwrap();
+        let asked = notetaker_core::Asked { seg: 0, turn: "Pricing stays.".into(), items: vec!["pricing".into()] };
+        let verdict = notetaker_core::Verdict { settled: vec![0], kind: None };
+        // The user is on that line: nothing yet.
+        assert!(!app.on_checked(asked, verdict));
+        assert_eq!(app.state()["notes"], "- [ ] pricing\n");
+        // They move on: the tick lands and the app is told to take the notes.
+        app.handle(req(json!({"id": 4, "cmd": "set_line", "line": 1}))).unwrap();
+        assert_eq!(app.state()["notes"], "- [x] pricing ✓ 00:01\n");
+        assert!(app.state()["notes_rev"].as_u64().unwrap() > rev);
+        // A copy typed before the app showed the tick does not undo it.
+        let rev = app.state()["notes_rev"].as_u64().unwrap();
+        app.handle(req(json!({"id": 5, "cmd": "set_notes", "text": "- [ ] pricing\nnext\n", "line": 1, "seen_ticks": 0}))).unwrap();
+        assert_eq!(app.state()["notes"], "- [x] pricing ✓ 00:01\nnext\n");
+        assert!(app.state()["notes_rev"].as_u64().unwrap() > rev);
+        assert_eq!(app.state()["ticks_made"], 1);
+    }
 }

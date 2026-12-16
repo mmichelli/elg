@@ -1758,6 +1758,7 @@ dependencies = [
  "notetaker-core",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
