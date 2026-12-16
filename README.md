@@ -59,12 +59,14 @@ In Elg you list the languages your meetings use (say, Norwegian and English).
 Each stretch of speech is checked and transcribed in the language it was
 spoken in, choosing only among the ones you listed, and the saved transcript
 marks the language of each line. Short replies like "ja" or "ok" keep the
-language of the speaker's previous line instead of being guessed.
+language of the speaker's previous line, and a laugh or a cough never
+switches it: Elg changes a speaker's language only when it is sure.
 
 English and 24 other European languages go to the main speech model (Parakeet
-v3). Norwegian goes to a Whisper model. The download includes a small one, and
-you can drop a larger Whisper model into the models folder for better
-Norwegian.
+v3). Norwegian goes to NB-Whisper, the National Library of Norway's Whisper,
+trained on Norwegian. It is downloaded when you list a language other than
+English, and loaded only once somebody actually speaks Norwegian, so an
+English meeting never carries it.
 
 The written notes can be in Norwegian too. With a second notes model (2.5 GB
 more), a Norwegian meeting gets Norwegian notes, and the headings *Decisions*

@@ -250,14 +250,18 @@ on Mac and `%LOCALAPPDATA%\Elg\data` on Windows.
 - `languages` – the languages spoken in your meetings. Empty means any. With
   one language, detection is switched off. With several, each stretch of
   speech is checked and the detector may only choose among the ones you
-  listed, which is what keeps a mixed meeting from being tagged wrongly.
+  listed, which is what keeps a mixed meeting from being tagged wrongly. A
+  speaker starts in the first language listed and changes only when the
+  detector is sure, so a laugh or a short "ok" never switches them.
   People can switch language mid-meeting; each line is transcribed in the
   language it was spoken in, and the saved transcript marks the language of
   each line when there was more than one.
 - `model` – speech-model folder to prefer. Left empty, the main model
-  (Parakeet v3, 25 European languages) is used where it knows the language and
-  the Whisper model for anything else. Put a larger Whisper folder in the
-  models folder for better results in those languages.
+  (Parakeet v3, 25 European languages) is used where it knows the language,
+  NB-Whisper (`nb-whisper-small`) for Norwegian, and the Whisper model for
+  anything else. Put a larger Whisper folder in the models folder for better
+  results in those languages. A model is loaded the first time a meeting
+  needs it, not before.
 - `microphone`, `system_audio` – part of a device name; `"off"` for
   `system_audio` transcribes the microphone only.
 - `tell_speakers_apart` – set to `false` for one-to-one calls.
