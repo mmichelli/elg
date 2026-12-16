@@ -34,7 +34,8 @@ struct ContentView: View {
     var phase: String { core.state.phase }
     var open: Bool { phase == "recording" || phase == "stopped" }
 
-    var body: some View {
+    /// The window with its sheets.  Apart from `body`, so that each is quick to type-check.
+    var framed: some View {
         NavigationSplitView(columnVisibility: $columns) {
             Sidebar(screen: $screen).navigationSplitViewColumnWidth(min: 200, ideal: 240)
         } detail: {
@@ -58,6 +59,10 @@ struct ContentView: View {
         .alert("Note Taker", isPresented: Binding(get: { core.message != nil && !open }, set: { if !$0 { core.message = nil } })) {
             Button("OK") { core.message = nil }
         } message: { Text(core.message ?? "") }
+    }
+
+    var body: some View {
+        framed
         .onChange(of: core.state.notes ?? "") { _, _ in adopt() }
         .onChange(of: core.state.notes_from ?? 0) { _, _ in adopt() }
         .onChange(of: core.state.title ?? "") { _, new in if new != title { title = new } }
