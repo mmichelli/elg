@@ -207,6 +207,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         engine: RefCell::new(None), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
         countdown: Cell::new(0), countdown_timer: RefCell::new(None), summary_upto: Cell::new(0),
         said_btn: said.clone(), saved_path: RefCell::new(None), sidebar_paths: RefCell::new(vec![]), loading: Cell::new(false),
+        checker: RefCell::new(None), verdicts: RefCell::new(None), on_line: Cell::new(None),
     });
 
     let u = ui.clone();
@@ -216,6 +217,42 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     });
     let u = ui.clone();
     ui.notes.buffer().connect_changed(move |_| if !u.loading.get() { u.flush_notes() });
+    // No tick lands on the line being typed on; it waits until the cursor leaves.
+    let u = ui.clone();
+    ui.notes.buffer().connect_cursor_position_notify(move |b| u.cursor_moved(Some(b.iter_at_mark(&b.get_insert()).line() as usize)));
+    let focus = gtk::EventControllerFocus::new();
+    let u = ui.clone();
+    focus.connect_leave(move |_| u.cursor_moved(None));
+    ui.notes.add_controller(focus);
+    // Ctrl+Enter ticks or unticks the line, as in Obsidian.
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let u = ui.clone();
+    keys.connect_key_pressed(move |_, key, _, mods| {
+        if (key == gtk::gdk::Key::Return || key == gtk::gdk::Key::KP_Enter) && mods == gtk::gdk::ModifierType::CONTROL_MASK {
+            let b = u.notes.buffer();
+            u.toggle_box(b.iter_at_mark(&b.get_insert()).line());
+            return gtk::glib::Propagation::Stop;
+        }
+        gtk::glib::Propagation::Proceed
+    });
+    ui.notes.add_controller(keys);
+    // A click on a box ticks or unticks it.
+    let click = gtk::GestureClick::new();
+    let u = ui.clone();
+    click.connect_released(move |_, _, x, y| {
+        let (bx, by) = u.notes.window_to_buffer_coords(gtk::TextWindowType::Widget, x as i32, y as i32);
+        let Some(at) = u.notes.iter_at_location(bx, by) else { return };
+        let b = u.notes.buffer();
+        let Some(start) = b.iter_at_line(at.line()) else { return };
+        let mut end = start;
+        if !end.ends_line() { end.forward_to_line_end(); }
+        let text = b.text(&start, &end, true);
+        if let Some(col) = notetaker_core::checklist::box_column(&text) {
+            if (col as i32 - 1..=col as i32 + 1).contains(&at.line_offset()) { u.toggle_box(at.line()) }
+        }
+    });
+    ui.notes.add_controller(click);
     // Tab in the title goes to the notes, like Enter: what is typed next must land there.
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);

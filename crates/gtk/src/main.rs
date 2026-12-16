@@ -7,7 +7,7 @@ mod settings;
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
-use notetaker_core::{clock, EngineEvent, Phase, Store, VaultIndex};
+use notetaker_core::{clock, Asked, Checker, EngineEvent, Phase, Store, Ticked, Verdict, VaultIndex};
 use serde::{Deserialize, Serialize};
 use std::{cell::{Cell, RefCell}, io::{BufRead, BufReader}, path::PathBuf, process::{Child, Stdio},
           rc::Rc, sync::{Arc, RwLock}, time::Instant};
@@ -99,6 +99,11 @@ pub struct Ui {
     pub said_btn: gtk::Button,
     pub sidebar_paths: RefCell<Vec<Option<PathBuf>>>,
     pub loading: Cell<bool>,
+    /// The checklist checker while a meeting is recorded, and where its answers go.
+    pub checker: RefCell<Option<Checker>>,
+    pub verdicts: RefCell<Option<async_channel::Sender<(Asked, Verdict)>>>,
+    /// The notepad line the cursor was last on, as the store was told.
+    pub on_line: Cell<Option<usize>>,
 }
 
 impl Ui {
@@ -186,6 +191,10 @@ impl Ui {
 
     fn start_engine(self: &Rc<Self>) {
         self.stop_engine();
+        if let Some(tx) = self.verdicts.borrow().clone() {
+            *self.checker.borrow_mut() = notetaker_core::checker::find()
+                .and_then(|c| Checker::start(c, move |a, v| { let _ = tx.send_blocking((a, v)); }).ok());
+        }
         let Some(cmd) = self.config.borrow().engine.clone() else { return };
         let done = self.store.borrow().as_ref().map_or(0, |s| s.meeting.segments.len());
         let Some(mut command) = notetaker_core::engine::command(&cmd, done, self.elapsed()) else { return };
@@ -203,6 +212,7 @@ impl Ui {
         }
     }
     fn stop_engine(&self) {
+        self.checker.borrow_mut().take();
         if let Some(mut c) = self.engine.borrow_mut().take() { let _ = c.kill(); let _ = c.wait(); }
     }
 
@@ -367,6 +377,44 @@ impl Ui {
             self.toast("Saved to your vault");
             self.write_notes(&path, false);
         }
+    }
+
+    /// Put ticks the store made into the notepad: each changes one line,
+    /// never the one being typed on, so the cursor stays where it is.
+    pub fn show_ticks(&self, ticked: Vec<Ticked>) {
+        if ticked.is_empty() { return }
+        let b = self.notes.buffer();
+        self.loading.set(true);
+        for t in ticked {
+            let Some(mut start) = b.iter_at_line(t.line as i32) else { continue };
+            let mut end = start;
+            if !end.ends_line() { end.forward_to_line_end(); }
+            b.delete(&mut start, &mut end);
+            b.insert(&mut start, &t.text);
+        }
+        self.loading.set(false);
+    }
+
+    /// The cursor moved: the store holds ticks back from that line, and lets go of the rest.
+    pub fn cursor_moved(&self, line: Option<usize>) {
+        if self.on_line.get() == line { return }
+        self.on_line.set(line);
+        let ticked = self.store.borrow_mut().as_mut().and_then(|s| s.set_editing_line(line).ok()).unwrap_or_default();
+        self.show_ticks(ticked);
+    }
+
+    /// The user ticks or unticks the line the cursor is on (Ctrl+Enter, or a click on the box).
+    pub fn toggle_box(&self, line: i32) {
+        let b = self.notes.buffer();
+        let Some(mut start) = b.iter_at_line(line) else { return };
+        let mut end = start;
+        if !end.ends_line() { end.forward_to_line_end(); }
+        let new = notetaker_core::checklist::toggle_line(&b.text(&start, &end, true));
+        // Through the buffer like typing, so the store takes it as the user's own.
+        b.begin_user_action();
+        b.delete(&mut start, &mut end);
+        b.insert(&mut start, &new);
+        b.end_user_action();
     }
 
     pub fn flush_notes(&self) {
@@ -571,9 +619,28 @@ fn main() -> glib::ExitCode {
                 if let EngineEvent::Lag { seconds } = ev { u.lag.set(seconds) }
                 if u.phase() == Phase::Recording {
                     let show = matches!(ev, EngineEvent::Talking { .. } | EngineEvent::Segment { .. });
-                    if let Some(s) = u.store.borrow_mut().as_mut() { let _ = s.engine_event(ev); }
+                    let turn = match &ev { EngineEvent::Segment { text, lang, .. } => Some((text.clone(), lang.clone())), _ => None };
+                    if let Some(s) = u.store.borrow_mut().as_mut() {
+                        let _ = s.engine_event(ev);
+                        // Each finished turn goes to the checker with the open checklist items.
+                        if let (Some((text, lang)), Some(c)) = (turn, u.checker.borrow_mut().as_mut()) {
+                            c.ask(s.meeting.segments.len() - 1, &text, &lang, s.open_items());
+                        }
+                    }
                     if show { pages::fill_people(&u); pages::fill_transcript(&u) }
                 }
+            }
+        });
+        // The checker's answers: ticks land in the notepad.
+        let (vtx, vrx) = async_channel::unbounded::<(Asked, Verdict)>();
+        *ui.verdicts.borrow_mut() = Some(vtx);
+        let u = ui.clone();
+        glib::spawn_future_local(async move {
+            while let Ok((asked, verdict)) = vrx.recv().await {
+                u.flush_notes();
+                let ticked = u.store.borrow_mut().as_mut().and_then(|s| s.checked(&asked, &verdict).ok()).unwrap_or_default();
+                u.show_ticks(ticked);
+                pages::fill_transcript(&u);
             }
         });
         // The clock, and a regular check for vault changes made in Obsidian.

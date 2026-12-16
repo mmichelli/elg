@@ -89,6 +89,31 @@ pub fn tick(notes: &str, words: &str, at: &str) -> Option<(usize, String)> {
     found.map(|i| (i, out))
 }
 
+/// The user ticks or unticks a line by hand (a key or a click).  Unticking
+/// takes away the time the checker added; a line with no box gets one.
+pub fn toggle_line(line: &str) -> String {
+    if let Some(t) = task(line) {
+        let head = &line[..t.at];
+        return if t.done {
+            let end = tick_suffix(t.rest).unwrap_or(t.rest.len());
+            format!("{head} ] {}", t.rest[..end].trim_end())
+        } else {
+            format!("{head}x{}", &line[t.at + 1..])
+        };
+    }
+    let body = line.trim_start();
+    let indent = &line[..line.len() - body.len()];
+    match body.strip_prefix(['-', '*', '+']).and_then(|r| r.strip_prefix(' ')) {
+        Some(rest) => format!("{indent}{} [ ] {rest}", &body[..1]),
+        None => format!("{indent}- [ ] {body}"),
+    }
+}
+
+/// Where a line's box character is, counted in characters (as editors count columns).
+pub fn box_column(line: &str) -> Option<usize> {
+    task(line).map(|t| line[..t.at].chars().count())
+}
+
 /// For saving: a ticked item's ` ✓ 12:40` becomes ` ✓ {link}` when its words are in `links`.
 pub fn link_ticks(notes: &str, links: &BTreeMap<String, String>) -> String {
     let mut out = String::with_capacity(notes.len());
@@ -157,6 +182,25 @@ mod tests {
         // Typed open, or words edited with the box left alone: nothing of the user's.
         assert!(user_changes("", "- [ ] budget\n").is_empty());
         assert!(user_changes("- [x] pricing ✓ 00:01\n", "- [x] pricing ✓ 00:01\nmore\n").is_empty());
+    }
+
+    #[test]
+    fn toggling_by_hand_flips_the_box_or_makes_the_line_a_task() {
+        assert_eq!(toggle_line("- [ ] pricing"), "- [x] pricing");
+        assert_eq!(toggle_line("  1. [X] budget"), "  1. [ ] budget");
+        // Unticking an automatic tick takes its time away too.
+        assert_eq!(toggle_line("- [x] pricing ✓ 12:40"), "- [ ] pricing");
+        assert_eq!(toggle_line("- a bullet"), "- [ ] a bullet");
+        assert_eq!(toggle_line("  plain words"), "  - [ ] plain words");
+        assert_eq!(toggle_line(""), "- [ ] ");
+    }
+
+    #[test]
+    fn the_box_is_found_by_its_column_in_characters() {
+        assert_eq!(box_column("- [ ] pricing"), Some(3));
+        assert_eq!(box_column("ø 1. [x] x"), None);
+        assert_eq!(box_column("  ø"), None);
+        assert_eq!(box_column("\t10. [x] budget"), Some(6));
     }
 
     #[test]
