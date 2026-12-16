@@ -51,6 +51,15 @@ fn lines(notes: &str) -> impl Iterator<Item = (&str, &str)> {
     })
 }
 
+/// Every line of the notes as the spec sees it: its words, its box
+/// (`"none"`, `"open"` or `"done"`), and whether it ends in an automatic tick's time.
+pub fn lines_seen(notes: &str) -> Vec<(String, &'static str, bool)> {
+    lines(notes).map(|(content, _)| match task(content) {
+        Some(t) => (words_of(t.rest), if t.done { "done" } else { "open" }, tick_suffix(t.rest).is_some()),
+        None => (content.trim_end().to_string(), "none", false),
+    }).collect()
+}
+
 /// Every task line in the notes, in order.
 pub fn items(notes: &str) -> Vec<Item> {
     lines(notes).enumerate()

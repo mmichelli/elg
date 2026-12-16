@@ -8,6 +8,7 @@ pub mod checker;
 pub mod control;
 pub mod engine;
 pub mod summarize;
+pub mod trace;
 pub mod meeting;
 pub mod vault;
 pub mod voices;

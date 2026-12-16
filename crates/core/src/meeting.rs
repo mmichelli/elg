@@ -128,6 +128,10 @@ pub struct Store {
     /// How many ticks the checker has made, and when each item was ticked, by that count.
     made: u64,
     tick_rev: std::collections::HashMap<String, u64>,
+    /// Where the changes the spec sees are recorded, if anywhere (`NOTETAKER_TRACE`).
+    trace: std::cell::RefCell<crate::trace::Recorder>,
+    /// What the change being made is, in the spec's terms, for the record.
+    ev: std::cell::Cell<&'static str>,
 }
 
 fn anonymous(label: &str) -> bool { label.is_empty() || label.starts_with("Speaker ") || label == "Them" }
@@ -145,21 +149,40 @@ impl Store {
             .and_then(|b| serde_json::from_slice::<Meeting>(&b).ok())
             .unwrap_or_else(Meeting::idle);
         if meeting.phase == Phase::Recording { meeting.phase = Phase::Stopped }
-        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, talking: None, pending: None, people_cache: Default::default(), editing_line: None, made: 0, tick_rev: Default::default() };
+        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, talking: None, pending: None, people_cache: Default::default(), editing_line: None, made: 0, tick_rev: Default::default(), trace: Default::default(), ev: std::cell::Cell::new("unlabelled") };
         s.persist()?;
+        let mut s = s;
+        if let Some(path) = std::env::var_os("NOTETAKER_TRACE") { let _ = s.trace_to(Path::new(&path)); }
         // Where the vault is, for the programs beside the app that are not told (the assistant's server).
         let _ = crate::write_atomic(&data_dir.join("vault"), vault.to_string_lossy().as_bytes());
         Ok(s)
     }
     pub fn vault(&self) -> &Path { &self.vault }
 
+    /// Record from now on to `path`, starting with the state as it is: a
+    /// meeting that was open when the app stopped comes back as after a crash.
+    pub fn trace_to(&mut self, path: &Path) -> std::io::Result<()> {
+        *self.trace.get_mut() = crate::trace::Recorder::to(path)?;
+        self.ev.set(if self.meeting.phase == Phase::Idle { "init" } else { "crash" });
+        self.record(None);
+        Ok(())
+    }
+    /// Name the change about to be made, for the record.
+    fn doing(&self, ev: &'static str) { self.ev.set(ev) }
+    fn record(&self, judged: Option<(usize, Vec<String>)>) {
+        // Once written, the name is used up: a change nobody named is recorded as such.
+        if self.trace.borrow_mut().record(self.ev.get(), &self.meeting, judged) { self.ev.set("unlabelled") }
+    }
+
     fn persist(&self) -> Result<()> {
+        self.record(None);
         let p = self.data_dir.join("current.json");
         if self.meeting.phase == Phase::Idle { let _ = fs::remove_file(p); return Ok(()) }
         Ok(write_atomic(&p, &serde_json::to_vec(&self.meeting).expect("meeting serialises"))?)
     }
 
     pub fn start(&mut self, title: &str) -> Result<()> {
+        self.doing("start");
         if self.meeting.phase != Phase::Idle { return Err(Error::WrongPhase("A meeting is already open")) }
         self.meeting = Meeting { phase: Phase::Recording, title: title.trim().into(),
             date: chrono::Local::now().format("%Y-%m-%d").to_string(), ..Meeting::idle() };
@@ -169,6 +192,7 @@ impl Store {
     /// When it is one of a series, it follows the last one, so the notes
     /// begin with what was decided and promised then.
     pub fn start_event(&mut self, title: &str, people: &[String]) -> Result<()> {
+        self.doing("start_event");
         let again = format!("{title} (");
         match self.library().into_iter().find(|m| m.title == title || m.title.starts_with(&again)) {
             Some(last) => { self.follow_up(&[last.path])?; self.meeting.title = title.trim().into() }
@@ -182,6 +206,7 @@ impl Store {
     /// Start a meeting that follows one or more earlier ones: the same
     /// people, and what was decided then copied into the notes.
     pub fn follow_up(&mut self, earlier: &[PathBuf]) -> Result<()> {
+        self.doing("follow_up");
         let Some(first) = earlier.first() else { return self.start("") };
         let text = fs::read_to_string(first)?;
         let stem = first.file_stem().and_then(|s| s.to_str()).unwrap_or("");
@@ -194,6 +219,7 @@ impl Store {
     /// Bring an earlier meeting into the current one: a link to it, its
     /// decisions and action items, and its people.  Never its whole transcript.
     pub fn bring_in(&mut self, earlier: &Path) -> Result<()> {
+        self.doing("bring_in");
         self.open_meeting()?;
         let text = fs::read_to_string(earlier)?;
         let stem = earlier.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
@@ -212,17 +238,19 @@ impl Store {
     }
 
     pub fn stop(&mut self) -> Result<()> {
+        self.doing("stop");
         if self.meeting.phase != Phase::Recording { return Err(Error::WrongPhase("Nothing is being recorded")) }
         let last = self.meeting.segments.last().map_or(0.0, |s| s.at);
         self.meeting.elapsed = self.meeting.elapsed.max(last);
         self.meeting.phase = Phase::Stopped;
         (self.talking, self.pending) = (None, None);
         // Nobody is typing any more: ticks that were waiting for the cursor land now.
-        self.set_editing_line(None)?;
+        self.move_to_line(None)?;
         self.persist()
     }
     /// Undo the stop.  Possible until the meeting is saved.
     pub fn resume(&mut self) -> Result<()> {
+        self.doing("resume");
         if self.meeting.phase != Phase::Stopped { return Err(Error::WrongPhase("There is no stopped meeting to resume")) }
         self.meeting.phase = Phase::Recording;
         self.persist()
@@ -246,6 +274,7 @@ impl Store {
     /// shown its tick yet keeps the tick (spec: TicksKept); any other box
     /// the user changed is theirs from now on (spec: UserTickWins).
     pub fn set_notes_seen(&mut self, markdown: &str, seen: u64) -> Result<()> {
+        self.doing("notes");
         self.open_meeting()?;
         let mut text = markdown.to_string();
         for words in checklist::user_changes(&self.meeting.notes, &text) {
@@ -296,6 +325,8 @@ impl Store {
         if self.meeting.phase == Phase::Idle || self.meeting.segments.get(asked.seg).map(|s| &s.text) != Some(&asked.turn) { return Ok(vec![]) }
         if let Some(kind) = verdict.kind { self.meeting.segments[asked.seg].kind = kind }
         let mut done = vec![];
+        self.doing("tick");
+        let judged: Vec<String> = verdict.settled.iter().filter_map(|&i| asked.items.get(i)).cloned().collect();
         for words in verdict.settled.iter().filter_map(|&i| asked.items.get(i)) {
             match self.try_tick(words, asked.seg) {
                 Some(Some(t)) => done.push(t),
@@ -303,6 +334,7 @@ impl Store {
                 _ => {}
             }
         }
+        if !judged.is_empty() { self.record(Some((asked.seg + 1, judged))) }
         self.persist()?;
         Ok(done)
     }
@@ -310,6 +342,10 @@ impl Store {
     /// The user is on notepad line `line` now (or on none).  Ticks that were
     /// waiting for them to leave a line land; returns those.
     pub fn set_editing_line(&mut self, line: Option<usize>) -> Result<Vec<Ticked>> {
+        self.doing("line");
+        self.move_to_line(line)
+    }
+    fn move_to_line(&mut self, line: Option<usize>) -> Result<Vec<Ticked>> {
         self.editing_line = line;
         if self.meeting.waiting.is_empty() { return Ok(vec![]) }
         let (mut done, mut still) = (vec![], vec![]);
@@ -328,6 +364,7 @@ impl Store {
     /// Copy a vault note into the notepad (spec: LoadNote).  The file is read
     /// from disk right now and is never written to.  Returns the new notepad.
     pub fn load_note(&mut self, path: &Path) -> Result<String> {
+        self.doing("load");
         self.open_meeting()?;
         let text = fs::read_to_string(path)?;
         // A saved meeting is brought in as a follow-up, not pasted whole.
@@ -348,6 +385,7 @@ impl Store {
 
     /// Apply what the transcription engine reported (spec: Transcribe / Rediarize).
     pub fn engine_event(&mut self, ev: EngineEvent) -> Result<()> {
+        self.doing("segment");
         self.open_meeting()?;
         match ev {
             EngineEvent::Segment { at, chan, speaker, text, lang } => {
@@ -423,6 +461,7 @@ impl Store {
 
     /// Drop a line from the summary and the saved note, or restore it (spec: ToggleKeep).
     pub fn toggle_keep(&mut self, index: usize) -> Result<bool> {
+        self.doing("keep");
         let s = self.meeting.segments.get_mut(index).ok_or(Error::NoSuchLine)?;
         s.keep = !s.keep;
         let k = s.keep;
@@ -434,6 +473,7 @@ impl Store {
     /// An existing file is never overwritten (promise 9).  Nothing but text is
     /// written: there is no audio to keep (promise 10).
     pub fn save(&mut self) -> Result<PathBuf> {
+        self.doing("save");
         if self.meeting.phase != Phase::Stopped { return Err(Error::WrongPhase("Stop the meeting before saving")) }
         let dir = self.vault.join(MEETINGS_DIR);
         fs::create_dir_all(&dir)?;
@@ -748,6 +788,71 @@ mod tests {
         crate::checker::Asked { seg, turn: s.meeting.segments[seg].text.clone(), items: items.iter().map(|i| i.to_string()).collect() }
     }
     fn settled(which: &[usize]) -> crate::checker::Verdict { crate::checker::Verdict { settled: which.to_vec(), kind: None } }
+
+    fn recorded(path: &Path) -> Vec<serde_json::Value> {
+        fs::read_to_string(path).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect()
+    }
+
+    #[test]
+    fn a_traced_meeting_is_recorded_in_the_specs_terms() {
+        let (t, d, v) = dirs();
+        let file = t.path().join("trace.jsonl");
+        let mut s = Store::open(&d, &v).unwrap();
+        s.trace_to(&file).unwrap();
+        s.start("Sync").unwrap();
+        s.set_notes("# Agenda\n- [ ] pricing\n- [ ] roadmap").unwrap();
+        s.engine_event(seg(Channel::System, "", "Pricing is settled.")).unwrap();
+        s.checked(&asked(&s, 0, &["pricing", "roadmap"]), &settled(&[0])).unwrap();
+        s.set_notes("# Agenda\n- [x] pricing ✓ 00:01\n- [x] roadmap").unwrap();
+        s.stop().unwrap();
+        s.save().unwrap();
+        let r = recorded(&file);
+        let evs: Vec<&str> = r.iter().map(|l| l["ev"].as_str().unwrap()).collect();
+        assert_eq!(evs, ["init", "start", "notes", "segment", "tick", "notes", "stop", "save"]);
+        assert_eq!(r[0]["phase"], "idle");
+        assert_eq!(r[2]["notes"], serde_json::json!([
+            {"w": "# Agenda", "box": "none", "tick": 0, "yours": false},
+            {"w": "pricing", "box": "open", "tick": 0, "yours": false},
+            {"w": "roadmap", "box": "open", "tick": 0, "yours": false}]));
+        assert_eq!(r[3]["transcript"], serde_json::json!([{"w": "Pricing is settled.", "chan": "system", "keep": true}]));
+        // The checker's judgement comes with the tick it caused; segments count from 1, as in the spec.
+        assert_eq!((r[4]["seg"].clone(), r[4]["settles"].clone()), (serde_json::json!(1), serde_json::json!(["pricing"])));
+        assert_eq!(r[4]["notes"][1], serde_json::json!({"w": "pricing", "box": "done", "tick": 1, "yours": false}));
+        assert_eq!(r[5]["notes"][2], serde_json::json!({"w": "roadmap", "box": "done", "tick": 0, "yours": true}));
+        assert_eq!((r[7]["phase"].clone(), r[7]["notes"].clone()), (serde_json::json!("idle"), serde_json::json!([])));
+    }
+
+    #[test]
+    fn nothing_is_recorded_when_nothing_the_spec_sees_changed() {
+        let (t, d, v) = dirs();
+        let file = t.path().join("trace.jsonl");
+        let mut s = Store::open(&d, &v).unwrap();
+        s.trace_to(&file).unwrap();
+        s.start("Sync").unwrap();
+        s.set_title("Another title").unwrap();
+        s.set_notes("").unwrap();
+        s.set_editing_line(Some(0)).unwrap();
+        assert_eq!(recorded(&file).len(), 2);
+        // A judgement is recorded even when it ticks nothing.
+        s.set_notes("- [x] pricing").unwrap();
+        s.engine_event(seg(Channel::System, "", "Pricing is settled.")).unwrap();
+        s.checked(&asked(&s, 0, &["pricing"]), &settled(&[0])).unwrap();
+        assert_eq!(recorded(&file).last().unwrap()["ev"], "tick");
+    }
+
+    #[test]
+    fn a_meeting_brought_back_after_a_crash_is_recorded_as_one() {
+        let (t, d, v) = dirs();
+        let file = t.path().join("trace.jsonl");
+        let mut s = Store::open(&d, &v).unwrap();
+        s.trace_to(&file).unwrap();
+        s.start("Sync").unwrap();
+        drop(s);
+        let mut s = Store::open(&d, &v).unwrap();
+        s.trace_to(&file).unwrap();
+        let r = recorded(&file);
+        assert_eq!((r[2]["ev"].clone(), r[2]["phase"].clone()), (serde_json::json!("crash"), serde_json::json!("stopped")));
+    }
 
     #[test]
     fn a_verdict_ticks_the_item_and_cites_the_turn() {

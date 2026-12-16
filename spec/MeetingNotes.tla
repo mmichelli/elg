@@ -170,7 +170,7 @@ ASSUME /\ Me \notin Remote /\ Remote # {} /\ Auto \notin Remote /\ Keyed \notin 
        /\ MaxChunks \in Nat /\ MaxNotes \in Nat /\ MaxMeetings \in Nat
        /\ Features \subseteq {"lookup", "summary", "facts", "crash", "library", "load",
                          "people", "followup", "transcript",
-                         "write", "calendar", "editor", "provider", "speech", "checklist"}
+                         "write", "calendar", "editor", "provider", "speech", "checklist", "edit"}
 
 VARIABLES
     \* ---- durable: survives a crash ----
@@ -205,7 +205,8 @@ Chunk   == [chan : Channels, topic : Topics]
 Segment == [chan : Channels, topic : Topics, kind : Kinds,
             speaker : Speakers,
             fixed : Speakers \cup {Auto},    \* the speaker the user chose, if any
-            keep : BOOLEAN]                  \* FALSE once the user drops the line
+            keep : BOOLEAN,                  \* FALSE once the user drops the line
+            settles : SUBSET Topics]         \* checklist items the checker judged it settles
 Typed   == [at : 0..MaxChunks, topic : Topics,
             src : NoteIds \cup {Keyed, Carried},  \* where the line came from
             box : {"none", "open", "done"},     \* a Markdown task box, if any
@@ -216,6 +217,10 @@ Export  == [mine : Seq(Typed), ai : SUBSET Topics, transcript : Seq(Line),
             people : SUBSET Remote]         \* who was in it, besides the user
 \* A new notepad line.  With the checklist on, every line is a task.
 Box == IF On("checklist") THEN "open" ELSE "none"
+\* (6) What the checker may judge a turn settles.  In the model it can only
+\* judge a turn to settle what the turn is about; a recorded run (A9) brings
+\* the checker's real judgements instead.
+Judged(t) == IF On("checklist") THEN {{}, {t}} ELSE {{}}
 NewLine(a, t, s) == [at |-> a, topic |-> t, src |-> s, box |-> Box, tick |-> 0, yours |-> FALSE]
 \* A line's words: everything but its box.
 Words(n) == [i \in 1..Len(n) |-> [at |-> n[i].at, topic |-> n[i].topic, src |-> n[i].src]]
@@ -318,6 +323,38 @@ EdType(t) ==
     /\ editor' = Append(editor, NewLine(Len(audio), t, Keyed))
     /\ inflight' = <<editor'>>
     /\ UNCHANGED <<durable, volatile, sent, dialog>>
+
+\* (16) With "edit", the user edits freely, as in a real text editor: a new
+\* line anywhere, plain or a task (typed ticked, the box is the user's), a
+\* line's words rewritten, a line deleted.  Each shows at once and is on its
+\* way to the core, like typing.  Rewriting a task makes a new item: the
+\* box keeps its state, a done box is the user's, and an automatic tick no
+\* longer cites anything.
+Boxes == IF On("checklist") THEN {"none", "open", "done"} ELSE {"none"}
+Edited(e) ==
+    /\ editor' = e
+    /\ inflight' = <<editor'>>
+    /\ UNCHANGED <<durable, volatile, sent, dialog>>
+EdInsert(i, t, b) ==
+    /\ On("editor") /\ On("edit")
+    /\ phase # "idle"
+    /\ Len(editor) < MaxNotes /\ inflight = <<>> /\ editor = notes
+    /\ i \in 1..Len(editor) + 1 /\ b \in Boxes
+    /\ Edited(SubSeq(editor, 1, i - 1)
+              \o <<[at |-> Len(audio), topic |-> t, src |-> Keyed, box |-> b, tick |-> 0, yours |-> b = "done"]>>
+              \o SubSeq(editor, i, Len(editor)))
+EdRewrite(i, t) ==
+    /\ On("editor") /\ On("edit")
+    /\ phase # "idle"
+    /\ inflight = <<>> /\ editor = notes
+    /\ i \in 1..Len(editor) /\ editor[i].topic # t
+    /\ Edited([editor EXCEPT ![i] = [@ EXCEPT !.topic = t, !.tick = 0, !.yours = (editor[i].box = "done")]])
+EdDelete(i) ==
+    /\ On("editor") /\ On("edit")
+    /\ phase # "idle"
+    /\ inflight = <<>> /\ editor = notes
+    /\ i \in 1..Len(editor)
+    /\ Edited(SubSeq(editor, 1, i - 1) \o SubSeq(editor, i + 1, Len(editor)))
 
 \* (16) What was typed reaches the core.
 Deliver ==
@@ -450,7 +487,7 @@ AutoTick(i, j) ==
     /\ phase # "idle" /\ inflight = <<>> /\ On("checklist")
     /\ i \in 1..Len(notes) /\ j \in 1..Len(transcript)
     /\ notes[i].box = "open" /\ ~notes[i].yours
-    /\ transcript[j].topic = notes[i].topic
+    /\ notes[i].topic \in transcript[j].settles
     /\ notes' = [notes EXCEPT ![i].box = "done", ![i].tick = j]
     /\ UNCHANGED <<phase, audio, transcript, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
@@ -570,10 +607,10 @@ Transcribe ==
     /\ phase \in {"recording", "stopped"}
     /\ Len(transcript) < Len(audio)
     /\ LET c == audio[Len(transcript) + 1] IN
-       \E s \in (IF c.chan = "mic" THEN {Me} ELSE Remote), k \in Kinds :
+       \E s \in (IF c.chan = "mic" THEN {Me} ELSE Remote), k \in Kinds, st \in Judged(c.topic) :
           /\ transcript' = Append(transcript,
               [chan |-> c.chan, topic |-> c.topic, kind |-> k,
-               speaker |-> s, fixed |-> Auto, keep |-> TRUE])
+               speaker |-> s, fixed |-> Auto, keep |-> TRUE, settles |-> st])
           \* A voice the app recognises goes on the list by itself.
           /\ people' = IF On("people") /\ s \in known THEN people \cup {s} ELSE people
     \* (2b) With a transcription service chosen, this piece of audio goes to it.
@@ -657,7 +694,10 @@ Save ==
     /\ UNCHANGED <<vault, index, pending, shown, known, sent, dialog>>
 
 -----------------------------------------------------------------------------
-EdTypes      == \E t \in Topics : EdType(t)
+EdTypes      == \/ \E t \in Topics : EdType(t)
+                \/ \E i \in 1..MaxNotes + 1, t \in Topics, b \in Boxes : EdInsert(i, t, b)
+                \/ \E i \in 1..MaxNotes, t \in Topics : EdRewrite(i, t)
+                \/ \E i \in 1..MaxNotes : EdDelete(i)
 EdToggles    == \E i \in 1..MaxNotes : EdToggle(i)
 UserToggles  == \E i \in 1..MaxNotes : ToggleBox(i)
 AutoTicks    == \E i \in 1..MaxNotes, j \in 1..MaxChunks : AutoTick(i, j)
@@ -825,14 +865,16 @@ DeliverIsTyped == [][Deliver => notes' = Head(inflight)]_vars
 
 \* (16) What reaches the core adds to the notes it holds: typing never
 \* wipes a loaded note or lines brought in from an earlier meeting.
+\* (With "edit", taking words away is the user's to do; edits start from
+\* the notes the core holds, so they cannot wipe what the core added.)
 DeliverOnlyAdds ==
-    [][ Deliver => Len(notes') >= Len(notes) /\ Words(SubSeq(notes', 1, Len(notes))) = Words(notes) ]_vars
+    [][ Deliver /\ ~On("edit") => Len(notes') >= Len(notes) /\ Words(SubSeq(notes', 1, Len(notes))) = Words(notes) ]_vars
 
 \* (16) During a meeting the editor only grows: the app never takes typed
 \* text away and never puts an older copy back.  (A crash is A8; saving
 \* closes the meeting.)
 TypedStays ==
-    [][ (editor' # editor /\ ~Crash /\ ~Save) =>
+    [][ (editor' # editor /\ ~Crash /\ ~Save /\ ~(On("edit") /\ EdTypes)) =>
           /\ Len(editor') >= Len(editor)
           /\ Words(SubSeq(editor', 1, Len(editor))) = Words(editor) ]_vars
 
@@ -974,13 +1016,13 @@ PanelIsAView ==
           \/ UNCHANGED <<durable, facts, pending, shown, ask, summary, sent, editor, inflight, dialog>> ]_vars
 
 \* (6) The live checklist.
-\* An automatic tick, when it appears, cites a segment that exists and is
-\* about what the line is about.
+\* Every automatic tick cites a segment that exists and that the checker
+\* judged settles what the line is about - also after the line was edited.
 TickGrounded ==
     [][ \A i \in 1..Len(notes') :
-          (notes'[i].tick > 0 /\ (i > Len(notes) \/ notes[i].tick # notes'[i].tick))
+          notes'[i].tick > 0
             => /\ notes'[i].tick <= Len(transcript')
-               /\ transcript'[notes'[i].tick].topic = notes'[i].topic ]_vars
+               /\ notes'[i].topic \in transcript'[notes'[i].tick].settles ]_vars
 
 \* A box the user set or cleared changes only when the user changes it.
 UserTickWins ==
@@ -995,8 +1037,9 @@ CheckerTouchesOnlyBox ==
                      /\ editor' = editor /\ inflight' = inflight ]_vars
 
 \* An automatic tick is not lost: it stays until the user changes the box.
+\* (With "edit" the user may also move or delete the line itself.)
 TicksKept ==
-    [][ \A i \in 1..Len(notes) :
+    [][ (On("edit") /\ Deliver) \/ \A i \in 1..Len(notes) :
           (notes[i].tick > 0 /\ i <= Len(notes'))
             => notes'[i].tick = notes[i].tick \/ notes'[i].yours ]_vars
 
