@@ -46,5 +46,7 @@ pub fn observe(m: &Meeting) -> Value {
     let transcript: Vec<Value> = m.segments.iter().map(|s| {
         json!({"w": s.text, "chan": match s.chan { Channel::Mic => "mic", Channel::System => "system" }, "keep": s.keep})
     }).collect();
-    json!({"phase": phase, "notes": notes, "transcript": transcript})
+    let chan = |c: &Channel| match c { Channel::Mic => "mic", Channel::System => "system" };
+    json!({"phase": phase, "notes": notes, "transcript": transcript,
+           "captured": m.captured, "answered": m.answered, "talking": m.speaking.iter().map(chan).collect::<Vec<_>>()})
 }

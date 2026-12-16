@@ -34,7 +34,7 @@ struct Req {
 #[derive(Deserialize)]
 struct Given { title: String, start: i64, end: i64, #[serde(default)] people: Vec<String> }
 
-enum Msg { Line(String), Engine(String), Models(bool), Written(u32, notetaker_core::writer::Progress), Calendar(Vec<notetaker_core::calendar::Event>), Checked(Asked, Verdict), Tick, Control, Eof }
+enum Msg { Line(String), Engine(String), Models(bool), Written(u32, notetaker_core::writer::Progress), Calendar(Vec<notetaker_core::calendar::Event>), Checked(Asked, Verdict), EngineEnded(u32), Tick, Control, Eof }
 
 struct App {
     store: Option<Store>, index: VaultIndex, engine_cmd: String, engine: Option<Child>,
@@ -57,6 +57,9 @@ struct App {
     from_file: Vec<notetaker_core::calendar::Event>, from_system: Vec<notetaker_core::calendar::Event>,
     /// The checklist checker, while a meeting is being recorded and one is installed.
     checker: Option<Checker>,
+    /// The engine was asked to stop and is finishing what it heard: since when, and the
+    /// requests that wait for it (save, resume, start).  `engines` tells one engine's end from the next.
+    draining: Option<Instant>, waiting: Vec<Req>, engine_in: Option<std::process::ChildStdin>, engines: u32,
 }
 
 fn hit(h: &Hit) -> Value {
@@ -72,7 +75,8 @@ impl App {
     fn new(tx: mpsc::Sender<Msg>) -> App {
         App { store: None, index: VaultIndex::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0,
               data_dir: PathBuf::new(), engine_given: false, models: "missing", writing: None, job: 0, notes_from: 0, notes_rev: 0,
-              events: vec![], events_age: 0, from_file: vec![], from_system: vec![], checker: None }
+              events: vec![], events_age: 0, from_file: vec![], from_system: vec![], checker: None,
+              draining: None, waiting: vec![], engine_in: None, engines: 0 }
     }
 
     /// A line from the transcription engine.  A finished turn goes to the
@@ -80,7 +84,8 @@ impl App {
     fn on_engine(&mut self, line: &str) -> bool {
         let Some(s) = self.store.as_mut() else { return false };
         let Some(ev) = EngineEvent::parse(line) else { return false };
-        if s.meeting.phase != Phase::Recording { return false }
+        // After the stop the engine is still finishing what it heard: that is part of the meeting.
+        if s.meeting.phase == Phase::Idle { return false }
         let (turn, lang) = match &ev { EngineEvent::Segment { text, lang, .. } => (Some(text.clone()), lang.clone()), _ => (None, String::new()) };
         let _ = s.engine_event(ev);
         if let (Some(turn), Some(c)) = (turn, self.checker.as_mut()) { c.ask(s.meeting.segments.len() - 1, &turn, &lang, s.open_items()) }
@@ -182,17 +187,45 @@ impl App {
         Ok(())
     }
 
-    fn stop_engine(&mut self) { self.checker = None; if let Some(mut c) = self.engine.take() { let _ = c.kill(); let _ = c.wait(); } }
+    /// Kill the engine: what it had not answered yet is lost.
+    fn stop_engine(&mut self) {
+        self.checker = None;
+        self.engine_in = None;
+        self.draining = None;
+        if let Some(mut c) = self.engine.take() { let _ = c.kill(); let _ = c.wait(); }
+        if let Some(s) = self.store.as_mut() { let _ = s.engine_gone(); }
+    }
+    /// Ask the engine to stop listening.  It finishes the speech it heard -
+    /// the sentence somebody was in the middle of, too - and then ends (spec:
+    /// Stop, then Transcribe until AllTranscribed).  The checker stays to judge those last turns.
+    fn finish_engine(&mut self) {
+        let Some(mut input) = self.engine_in.take() else { return self.stop_engine() };
+        if writeln!(input, "stop").and_then(|_| input.flush()).is_err() { return self.stop_engine() }
+        self.draining = Some(Instant::now());
+    }
+    /// The engine ended.  Whatever it never answered is lost.
+    fn engine_ended(&mut self) {
+        if let Some(mut c) = self.engine.take() { let _ = c.wait(); }
+        self.engine_in = None;
+        self.draining = None;
+        self.checker = None;
+        if let Some(s) = self.store.as_mut() { let _ = s.engine_gone(); }
+    }
     fn start_engine(&mut self) {
         self.stop_engine();
         let tx = self.tx.clone();
         self.checker = notetaker_core::checker::find().and_then(|c| Checker::start(c, move |a, v| { let _ = tx.send(Msg::Checked(a, v)); }).ok());
         let done = self.store.as_ref().map_or(0, |s| s.meeting.segments.len());
         let Some(mut command) = notetaker_core::engine::command(&self.engine_cmd, done, self.elapsed()) else { return };
-        if let Ok(mut child) = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
+        if let Ok(mut child) = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
+            self.engines += 1;
+            self.engine_in = child.stdin.take();
             if let Some(out) = child.stdout.take() {
-                let tx = self.tx.clone();
-                thread::spawn(move || for l in BufReader::new(out).lines().map_while(Result::ok) { if tx.send(Msg::Engine(l)).is_err() { break } });
+                let (tx, which) = (self.tx.clone(), self.engines);
+                thread::spawn(move || {
+                    for l in BufReader::new(out).lines().map_while(Result::ok) { if tx.send(Msg::Engine(l)).is_err() { return } }
+                    let _ = tx.send(Msg::EngineEnded(which));
+                });
             }
             self.engine = Some(child);
         }
@@ -261,7 +294,7 @@ impl App {
                     Some(ev) if r.title.is_empty() || r.title == "Untitled meeting" => s.start_event(&ev.title, &ev.people).map_err(e)?,
                     _ => s.start(&r.title).map_err(e)?,
                 } self.base = 0.0; self.since = Some(Instant::now()); self.summary_upto = 0; self.start_engine() }
-            "stop" => { s.set_elapsed(elapsed); s.stop().map_err(e)?; self.base = elapsed; self.since = None; self.stop_engine() }
+            "stop" => { s.set_elapsed(elapsed); s.stop().map_err(e)?; self.base = elapsed; self.since = None; self.finish_engine() }
             "resume" => { s.resume().map_err(e)?; self.since = Some(Instant::now()); self.start_engine() }
             "save" => { let p = s.save().map_err(e)?; self.index = VaultIndex::build(s.vault()); extra = json!({"saved": p}); write = Some(p) }
             "set_notes" => {
@@ -348,12 +381,26 @@ fn main() {
         match msg {
             Msg::Line(l) if l.trim().is_empty() => {}
             Msg::Line(l) => match serde_json::from_str::<Req>(&l) {
+                // Saving, resuming or starting waits until the engine has finished what it heard.
+                Ok(r) if app.draining.is_some() && matches!(r.cmd.as_str(), "save" | "resume" | "start") => app.waiting.push(r),
                 Ok(r) => { let id = r.id; match app.handle(r) {
                     Ok(extra) => send(json!({"id": id, "ok": true, "result": extra, "state": app.state()})),
                     Err(e) => send(json!({"id": id, "ok": false, "error": e, "state": app.state()})),
                 }}
                 Err(e) => send(json!({"id": 0, "ok": false, "error": format!("Bad request: {e}")})),
             },
+            Msg::EngineEnded(which) if which != app.engines => {}
+            Msg::EngineEnded(_) => {
+                app.engine_ended();
+                for r in std::mem::take(&mut app.waiting) {
+                    let id = r.id;
+                    match app.handle(r) {
+                        Ok(extra) => send(json!({"id": id, "ok": true, "result": extra, "state": app.state()})),
+                        Err(e) => send(json!({"id": id, "ok": false, "error": e, "state": app.state()})),
+                    }
+                }
+                send(json!({"event": "changed", "state": app.state()}));
+            }
             Msg::Engine(l) => { if app.on_engine(&l) { send(json!({"event": "changed", "state": app.state()})) } }
             Msg::Checked(asked, verdict) => { if app.on_checked(asked, verdict) { send(json!({"event": "changed", "state": app.state()})) } }
             Msg::Models(ok) => {
@@ -379,6 +426,10 @@ fn main() {
                 app.from_file = events;
                 let changed = app.join_calendars();
                 if changed { send(json!({"event": "changed", "state": app.state()})) }
+            }
+            // An engine that has not finished half a minute after the stop is not going to.
+            Msg::Tick if app.draining.is_some_and(|t| t.elapsed() > Duration::from_secs(30)) => {
+                if let Some(c) = app.engine.as_mut() { let _ = c.kill(); }
             }
             Msg::Tick => {
                 // The calendar is read again every ten minutes.
@@ -423,6 +474,24 @@ mod tests {
     use super::*;
 
     fn req(v: Value) -> Req { serde_json::from_value(v).unwrap() }
+
+    #[test]
+    fn the_sentence_finished_after_the_stop_is_kept() {
+        let t = tempfile::tempdir().unwrap();
+        let (data, vault) = (t.path().join("data"), t.path().join("vault"));
+        std::fs::create_dir_all(&vault).unwrap();
+        let (tx, _rx) = mpsc::channel();
+        let mut app = App::new(tx);
+        app.handle(req(json!({"id": 1, "cmd": "open", "data_dir": data, "vault": vault}))).unwrap();
+        app.handle(req(json!({"id": 2, "cmd": "start", "title": "Sync"}))).unwrap();
+        assert!(app.on_engine(r#"{"event":"talking","chan":"system","on":true,"at":1.0}"#));
+        app.handle(req(json!({"id": 3, "cmd": "stop"}))).unwrap();
+        // The engine finishes the sentence after the stop.
+        assert!(app.on_engine(r#"{"event":"heard","chan":"system"}"#));
+        assert!(app.on_engine(r#"{"event":"segment","at":1.0,"chan":"system","speaker":"","text":"And that is the plan."}"#));
+        assert_eq!(app.state()["segments"][0]["text"], "And that is the plan.");
+        app.handle(req(json!({"id": 4, "cmd": "save"}))).unwrap();
+    }
 
     #[test]
     fn a_tick_reaches_the_app_through_notes_rev() {

@@ -27,6 +27,12 @@ fn load_config() -> Config {
     c
 }
 
+/// What waits for the engine to finish the end of a stopped meeting.
+#[derive(Clone, Copy)]
+pub enum AfterDrain { Nothing, Save, Listen }
+/// Said on the engine's line when it has ended, with which engine it was.
+const ENDED: &str = "\u{0}ended:";
+
 pub struct Ui {
     pub win: adw::ApplicationWindow,
     pub toasts: adw::ToastOverlay,
@@ -87,6 +93,12 @@ pub struct Ui {
     pub index: Arc<RwLock<VaultIndex>>,
     pub config: RefCell<Config>,
     pub engine: RefCell<Option<Child>>,
+    /// The engine's input: "stop" asks it to finish what it heard and end.
+    pub engine_in: RefCell<Option<std::process::ChildStdin>>,
+    /// Since when the engine has been finishing, which engine that is, and what waits for it.
+    pub draining: Cell<Option<Instant>>,
+    pub engines: Cell<u32>,
+    pub after_drain: Cell<AfterDrain>,
     pub events: async_channel::Sender<String>,
     pub running_since: Cell<Option<Instant>>,
     pub base_elapsed: Cell<f32>,
@@ -198,12 +210,15 @@ impl Ui {
         let Some(cmd) = self.config.borrow().engine.clone() else { return };
         let done = self.store.borrow().as_ref().map_or(0, |s| s.meeting.segments.len());
         let Some(mut command) = notetaker_core::engine::command(&cmd, done, self.elapsed()) else { return };
-        match command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
+        match command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
             Ok(mut child) => {
+                self.engines.set(self.engines.get() + 1);
+                *self.engine_in.borrow_mut() = child.stdin.take();
                 if let Some(out) = child.stdout.take() {
-                    let tx = self.events.clone();
-                    std::thread::spawn(move || for line in BufReader::new(out).lines().map_while(Result::ok) {
-                        if tx.send_blocking(line).is_err() { break }
+                    let (tx, which) = (self.events.clone(), self.engines.get());
+                    std::thread::spawn(move || {
+                        for line in BufReader::new(out).lines().map_while(Result::ok) { if tx.send_blocking(line).is_err() { return } }
+                        let _ = tx.send_blocking(format!("{ENDED}{which}"));
                     });
                 }
                 *self.engine.borrow_mut() = Some(child);
@@ -211,9 +226,31 @@ impl Ui {
             Err(e) => self.toast(&format!("Could not start transcription: {e}")),
         }
     }
+    /// Kill the engine: what it had not answered yet is lost.
     fn stop_engine(&self) {
         self.checker.borrow_mut().take();
+        self.engine_in.borrow_mut().take();
+        self.draining.set(None);
         if let Some(mut c) = self.engine.borrow_mut().take() { let _ = c.kill(); let _ = c.wait(); }
+        self.with(|s| s.engine_gone());
+    }
+    /// Ask the engine to stop listening: it finishes the speech it heard, the
+    /// sentence somebody was in the middle of too, and ends (spec: Stop, then
+    /// Transcribe until AllTranscribed).  The checker stays for those last turns.
+    fn finish_engine(&self) {
+        let asked = self.engine_in.borrow_mut().take().is_some_and(|mut i| std::io::Write::write_all(&mut i, b"stop\n").and_then(|_| std::io::Write::flush(&mut i)).is_ok());
+        if asked { self.draining.set(Some(Instant::now())) } else { self.stop_engine() }
+    }
+    /// The engine ended: whatever it never answered is lost.  Then what waited for it.
+    fn engine_ended(self: &Rc<Self>) {
+        if let Some(mut c) = self.engine.borrow_mut().take() { let _ = c.wait(); }
+        self.draining.set(None);
+        self.with(|s| s.engine_gone());
+        match self.after_drain.replace(AfterDrain::Nothing) {
+            AfterDrain::Save => self.save_now(),
+            AfterDrain::Listen => self.start_engine(),
+            AfterDrain::Nothing => self.checker.borrow_mut().take().map_or((), drop),
+        }
     }
 
     /// A program beside the app (the assistant's server) asked for a meeting to
@@ -336,7 +373,7 @@ impl Ui {
         if self.with(|s| { s.set_elapsed(e); s.stop() }).is_none() { return }
         self.base_elapsed.set(e);
         self.running_since.set(None);
-        self.stop_engine();
+        self.finish_engine();
         self.show_meeting();
         self.begin_countdown(5);
     }
@@ -363,13 +400,16 @@ impl Ui {
         self.cancel_countdown();
         if self.with(|s| s.resume()).is_none() { return }
         self.running_since.set(Some(Instant::now()));
-        self.start_engine();
+        // An engine still finishing the stop goes on to the end; the next one starts after it.
+        if self.draining.get().is_some() { self.after_drain.set(AfterDrain::Listen) } else { self.start_engine() }
         self.show_meeting();
     }
 
     pub fn save_now(self: &Rc<Self>) {
         if self.phase() != Phase::Stopped { return }
         self.cancel_countdown();
+        // The end of the meeting is still being transcribed: saved as soon as it is.
+        if self.draining.get().is_some() { self.after_drain.set(AfterDrain::Save); return }
         self.flush_notes();
         if let Some(path) = self.with(|s| s.save()) {
             self.reindex();
@@ -619,9 +659,14 @@ fn main() -> glib::ExitCode {
         let u = ui.clone();
         glib::spawn_future_local(async move {
             while let Ok(line) = rx.recv().await {
+                if let Some(which) = line.strip_prefix(ENDED) {
+                    if which.parse() == Ok(u.engines.get()) { u.engine_ended() }
+                    continue;
+                }
                 let Some(ev) = EngineEvent::parse(&line) else { continue };
                 if let EngineEvent::Lag { seconds } = ev { u.lag.set(seconds) }
-                if u.phase() == Phase::Recording {
+                // After the stop the engine is still finishing what it heard: that is part of the meeting.
+                if u.phase() != Phase::Idle {
                     let show = matches!(ev, EngineEvent::Talking { .. } | EngineEvent::Segment { .. });
                     let turn = match &ev { EngineEvent::Segment { text, lang, .. } => Some((text.clone(), lang.clone())), _ => None };
                     if let Some(s) = u.store.borrow_mut().as_mut() {
@@ -653,6 +698,10 @@ fn main() -> glib::ExitCode {
         let ticks = Cell::new(0u32);
         glib::timeout_add_seconds_local(1, move || {
             if u.phase() == Phase::Recording { u.refresh() }
+            // An engine that has not finished half a minute after the stop is not going to.
+            if u.draining.get().is_some_and(|t| t.elapsed() > std::time::Duration::from_secs(30)) {
+                if let Some(c) = u.engine.borrow_mut().as_mut() { let _ = c.kill(); }
+            }
             u.asked_from_outside();
             ticks.set(ticks.get() + 1);
             if ticks.get() % 3 == 0 { u.watch_for_calls(&app2) }

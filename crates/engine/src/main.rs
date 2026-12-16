@@ -161,7 +161,7 @@ fn is_echo(mic: &str, at: f32, heard: &VecDeque<(f32, String)>) -> bool {
 
 impl Engine {
     fn segment(&mut self, chan: Channel, start: usize, samples: Vec<f32>, fed: usize) {
-        if samples.len() < RATE as usize / 4 { return }
+        if samples.len() < RATE as usize / 4 { return emit(&EngineEvent::Nothing { chan }) }
         let lang = self.language(chan, &samples);
         let main_knows = lang.is_empty() || MAIN_MODEL_LANGUAGES.contains(&lang.as_str());
         let text = match (&self.service, &mut self.asr, &mut self.whisper) {
@@ -169,13 +169,13 @@ impl Engine {
             (None, Some(asr), _) if main_knows => asr.transcribe(RATE, &samples),
             (None, _, Some(w)) => w.transcribe(RATE, &samples).text,
             (None, Some(asr), None) => asr.transcribe(RATE, &samples),
-            (None, None, None) => return,
+            (None, None, None) => return emit(&EngineEvent::Nothing { chan }),
         }.trim().to_string();
-        if text.is_empty() { return }
+        if text.is_empty() { return emit(&EngineEvent::Nothing { chan }) }
         let at = self.offset + start as f32 / RATE as f32;
         let speaker = match chan {
             Channel::Mic => {
-                if is_echo(&text, at, &self.heard) { return }
+                if is_echo(&text, at, &self.heard) { return emit(&EngineEvent::Nothing { chan }) }
                 String::new()
             }
             Channel::System => {
@@ -248,9 +248,16 @@ fn run() -> Result<(), String> {
     // Listen first: the models take a few seconds to load, and what is said
     // meanwhile waits in memory instead of being missed.
     let (tx, rx) = mpsc::channel::<Audio>();
+    // "stop" on standard input (or the app going away) ends the listening; what was
+    // heard is still finished.  An empty piece of audio is the signal: capture never sends one.
+    let stop = tx.clone();
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lines() { if line.map_or(true, |l| l.trim() == "stop") { break } }
+        let _ = stop.send((Channel::Mic, Vec::new()));
+    });
     let files = (arg("--mic-wav"), arg("--system-wav"));
     let live = files.0.is_none() && files.1.is_none();
-    let _streams = if live { capture::start(tx, arg("--mic"), arg("--system"))? } else { capture::play_files(tx, files.0, files.1)?; vec![] };
+    let streams = if live { capture::start(tx, arg("--mic"), arg("--system"))? } else { capture::play_files(tx, files.0, files.1)?; vec![] };
     let started = Instant::now();
     let wanted = arg("--model").unwrap_or_default().to_lowercase();
     let mut folders: Vec<PathBuf> = std::fs::read_dir(models).map_err(|e| format!("{}: {e}", models.display()))?.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
@@ -316,14 +323,20 @@ fn run() -> Result<(), String> {
     let flag = |name: &str| std::env::args().any(|a| a == name);
     let mut cleaner = clean::Cleaner::new(!flag("--no-echo-cancelling"), flag("--noise-removal"));
     eprintln!("notetaker-engine: ready after {:.1} s", started.elapsed().as_secs_f32());
-    let drain = |lane: &mut Lane, chan: Channel, engine: &mut Engine| {
+    // Each piece of speech is announced, then answered by a segment or by nothing (spec: Capture, Transcribe, Hush).
+    let drain = |lane: &mut Lane, chan: Channel, engine: &mut Engine| -> usize {
+        let mut pieces = 0;
         while !lane.vad.is_empty() {
             let seg = lane.vad.front();
             lane.vad.pop();
+            emit(&EngineEvent::Heard { chan });
             engine.segment(chan, seg.start.max(0) as usize, seg.samples, lane.fed);
+            pieces += 1;
         }
+        pieces
     };
     for (chan, samples) in rx {
+        if samples.is_empty() { break }
         let samples = match (&mut cleaner, chan) {
             (Some(c), Channel::System) => { c.played(&samples); samples }
             (Some(c), Channel::Mic) => c.microphone(&samples),
@@ -357,8 +370,17 @@ fn run() -> Result<(), String> {
         }
         drain(lane, chan, &mut engine);
     }
-    // Only reached when reading files: finish what is still in the detectors.
-    system.vad.flush(); drain(&mut system, Channel::System, &mut engine);
-    mic.vad.flush(); drain(&mut mic, Channel::Mic, &mut engine);
+    // Asked to stop, or the files ran out: stop listening, and finish what is still in
+    // the detectors - the sentence somebody was in the middle of is part of the meeting.
+    drop(streams);
+    for (lane, chan) in [(&mut system, Channel::System), (&mut mic, Channel::Mic)] {
+        lane.vad.flush();
+        // Speech in progress that turns out too short to be a piece is still answered.
+        if drain(lane, chan, &mut engine) == 0 && lane.talking {
+            emit(&EngineEvent::Heard { chan });
+            emit(&EngineEvent::Nothing { chan });
+        }
+    }
+    emit(&EngineEvent::Done);
     Ok(())
 }

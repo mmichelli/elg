@@ -23,6 +23,14 @@ pub enum EngineEvent {
     Talking { chan: Channel, on: bool, at: f32, #[serde(default)] speaker: String },
     /// How far behind the microphone the transcript is, in seconds.
     Lag { seconds: f32 },
+    /// A piece of speech was heard on `chan` and is being transcribed (spec:
+    /// Capture).  Every one is answered, in order, by one `Segment` or `Nothing`.
+    Heard { chan: Channel },
+    /// The piece of speech heard last on `chan` held no words: noise, or the
+    /// call heard again through the microphone (spec: Hush).
+    Nothing { chan: Channel },
+    /// Asked to stop, the engine has answered everything it heard and is done.
+    Done,
 }
 
 impl EngineEvent {

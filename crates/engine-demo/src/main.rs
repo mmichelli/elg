@@ -18,8 +18,18 @@ fn main() {
         (System, "Speaker 1", "Agreed, the new pricing tiers go live on 21 December."),
         (Mic, "", "I'll update the pricing page copy."),
     ];
+    // "stop" on standard input (or the app going away): finish the line being said, then say so and end.
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let asked = stop.clone();
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lines() { if line.map_or(true, |l| l.trim() == "stop") { break } }
+        asked.store(true, std::sync::atomic::Ordering::SeqCst);
+    });
+    let stopped = || stop.load(std::sync::atomic::Ordering::SeqCst);
+    let done = || { let mut o = std::io::stdout(); let _ = writeln!(o, "{}", serde_json::to_string(&EngineEvent::Done).unwrap()).and_then(|_| o.flush()); std::process::exit(0) };
     let mut out = std::io::stdout();
     for (i, (chan, speaker, text)) in script.iter().enumerate().skip(from) {
+        if stopped() { done() }
         let pause = Duration::from_millis(if fast { 150 } else { 2500 });
         let say = |ev: EngineEvent| { let mut o = std::io::stdout(); let _ = writeln!(o, "{}", serde_json::to_string(&ev).unwrap()).and_then(|_| o.flush()); };
         sleep(pause / 2);
@@ -27,8 +37,10 @@ fn main() {
         say(EngineEvent::Talking { chan: *chan, on: true, at, speaker: if i >= 4 { speaker.to_string() } else { String::new() } });
         sleep(pause / 2);
         say(EngineEvent::Talking { chan: *chan, on: false, at: at + 3.0, speaker: String::new() });
+        say(EngineEvent::Heard { chan: *chan });
         let ev = EngineEvent::Segment { at: 8.0 + i as f32 * 21.0, chan: *chan, speaker: speaker.to_string(), text: text.to_string(), lang: "en".into() };
         if writeln!(out, "{}", serde_json::to_string(&ev).unwrap()).and_then(|_| out.flush()).is_err() { return }
     }
-    loop { sleep(Duration::from_secs(60)) }
+    while !stopped() { sleep(Duration::from_millis(50)) }
+    done()
 }

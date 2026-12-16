@@ -68,6 +68,19 @@ pub struct Meeting {
     /// Ticks held back while the user is on that line: the item and its segment.
     #[serde(default)]
     pub waiting: Vec<(String, usize)>,
+    /// Pieces of speech captured, and how many of them the engine has answered
+    /// with a segment or with nothing (spec: audio, heard).  Saving waits for both to be equal.
+    #[serde(default)]
+    pub captured: usize,
+    #[serde(default)]
+    pub answered: usize,
+    /// Channels whose speech was in progress at the stop: captured then, so the
+    /// engine's report of finishing it is not a new piece.
+    #[serde(default)]
+    pub flushing: Vec<Channel>,
+    /// Who is talking right now, by channel.  Not kept: after a crash nobody is.
+    #[serde(skip)]
+    pub speaking: Vec<Channel>,
 }
 
 /// A notepad line the checker ticked: its index and its new text, so an
@@ -79,7 +92,8 @@ impl Meeting {
     fn idle() -> Self {
         Meeting { phase: Phase::Idle, title: String::new(), date: String::new(), notes: String::new(),
                   loaded_from: vec![], segments: vec![], elapsed: 0.0, voices: BTreeMap::new(), names: BTreeMap::new(), people: vec![],
-                  user_boxes: vec![], ticks: BTreeMap::new(), waiting: vec![] }
+                  user_boxes: vec![], ticks: BTreeMap::new(), waiting: vec![],
+                  captured: 0, answered: 0, flushing: vec![], speaking: vec![] }
     }
     /// Indexes of the first `upto` segments that belong in a summary.
     pub fn summary(&self, upto: usize) -> Vec<usize> {
@@ -153,6 +167,8 @@ impl Store {
         s.persist()?;
         let mut s = s;
         if let Some(path) = std::env::var_os("NOTETAKER_TRACE") { let _ = s.trace_to(Path::new(&path)); }
+        // The engine that was transcribing went down with the app.
+        s.engine_gone()?;
         // Where the vault is, for the programs beside the app that are not told (the assistant's server).
         let _ = crate::write_atomic(&data_dir.join("vault"), vault.to_string_lossy().as_bytes());
         Ok(s)
@@ -244,6 +260,11 @@ impl Store {
         self.meeting.elapsed = self.meeting.elapsed.max(last);
         self.meeting.phase = Phase::Stopped;
         (self.talking, self.pending) = (None, None);
+        // Speech in progress is captured audio: the engine finishes it before the meeting is saved.
+        for chan in [Channel::System, Channel::Mic] {
+            if self.meeting.speaking.contains(&chan) { self.meeting.captured += 1; self.meeting.flushing.push(chan) }
+        }
+        self.meeting.speaking.clear();
         // Nobody is typing any more: ticks that were waiting for the cursor land now.
         self.move_to_line(None)?;
         self.persist()
@@ -388,7 +409,24 @@ impl Store {
         self.doing("segment");
         self.open_meeting()?;
         match ev {
+            EngineEvent::Heard { chan } => {
+                self.doing("heard");
+                // The end of speech that was in progress at the stop was captured then.
+                match self.meeting.flushing.iter().position(|&c| c == chan) {
+                    Some(i) => { self.meeting.flushing.remove(i); }
+                    None => self.meeting.captured += 1,
+                }
+            }
+            EngineEvent::Nothing { .. } => { self.doing("nothing"); self.answer(); }
+            // Everything heard is answered: speech in progress at the stop that never became a piece had no words.
+            EngineEvent::Done => {
+                if self.meeting.flushing.is_empty() { return Ok(()) }
+                self.doing("nothing");
+                self.meeting.answered += self.meeting.flushing.len();
+                self.meeting.flushing.clear();
+            }
             EngineEvent::Segment { at, chan, speaker, text, lang } => {
+                self.answer();
                 // My microphone is me; system audio is somebody else (promise 1).
                 let speaker = match chan {
                     Channel::Mic => ME.to_string(),
@@ -418,6 +456,11 @@ impl Store {
             }
             EngineEvent::Voice { speaker, signature } => { self.meeting.voices.insert(speaker, signature); }
             EngineEvent::Talking { chan, on, at, speaker } => {
+                // Who is talking is part of the record: at the stop, their speech is captured audio.
+                self.doing("talking");
+                self.meeting.speaking.retain(|&c| c != chan);
+                if on && self.meeting.phase == Phase::Recording { self.meeting.speaking.push(chan) }
+                self.record(None);
                 if chan == Channel::System {
                     let since = self.talking.as_ref().map_or(at, |t| t.0);
                     let who = self.meeting.names.get(&speaker).cloned().unwrap_or(speaker);
@@ -427,6 +470,26 @@ impl Store {
             }
             EngineEvent::Lag { .. } => return Ok(()),
         }
+        self.persist()
+    }
+
+    /// The engine answered the oldest piece of speech it was transcribing.  An
+    /// engine that does not say when it hears something is taken to have heard
+    /// each piece just before answering it.
+    fn answer(&mut self) {
+        if self.meeting.answered == self.meeting.captured { self.meeting.captured += 1 }
+        self.meeting.answered += 1;
+    }
+
+    /// The engine is gone without answering everything it heard (it was
+    /// killed, or crashed): that speech is lost.  The meeting can be saved
+    /// without it, and the record says so (the spec has no step that loses
+    /// audio, so a trace with this in it is rejected).
+    pub fn engine_gone(&mut self) -> Result<()> {
+        if self.meeting.answered >= self.meeting.captured { return Ok(()) }
+        self.doing("lost");
+        self.meeting.answered = self.meeting.captured;
+        self.meeting.flushing.clear();
         self.persist()
     }
 
@@ -475,6 +538,7 @@ impl Store {
     pub fn save(&mut self) -> Result<PathBuf> {
         self.doing("save");
         if self.meeting.phase != Phase::Stopped { return Err(Error::WrongPhase("Stop the meeting before saving")) }
+        if self.meeting.answered < self.meeting.captured { return Err(Error::WrongPhase("Still transcribing the end of the meeting")) }
         let dir = self.vault.join(MEETINGS_DIR);
         fs::create_dir_all(&dir)?;
         let title = if self.meeting.title.is_empty() { "Untitled meeting".to_string() } else { self.meeting.title.clone() };
@@ -820,6 +884,70 @@ mod tests {
         assert_eq!(r[4]["notes"][1], serde_json::json!({"w": "pricing", "box": "done", "tick": 1, "yours": false}));
         assert_eq!(r[5]["notes"][2], serde_json::json!({"w": "roadmap", "box": "done", "tick": 0, "yours": true}));
         assert_eq!((r[7]["phase"].clone(), r[7]["notes"].clone()), (serde_json::json!("idle"), serde_json::json!([])));
+        assert_eq!((r[3]["captured"].clone(), r[3]["answered"].clone(), r[3]["talking"].clone()), (serde_json::json!(1), serde_json::json!(1), serde_json::json!([])));
+    }
+
+    fn heard(chan: Channel) -> EngineEvent { EngineEvent::Heard { chan } }
+    fn talking(chan: Channel, on: bool) -> EngineEvent { EngineEvent::Talking { chan, on, at: 1.0, speaker: String::new() } }
+
+    #[test]
+    fn a_meeting_is_saved_only_once_every_piece_of_speech_was_answered() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Sync").unwrap();
+        s.engine_event(heard(Channel::Mic)).unwrap();
+        s.engine_event(seg(Channel::Mic, "", "Pricing stays.")).unwrap();
+        s.engine_event(heard(Channel::System)).unwrap();
+        s.stop().unwrap();
+        assert!(s.save().is_err(), "a piece of speech is still being transcribed");
+        // No words in it after all: noise, or the call heard through the microphone.
+        s.engine_event(EngineEvent::Nothing { chan: Channel::System }).unwrap();
+        assert_eq!((s.meeting.captured, s.meeting.answered), (2, 2));
+        s.save().unwrap();
+    }
+
+    #[test]
+    fn speech_in_progress_at_stop_is_captured_audio() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Sync").unwrap();
+        s.engine_event(talking(Channel::System, true)).unwrap();
+        s.stop().unwrap();
+        assert_eq!(s.meeting.captured, 1);
+        assert!(s.save().is_err());
+        // The engine finishes the sentence: its report of it is that same piece, not a new one.
+        s.engine_event(heard(Channel::System)).unwrap();
+        s.engine_event(seg(Channel::System, "", "...and that is the plan.")).unwrap();
+        assert_eq!((s.meeting.captured, s.meeting.answered), (1, 1));
+        s.save().unwrap();
+    }
+
+    #[test]
+    fn speech_in_progress_that_held_no_piece_is_answered_when_the_engine_is_done() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Sync").unwrap();
+        s.engine_event(talking(Channel::Mic, true)).unwrap();
+        s.stop().unwrap();
+        s.engine_event(EngineEvent::Done).unwrap();
+        assert_eq!((s.meeting.captured, s.meeting.answered), (1, 1));
+        s.save().unwrap();
+    }
+
+    #[test]
+    fn speech_the_engine_never_answered_is_recorded_as_lost() {
+        let (t, d, v) = dirs();
+        let file = t.path().join("trace.jsonl");
+        let mut s = Store::open(&d, &v).unwrap();
+        s.trace_to(&file).unwrap();
+        s.start("Sync").unwrap();
+        s.engine_event(talking(Channel::Mic, true)).unwrap();
+        s.stop().unwrap();
+        s.engine_gone().unwrap();
+        let r = recorded(&file);
+        assert_eq!(r.last().unwrap()["ev"], "lost");
+        assert_eq!((r.last().unwrap()["captured"].clone(), r.last().unwrap()["answered"].clone()), (serde_json::json!(1), serde_json::json!(1)));
+        s.save().unwrap();
     }
 
     #[test]
