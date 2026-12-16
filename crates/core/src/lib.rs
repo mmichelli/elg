@@ -13,6 +13,7 @@ pub mod vault;
 pub mod voices;
 pub mod writer;
 
+pub use checker::{Asked, Checker, Verdict};
 pub use engine::{EngineEvent, Transcriber};
 pub use meeting::{Channel, Error, Kind, Meeting, Phase, SavedMeeting, Segment, Store, Ticked};
 pub use vault::{Hit, VaultIndex};
