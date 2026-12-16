@@ -162,7 +162,7 @@ def check(jar, path, quiet=False):
 
 def main():
     if len(sys.argv) < 3: sys.exit(__doc__)
-    jar = sys.argv[1]
+    jar = os.path.abspath(sys.argv[1])
     if sys.argv[2] == "--selftest":
         d = os.path.join(HERE, "traces"); ok = True
         for name in sorted(os.listdir(d)):
