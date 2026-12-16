@@ -63,7 +63,8 @@ struct ContentView: View {
         } message: { Text(core.message ?? "") }
     }
 
-    var body: some View {
+    /// The window kept in step with the core's notes and title.
+    var synced: some View {
         framed
         .onChange(of: core.state.notes ?? "") { _, _ in adopt() }
         .onChange(of: core.state.notes_from ?? 0) { _, _ in adopt() }
@@ -71,6 +72,10 @@ struct ContentView: View {
         .onChange(of: core.state.title ?? "") { _, new in if new != title && !titleFocused { title = new } }
         // The title is sent when the cursor leaves it, not only on Return.
         .onChange(of: titleFocused) { _, focused in if !focused && open && title != (core.state.title ?? "") { core.send("set_title", ["title": title]) } }
+    }
+
+    var body: some View {
+        synced
         .onChange(of: phase) { old, new in
             // A stop can be undone for a few seconds; then the meeting is saved.
             // A meeting found again after a restart leaves time to press Resume: the call may still be going on.
