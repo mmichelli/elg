@@ -3,17 +3,17 @@
 ; Installs for the current user, no administrator rights needed.
 [Setup]
 AppId={{6B3C7C1E-5A0B-4F4E-9B62-6E2A7B1F0D11}
-AppName=Note Taker
+AppName=Elg
 AppVersion=0.1.0
-AppPublisher=Note Taker
-DefaultDirName={autopf}\Note Taker
-DefaultGroupName=Note Taker
+AppPublisher=Elg
+DefaultDirName={autopf}\Elg
+DefaultGroupName=Elg
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=..\..\target
-OutputBaseFilename=NoteTaker-Setup
-SetupIconFile=..\icons\notetaker.ico
-UninstallDisplayIcon={app}\NoteTaker.exe
+OutputBaseFilename=Elg-Setup
+SetupIconFile=..\icons\elg.ico
+UninstallDisplayIcon={app}\Elg.exe
 Compression=lzma2
 SolidCompression=yes
 ArchitecturesAllowed=x64compatible
@@ -24,11 +24,11 @@ WizardStyle=modern
 Source: "..\..\out\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Note Taker"; Filename: "{app}\NoteTaker.exe"
-Name: "{autodesktop}\Note Taker"; Filename: "{app}\NoteTaker.exe"; Tasks: desktopicon
+Name: "{autoprograms}\Elg"; Filename: "{app}\Elg.exe"
+Name: "{autodesktop}\Elg"; Filename: "{app}\Elg.exe"; Tasks: desktopicon
 
 [Tasks]
 Name: "desktopicon"; Description: "Put a shortcut on the desktop"; Flags: unchecked
 
 [Run]
-Filename: "{app}\NoteTaker.exe"; Description: "Start Note Taker"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Elg.exe"; Description: "Start Elg"; Flags: nowait postinstall skipifsilent

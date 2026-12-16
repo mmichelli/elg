@@ -7,7 +7,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
-namespace NoteTaker;
+namespace Elg;
 
 public sealed class MarkdownBox : RichEditBox
 {

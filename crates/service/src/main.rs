@@ -8,7 +8,7 @@
 //!   -> {"id":1,"cmd":"open","data_dir":"...","vault":"...","engine":"path --flag"}
 //!   <- {"id":1,"ok":true,"state":{...}}
 //!   <- {"event":"changed","state":{...}}            (unasked, after engine output)
-use notetaker_core::{clock, write_atomic, Asked, Checker, EngineEvent, Hit, Kind, Phase, Store, Verdict, VaultIndex};
+use elg_core::{clock, write_atomic, Asked, Checker, EngineEvent, Hit, Kind, Phase, Store, Verdict, VaultIndex};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{io::{BufRead, BufReader, Write}, path::PathBuf, process::{Child, Stdio}, sync::mpsc, thread, time::{Duration, Instant, UNIX_EPOCH}};
@@ -34,7 +34,7 @@ struct Req {
 #[derive(Deserialize)]
 struct Given { title: String, start: i64, end: i64, #[serde(default)] people: Vec<String> }
 
-enum Msg { Line(String), Engine(String), Models(bool), Written(u32, notetaker_core::writer::Progress), Calendar(Vec<notetaker_core::calendar::Event>), Checked(Asked, Verdict), EngineEnded(u32), Tick, Control, Eof }
+enum Msg { Line(String), Engine(String), Models(bool), Written(u32, elg_core::writer::Progress), Calendar(Vec<elg_core::calendar::Event>), Checked(Asked, Verdict), EngineEnded(u32), Tick, Control, Eof }
 
 struct App {
     store: Option<Store>, index: VaultIndex, engine_cmd: String, engine: Option<Child>,
@@ -42,7 +42,7 @@ struct App {
     /// Where the app keeps its data, and whether the speech models are "ready", "missing", "downloading" or "failed".
     data_dir: PathBuf, engine_given: bool, models: &'static str,
     /// The notes being written for a saved meeting, if any.
-    writing: Option<notetaker_core::writer::Job>,
+    writing: Option<elg_core::writer::Job>,
     /// Counts the writing jobs, so a late word from a stopped one is not taken for the current one's.
     job: u32,
     /// Today's meetings from the calendar, and how many ticks ago they were read.
@@ -52,9 +52,9 @@ struct App {
     /// Counts the times the notes changed by something other than typing: a loaded note, a
     /// follow-up, a meeting found again at start.  Only then does an app replace what its editor shows.
     notes_rev: u64,
-    events: Vec<notetaker_core::calendar::Event>, events_age: u32,
+    events: Vec<elg_core::calendar::Event>, events_age: u32,
     /// Today's meetings from the calendar file, and from the system's calendar; `events` is both.
-    from_file: Vec<notetaker_core::calendar::Event>, from_system: Vec<notetaker_core::calendar::Event>,
+    from_file: Vec<elg_core::calendar::Event>, from_system: Vec<elg_core::calendar::Event>,
     /// The checklist checker, while a meeting is being recorded and one is installed.
     checker: Option<Checker>,
     /// The engine was asked to stop and is finishing what it heard: since when, and the
@@ -67,8 +67,8 @@ fn hit(h: &Hit) -> Value {
            "modified": h.modified.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())})
 }
 
-fn event(e: &notetaker_core::calendar::Event) -> Value {
-    json!({"title": e.title, "time": notetaker_core::calendar::times(e), "people": e.people})
+fn event(e: &elg_core::calendar::Event) -> Value {
+    json!({"title": e.title, "time": elg_core::calendar::times(e), "people": e.people})
 }
 
 impl App {
@@ -113,10 +113,10 @@ impl App {
             "title": m.title, "notes": m.notes, "notes_from": self.notes_from, "notes_rev": self.notes_rev, "ticks_made": s.ticks_made(), "loaded_from": m.loaded_from, "elapsed": clock(self.elapsed()),
             "has_engine": !self.engine_cmd.is_empty(),
             "models": if self.models == "downloading" { "downloading" } else if !self.engine_cmd.is_empty() { "ready" } else { self.models },
-            "can_get_models": notetaker_core::engine::fetch_models(&self.data_dir.join("models")).is_some(),
+            "can_get_models": elg_core::engine::fetch_models(&self.data_dir.join("models")).is_some(),
             // True when a download would bring something: speech models, or the one that writes the notes.
-            "missing_models": notetaker_core::engine::fetch_models(&self.data_dir.join("models")).is_some() && self.models != "downloading"
-                && (self.engine_cmd.is_empty() || (notetaker_core::writer::By::load(&self.data_dir).local() && notetaker_core::writer::missing(&self.data_dir.join("models"), &notetaker_core::Transcriber::load(&self.data_dir).languages))),
+            "missing_models": elg_core::engine::fetch_models(&self.data_dir.join("models")).is_some() && self.models != "downloading"
+                && (self.engine_cmd.is_empty() || (elg_core::writer::By::load(&self.data_dir).local() && elg_core::writer::missing(&self.data_dir.join("models"), &elg_core::Transcriber::load(&self.data_dir).languages))),
             "last_remote": s.last_remote().map(|(index, speaker, unnamed)| json!({"index": index, "speaker": speaker, "unnamed": unnamed, "text": s.meeting.segments[index].text})),
             "known_voices": s.known_voices(),
             "people": s.meeting.people,
@@ -124,20 +124,20 @@ impl App {
             "segments": (0..m.segments.len()).map(seg).collect::<Vec<_>>(),
             "summary": {"upto": self.summary_upto, "until": clock(m.segments.get(self.summary_upto.wrapping_sub(1)).map_or(0.0, |s| s.at)),
                         "more": m.segments.len() > self.summary_upto,
-                        "points": notetaker_core::summarize::key_points_upto(m, self.summary_upto).into_iter().map(seg).collect::<Vec<_>>(),
+                        "points": elg_core::summarize::key_points_upto(m, self.summary_upto).into_iter().map(seg).collect::<Vec<_>>(),
                         "decisions": group(Kind::Decision), "actions": group(Kind::Action), "questions": group(Kind::Question)},
             "library": s.library().iter().map(|l| json!({"path": l.path, "title": l.title, "date": l.date, "people": l.people})).collect::<Vec<_>>(),
             "everyone": s.everyone().iter().map(|(name, n)| json!({"name": name, "meetings": n})).collect::<Vec<_>>(),
             "vault": s.vault(), "vault_notes": self.index.len(),
             "calendar": {
-                "now": notetaker_core::calendar::current(&self.events, notetaker_core::calendar::now()).map(event),
-                "next": notetaker_core::calendar::next(&self.events, notetaker_core::calendar::now()).map(event) },
-            "offer_on_call": notetaker_core::Transcriber::load(&self.data_dir).offer_on_call,
-            "can_write": notetaker_core::writer::able(&self.data_dir),
+                "now": elg_core::calendar::current(&self.events, elg_core::calendar::now()).map(event),
+                "next": elg_core::calendar::next(&self.events, elg_core::calendar::now()).map(event) },
+            "offer_on_call": elg_core::Transcriber::load(&self.data_dir).offer_on_call,
+            "can_write": elg_core::writer::able(&self.data_dir),
             // True when the user chose a provider or a command to write the notes: then a meeting does leave the computer.
-            "notes_leave": !notetaker_core::writer::By::load(&self.data_dir).local(),
+            "notes_leave": !elg_core::writer::By::load(&self.data_dir).local(),
             // True when the user chose a service to transcribe: then speech leaves the computer as it is said.
-            "speech_leaves": !notetaker_core::Transcriber::load(&self.data_dir).local(),
+            "speech_leaves": !elg_core::Transcriber::load(&self.data_dir).local(),
             "writing": self.writing.as_ref().map(|j| json!({"path": j.path, "text": j.text})),
         })
     }
@@ -145,13 +145,13 @@ impl App {
     /// Use the engine shipped with the app, once its models are there.
     fn find_engine(&mut self) {
         if self.engine_given { return }
-        self.engine_cmd = notetaker_core::engine::bundled(&self.data_dir.join("models"), &notetaker_core::Transcriber::load(&self.data_dir)).unwrap_or_default();
+        self.engine_cmd = elg_core::engine::bundled(&self.data_dir.join("models"), &elg_core::Transcriber::load(&self.data_dir)).unwrap_or_default();
     }
 
     /// Download the speech models; the app hears about the result as a "changed" event.
     fn get_models(&mut self) -> Result<(), String> {
         if self.models == "downloading" { return Ok(()) }
-        let mut command = notetaker_core::engine::fetch_models(&self.data_dir.join("models")).ok_or("This copy of the app cannot download the speech models")?;
+        let mut command = elg_core::engine::fetch_models(&self.data_dir.join("models")).ok_or("This copy of the app cannot download the speech models")?;
         let mut child = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| format!("Could not start the download: {e}"))?;
         self.models = "downloading";
         let tx = self.tx.clone();
@@ -174,7 +174,7 @@ impl App {
         self.events_age = 0;
         let (tx, dir) = (self.tx.clone(), self.data_dir.clone());
         let known: Vec<String> = self.store.as_ref().map(|s| s.everyone().into_iter().map(|(n, _)| n).collect()).unwrap_or_default();
-        thread::spawn(move || { let _ = tx.send(Msg::Calendar(notetaker_core::calendar::today(&dir, &known))); });
+        thread::spawn(move || { let _ = tx.send(Msg::Calendar(elg_core::calendar::today(&dir, &known))); });
     }
 
     /// Have the notes of a saved meeting written, by the model on this computer or whoever the user chose.
@@ -183,7 +183,7 @@ impl App {
         self.job += 1;
         let job = self.job;
         self.writing = None;
-        self.writing = Some(notetaker_core::writer::Job::start(&self.data_dir, path, move |p| { let _ = tx.send(Msg::Written(job, p)); })?);
+        self.writing = Some(elg_core::writer::Job::start(&self.data_dir, path, move |p| { let _ = tx.send(Msg::Written(job, p)); })?);
         Ok(())
     }
 
@@ -214,9 +214,9 @@ impl App {
     fn start_engine(&mut self) {
         self.stop_engine();
         let tx = self.tx.clone();
-        self.checker = notetaker_core::checker::find().and_then(|c| Checker::start(c, move |a, v| { let _ = tx.send(Msg::Checked(a, v)); }).ok());
+        self.checker = elg_core::checker::find().and_then(|c| Checker::start(c, move |a, v| { let _ = tx.send(Msg::Checked(a, v)); }).ok());
         let done = self.store.as_ref().map_or(0, |s| s.meeting.segments.len());
-        let Some(mut command) = notetaker_core::engine::command(&self.engine_cmd, done, self.elapsed()) else { return };
+        let Some(mut command) = elg_core::engine::command(&self.engine_cmd, done, self.elapsed()) else { return };
         if let Ok(mut child) = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
             self.engines += 1;
             self.engine_in = child.stdin.take();
@@ -232,7 +232,7 @@ impl App {
     }
 
     fn handle(&mut self, r: Req) -> Result<Value, String> {
-        let e = |x: notetaker_core::Error| x.to_string();
+        let e = |x: elg_core::Error| x.to_string();
         let io = |x: std::io::Error| x.to_string();
         if r.cmd == "open" {
             let store = Store::open(&PathBuf::from(&r.data_dir), &PathBuf::from(&r.vault)).map_err(e)?;
@@ -252,30 +252,30 @@ impl App {
             return Ok(Value::Null);
         }
         if r.cmd == "calendar_events" {
-            self.from_system = r.events.iter().filter_map(|e| notetaker_core::calendar::given(&e.title, e.start, e.end, &e.people)).collect();
+            self.from_system = r.events.iter().filter_map(|e| elg_core::calendar::given(&e.title, e.start, e.end, &e.people)).collect();
             self.join_calendars();
             return Ok(Value::Null);
         }
         if r.cmd == "stop_writing" { self.writing = None; return Ok(Value::Null) }
         if r.cmd == "get_models" { self.get_models()?; return Ok(Value::Null) }
         if r.cmd == "settings" {
-            return Ok(json!({"transcriber": notetaker_core::Transcriber::load(&self.data_dir), "inputs": notetaker_core::engine::inputs(),
+            return Ok(json!({"transcriber": elg_core::Transcriber::load(&self.data_dir), "inputs": elg_core::engine::inputs(),
                 // Who writes the notes.  The key itself is never sent back, only whether one is kept.
-                "has_speech_key": notetaker_core::engine::has_speech_key(&self.data_dir),
-                "writer": notetaker_core::writer::By::load(&self.data_dir), "has_key": !notetaker_core::writer::key(&self.data_dir).is_empty()}));
+                "has_speech_key": elg_core::engine::has_speech_key(&self.data_dir),
+                "writer": elg_core::writer::By::load(&self.data_dir), "has_key": !elg_core::writer::key(&self.data_dir).is_empty()}));
         }
         if r.cmd == "set_writer" {
-            let by: notetaker_core::writer::By = serde_json::from_str(&r.text).map_err(|e| format!("Bad settings: {e}"))?;
+            let by: elg_core::writer::By = serde_json::from_str(&r.text).map_err(|e| format!("Bad settings: {e}"))?;
             by.save(&self.data_dir).map_err(io)?;
             // No key in the request leaves the kept one alone; an empty one forgets it.
-            if let Some(key) = &r.key { notetaker_core::writer::set_key(&self.data_dir, key).map_err(io)? }
-            return Ok(json!({"has_key": !notetaker_core::writer::key(&self.data_dir).is_empty()}));
+            if let Some(key) = &r.key { elg_core::writer::set_key(&self.data_dir, key).map_err(io)? }
+            return Ok(json!({"has_key": !elg_core::writer::key(&self.data_dir).is_empty()}));
         }
         if r.cmd == "set_settings" {
-            let t: notetaker_core::Transcriber = serde_json::from_str(&r.text).map_err(|e| format!("Bad settings: {e}"))?;
+            let t: elg_core::Transcriber = serde_json::from_str(&r.text).map_err(|e| format!("Bad settings: {e}"))?;
             t.save(&self.data_dir).map_err(io)?;
             // The transcription service's key, when one was typed; it is kept apart and never sent back.
-            if let Some(key) = &r.key { notetaker_core::engine::set_speech_key(&self.data_dir, key).map_err(io)? }
+            if let Some(key) = &r.key { elg_core::engine::set_speech_key(&self.data_dir, key).map_err(io)? }
             self.find_engine();
             self.read_calendar();
             return Ok(Value::Null);
@@ -290,7 +290,7 @@ impl App {
             "state" => {}
             "start" => {
                 // A meeting started without a title of its own is the one the calendar says is on.
-                match notetaker_core::calendar::current(&self.events, notetaker_core::calendar::now()) {
+                match elg_core::calendar::current(&self.events, elg_core::calendar::now()) {
                     Some(ev) if r.title.is_empty() || r.title == "Untitled meeting" => s.start_event(&ev.title, &ev.people).map_err(e)?,
                     _ => s.start(&r.title).map_err(e)?,
                 } self.base = 0.0; self.since = Some(Instant::now()); self.summary_upto = 0; self.start_engine() }
@@ -301,7 +301,7 @@ impl App {
                 // Counted even when it changes nothing, so the app knows this one has been seen.  A key
                 // pressed just as the meeting was saved has nowhere to go and is no error.
                 self.notes_from = r.id;
-                if s.meeting.phase != notetaker_core::Phase::Idle {
+                if s.meeting.phase != elg_core::Phase::Idle {
                     let seen = r.seen_ticks.unwrap_or(s.ticks_made());
                     s.set_notes_seen(&text, seen).map_err(e)?;
                     let landed = !s.set_editing_line(r.line).map_err(e)?.is_empty();
@@ -313,7 +313,7 @@ impl App {
                 // Ctrl/Cmd+Enter: the core ticks or unticks that line as the user's own; the app takes the notes back.
                 let lines: Vec<&str> = s.meeting.notes.split('\n').collect();
                 let Some(old) = lines.get(r.index) else { return Err("That line does not exist".into()) };
-                let new = notetaker_core::checklist::toggle_line(old.trim_end_matches('\r'));
+                let new = elg_core::checklist::toggle_line(old.trim_end_matches('\r'));
                 let text = lines.iter().enumerate().map(|(i, l)| if i == r.index { new.as_str() } else { l }).collect::<Vec<_>>().join("\n");
                 s.set_notes(&text).map_err(e)?;
                 self.notes_rev += 1;
@@ -339,13 +339,13 @@ impl App {
                 let path = PathBuf::from(&r.path);
                 let text = std::fs::read_to_string(&path).map_err(io)?;
                 // The path may be the transcript itself: then "note" says where its meeting is.
-                let of = notetaker_core::meeting::note_of(&path);
+                let of = elg_core::meeting::note_of(&path);
                 let note = of.clone().unwrap_or_else(|| path.clone());
-                let transcript = notetaker_core::meeting::transcript_path(&note);
-                let whole = notetaker_core::meeting::whole(&note).unwrap_or_else(|_| text.clone());
+                let transcript = elg_core::meeting::transcript_path(&note);
+                let whole = elg_core::meeting::whole(&note).unwrap_or_else(|_| text.clone());
                 extra = json!({
                     "text": text,
-                    "speakers": notetaker_core::meeting::speakers_in(&whole),
+                    "speakers": elg_core::meeting::speakers_in(&whole),
                     "note": of.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
                     "transcript": if transcript.exists() { transcript.to_string_lossy().into_owned() } else { String::new() },
                 })
@@ -411,10 +411,10 @@ fn main() {
                 send(json!({"event": "changed", "state": app.state()}));
             }
             Msg::Written(job, _) if job != app.job => {}
-            Msg::Written(_, notetaker_core::writer::Progress::More(piece)) => {
+            Msg::Written(_, elg_core::writer::Progress::More(piece)) => {
                 if let Some(j) = app.writing.as_mut() { j.text.push_str(&piece); send(json!({"event": "changed", "state": app.state()})) }
             }
-            Msg::Written(_, notetaker_core::writer::Progress::Done(_)) => {
+            Msg::Written(_, elg_core::writer::Progress::Done(_)) => {
                 if let Some(j) = app.writing.take() {
                     let path = j.path.clone();
                     let done = j.finish();
@@ -444,7 +444,7 @@ fn main() {
             }
             // A program beside the app (the assistant's server) asked for a meeting to be started or stopped.
             Msg::Control => {
-                let Some(asked) = (if app.store.is_some() { notetaker_core::control::take(&app.data_dir) } else { None }) else { continue };
+                let Some(asked) = (if app.store.is_some() { elg_core::control::take(&app.data_dir) } else { None }) else { continue };
                 let phase = app.store.as_ref().map(|s| s.meeting.phase);
                 let run = |app: &mut App, cmd: &str, title: &str| serde_json::from_value::<Req>(json!({"cmd": cmd, "title": title})).map_err(|e| e.to_string()).and_then(|r| app.handle(r));
                 let how = match (asked.cmd.as_str(), phase) {
@@ -460,7 +460,7 @@ fn main() {
                     ("stop", _) => Err("No meeting is being recorded.".into()),
                     _ => Err("Only start and stop can be asked for.".into()),
                 };
-                notetaker_core::control::answer(&app.data_dir, asked.id, &how);
+                elg_core::control::answer(&app.data_dir, asked.id, &how);
                 send(json!({"event": "changed", "state": app.state()}));
             }
             Msg::Eof => break,
@@ -505,8 +505,8 @@ mod tests {
         app.handle(req(json!({"id": 3, "cmd": "set_notes", "text": "- [ ] pricing\n", "line": 0}))).unwrap();
         assert!(app.on_engine(r#"{"event":"segment","at":1.0,"chan":"system","speaker":"","text":"Pricing stays."}"#));
         let rev = app.state()["notes_rev"].as_u64().unwrap();
-        let asked = notetaker_core::Asked { seg: 0, turn: "Pricing stays.".into(), items: vec!["pricing".into()] };
-        let verdict = notetaker_core::Verdict { settled: vec![0], kind: None };
+        let asked = elg_core::Asked { seg: 0, turn: "Pricing stays.".into(), items: vec!["pricing".into()] };
+        let verdict = elg_core::Verdict { settled: vec![0], kind: None };
         // The user is on that line: nothing yet.
         assert!(!app.on_checked(asked, verdict));
         assert_eq!(app.state()["notes"], "- [ ] pricing\n");
@@ -539,9 +539,9 @@ mod tests {
         assert!(app.state()["notes_rev"].as_u64().unwrap() > rev);
         // Ticked by hand, so the checker leaves it alone.
         assert!(app.on_engine(r#"{"event":"segment","at":1.0,"chan":"system","speaker":"","text":"Roadmap."}"#));
-        let asked = notetaker_core::Asked { seg: 0, turn: "Roadmap.".into(), items: vec!["roadmap".into()] };
+        let asked = elg_core::Asked { seg: 0, turn: "Roadmap.".into(), items: vec!["roadmap".into()] };
         app.handle(req(json!({"id": 6, "cmd": "toggle_line", "index": 2}))).unwrap();
-        assert!(!app.on_checked(asked, notetaker_core::Verdict { settled: vec![0], kind: None }));
+        assert!(!app.on_checked(asked, elg_core::Verdict { settled: vec![0], kind: None }));
         assert_eq!(app.state()["notes"], "Agenda\n- [ ] pricing\n- [ ] roadmap\n");
     }
 }

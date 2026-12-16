@@ -7,7 +7,7 @@ using Microsoft.UI.Xaml.Media;
 using Windows.System;
 using Windows.UI.Text;
 
-namespace NoteTaker;
+namespace Elg;
 
 /// One window: a list of meetings that stays closed until asked for, and
 /// the notepad, summary or saved meeting beside it.
@@ -83,7 +83,7 @@ public sealed partial class MainWindow : Window
     private readonly InfoBar trouble = new() { IsOpen = false, IsClosable = true, Severity = InfoBarSeverity.Warning };
     private readonly StackPanel bars = new() { Spacing = 6 };
     private bool askedEnded;   // once in a meeting is enough
-    private static readonly string Rescue = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NoteTaker", "unsaved-notes.md");
+    private static readonly string Rescue = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Elg", "unsaved-notes.md");
 
     /// Tell the core what the notes are now.  If the core has stopped, keep them in a file instead.
     private void PushNotes()
@@ -93,14 +93,14 @@ public sealed partial class MainWindow : Window
         try { Directory.CreateDirectory(Path.GetDirectoryName(Rescue)!); File.WriteAllText(Rescue, notes.Text.Replace("\r\n", "\n").Replace("\r", "\n")); }
         catch (IOException) { }
     }
-    private static string ConfigPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NoteTaker", "config.json");
+    private static string ConfigPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Elg", "config.json");
 
     public MainWindow()
     {
         InitializeComponent();
         SystemBackdrop = new MicaBackdrop();
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1200, 820));
-        var icon = Path.Combine(AppContext.BaseDirectory, "notetaker.ico");
+        var icon = Path.Combine(AppContext.BaseDirectory, "elg.ico");
         if (File.Exists(icon)) AppWindow.SetIcon(icon);
         core = new Core(DispatcherQueue);
         core.Changed += Render;
@@ -135,7 +135,7 @@ public sealed partial class MainWindow : Window
         var drag = new Grid { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
         var caption = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
         if (File.Exists(icon)) caption.Children.Add(new Image { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(icon)), Width = 16, Height = 16 });
-        caption.Children.Add(new TextBlock { Text = "Note Taker", FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+        caption.Children.Add(new TextBlock { Text = "Elg", FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
         drag.Children.Add(caption);
         drag.Children.Add(status);
         Grid.SetColumn(drag, 1); bar.Children.Add(drag);
@@ -213,8 +213,8 @@ public sealed partial class MainWindow : Window
 
         clock.Tick += (_, _) =>
         {
-            // For screenshots in CI: NOTETAKER_SHOW=home|meeting|transcript|summary|saved walks to one screen.
-            if (core.Phase != "none" && Environment.GetEnvironmentVariable("NOTETAKER_SHOW") is { } want)
+            // For screenshots in CI: ELG_SHOW=home|meeting|transcript|summary|saved walks to one screen.
+            if (core.Phase != "none" && Environment.GetEnvironmentVariable("ELG_SHOW") is { } want)
             {
                 demo++;
                 if (demo == 1 && want == "saved" && core.State["library"]?.AsArray().FirstOrDefault() is { } m) OpenSaved(m["path"]!.GetValue<string>());
@@ -244,8 +244,8 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception) { /* no notifications on this system; the offer still shows in the window */ }
 
-        if (!core.Running) Root.Loaded += (_, _) => _ = Tell("The app's core (notetaker-service.exe) could not be started.");
-        var vault = Environment.GetEnvironmentVariable("NOTETAKER_VAULT") ?? ReadConfig("vault");
+        if (!core.Running) Root.Loaded += (_, _) => _ = Tell("The app's core (elg-service.exe) could not be started.");
+        var vault = Environment.GetEnvironmentVariable("ELG_VAULT") ?? ReadConfig("vault");
         if (!string.IsNullOrEmpty(vault) && Directory.Exists(vault)) OpenVault(vault);
         Render();
     }
@@ -269,7 +269,7 @@ public sealed partial class MainWindow : Window
                     using var key = parent.OpenSubKey(name);
                     if (key?.GetValue("LastUsedTimeStop") is not long stop || stop != 0 || key.GetValue("LastUsedTimeStart") is not long start || start == 0) continue;
                     var app = paths ? Path.GetFileNameWithoutExtension(name.Replace('#', '\\')) : name.Split('_')[0].Split('.').Last();
-                    if (app.Contains("notetaker", StringComparison.OrdinalIgnoreCase) || app.Length == 0) continue;
+                    if (app.Contains("elg", StringComparison.OrdinalIgnoreCase) || app.Length == 0) continue;
                     return char.ToUpperInvariant(app[0]) + app[1..];
                 }
                 return null;
@@ -347,8 +347,8 @@ public sealed partial class MainWindow : Window
     // ---------- actions ----------
     private void OpenVault(string vault)
     {
-        var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NoteTaker", "data");
-        var engine = Environment.GetEnvironmentVariable("NOTETAKER_ENGINE") ?? ReadConfig("engine") ?? "";
+        var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Elg", "data");
+        var engine = Environment.GetEnvironmentVariable("ELG_ENGINE") ?? ReadConfig("engine") ?? "";
         core.Send("open", new JsonObject { ["data_dir"] = data, ["vault"] = vault, ["engine"] = engine }, reply =>
         {
             if (reply["ok"]?.GetValue<bool>() != true) return;
@@ -1065,7 +1065,7 @@ public sealed partial class MainWindow : Window
             trouble.IsOpen = true;
             return;
         }
-        try { await new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Note Taker", Content = message, CloseButtonText = "OK" }.ShowAsync(); }
+        try { await new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Elg", Content = message, CloseButtonText = "OK" }.ShowAsync(); }
         catch (Exception) { /* another dialog is already open */ }
     }
 
@@ -1150,7 +1150,7 @@ public sealed partial class MainWindow : Window
     }
 
     // ---------- the lookup key, from any app ----------
-    // Ctrl+Shift+Space brings Note Taker forward with the vault window open.
+    // Ctrl+Shift+Space brings Elg forward with the vault window open.
     private delegate IntPtr SubclassProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data);
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint modifiers, uint key);
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);

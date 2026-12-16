@@ -3,8 +3,8 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
-    <RootNamespace>NoteTaker</RootNamespace>
-    <AssemblyName>NoteTaker</AssemblyName>
+    <RootNamespace>Elg</RootNamespace>
+    <AssemblyName>Elg</AssemblyName>
     <Platforms>x64</Platforms>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <UseWinUI>true</UseWinUI>
@@ -15,10 +15,10 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
-    <ApplicationIcon>..\..\packaging\icons\notetaker.ico</ApplicationIcon>
+    <ApplicationIcon>..\..\packaging\icons\elg.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
-    <Content Include="..\..\packaging\icons\notetaker.ico" Link="notetaker.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\packaging\icons\elg.ico" Link="elg.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001" />

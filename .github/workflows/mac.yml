@@ -16,20 +16,20 @@ jobs:
           java-version: 21
       - name: Check a real run against the spec
         run: |
-          APP="$PWD/target/Note Taker.app/Contents/MacOS"
-          spec/ci-trace.sh "$APP/notetaker-service" "$APP/notetaker-engine-demo" target/release/notetaker-checker-demo mac-trace
+          APP="$PWD/target/Elg.app/Contents/MacOS"
+          spec/ci-trace.sh "$APP/elg-service" "$APP/elg-engine-demo" target/release/elg-checker-demo mac-trace
       - name: Smoke test and screenshots
         run: |
-          APP="$PWD/target/Note Taker.app/Contents/MacOS"
-          DATA="$HOME/Library/Application Support/NoteTaker"
-          scripts/ci-seed.sh "$APP/notetaker-service" "$APP/notetaker-engine-demo" "$DATA" /tmp/vault saved
-          defaults write com.github.mmichelli.NoteTaker vault /tmp/vault
+          APP="$PWD/target/Elg.app/Contents/MacOS"
+          DATA="$HOME/Library/Application Support/Elg"
+          scripts/ci-seed.sh "$APP/elg-service" "$APP/elg-engine-demo" "$DATA" /tmp/vault saved
+          defaults write com.github.mmichelli.Elg vault /tmp/vault
           for screen in home meeting transcript summary saved settings; do
-            NOTETAKER_SHOW=$screen NOTETAKER_ENGINE="$APP/notetaker-engine-demo"$'\t'"--fast" "$APP/NoteTaker" &
+            ELG_SHOW=$screen ELG_ENGINE="$APP/elg-engine-demo"$'\t'"--fast" "$APP/Elg" &
             sleep 12
-            pgrep NoteTaker
+            pgrep Elg
             screencapture -x "mac-$screen.png" || true
-            pkill NoteTaker || true
+            pkill Elg || true
             sleep 2
             rm -f "$DATA/current.json"
             if [ -f "mac-$screen.png" ]; then
@@ -37,18 +37,18 @@ jobs:
               echo "SHOT-BEGIN mac-$screen"; base64 -b 76 -i "mac-$screen.jpg"; echo "SHOT-END"
             fi
           done
-          "$APP/notetaker-engine" --devices
+          "$APP/elg-engine" --devices
       - uses: actions/upload-artifact@v4
         with:
-          name: notetaker-mac
+          name: elg-mac
           path: |
-            target/NoteTaker.dmg
+            target/Elg.dmg
             mac-*.png
             mac-trace.jsonl
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: target/NoteTaker.dmg
+          files: target/Elg.dmg
 permissions:
   contents: write

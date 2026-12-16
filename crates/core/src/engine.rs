@@ -56,7 +56,7 @@ pub fn command(configured: &str, done: usize, at: f32) -> Option<std::process::C
 /// the program sits next to the app, and the speech models are installed.
 pub fn bundled(models: &std::path::Path, how: &Transcriber) -> Option<String> {
     let exe = std::env::current_exe().ok()?;
-    let engine = exe.parent()?.join(if cfg!(windows) { "notetaker-engine.exe" } else { "notetaker-engine" });
+    let engine = exe.parent()?.join(if cfg!(windows) { "elg-engine.exe" } else { "elg-engine" });
     let has_models = std::fs::read_dir(models).ok()?.flatten().any(|e| e.path().join("tokens.txt").exists());
     // With a service transcribing, only the two small models that find speech and tell voices apart are needed.
     let service = models.parent().and_then(|data| how.service_args(data));
@@ -100,9 +100,9 @@ pub fn set_speech_key(data: &std::path::Path, key: &str) -> std::io::Result<()> 
 pub fn fetch_models(models: &std::path::Path) -> Option<std::process::Command> {
     let exe = std::env::current_exe().ok()?;
     let dir = exe.parent()?;
-    if !dir.join(if cfg!(windows) { "notetaker-engine.exe" } else { "notetaker-engine" }).exists() { return None }
+    if !dir.join(if cfg!(windows) { "elg-engine.exe" } else { "elg-engine" }).exists() { return None }
     let script = if cfg!(windows) { "get-models.ps1" } else { "get-models.sh" };
-    let found = [dir.join(script), dir.join("../Resources").join(script), dir.join("../share/notetaker").join(script)].into_iter().find(|p| p.exists())?;
+    let found = [dir.join(script), dir.join("../Resources").join(script), dir.join("../share/elg").join(script)].into_iter().find(|p| p.exists())?;
     let mut c = if cfg!(windows) {
         let mut c = std::process::Command::new("powershell");
         c.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]);
@@ -119,7 +119,7 @@ pub fn fetch_models(models: &std::path::Path) -> Option<std::process::Command> {
 /// The microphones and other audio inputs the engine can listen to, by
 /// name.  Empty when the engine is not installed next to the app.
 pub fn inputs() -> Vec<String> {
-    let Some(engine) = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join(if cfg!(windows) { "notetaker-engine.exe" } else { "notetaker-engine" }))) else { return vec![] };
+    let Some(engine) = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join(if cfg!(windows) { "elg-engine.exe" } else { "elg-engine" }))) else { return vec![] };
     let Ok(out) = std::process::Command::new(engine).arg("--devices").stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output() else { return vec![] };
     let mut names: Vec<String> = String::from_utf8_lossy(&out.stdout).lines().filter_map(|l| l.strip_prefix("input")).map(|n| n.trim().to_string())
         .filter(|n| !n.is_empty() && !n.to_lowercase().starts_with("monitor of")).collect();

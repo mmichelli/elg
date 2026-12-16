@@ -9,31 +9,31 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - run: cargo build --release -p notetaker-service -p notetaker-engine -p notetaker-engine-demo -p notetaker-mcp
+      - run: cargo build --release -p elg-service -p elg-engine -p elg-engine-demo -p elg-mcp
       - run: bash scripts/build-writer.sh
-      - run: dotnet publish apps/windows/NoteTaker.csproj -c Release -p:Platform=x64 -o out
-      - run: copy target\release\notetaker-service.exe out\ && copy target\release\notetaker-engine-demo.exe out\ && copy target\release\notetaker-engine.exe out\ && copy target\release\notetaker-writer.exe out\ && copy target\release\notetaker-mcp.exe out\ && copy target\release\*.dll out\ && copy scripts\get-models.ps1 out\
+      - run: dotnet publish apps/windows/Elg.csproj -c Release -p:Platform=x64 -o out
+      - run: copy target\release\elg-service.exe out\ && copy target\release\elg-engine-demo.exe out\ && copy target\release\elg-engine.exe out\ && copy target\release\elg-writer.exe out\ && copy target\release\elg-mcp.exe out\ && copy target\release\*.dll out\ && copy scripts\get-models.ps1 out\
         shell: cmd
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
       - name: Check a real run against the spec
-        run: bash spec/ci-trace.sh out/notetaker-service.exe "$PWD/out/notetaker-engine-demo.exe" target/release/notetaker-checker-demo.exe win-trace
+        run: bash spec/ci-trace.sh out/elg-service.exe "$PWD/out/elg-engine-demo.exe" target/release/elg-checker-demo.exe win-trace
       - name: Smoke test and screenshots
         shell: pwsh
         run: |
-          $vault = "C:\vault"; $data = "$env:LOCALAPPDATA\NoteTaker\data"
-          bash scripts/ci-seed.sh out/notetaker-service.exe "$PWD\out\notetaker-engine-demo.exe" $data $vault saved
-          $env:NOTETAKER_VAULT = $vault
-          $env:NOTETAKER_ENGINE = "$PWD\out\notetaker-engine-demo.exe`t--fast"
+          $vault = "C:\vault"; $data = "$env:LOCALAPPDATA\Elg\data"
+          bash scripts/ci-seed.sh out/elg-service.exe "$PWD\out\elg-engine-demo.exe" $data $vault saved
+          $env:ELG_VAULT = $vault
+          $env:ELG_ENGINE = "$PWD\out\elg-engine-demo.exe`t--fast"
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           foreach ($screen in "home", "meeting", "transcript", "summary", "saved", "settings") {
-            $env:NOTETAKER_SHOW = $screen
-            $p = Start-Process -FilePath out\NoteTaker.exe -PassThru
+            $env:ELG_SHOW = $screen
+            $p = Start-Process -FilePath out\Elg.exe -PassThru
             Start-Sleep -Seconds 14
-            if ($p.HasExited) { Get-Content "$env:LOCALAPPDATA\NoteTaker\crash.txt" -ErrorAction SilentlyContinue; Get-WinEvent -FilterHashtable @{LogName="Application"; Level=2} -MaxEvents 3 -ErrorAction SilentlyContinue | Format-List TimeCreated, Message; throw "NoteTaker exited with code $($p.ExitCode)" }
-            if (Test-Path "$env:LOCALAPPDATA\NoteTaker\crash.txt") { Get-Content "$env:LOCALAPPDATA\NoteTaker\crash.txt"; throw "NoteTaker reported an error on $screen" }
+            if ($p.HasExited) { Get-Content "$env:LOCALAPPDATA\Elg\crash.txt" -ErrorAction SilentlyContinue; Get-WinEvent -FilterHashtable @{LogName="Application"; Level=2} -MaxEvents 3 -ErrorAction SilentlyContinue | Format-List TimeCreated, Message; throw "Elg exited with code $($p.ExitCode)" }
+            if (Test-Path "$env:LOCALAPPDATA\Elg\crash.txt") { Get-Content "$env:LOCALAPPDATA\Elg\crash.txt"; throw "Elg reported an error on $screen" }
             try {
               $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
               $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
@@ -48,7 +48,7 @@ jobs:
             Start-Sleep -Seconds 2
             Remove-Item "$data\current.json" -ErrorAction SilentlyContinue
           }
-          out\notetaker-engine.exe --devices
+          out\elg-engine.exe --devices
       - name: Installer
         shell: pwsh
         run: |
@@ -56,15 +56,15 @@ jobs:
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\windows\installer.iss
       - uses: actions/upload-artifact@v4
         with:
-          name: notetaker-windows-x64
+          name: elg-windows-x64
           path: |
-            target/NoteTaker-Setup.exe
+            target/Elg-Setup.exe
             win-*.jpg
             win-trace.jsonl
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: target/NoteTaker-Setup.exe
+          files: target/Elg-Setup.exe
 permissions:
   contents: write

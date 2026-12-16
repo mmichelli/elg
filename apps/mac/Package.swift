@@ -2,7 +2,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "NoteTaker",
+    name: "Elg",
     platforms: [.macOS(.v14)],
-    targets: [.executableTarget(name: "NoteTaker", path: "Sources/NoteTaker")]
+    targets: [.executableTarget(name: "Elg", path: "Sources/Elg")]
 )

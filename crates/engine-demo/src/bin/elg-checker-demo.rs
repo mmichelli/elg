@@ -1,6 +1,6 @@
 //! A pretend checklist checker for trying the app and for tests: an item is
 //! settled by a turn that has every one of the item's words in it.  Point the
-//! app at it with NOTETAKER_CHECKER=/path/to/notetaker-checker-demo.
+//! app at it with ELG_CHECKER=/path/to/elg-checker-demo.
 use std::io::{BufRead, Write};
 
 fn main() {

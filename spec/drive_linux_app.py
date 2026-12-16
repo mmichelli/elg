@@ -4,9 +4,9 @@ check the record with spec/trace.py.
 
     dbus-run-session -- spec/drive_linux_app.py APP DEMO_ENGINE DEMO_CHECKER TRACE_FILE
 
-APP is the notetaker binary.  It runs on GTK's Broadway backend (needs
+APP is the elg binary.  It runs on GTK's Broadway backend (needs
 gtk4-broadwayd), in folders of its own.  The meeting is started and stopped
-the way an assistant does it (notetaker-mcp's request file); the stop comes
+the way an assistant does it (elg-mcp's request file); the stop comes
 while somebody is in the middle of a sentence, and the app saves by itself
 after its countdown.  Fails if that sentence is not in the saved meeting.
 """
@@ -15,11 +15,11 @@ import json, os, subprocess, sys, tempfile, time
 app, engine, checker, trace = sys.argv[1:5]
 work = tempfile.mkdtemp()
 env = dict(os.environ, XDG_DATA_HOME=f"{work}/data", XDG_CONFIG_HOME=f"{work}/config",
-           NOTETAKER_VAULT=f"{work}/vault", NOTETAKER_ENGINE=engine, NOTETAKER_CHECKER=checker,
-           NOTETAKER_TRACE=os.path.abspath(trace), GDK_BACKEND="broadway", BROADWAY_DISPLAY=":7")
-for d in ("data/notetaker", "config", "vault"): os.makedirs(f"{work}/{d}", exist_ok=True)
+           ELG_VAULT=f"{work}/vault", ELG_ENGINE=engine, ELG_CHECKER=checker,
+           ELG_TRACE=os.path.abspath(trace), GDK_BACKEND="broadway", BROADWAY_DISPLAY=":7")
+for d in ("data/elg", "config", "vault"): os.makedirs(f"{work}/{d}", exist_ok=True)
 if os.path.exists(trace): os.remove(trace)
-data = f"{work}/data/notetaker"
+data = f"{work}/data/elg"
 display = subprocess.Popen(["gtk4-broadwayd", ":7"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(1)
 p = subprocess.Popen([app], env=env, stdout=subprocess.DEVNULL, stderr=open(f"{work}/app.log", "w"))

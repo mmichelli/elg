@@ -3,10 +3,24 @@ import SwiftUI
 enum Screen: Hashable { case meeting, summary, saved(String) }
 
 @main
-struct NoteTakerApp: App {
+struct ElgApp: App {
     @StateObject private var core = Core()
+    init() { ElgApp.moveFromOldName() }
+
+    /// The app was called Note Taker before it was Elg: its folder and its
+    /// settings move over, once.  Nothing under the new name is overwritten.
+    static func moveFromOldName() {
+        let fm = FileManager.default
+        let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let old = support.appendingPathComponent("NoteTaker"), new = support.appendingPathComponent("Elg")
+        if !fm.fileExists(atPath: new.path) && fm.fileExists(atPath: old.path) { try? fm.moveItem(at: old, to: new) }
+        let d = UserDefaults.standard
+        if d.object(forKey: "vault") == nil, let was = d.persistentDomain(forName: "com.github.mmichelli.NoteTaker") {
+            for (key, value) in was { d.set(value, forKey: key) }
+        }
+    }
     var body: some Scene {
-        WindowGroup("Note Taker") {
+        WindowGroup("Elg") {
             ContentView().environmentObject(core).frame(minWidth: 560, minHeight: 420)
         }
         .defaultSize(width: 1100, height: 760)
@@ -61,7 +75,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: $settings) { SettingsView() }
         // Never a dialog over an open meeting: it would take the keyboard from the notes.
-        .alert("Note Taker", isPresented: Binding(get: { core.message != nil && !open }, set: { if !$0 { core.message = nil } })) {
+        .alert("Elg", isPresented: Binding(get: { core.message != nil && !open }, set: { if !$0 { core.message = nil } })) {
             Button("OK") { core.message = nil }
         } message: { Text(core.message ?? "") }
     }
@@ -94,8 +108,8 @@ struct ContentView: View {
             GlobalHotKey.register()
         }
         .onReceive(clock) { _ in
-            // For screenshots in CI: NOTETAKER_SHOW=home|meeting|transcript|summary|saved walks to one screen.
-            if phase != "none", let want = ProcessInfo.processInfo.environment["NOTETAKER_SHOW"] {
+            // For screenshots in CI: ELG_SHOW=home|meeting|transcript|summary|saved walks to one screen.
+            if phase != "none", let want = ProcessInfo.processInfo.environment["ELG_SHOW"] {
                 demo += 1
                 if demo == 1 {
                     if want == "saved", let m = core.state.library?.first { screen = .saved(m.path) }

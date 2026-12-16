@@ -89,7 +89,7 @@ meetings like on any other note.
 
 ## When your assistant runs your day
 
-`notetaker-mcp` is a Model Context Protocol server that comes with the app.
+`elg-mcp` is a Model Context Protocol server that comes with the app.
 Hook it up to Claude, or any assistant that speaks MCP, and you can ask it to
 start or stop a meeting, find meetings by person or title, read the notes and
 transcript, search the vault, or name a speaker.
@@ -146,21 +146,20 @@ Every push builds an installer for each platform (GitHub Actions, the
 "Artifacts" of each run). Pushing a `v*` tag attaches them to a release.
 
 - **Arch Linux:** `cd packaging/arch && makepkg -si`
-- **Other Linux:** unpack `notetaker-linux-x86_64.tar.gz` and run
+- **Other Linux:** unpack `elg-linux-x86_64.tar.gz` and run
   `./install.sh` (installs for your user, no root; needs GTK 4 and
   libadwaita). The Linux app follows your GTK, libadwaita or Omarchy theme.
-- **Mac:** open `NoteTaker.dmg` and drag the app to Applications. The app is
+- **Mac:** open `Elg.dmg` and drag the app to Applications. The app is
   not signed with an Apple developer certificate, so the first time,
   right-click it and choose Open. macOS 14.6 or later. It asks once for the
   microphone and once to record what the computer plays.
-- **Windows:** run `NoteTaker-Setup.exe` (per user, no administrator rights).
+- **Windows:** run `Elg-Setup.exe` (per user, no administrator rights).
   It is not code-signed, so SmartScreen asks you to confirm.
 
 The first start asks for your Obsidian vault folder. Then press
 **Get the models** on the home screen (about 2.5 GB, once: 900 MB for speech
 and 1.6 GB for writing the notes). Until they're there, a meeting is your
-typed notes only. The code and installers still use the working name
-`note-taker`.
+typed notes only.
 
 ## More
 

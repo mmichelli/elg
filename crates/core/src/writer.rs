@@ -3,7 +3,7 @@
 //! the saved file.
 //!
 //! Unless the user chooses otherwise the model is a small one on this
-//! computer, run in a helper program (`notetaker-writer`) that ends when it
+//! computer, run in a helper program (`elg-writer`) that ends when it
 //! is done, and nothing leaves the machine.  The user can instead choose a
 //! provider (see [`By`]): then that meeting's notes and transcript, and
 //! nothing else, are sent to it when its notes are written.
@@ -194,7 +194,7 @@ fn spoken(saved: &str) -> String {
 /// meeting keeps its picked-out lines rather than notes in the wrong language.
 pub fn command(models: &Path, saved: &str) -> Option<Command> {
     let exe = std::env::current_exe().ok()?;
-    let writer = exe.parent()?.join(if cfg!(windows) { "notetaker-writer.exe" } else { "notetaker-writer" });
+    let writer = exe.parent()?.join(if cfg!(windows) { "elg-writer.exe" } else { "elg-writer" });
     if !writer.exists() { return None }
     let dir = if english(&spoken(saved)) { model_dir(models) } else { model_in(models, ANY) }?;
     let mut c = Command::new(writer);

@@ -6,7 +6,7 @@
 //! Windows and Mac apps ask their own system the same question.
 
 /// Programs that open the microphone without being a call.
-const NOT_CALLS: [&str; 8] = ["notetaker", "pavucontrol", "gnome-control-center", "gnome-shell", "plasmashell", "pipewire", "wireplumber", "systemsettings"];
+const NOT_CALLS: [&str; 8] = ["elg", "pavucontrol", "gnome-control-center", "gnome-shell", "plasmashell", "pipewire", "wireplumber", "systemsettings"];
 
 /// The program that has the microphone open, by the name it shows the user.
 /// `None` when nothing has, or when this cannot be told here.
@@ -37,7 +37,7 @@ pub fn callers(listing: &str) -> Vec<String> {
 mod tests {
     #[test]
     fn a_call_app_recording_is_noticed_and_we_ourselves_are_not() {
-        let listing = "Source Output #7\n\tDriver: protocol-native.c\n\tProperties:\n\t\tmedia.name = \"RecordStream\"\n\t\tapplication.name = \"ZOOM VoiceEngine\"\n\t\tapplication.process.binary = \"zoom\"\n\nSource Output #9\n\tProperties:\n\t\tapplication.name = \"ALSA plug-in [notetaker-engine]\"\n\t\tapplication.process.binary = \"notetaker-engine\"\n\nSource Output #11\n\tProperties:\n\t\tmedia.name = \"Peak detect\"\n\t\tapplication.name = \"Volume Control\"\n\t\tapplication.process.binary = \"something\"\n";
+        let listing = "Source Output #7\n\tDriver: protocol-native.c\n\tProperties:\n\t\tmedia.name = \"RecordStream\"\n\t\tapplication.name = \"ZOOM VoiceEngine\"\n\t\tapplication.process.binary = \"zoom\"\n\nSource Output #9\n\tProperties:\n\t\tapplication.name = \"ALSA plug-in [elg-engine]\"\n\t\tapplication.process.binary = \"elg-engine\"\n\nSource Output #11\n\tProperties:\n\t\tmedia.name = \"Peak detect\"\n\t\tapplication.name = \"Volume Control\"\n\t\tapplication.process.binary = \"something\"\n";
         assert_eq!(super::callers(listing), vec!["ZOOM VoiceEngine"]);
         assert!(super::callers("").is_empty());
     }

@@ -2,7 +2,7 @@
 //! playing (the other people in the call), each as 16 kHz mono.
 use crate::{Audio, RATE};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use notetaker_core::Channel;
+use elg_core::Channel;
 use std::sync::mpsc::Sender;
 
 fn name(d: &cpal::Device) -> String { d.description().map(|x| x.name().to_string()).unwrap_or_else(|_| "unknown".into()) }
@@ -40,7 +40,7 @@ fn open(device: &cpal::Device, loopback: bool, chan: Channel, tx: Sender<Audio>)
     let config = if loopback { device.default_output_config() } else { device.default_input_config() }.map_err(|e| format!("{}: {e}", name(device)))?;
     let format = config.sample_format();
     let mut mix = Downmix::new(config.channels() as usize, config.sample_rate());
-    let err = |e| eprintln!("notetaker-engine: audio stream: {e}");
+    let err = |e| eprintln!("elg-engine: audio stream: {e}");
     macro_rules! stream { ($t:ty, $conv:expr) => {
         device.build_input_stream(config.into(), move |data: &[$t], _: &_| {
             let mut out = Vec::with_capacity(data.len() / 3 + 1);
@@ -64,13 +64,13 @@ pub fn start(tx: Sender<Audio>, mic: Option<String>, system: Option<String>) -> 
     let inputs: Vec<cpal::Device> = host.input_devices().map(|d| d.collect()).unwrap_or_default();
     let by_name = |want: &str| inputs.iter().find(|d| name(d).to_lowercase().contains(&want.to_lowercase())).cloned();
     let mic_dev = match &mic { Some(n) => by_name(n), None => host.default_input_device() }.ok_or("no microphone found")?;
-    eprintln!("notetaker-engine: microphone: {}", name(&mic_dev));
+    eprintln!("elg-engine: microphone: {}", name(&mic_dev));
     let mut streams = vec![open(&mic_dev, false, Channel::Mic, tx.clone())?];
 
     // What the computer plays.  PulseAudio and PipeWire offer it as a
     // "monitor" input; Windows and macOS (14.6 or later, after the user has
     // allowed it once) let the output device itself be recorded.
-    if system.as_deref() == Some("off") { eprintln!("notetaker-engine: system audio is switched off; only the microphone is transcribed"); return Ok(streams) }
+    if system.as_deref() == Some("off") { eprintln!("elg-engine: system audio is switched off; only the microphone is transcribed"); return Ok(streams) }
     // Prefer the monitor of the output the user is listening on to any other monitor.
     let listening_on = host.default_output_device().map(|d| format!("monitor of {}", name(&d).to_lowercase()));
     let monitor = match &system {
@@ -88,10 +88,10 @@ pub fn start(tx: Sender<Audio>, mic: Option<String>, system: Option<String>) -> 
     };
     match sys {
         Some((d, loopback)) => match open(&d, loopback, Channel::System, tx) {
-            Ok(s) => { eprintln!("notetaker-engine: system audio: {}", name(&d)); streams.push(s) }
-            Err(e) => eprintln!("notetaker-engine: system audio unavailable ({e}); only the microphone is transcribed"),
+            Ok(s) => { eprintln!("elg-engine: system audio: {}", name(&d)); streams.push(s) }
+            Err(e) => eprintln!("elg-engine: system audio unavailable ({e}); only the microphone is transcribed"),
         },
-        None => eprintln!("notetaker-engine: no system-audio source found; only the microphone is transcribed"),
+        None => eprintln!("elg-engine: no system-audio source found; only the microphone is transcribed"),
     }
     Ok(streams)
 }

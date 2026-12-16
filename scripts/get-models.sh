@@ -5,8 +5,8 @@
 # They are stored where the app looks for them; pass a folder to override.
 set -euo pipefail
 case "$(uname -s)" in
-  Darwin) DEFAULT="$HOME/Library/Application Support/NoteTaker/models" ;;
-  *)      DEFAULT="${XDG_DATA_HOME:-$HOME/.local/share}/notetaker/models" ;;
+  Darwin) DEFAULT="$HOME/Library/Application Support/Elg/models" ;;
+  *)      DEFAULT="${XDG_DATA_HOME:-$HOME/.local/share}/elg/models" ;;
 esac
 DIR="${1:-$DEFAULT}"
 BASE=https://github.com/k2-fsa/sherpa-onnx/releases/download

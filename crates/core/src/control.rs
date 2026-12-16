@@ -46,7 +46,7 @@ pub fn ask(data: &Path, cmd: &str, title: &str, wait: Duration) -> Result<String
         }
     }
     let _ = std::fs::remove_file(request_file(data));
-    Err("Note Taker did not answer. Recording is done by the app, so it has to be open.".into())
+    Err("Elg did not answer. Recording is done by the app, so it has to be open.".into())
 }
 
 /// The request waiting for the app, if there is a fresh one.  It is taken: asking again gives nothing.

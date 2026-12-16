@@ -1,7 +1,7 @@
 # Download the models the app needs, once: speech (about 900 MB) and the
 # one that writes the notes (about 1.6 GB).  With "any" as second argument,
 # also the one that writes notes in languages other than English (2.5 GB).
-param([string]$Dir = "$env:LOCALAPPDATA\NoteTaker\data\models", [string]$More = "")
+param([string]$Dir = "$env:LOCALAPPDATA\Elg\data\models", [string]$More = "")
 $ErrorActionPreference = "Stop"
 $Base = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
 $Asr = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"

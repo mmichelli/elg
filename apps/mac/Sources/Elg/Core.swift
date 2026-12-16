@@ -65,7 +65,7 @@ final class Core: ObservableObject {
     @Published var message: String?
     /// True once the core has stopped by itself: from then on the notes typed are kept in `rescue`.
     @Published var stopped = false
-    static let rescue = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("NoteTaker/unsaved-notes.md")
+    static let rescue = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Elg/unsaved-notes.md")
     private var quitting = false
 
     private var process: Process?
@@ -79,9 +79,9 @@ final class Core: ObservableObject {
         signal(SIGPIPE, SIG_IGN)
         let p = Process()
         let env = ProcessInfo.processInfo.environment
-        p.executableURL = env["NOTETAKER_SERVICE"].map { URL(fileURLWithPath: $0) }
-            ?? Bundle.main.url(forAuxiliaryExecutable: "notetaker-service")
-            ?? Bundle.main.bundleURL.appendingPathComponent("notetaker-service")
+        p.executableURL = env["ELG_SERVICE"].map { URL(fileURLWithPath: $0) }
+            ?? Bundle.main.url(forAuxiliaryExecutable: "elg-service")
+            ?? Bundle.main.bundleURL.appendingPathComponent("elg-service")
         let stdin = Pipe(), stdout = Pipe()
         p.standardInput = stdin
         p.standardOutput = stdout
@@ -94,7 +94,7 @@ final class Core: ObservableObject {
             DispatchQueue.main.async {
                 guard let self, !self.quitting else { return }
                 self.stopped = true
-                self.message = "The app's core has stopped, so the recording has too. What you type is kept in \(Core.rescue.path). Restart Note Taker to carry on with this meeting."
+                self.message = "The app's core has stopped, so the recording has too. What you type is kept in \(Core.rescue.path). Restart Elg to carry on with this meeting."
             }
         }
         do {
@@ -156,8 +156,8 @@ final class Core: ObservableObject {
     }
 
     func open(vault: String) {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("NoteTaker")
-        let engine = ProcessInfo.processInfo.environment["NOTETAKER_ENGINE"] ?? UserDefaults.standard.string(forKey: "engine") ?? ""
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Elg")
+        let engine = ProcessInfo.processInfo.environment["ELG_ENGINE"] ?? UserDefaults.standard.string(forKey: "engine") ?? ""
         send("open", ["data_dir": support.path, "vault": vault, "engine": engine]) { reply in
             if reply.ok == true { UserDefaults.standard.set(vault, forKey: "vault") }
         }
@@ -173,7 +173,7 @@ final class Core: ObservableObject {
     }
 }
 
-/// The lookup key works from any app: ⌘⇧Space brings Note Taker forward
+/// The lookup key works from any app: ⌘⇧Space brings Elg forward
 /// with the vault window open.
 import Carbon.HIToolbox
 

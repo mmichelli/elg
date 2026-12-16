@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check a recorded run of the real app against the spec.
 
-    NOTETAKER_TRACE=run.jsonl <run the app, the service or a test>
+    ELG_TRACE=run.jsonl <run the app, the service or a test>
     spec/trace.py /path/to/tla2tools.jar run.jsonl [more.jsonl ...]
 
 Each file is what the app's core recorded (crates/core/src/trace.rs).  It is

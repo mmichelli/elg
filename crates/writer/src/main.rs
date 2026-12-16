@@ -1,6 +1,6 @@
 //! Writes the notes of a meeting with a small language model, on this computer.
 //!
-//!   notetaker-writer MODEL_DIR < request > notes
+//!   elg-writer MODEL_DIR < request > notes
 //!
 //! The request is plain text: what to write, then the meeting (the user's own
 //! notes and the transcript).  The notes come out on standard output as they
@@ -26,11 +26,11 @@ const LONGEST: usize = 1200;
 const PIECE: usize = 512;
 
 fn main() {
-    if let Err(e) = run() { eprintln!("notetaker-writer: {e}"); std::process::exit(1) }
+    if let Err(e) = run() { eprintln!("elg-writer: {e}"); std::process::exit(1) }
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let dir = std::path::PathBuf::from(std::env::args().nth(1).ok_or("usage: notetaker-writer MODEL_DIR < request")?);
+    let dir = std::path::PathBuf::from(std::env::args().nth(1).ok_or("usage: elg-writer MODEL_DIR < request")?);
     let gguf = std::fs::read_dir(&dir)?.filter_map(|e| e.ok().map(|e| e.path())).find(|p| p.extension().is_some_and(|x| x == "gguf"))
         .ok_or("no .gguf model in the folder")?;
     let mut request = String::new();

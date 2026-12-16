@@ -126,7 +126,7 @@
 (* here), and the fact that saved meetings, being vault files, are         *)
 (* themselves indexed.                                                     *)
 (*                                                                         *)
-(* Also NOT MODELLED: notetaker-mcp, the assistant's server (11 tools).    *)
+(* Also NOT MODELLED: elg-mcp, the assistant's server (11 tools).    *)
 (* It reads transcripts, so words spoken in a meeting could steer an       *)
 (* assistant into writing notes or changing settings in a way that sends   *)
 (* a meeting to a provider or speech to a service the user already set     *)

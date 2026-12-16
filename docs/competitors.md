@@ -1,4 +1,4 @@
-# Note Taker and its competitors: features, jobs to be done, gaps
+# Elg and its competitors: features, jobs to be done, gaps
 
 Reviewed 15 December 2026.
 
@@ -34,7 +34,7 @@ Reviewed 15 December 2026.
 
 ### 3. Scorecard
 
-| Job | Note Taker | Granola | Best alternative | Evidence |
+| Job | Elg | Granola | Best alternative | Evidence |
 |---|---|---|---|---|
 | 1 Presence | Adequate | Strong | Granola | Capture works, but with no generated notes the user still has to write the real ones |
 | 2 Record | Adequate to strong | Adequate | Fathom (has audio) | Named, remembered voices and per-line language beat Granola's speaker handling; no audio to verify against, same as Granola. Accuracy not measured by me |
@@ -48,7 +48,7 @@ Reviewed 15 December 2026.
 
 **Since this review** (the table above is as reviewed, before the changes): job 4 now has notes written by a small model on the computer, English only, with the quoting summary as the instant fallback; job 3 gets action items as `- [ ]` tasks in those written notes, still without owners or dates as fields; job 8 has a calendar (.ics file or address, and the Mac's own calendar), a "Start notes?" offer when a call app takes the microphone, and a "Has the call ended?" offer. Gaps 1, 3 and 4 below are closed in a first version; 2 is partly closed; 5 is covered only by the automatic follow-up of the last meeting with the same title.
 
-Blunt summary: Note Taker wins on privacy and Obsidian fit and loses on the two things people pay Granola for, which are finished notes and effortless start.
+Blunt summary: Elg wins on privacy and Obsidian fit and loses on the two things people pay Granola for, which are finished notes and effortless start.
 
 ### 4. Gaps, ranked
 

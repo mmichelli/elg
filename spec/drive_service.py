@@ -4,8 +4,8 @@ core does, and check the record against the spec.
 
     spec/drive_service.py SERVICE DEMO_ENGINE DEMO_CHECKER TRACE_FILE
 
-SERVICE is notetaker-service, DEMO_ENGINE notetaker-engine-demo and
-DEMO_CHECKER notetaker-checker-demo (all built by cargo).  The scenario types an
+SERVICE is elg-service, DEMO_ENGINE elg-engine-demo and
+DEMO_CHECKER elg-checker-demo (all built by cargo).  The scenario types an
 agenda, lets the checker tick it, unticks an item by hand, holds the cursor on
 a line while its tick arrives, stops while somebody is in the middle of a
 sentence and asks to save at once.  It fails if the app misbehaves in a way
@@ -18,7 +18,7 @@ service, engine, checker, trace = sys.argv[1:5]
 work = tempfile.mkdtemp()
 data, vault = os.path.join(work, "data"), os.path.join(work, "vault")
 os.makedirs(vault)
-env = dict(os.environ, NOTETAKER_TRACE=os.path.abspath(trace), NOTETAKER_CHECKER=checker)
+env = dict(os.environ, ELG_TRACE=os.path.abspath(trace), ELG_CHECKER=checker)
 if os.path.exists(trace): os.remove(trace)
 p = subprocess.Popen([service], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8", env=env)
 replies, state, ids = queue.Queue(), {}, [0]

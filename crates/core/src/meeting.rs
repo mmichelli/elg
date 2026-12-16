@@ -143,7 +143,7 @@ pub struct Store {
     /// How many ticks the checker has made, and when each item was ticked, by that count.
     made: u64,
     tick_rev: std::collections::HashMap<String, u64>,
-    /// Where the changes the spec sees are recorded, if anywhere (`NOTETAKER_TRACE`).
+    /// Where the changes the spec sees are recorded, if anywhere (`ELG_TRACE`).
     trace: std::cell::RefCell<crate::trace::Recorder>,
     /// What the change being made is, in the spec's terms, for the record.
     ev: std::cell::Cell<&'static str>,
@@ -167,7 +167,7 @@ impl Store {
         let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, talking: None, pending: None, people_cache: Default::default(), editing_line: None, made: 0, tick_rev: Default::default(), trace: Default::default(), ev: std::cell::Cell::new("unlabelled") };
         s.persist()?;
         let mut s = s;
-        if let Some(path) = std::env::var_os("NOTETAKER_TRACE") { let _ = s.trace_to(Path::new(&path)); }
+        if let Some(path) = std::env::var_os("ELG_TRACE") { let _ = s.trace_to(Path::new(&path)); }
         // The engine that was transcribing went down with the app.
         s.engine_gone()?;
         // Where the vault is, for the programs beside the app that are not told (the assistant's server).

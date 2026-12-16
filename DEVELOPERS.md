@@ -1,35 +1,35 @@
 # Elg for developers
 
 How Elg is built, how to build it, and how its promises are checked. (The
-code still uses the working name `note-taker` / `notetaker-*`.)
+repository keeps its old name, `note-taker`.)
 
 ## Building the Linux app
 
 Needs Rust, GTK 4.12+ and libadwaita 1.5+ (`pacman -S gtk4 libadwaita` on Arch,
 `apt install libgtk-4-dev libadwaita-1-dev` on Ubuntu).
 
-    cargo run --release -p notetaker
+    cargo run --release -p elg
 
 The first start asks for your Obsidian vault folder. To try it without a
 microphone, use the scripted demo engine:
 
-    NOTETAKER_ENGINE=target/release/notetaker-engine-demo cargo run --release -p notetaker
+    ELG_ENGINE=target/release/elg-engine-demo cargo run --release -p elg
 
 ## Building the Mac app
 
 Needs Xcode 16+, Rust and CMake, on macOS 14 or later:
 
-    apps/mac/make-app.sh        # produces "target/Note Taker.app" and target/NoteTaker.dmg
+    apps/mac/make-app.sh        # produces "target/Elg.app" and target/Elg.dmg
 
 ## Building the Windows app
 
 Needs the .NET 8 SDK, Rust, CMake and LLVM (Clang), on Windows 10 or 11:
 
-    cargo build --release -p notetaker-service -p notetaker-engine-demo
-    dotnet publish apps/windows/NoteTaker.csproj -c Release -p:Platform=x64 -o out
-    copy target\release\notetaker-service.exe out\
-    copy target\release\notetaker-engine-demo.exe out\
-    out\NoteTaker.exe
+    cargo build --release -p elg-service -p elg-engine-demo
+    dotnet publish apps/windows/Elg.csproj -c Release -p:Platform=x64 -o out
+    copy target\release\elg-service.exe out\
+    copy target\release\elg-engine-demo.exe out\
+    out\Elg.exe
 
 The Mac (SwiftUI) and Windows (WinUI 3) apps are thin native views. All logic
 lives in `crates/core`; they reach it through `crates/service`, a helper
@@ -41,9 +41,9 @@ Every push builds all three apps in GitHub Actions and uploads them as artifacts
 - `crates/core` – shared logic for all platforms (meeting state, crash-safe
   storage, vault index, Markdown export). No `unsafe`.
 - `crates/gtk` – the Linux app (GTK 4 / libadwaita).
-- `crates/mcp` – `notetaker-mcp`, the server an AI assistant uses to look after the app.
+- `crates/mcp` – `elg-mcp`, the server an AI assistant uses to look after the app.
 - `crates/engine` – the transcription engine (a helper process that links a C++ model runtime).
-- `crates/writer` – `notetaker-writer`, the helper that writes the notes (links llama.cpp, C++). These two
+- `crates/writer` – `elg-writer`, the helper that writes the notes (links llama.cpp, C++). These two
   helpers are the only places C++ runs, each in a process of its own; build the writer with
   `scripts/build-writer.sh` (needs CMake and Clang).
 - `crates/engine-demo` – a scripted stand-in for it.
@@ -61,7 +61,7 @@ Every push builds all three apps in GitHub Actions and uploads them as artifacts
 
 ## The checklist checker
 
-`notetaker-checker`, beside the app, is told each finished turn and the open
+`elg-checker`, beside the app, is told each finished turn and the open
 checklist items, one JSON line each way, and answers which items the turn
 settled (see `crates/core/src/checker.rs`). It only judges: the core decides
 what may be ticked. Any program that speaks the protocol works, which is how
@@ -73,7 +73,7 @@ the checklist is tested before the real model lands:
 ## Checking real runs against the spec
 
 Model checking proves the design; it says nothing about the code. So the
-code is checked as well. With `NOTETAKER_TRACE=/path/run.jsonl`, the core
+code is checked as well. With `ELG_TRACE=/path/run.jsonl`, the core
 writes what the spec can see after every change: the phase, each notepad
 line's words, box, tick and owner, the transcript, and how many pieces of
 speech were captured and answered (`crates/core/src/trace.rs`).
@@ -101,6 +101,6 @@ once every piece is answered.
 
 ## Tests
 
-    cargo test --workspace --exclude notetaker-engine
+    cargo test --workspace --exclude elg-engine
     spec/check.sh /path/to/tla2tools.jar && spec/mutants.py /path/to/tla2tools.jar
     spec/trace.py /path/to/tla2tools.jar --selftest

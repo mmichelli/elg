@@ -1,7 +1,7 @@
 //! A pretend transcription engine for trying the app without a microphone.
 //! It prints a scripted conversation as engine events, one line at a time.
 //! Start it at a given line with `--from N` (used when a recording resumes).
-use notetaker_core::{Channel::*, EngineEvent};
+use elg_core::{Channel::*, EngineEvent};
 use std::{io::Write, thread::sleep, time::Duration};
 
 fn main() {

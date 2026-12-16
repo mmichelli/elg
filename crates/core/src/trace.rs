@@ -1,6 +1,6 @@
 //! A record of the meeting as the TLA+ specification sees it, so that a real
 //! run of the app can be checked against the spec (spec/trace.py).  With
-//! `NOTETAKER_TRACE=<file>` set, every change the spec can see is appended to
+//! `ELG_TRACE=<file>` set, every change the spec can see is appended to
 //! the file as one JSON line: what happened (`ev`), then the state after it.
 
 use crate::{checklist, meeting::{Channel, Meeting, Phase}};

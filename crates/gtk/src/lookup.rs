@@ -3,7 +3,7 @@
 use crate::Ui;
 use adw::prelude::*;
 use gtk::{gdk, gio, glib, pango};
-use notetaker_core::{Hit, Phase};
+use elg_core::{Hit, Phase};
 use std::{cell::RefCell, path::Path, rc::Rc};
 
 #[derive(Clone, Copy, PartialEq)]

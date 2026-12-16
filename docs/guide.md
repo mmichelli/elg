@@ -14,19 +14,19 @@ be run by hand:
     scripts/get-models.sh            # Linux and Mac
     scripts\get-models.ps1           # Windows
 
-When the models are present and `notetaker-engine` sits next to the app, the
+When the models are present and `elg-engine` sits next to the app, the
 app uses it automatically. The engine listens to the microphone ("Me") and to
 what the computer plays (the other people, told apart by voice). Audio is held
-in memory only until it is transcribed. `notetaker-engine --devices` lists the
+in memory only until it is transcribed. `elg-engine --devices` lists the
 audio sources it can see; `--mic NAME` / `--system NAME` choose others.
 
 To try the app without a microphone, use the scripted demo engine:
 
-    NOTETAKER_ENGINE=target/release/notetaker-engine-demo cargo run --release -p notetaker
+    ELG_ENGINE=target/release/elg-engine-demo cargo run --release -p elg
 
 ## Written notes
 
-When a meeting is saved, `notetaker-writer` (a helper program next to the app)
+When a meeting is saved, `elg-writer` (a helper program next to the app)
 is given your notes and the transcript and writes the notes into the saved
 file, under **Notes**; your own notes move to **My notes**. The transcript
 is not in the note: it is saved beside it as
@@ -129,18 +129,18 @@ line. Typing a new key replaces it; to forget it, delete the file.
 
 ## Letting an assistant look after the app
 
-`notetaker-mcp`, installed beside the app, is a
+`elg-mcp`, installed beside the app, is a
 [Model Context Protocol](https://modelcontextprotocol.io) server. Any
 assistant that speaks the protocol can use it: Claude (the desktop app or
 Claude Code), or a local model in a client such as LM Studio. With Claude Code:
 
 ```sh
-claude mcp add note-taker -- notetaker-mcp
+claude mcp add elg -- elg-mcp
 ```
 
 On a Mac the program is inside the app
-(`/Applications/Note Taker.app/Contents/MacOS/notetaker-mcp`); on Windows it is
-`notetaker-mcp.exe` in the app's folder. It finds the app's data and your
+(`/Applications/Elg.app/Contents/MacOS/elg-mcp`); on Windows it is
+`elg-mcp.exe` in the app's folder. It finds the app's data and your
 vault by itself once the app has run (`--data` and `--vault` say otherwise).
 
 The assistant can then:
@@ -232,8 +232,8 @@ remembers, each with a Forget button. Changes are used from the next time a
 recording starts.
 
 The same settings live in `transcriber.json` in the app's data folder, which is
-`~/.local/share/notetaker` on Linux, `~/Library/Application Support/NoteTaker`
-on Mac and `%LOCALAPPDATA%\NoteTaker\data` on Windows.
+`~/.local/share/elg` on Linux, `~/Library/Application Support/Elg`
+on Mac and `%LOCALAPPDATA%\Elg\data` on Windows.
 
     {
       "languages": ["en", "no"],

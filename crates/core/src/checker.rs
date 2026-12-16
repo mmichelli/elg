@@ -1,4 +1,4 @@
-//! The checklist checker: a helper program (`notetaker-checker`) that is told
+//! The checklist checker: a helper program (`elg-checker`) that is told
 //! each finished turn and the open checklist items, and answers which of them
 //! that turn settled, and what kind of line the turn is.  It only judges; the
 //! rules about what may be ticked are the core's (see `Store::checked`).
@@ -94,10 +94,10 @@ impl Drop for Checker {
 
 /// The checker installed beside the app, if there is one.
 pub fn find() -> Option<Command> {
-    // Another checker, for trying the app and for tests: NOTETAKER_CHECKER=/path/to/it.
-    if let Some(other) = std::env::var_os("NOTETAKER_CHECKER").filter(|p| !p.is_empty()) { return Some(Command::new(other)) }
+    // Another checker, for trying the app and for tests: ELG_CHECKER=/path/to/it.
+    if let Some(other) = std::env::var_os("ELG_CHECKER").filter(|p| !p.is_empty()) { return Some(Command::new(other)) }
     let exe = std::env::current_exe().ok()?;
-    let path = exe.parent()?.join(if cfg!(windows) { "notetaker-checker.exe" } else { "notetaker-checker" });
+    let path = exe.parent()?.join(if cfg!(windows) { "elg-checker.exe" } else { "elg-checker" });
     path.exists().then(|| Command::new(path))
 }
 
@@ -122,10 +122,10 @@ mod tests {
     }
 
     #[test]
-    fn notetaker_checker_names_another_checker() {
-        std::env::set_var("NOTETAKER_CHECKER", "/bin/cat");
+    fn elg_checker_names_another_checker() {
+        std::env::set_var("ELG_CHECKER", "/bin/cat");
         let found = find().map(|c| c.get_program().to_owned());
-        std::env::remove_var("NOTETAKER_CHECKER");
+        std::env::remove_var("ELG_CHECKER");
         assert_eq!(found.as_deref(), Some(std::ffi::OsStr::new("/bin/cat")));
     }
 

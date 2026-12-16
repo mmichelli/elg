@@ -1,5 +1,5 @@
 # Build and install on Arch Linux:  cd packaging/arch && makepkg -si
-pkgname=notetaker-git
+pkgname=elg-git
 pkgver=0.1.0
 pkgrel=1
 pkgdesc="Local meeting notes with who-said-what transcript and Obsidian lookup"
@@ -13,21 +13,21 @@ sha256sums=('SKIP')
 
 build() {
   cd note-taker
-  cargo build --release --locked -p notetaker -p notetaker-engine -p notetaker-mcp
+  cargo build --release --locked -p elg -p elg-engine -p elg-mcp
   scripts/build-writer.sh --locked
 }
 
 package() {
   cd note-taker
-  install -Dm755 target/release/notetaker "$pkgdir/usr/lib/notetaker/notetaker"
-  install -Dm755 target/release/notetaker-engine "$pkgdir/usr/lib/notetaker/notetaker-engine"
-  install -Dm755 target/release/notetaker-writer "$pkgdir/usr/lib/notetaker/notetaker-writer"
-  install -Dm755 target/release/notetaker-mcp "$pkgdir/usr/bin/notetaker-mcp"
-  install -Dm755 -t "$pkgdir/usr/lib/notetaker" target/release/*.so
-  install -Dm755 scripts/get-models.sh "$pkgdir/usr/lib/notetaker/get-models.sh"
+  install -Dm755 target/release/elg "$pkgdir/usr/lib/elg/elg"
+  install -Dm755 target/release/elg-engine "$pkgdir/usr/lib/elg/elg-engine"
+  install -Dm755 target/release/elg-writer "$pkgdir/usr/lib/elg/elg-writer"
+  install -Dm755 target/release/elg-mcp "$pkgdir/usr/bin/elg-mcp"
+  install -Dm755 -t "$pkgdir/usr/lib/elg" target/release/*.so
+  install -Dm755 scripts/get-models.sh "$pkgdir/usr/lib/elg/get-models.sh"
   install -d "$pkgdir/usr/bin"
-  ln -s /usr/lib/notetaker/notetaker "$pkgdir/usr/bin/notetaker"
-  ln -s /usr/lib/notetaker/get-models.sh "$pkgdir/usr/bin/notetaker-get-models"
-  install -Dm644 packaging/linux/notetaker.desktop "$pkgdir/usr/share/applications/com.github.mmichelli.NoteTaker.desktop"
-  install -Dm644 packaging/icons/notetaker.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/com.github.mmichelli.NoteTaker.svg"
+  ln -s /usr/lib/elg/elg "$pkgdir/usr/bin/elg"
+  ln -s /usr/lib/elg/get-models.sh "$pkgdir/usr/bin/elg-get-models"
+  install -Dm644 packaging/linux/elg.desktop "$pkgdir/usr/share/applications/com.github.mmichelli.Elg.desktop"
+  install -Dm644 packaging/icons/elg.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/com.github.mmichelli.Elg.svg"
 }

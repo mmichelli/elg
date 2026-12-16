@@ -1,7 +1,7 @@
 use crate::{load_config, lookup, Ui};
 use adw::prelude::*;
 use gtk::{glib, pango};
-use notetaker_core::{clock, Kind, Phase, VaultIndex};
+use elg_core::{clock, Kind, Phase, VaultIndex};
 use std::{path::PathBuf, cell::{Cell, RefCell}, rc::Rc, sync::{Arc, RwLock}};
 
 const CSS: &str = "
@@ -192,7 +192,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     view.add_top_bar(&header);
     view.set_content(Some(&toasts));
     let split = adw::OverlaySplitView::builder().sidebar(&side).content(&view).show_sidebar(false).min_sidebar_width(240.0).build();
-    let win = adw::ApplicationWindow::builder().application(app).title("Note Taker").default_width(1100).default_height(760).width_request(360).height_request(420).content(&split).build();
+    let win = adw::ApplicationWindow::builder().application(app).title("Elg").default_width(1100).default_height(760).width_request(360).height_request(420).content(&split).build();
     // Under 700 px the sidebar slides over the notes instead of squeezing them.
     let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MaxWidth, 700.0, adw::LengthUnit::Px));
     narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
@@ -249,7 +249,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         let mut end = start;
         if !end.ends_line() { end.forward_to_line_end(); }
         let text = b.text(&start, &end, true);
-        if let Some(col) = notetaker_core::checklist::box_column(&text) {
+        if let Some(col) = elg_core::checklist::box_column(&text) {
             if (col as i32 - 1..=col as i32 + 1).contains(&at.line_offset()) { u.toggle_box(at.line()) }
         }
     });
@@ -285,7 +285,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         // The same button goes to the transcript and back to the notes.
         let Some(shown) = u.saved_path.borrow().clone() else { return };
         let note = u.saved_note().unwrap_or_else(|| shown.clone());
-        u.open_saved(if shown == note { notetaker_core::meeting::transcript_path(&note) } else { note })
+        u.open_saved(if shown == note { elg_core::meeting::transcript_path(&note) } else { note })
     });
     let u = ui.clone();
     ui.home_list.connect_row_activated(move |_, row| {
@@ -311,7 +311,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     ui.saved_text.buffer().connect_changed(move |b| {
         if u.loading.get() { return }
         if let Some(p) = u.saved_path.borrow().as_ref() {
-            if let Err(e) = notetaker_core::write_atomic(p, b.text(&b.start_iter(), &b.end_iter(), true).as_bytes()) { u.toast(&format!("Could not save: {e}")) }
+            if let Err(e) = elg_core::write_atomic(p, b.text(&b.start_iter(), &b.end_iter(), true).as_bytes()) { u.toast(&format!("Could not save: {e}")) }
         }
     });
     let u = ui.clone();
@@ -366,19 +366,19 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
         ui.home_list.append(&h);
     };
     ui.home_text.set_text(if ui.store.borrow().is_none() { "Choose your Obsidian vault folder to begin. Notes and transcripts stay on this computer." }
-        else if !notetaker_core::Transcriber::load(&glib::user_data_dir().join("notetaker")).local() { "Saved to your vault as Markdown. What is said is sent to the transcription service you chose in Settings; no audio is kept." }
-        else if !notetaker_core::writer::By::load(&glib::user_data_dir().join("notetaker")).local() { "Saved to your vault as Markdown. Audio stays on this computer; finished notes are written by the provider you chose in Settings." }
+        else if !elg_core::Transcriber::load(&glib::user_data_dir().join("elg")).local() { "Saved to your vault as Markdown. What is said is sent to the transcription service you chose in Settings; no audio is kept." }
+        else if !elg_core::writer::By::load(&glib::user_data_dir().join("elg")).local() { "Saved to your vault as Markdown. Audio stays on this computer; finished notes are written by the provider you chose in Settings." }
         else { "Notes and transcripts stay on this computer, saved to your vault as Markdown." });
     // What is on now.  A call that has started comes first; then the calendar.
-    let now = notetaker_core::calendar::now();
+    let now = elg_core::calendar::now();
     let (caller, events) = (ui.caller.borrow().clone().filter(|c| ui.not_now.borrow().as_ref() != Some(c)), ui.today.borrow());
-    let people = |e: &notetaker_core::calendar::Event| if e.people.is_empty() { String::new() } else { format!(" · {}", e.people.join(", ")) };
-    let on = notetaker_core::calendar::current(&events, now);
-    let (text, can_start) = match (&caller, on, notetaker_core::calendar::next(&events, now)) {
+    let people = |e: &elg_core::calendar::Event| if e.people.is_empty() { String::new() } else { format!(" · {}", e.people.join(", ")) };
+    let on = elg_core::calendar::current(&events, now);
+    let (text, can_start) = match (&caller, on, elg_core::calendar::next(&events, now)) {
         (Some(app), Some(e), _) => (format!("{app} is using the microphone. Start notes for {}?", e.title), true),
         (Some(app), None, _) => (format!("{app} is using the microphone. Take notes of this call?"), true),
-        (None, Some(e), _) => (format!("Now: {} · {}{}", e.title, notetaker_core::calendar::times(e), people(e)), true),
-        (None, None, Some(e)) => (format!("Next: {} · {}{}", e.title, notetaker_core::calendar::times(e), people(e)), false),
+        (None, Some(e), _) => (format!("Now: {} · {}{}", e.title, elg_core::calendar::times(e), people(e)), true),
+        (None, None, Some(e)) => (format!("Next: {} · {}{}", e.title, elg_core::calendar::times(e), people(e)), false),
         _ => (String::new(), false),
     };
     ui.offer.set_visible(!text.is_empty() && ui.phase() == Phase::Idle && ui.store.borrow().is_some());
@@ -387,8 +387,8 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     ui.offer_no.set_visible(caller.is_some());
     // Offer the speech models when the app has its engine but not the models.
     let downloading = ui.models_job.borrow().is_some();
-    let models = glib::user_data_dir().join("notetaker").join("models");
-    let missing = (ui.config.borrow().engine.is_none() || notetaker_core::writer::By::load(&glib::user_data_dir().join("notetaker")).local() && notetaker_core::writer::missing(&models, &notetaker_core::Transcriber::load(&glib::user_data_dir().join("notetaker")).languages)) && notetaker_core::engine::fetch_models(&models).is_some();
+    let models = glib::user_data_dir().join("elg").join("models");
+    let missing = (ui.config.borrow().engine.is_none() || elg_core::writer::By::load(&glib::user_data_dir().join("elg")).local() && elg_core::writer::missing(&models, &elg_core::Transcriber::load(&glib::user_data_dir().join("elg")).languages)) && elg_core::engine::fetch_models(&models).is_some();
     ui.models_btn.set_visible(missing || downloading);
     ui.vault_btn.set_visible(ui.store.borrow().is_none());
     ui.models_btn.set_sensitive(!downloading);
@@ -432,7 +432,7 @@ pub fn show_person(ui: &Rc<Ui>, person: Option<String>) {
 /// The people in a saved meeting, each a way to their other meetings.
 pub fn fill_saved_people(ui: &Rc<Ui>, text: &str) {
     while let Some(c) = ui.saved_people.first_child() { ui.saved_people.remove(&c) }
-    for name in notetaker_core::meeting::people_in(text) {
+    for name in elg_core::meeting::people_in(text) {
         let b = gtk::Button::builder().label(&name).css_classes(["flat", "person"]).tooltip_text(format!("Other meetings with {name}")).build();
         let u = ui.clone();
         b.connect_clicked(move |_| show_person(&u, Some(name.clone())));
@@ -456,7 +456,7 @@ pub fn show_summary(ui: &Rc<Ui>, extend: bool) {
         format!("What was said up to {}. Press \u{00d7} on a line to leave it out of the saved note.", clock(until)) };
     b.append(&gtk::Label::builder().label(intro).xalign(0.0).wrap(true).css_classes(["dim-label"]).build());
     let lines = m.summary(upto);
-    let points = notetaker_core::summarize::key_points_upto(m, upto);
+    let points = elg_core::summarize::key_points_upto(m, upto);
     for (kind, name) in [(Kind::Other, "Key points"), (Kind::Decision, "Decisions"), (Kind::Action, "Action items"), (Kind::Question, "Open questions")] {
         let mine: Vec<usize> = if kind == Kind::Other { points.clone() } else { lines.iter().copied().filter(|&i| m.segments[i].kind == kind).collect() };
         if mine.is_empty() { continue }
@@ -571,7 +571,7 @@ pub fn name_speaking(ui: &Rc<Ui>, name: &str) {
 fn rename_speaker(ui: &Rc<Ui>) {
     let Some(path) = ui.saved_path.borrow().clone() else { return };
     let Some(note) = ui.saved_note() else { return };
-    let names = notetaker_core::meeting::speakers_in(&notetaker_core::meeting::whole(&note).unwrap_or_default());
+    let names = elg_core::meeting::speakers_in(&elg_core::meeting::whole(&note).unwrap_or_default());
     if names.is_empty() { ui.toast("This meeting has no transcript"); return }
     let refs: Vec<&str> = names.iter().map(String::as_str).collect();
     let who = gtk::DropDown::from_strings(&refs);

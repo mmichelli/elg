@@ -7,7 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.UI.Dispatching;
 
-namespace NoteTaker;
+namespace Elg;
 
 public sealed class Core
 {
@@ -26,7 +26,7 @@ public sealed class Core
     public Core(DispatcherQueue ui)
     {
         this.ui = ui;
-        var exe = Environment.GetEnvironmentVariable("NOTETAKER_SERVICE") ?? Path.Combine(AppContext.BaseDirectory, "notetaker-service.exe");
+        var exe = Environment.GetEnvironmentVariable("ELG_SERVICE") ?? Path.Combine(AppContext.BaseDirectory, "elg-service.exe");
         try
         {
             process = Process.Start(new ProcessStartInfo(exe)
@@ -83,7 +83,7 @@ public sealed class Core
     {
         if (Stopped || closing) return;
         Stopped = true;
-        Failed?.Invoke("The app's core has stopped, so the recording has too. Restart Note Taker to carry on with this meeting.");
+        Failed?.Invoke("The app's core has stopped, so the recording has too. Restart Elg to carry on with this meeting.");
     }
 
     public void Close()

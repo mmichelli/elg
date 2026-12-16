@@ -1,6 +1,6 @@
-<Window x:Class="NoteTaker.MainWindow"
+<Window x:Class="Elg.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Note Taker">
+    Title="Elg">
     <Grid x:Name="Root" />
 </Window>

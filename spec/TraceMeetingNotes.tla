@@ -3,7 +3,7 @@
 (* Checks a recorded run of the real app against MeetingNotes.             *)
 (*                                                                         *)
 (* The app's core writes what the spec can see after every change          *)
-(* (NOTETAKER_TRACE, crates/core/src/trace.rs): the phase, each notepad    *)
+(* (ELG_TRACE, crates/core/src/trace.rs): the phase, each notepad    *)
 (* line's words, box, tick and owner, and each transcript segment.         *)
 (* trace.py turns that file into TraceData.tla.  A run is accepted when    *)
 (* steps of MeetingNotes - and only those, each kind of recorded change    *)

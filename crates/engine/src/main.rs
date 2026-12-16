@@ -1,5 +1,5 @@
 //! The transcription engine: a helper process that listens, and prints what
-//! was said as JSON lines (see `notetaker_core::EngineEvent`).
+//! was said as JSON lines (see `elg_core::EngineEvent`).
 //!
 //! It is the only part of the app that links model runtimes written in C++,
 //! which is why it is a separate process: it is handed audio and returns
@@ -19,15 +19,15 @@
 //! loaded at the start, so people you have named before are named again.
 //!
 //! Usage:
-//!   notetaker-engine --models DIR [--at SECONDS] [--mic NAME] [--system NAME|off]
+//!   elg-engine --models DIR [--at SECONDS] [--mic NAME] [--system NAME|off]
 //!                    [--languages en,de] [--model NAME] [--voices FILE] [--one-remote-speaker]
 //!                    [--no-echo-cancelling] [--noise-removal]
-//!   notetaker-engine --models DIR --mic-wav a.wav --system-wav b.wav   (testing)
-//!   notetaker-engine --devices                                         (list inputs)
+//!   elg-engine --models DIR --mic-wav a.wav --system-wav b.wav   (testing)
+//!   elg-engine --devices                                         (list inputs)
 mod capture;
 mod clean;
 
-use notetaker_core::{Channel, EngineEvent};
+use elg_core::{Channel, EngineEvent};
 use sherpa_rs::{embedding_manager::EmbeddingManager, language_id::{SpokenLanguageId, SpokenLanguageIdConfig}, silero_vad::{SileroVad, SileroVadConfig},
                 speaker_id::{EmbeddingExtractor, ExtractorConfig}, transducer::{TransducerConfig, TransducerRecognizer},
                 whisper::{WhisperConfig, WhisperRecognizer}};
@@ -103,7 +103,7 @@ impl Service {
     fn transcribe(&self, samples: &[f32], lang: &str) -> String {
         let wav = wav(samples);
         self.ask(&wav, lang).or_else(|_| self.ask(&wav, lang)).unwrap_or_else(|why| {
-            eprintln!("notetaker-engine: transcription service: {why}");
+            eprintln!("elg-engine: transcription service: {why}");
             format!("[{:.0} s of speech not transcribed: {why}]", samples.len() as f32 / RATE as f32)
         })
     }
@@ -239,11 +239,11 @@ impl Engine {
 
 fn main() {
     if std::env::args().any(|a| a == "--devices") { capture::list(); return }
-    if let Err(e) = run() { eprintln!("notetaker-engine: {e}"); std::process::exit(1) }
+    if let Err(e) = run() { eprintln!("elg-engine: {e}"); std::process::exit(1) }
 }
 
 fn run() -> Result<(), String> {
-    let models = arg("--models").or_else(|| std::env::var("NOTETAKER_MODELS").ok()).ok_or("say where the models are with --models DIR")?;
+    let models = arg("--models").or_else(|| std::env::var("ELG_MODELS").ok()).ok_or("say where the models are with --models DIR")?;
     let models = Path::new(&models);
     // Listen first: the models take a few seconds to load, and what is said
     // meanwhile waits in memory instead of being missed.
@@ -268,7 +268,7 @@ fn run() -> Result<(), String> {
 
     // A service instead of the speech models here: then only speech detection and voices need models.
     let service = arg("--service").map(|address| Service { address, model: arg("--service-model").unwrap_or_default(), auth: arg("--service-auth") });
-    if service.is_some() { folders.clear(); eprintln!("notetaker-engine: speech is transcribed by the service chosen in Settings") }
+    if service.is_some() { folders.clear(); eprintln!("elg-engine: speech is transcribed by the service chosen in Settings") }
 
     // Main model: a folder with tokens.txt and encoder / decoder / joiner.
     let mut asr = None;
@@ -277,7 +277,7 @@ fn run() -> Result<(), String> {
             asr = Some(TransducerRecognizer::new(TransducerConfig { encoder, decoder, joiner, tokens: dir.join("tokens.txt").display().to_string(),
                 num_threads: threads, sample_rate: RATE as i32, feature_dim: 80, model_type: "nemo_transducer".into(),
                 decoding_method: "greedy_search".into(), ..Default::default() }).map_err(|e| format!("speech model: {e}"))?);
-            eprintln!("notetaker-engine: main speech model: {}", dir.display());
+            eprintln!("elg-engine: main speech model: {}", dir.display());
             break;
         }
     }
@@ -295,14 +295,14 @@ fn run() -> Result<(), String> {
     let needs_whisper = asr.is_none() || languages.is_empty() || languages.iter().any(|l| !MAIN_MODEL_LANGUAGES.contains(&l.as_str()));
     let whisper = match whispers.iter().max_by_key(|(p, _)| size(p)).filter(|_| needs_whisper) {
         Some((dir, (encoder, decoder, tokens))) => {
-            eprintln!("notetaker-engine: other languages: {}", dir.display());
+            eprintln!("elg-engine: other languages: {}", dir.display());
             Some(WhisperRecognizer::new(WhisperConfig { encoder: encoder.clone(), decoder: decoder.clone(), tokens: tokens.clone(), language: String::new(),
                 num_threads: Some(threads), ..Default::default() }).map_err(|e| format!("whisper model: {e}"))?)
         }
         None => None,
     };
     if service.is_none() && asr.is_none() && whisper.is_none() { return Err("no speech model found in the models directory".into()) }
-    if languages.len() > 1 && detector.is_none() { eprintln!("notetaker-engine: no language detector installed; lines will not be tagged with a language") }
+    if languages.len() > 1 && detector.is_none() { eprintln!("elg-engine: no language detector installed; lines will not be tagged with a language") }
     let voices = EmbeddingExtractor::new(ExtractorConfig { model: models.join("speaker.onnx").display().to_string(), ..Default::default() })
         .map_err(|e| format!("speaker model: {e}"))?;
     let dim = voices.embedding_size as i32;
@@ -322,7 +322,7 @@ fn run() -> Result<(), String> {
     let mut system = Lane::new(models)?;
     let flag = |name: &str| std::env::args().any(|a| a == name);
     let mut cleaner = clean::Cleaner::new(!flag("--no-echo-cancelling"), flag("--noise-removal"));
-    eprintln!("notetaker-engine: ready after {:.1} s", started.elapsed().as_secs_f32());
+    eprintln!("elg-engine: ready after {:.1} s", started.elapsed().as_secs_f32());
     // Each piece of speech is announced, then answered by a segment or by nothing (spec: Capture, Transcribe, Hush).
     let drain = |lane: &mut Lane, chan: Channel, engine: &mut Engine| -> usize {
         let mut pieces = 0;

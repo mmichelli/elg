@@ -31,7 +31,7 @@ enum Calls {
 
     /// The other apps that have a microphone open, as the system lists them.
     /// `nil` when the system cannot say.  Helper programs without an app of
-    /// their own are left out, and so is Note Taker with its own helper.
+    /// their own are left out, and so is Elg with its own helper.
     static func recorders() -> [String]? {
         let system = AudioObjectID(kAudioObjectSystemObject)
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList,
@@ -73,7 +73,7 @@ enum Calls {
         return NSWorkspace.shared.runningApplications.compactMap(name).first ?? "Another app"
     }
 
-    /// A notification, for when Note Taker is not the app in front.  Clicking it brings the app forward.
+    /// A notification, for when Elg is not the app in front.  Clicking it brings the app forward.
     static func notify(_ caller: String) {
         guard Bundle.main.bundleIdentifier != nil else { return }
         let center = UNUserNotificationCenter.current()

@@ -7,7 +7,7 @@ mod settings;
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
-use notetaker_core::{clock, Asked, Checker, EngineEvent, Phase, Store, Ticked, Verdict, VaultIndex};
+use elg_core::{clock, Asked, Checker, EngineEvent, Phase, Store, Ticked, Verdict, VaultIndex};
 use serde::{Deserialize, Serialize};
 use std::{cell::{Cell, RefCell}, io::{BufRead, BufReader}, path::PathBuf, process::{Child, Stdio},
           rc::Rc, sync::{Arc, RwLock}, time::Instant};
@@ -15,14 +15,14 @@ use std::{cell::{Cell, RefCell}, io::{BufRead, BufReader}, path::PathBuf, proces
 #[derive(Default, Serialize, Deserialize)]
 pub struct Config { pub vault: Option<PathBuf>, pub engine: Option<String> }
 
-fn config_path() -> PathBuf { glib::user_config_dir().join("notetaker").join("config.json") }
+fn config_path() -> PathBuf { glib::user_config_dir().join("elg").join("config.json") }
 fn load_config() -> Config {
     let mut c: Config = std::fs::read(config_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-    if let Ok(v) = std::env::var("NOTETAKER_VAULT") { c.vault = Some(v.into()) }
-    if let Ok(e) = std::env::var("NOTETAKER_ENGINE") { c.engine = Some(e) }
+    if let Ok(v) = std::env::var("ELG_VAULT") { c.vault = Some(v.into()) }
+    if let Ok(e) = std::env::var("ELG_ENGINE") { c.engine = Some(e) }
     if c.engine.is_none() { c.engine = {
-        let data = glib::user_data_dir().join("notetaker");
-        notetaker_core::engine::bundled(&data.join("models"), &notetaker_core::Transcriber::load(&data))
+        let data = glib::user_data_dir().join("elg");
+        elg_core::engine::bundled(&data.join("models"), &elg_core::Transcriber::load(&data))
     } }
     c
 }
@@ -76,7 +76,7 @@ pub struct Ui {
     /// The offer on the home screen: a call that has started, or the calendar's meeting.
     pub offer: gtk::Box, pub offer_text: gtk::Label, pub offer_no: gtk::Button, pub offer_start: gtk::Button,
     /// Today's meetings from the calendar; the app using the microphone; and the one the user said "not now" to.
-    pub today: RefCell<Vec<notetaker_core::calendar::Event>>,
+    pub today: RefCell<Vec<elg_core::calendar::Event>>,
     pub caller: RefCell<Option<String>>,
     pub not_now: RefCell<Option<String>>,
     /// The call the open meeting is recording, and for how many checks it has been gone.
@@ -87,8 +87,8 @@ pub struct Ui {
     /// The call whose meeting has just been saved: no new offer for it until it lets go of the microphone.
     pub just_recorded: RefCell<Option<String>>,
     /// The notes being written for a saved meeting, and where its words arrive.
-    pub writing: RefCell<Option<notetaker_core::writer::Job>>,
-    pub written: RefCell<Option<std::sync::mpsc::Receiver<notetaker_core::writer::Progress>>>,
+    pub writing: RefCell<Option<elg_core::writer::Job>>,
+    pub written: RefCell<Option<std::sync::mpsc::Receiver<elg_core::writer::Progress>>>,
     pub store: RefCell<Option<Store>>,
     pub index: Arc<RwLock<VaultIndex>>,
     pub config: RefCell<Config>,
@@ -122,7 +122,7 @@ impl Ui {
     /// Download the speech models (the user asked), then start using them.
     pub fn get_models(self: &Rc<Self>) {
         if self.models_job.borrow().is_some() { return }
-        let Some(mut command) = notetaker_core::engine::fetch_models(&glib::user_data_dir().join("notetaker").join("models")) else { return };
+        let Some(mut command) = elg_core::engine::fetch_models(&glib::user_data_dir().join("elg").join("models")) else { return };
         match command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
             Ok(child) => *self.models_job.borrow_mut() = Some(child),
             Err(e) => { self.toast(&format!("Could not start the download: {e}")); return }
@@ -148,7 +148,7 @@ impl Ui {
     /// computer.  The file is updated when they are done.
     pub fn write_notes(self: &Rc<Self>, path: &std::path::Path, asked: bool) {
         let (tx, rx) = std::sync::mpsc::channel();
-        let job = match notetaker_core::writer::Job::start(&glib::user_data_dir().join("notetaker"), path, move |p| { let _ = tx.send(p); }) {
+        let job = match elg_core::writer::Job::start(&glib::user_data_dir().join("elg"), path, move |p| { let _ = tx.send(p); }) {
             Ok(job) => Some(job),
             Err(why) => { if asked { self.toast(&why) }; return }
         };
@@ -162,8 +162,8 @@ impl Ui {
             let mut done = false;
             if let (Some(rx), Some(job)) = (ui.written.borrow().as_ref(), ui.writing.borrow_mut().as_mut()) {
                 loop { match rx.try_recv() {
-                    Ok(notetaker_core::writer::Progress::More(piece)) => job.text.push_str(&piece),
-                    Ok(notetaker_core::writer::Progress::Done(_)) | Err(std::sync::mpsc::TryRecvError::Disconnected) => { done = true; break }
+                    Ok(elg_core::writer::Progress::More(piece)) => job.text.push_str(&piece),
+                    Ok(elg_core::writer::Progress::Done(_)) | Err(std::sync::mpsc::TryRecvError::Disconnected) => { done = true; break }
                     Err(std::sync::mpsc::TryRecvError::Empty) => break,
                 }}
             }
@@ -193,7 +193,7 @@ impl Ui {
     pub fn toast(&self, text: &str) { self.toasts.add_toast(adw::Toast::new(text)) }
     pub fn phase(&self) -> Phase { self.store.borrow().as_ref().map_or(Phase::Idle, |s| s.meeting.phase) }
     /// Run `f` on the store and show any refusal to the user.
-    pub fn with<T>(&self, f: impl FnOnce(&mut Store) -> Result<T, notetaker_core::Error>) -> Option<T> {
+    pub fn with<T>(&self, f: impl FnOnce(&mut Store) -> Result<T, elg_core::Error>) -> Option<T> {
         let mut guard = self.store.borrow_mut();
         let Some(store) = guard.as_mut() else { drop(guard); self.toast("Choose your vault folder first"); return None };
         match f(store) { Ok(v) => Some(v), Err(e) => { drop(guard); self.toast(&e.to_string()); None } }
@@ -204,12 +204,12 @@ impl Ui {
     fn start_engine(self: &Rc<Self>) {
         self.stop_engine();
         if let Some(tx) = self.verdicts.borrow().clone() {
-            *self.checker.borrow_mut() = notetaker_core::checker::find()
+            *self.checker.borrow_mut() = elg_core::checker::find()
                 .and_then(|c| Checker::start(c, move |a, v| { let _ = tx.send_blocking((a, v)); }).ok());
         }
         let Some(cmd) = self.config.borrow().engine.clone() else { return };
         let done = self.store.borrow().as_ref().map_or(0, |s| s.meeting.segments.len());
-        let Some(mut command) = notetaker_core::engine::command(&cmd, done, self.elapsed()) else { return };
+        let Some(mut command) = elg_core::engine::command(&cmd, done, self.elapsed()) else { return };
         match command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
             Ok(mut child) => {
                 self.engines.set(self.engines.get() + 1);
@@ -256,9 +256,9 @@ impl Ui {
     /// A program beside the app (the assistant's server) asked for a meeting to
     /// be started or stopped: do it as if the button had been pressed, and say how it went.
     fn asked_from_outside(self: &Rc<Self>) {
-        let data = glib::user_data_dir().join("notetaker");
+        let data = glib::user_data_dir().join("elg");
         if self.store.borrow().is_none() { return }
-        let Some(asked) = notetaker_core::control::take(&data) else { return };
+        let Some(asked) = elg_core::control::take(&data) else { return };
         let how = match (asked.cmd.as_str(), self.phase()) {
             ("start", Phase::Idle) => {
                 self.new_meeting();
@@ -273,7 +273,7 @@ impl Ui {
             ("stop", _) => Err("No meeting is being recorded.".into()),
             _ => Err("Only start and stop can be asked for.".into()),
         };
-        notetaker_core::control::answer(&data, asked.id, &how);
+        elg_core::control::answer(&data, asked.id, &how);
     }
 
     pub fn new_meeting(self: &Rc<Self>) {
@@ -281,7 +281,7 @@ impl Ui {
         let earlier = self.home_picked.take();
         if !earlier.is_empty() { self.follow_up(&earlier); return }
         // The meeting the calendar says is on gives its title and people.
-        let on = notetaker_core::calendar::current(&self.today.borrow(), notetaker_core::calendar::now()).cloned();
+        let on = elg_core::calendar::current(&self.today.borrow(), elg_core::calendar::now()).cloned();
         let named = on.is_some();
         if self.with(|s| match &on { Some(e) => s.start_event(&e.title, &e.people), None => s.start("Untitled meeting") }).is_none() { return }
         self.base_elapsed.set(0.0);
@@ -297,7 +297,7 @@ impl Ui {
     pub fn read_calendar(self: &Rc<Self>) {
         let known: Vec<String> = self.store.borrow().as_ref().map(|s| s.everyone().into_iter().map(|(n, _)| n).collect()).unwrap_or_default();
         let (tx, rx) = async_channel::bounded(1);
-        std::thread::spawn(move || { let _ = tx.send_blocking(notetaker_core::calendar::today(&glib::user_data_dir().join("notetaker"), &known)); });
+        std::thread::spawn(move || { let _ = tx.send_blocking(elg_core::calendar::today(&glib::user_data_dir().join("elg"), &known)); });
         let ui = self.clone();
         glib::spawn_future_local(async move { if let Ok(events) = rx.recv().await { *ui.today.borrow_mut() = events; ui.refresh() } });
     }
@@ -305,7 +305,7 @@ impl Ui {
     /// Notice a call starting: a program other than this one has opened the
     /// microphone.  Offer to take notes, here and as a desktop notification.
     fn watch_for_calls(self: &Rc<Self>, app: &adw::Application) {
-        let offers = notetaker_core::Transcriber::load(&glib::user_data_dir().join("notetaker")).offer_on_call;
+        let offers = elg_core::Transcriber::load(&glib::user_data_dir().join("elg")).offer_on_call;
         if self.phase() != Phase::Recording || !offers {
             if self.phase() != Phase::Recording { self.asked_ended.set(false) }
             self.on_call.take();
@@ -313,7 +313,7 @@ impl Ui {
         } else {
             // The call ends: offer to stop.  Never stop by itself, a call app can let go of
             // the microphone for a moment.
-            match notetaker_core::calls::using_microphone() {
+            match elg_core::calls::using_microphone() {
                 Some(name) => {
                     *self.just_recorded.borrow_mut() = Some(name.clone());
                     *self.on_call.borrow_mut() = Some(name); self.call_gone.set(0);
@@ -342,7 +342,7 @@ impl Ui {
             if self.caller.take().is_some() { self.refresh() }
             return;
         }
-        let mut caller = notetaker_core::calls::using_microphone();
+        let mut caller = elg_core::calls::using_microphone();
         if caller.is_none() { self.just_recorded.take(); } else if caller == *self.just_recorded.borrow() { caller = None }
         if caller == *self.caller.borrow() { return }
         if caller.is_none() { self.not_now.take(); app.withdraw_notification("call"); }
@@ -449,7 +449,7 @@ impl Ui {
         let Some(mut start) = b.iter_at_line(line) else { return };
         let mut end = start;
         if !end.ends_line() { end.forward_to_line_end(); }
-        let new = notetaker_core::checklist::toggle_line(&b.text(&start, &end, true));
+        let new = elg_core::checklist::toggle_line(&b.text(&start, &end, true));
         // One change, not a delete and an insert: in between the item would not exist, and the
         // store would not see that its box changed.  Then the store is told, as of the user's typing.
         b.begin_user_action();
@@ -518,15 +518,15 @@ impl Ui {
     /// The note of the saved meeting on screen, whether its notes or its transcript is shown.
     pub fn saved_note(&self) -> Option<PathBuf> {
         let shown = self.saved_path.borrow().clone()?;
-        Some(notetaker_core::meeting::note_of(&shown).unwrap_or(shown))
+        Some(elg_core::meeting::note_of(&shown).unwrap_or(shown))
     }
 
     pub fn open_saved(self: &Rc<Self>, path: PathBuf) {
         let text = std::fs::read_to_string(&path).unwrap_or_default();
-        let of = notetaker_core::meeting::note_of(&path);
+        let of = elg_core::meeting::note_of(&path);
         let note = of.clone().unwrap_or_else(|| path.clone());
         self.said_btn.set_label(if of.is_some() { "Notes" } else { "Transcript" });
-        self.said_btn.set_visible(of.is_some() || notetaker_core::meeting::transcript_path(&note).exists());
+        self.said_btn.set_visible(of.is_some() || elg_core::meeting::transcript_path(&note).exists());
         self.loading.set(true);
         self.saved_text.buffer().set_text(&text);
         pages::fill_saved_people(self, &if of.is_some() { std::fs::read_to_string(&note).unwrap_or_default() } else { text.clone() });
@@ -547,7 +547,7 @@ impl Ui {
     }
 
     pub fn set_vault(self: &Rc<Self>, vault: PathBuf) {
-        let data = glib::user_data_dir().join("notetaker");
+        let data = glib::user_data_dir().join("elg");
         match Store::open(&data, &vault) {
             Ok(s) => {
                 self.vault_label.set_text(&format!("Vault: {}", vault.display()));
@@ -555,7 +555,7 @@ impl Ui {
                 *self.store.borrow_mut() = Some(s);
                 self.config.borrow_mut().vault = Some(vault);
                 let _ = std::fs::create_dir_all(config_path().parent().unwrap());
-                let _ = notetaker_core::write_atomic(&config_path(), &serde_json::to_vec_pretty(&*self.config.borrow()).unwrap());
+                let _ = elg_core::write_atomic(&config_path(), &serde_json::to_vec_pretty(&*self.config.borrow()).unwrap());
                 self.reindex();
                 self.read_calendar();
                 self.show_meeting();
@@ -592,7 +592,10 @@ async fn global_key(ui: Rc<Ui>) -> ashpd::Result<()> {
 }
 
 fn main() -> glib::ExitCode {
-    let app = adw::Application::builder().application_id("com.github.mmichelli.NoteTaker").build();
+    // Note Taker was the app's name before Elg: its folders move over, once.
+    elg_core::move_from_old_name(&glib::user_data_dir().join("notetaker"), &glib::user_data_dir().join("elg"));
+    elg_core::move_from_old_name(&glib::user_config_dir().join("notetaker"), &glib::user_config_dir().join("elg"));
+    let app = adw::Application::builder().application_id("com.github.mmichelli.Elg").build();
     app.connect_activate(|app| {
         if let Some(w) = app.active_window() { w.present(); return }
         let (tx, rx) = async_channel::unbounded::<String>();
@@ -622,7 +625,7 @@ fn main() -> glib::ExitCode {
             ui.win.add_action(&a);
             app.set_accels_for_action(&format!("win.person{n}"), &[&format!("<Ctrl>{n}")]);
         }
-        gtk::Window::set_default_icon_name("com.github.mmichelli.NoteTaker");
+        gtk::Window::set_default_icon_name("com.github.mmichelli.Elg");
         add("vault", &[], |u| u.choose_vault());
         add("models", &[], |u| u.get_models());
         add("not-now", &[], |u| { let c = u.caller.borrow().clone(); *u.not_now.borrow_mut() = c; u.refresh() });
@@ -721,7 +724,7 @@ fn main() -> glib::ExitCode {
         // others on Wayland).  The desktop asks the user to confirm the key once.
         let u = ui.clone();
         glib::spawn_future_local(async move {
-            if let Err(e) = global_key(u).await { eprintln!("notetaker: no system-wide lookup key here ({e})") }
+            if let Err(e) = global_key(u).await { eprintln!("elg: no system-wide lookup key here ({e})") }
         });
 
         let vault = ui.config.borrow().vault.clone();

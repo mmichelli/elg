@@ -4,11 +4,11 @@
 use crate::{load_config, Ui};
 use adw::prelude::*;
 use gtk::glib;
-use notetaker_core::Transcriber;
+use elg_core::Transcriber;
 use std::rc::Rc;
 
 pub fn open(ui: &Rc<Ui>) {
-    let data = glib::user_data_dir().join("notetaker");
+    let data = glib::user_data_dir().join("elg");
     let now = Transcriber::load(&data);
     let dialog = adw::PreferencesDialog::builder().title("Settings").build();
     let page = adw::PreferencesPage::new();
@@ -26,7 +26,7 @@ pub fn open(ui: &Rc<Ui>) {
     let group = adw::PreferencesGroup::builder().title("Transcription").description("Used from the next time a recording starts.").build();
     let languages = adw::EntryRow::builder().title("Languages spoken, e.g. en, no (empty for any)").text(now.languages.join(", ")).show_apply_button(true).build();
     let mut names = vec!["System default".to_string()];
-    names.extend(notetaker_core::engine::inputs());
+    names.extend(elg_core::engine::inputs());
     if !now.microphone.is_empty() && !names.iter().any(|n| n.to_lowercase().contains(&now.microphone.to_lowercase())) { names.push(now.microphone.clone()) }
     let refs: Vec<&str> = names.iter().map(String::as_str).collect();
     let picked = if now.microphone.is_empty() { 0 } else { names.iter().position(|n| n.to_lowercase().contains(&now.microphone.to_lowercase())).unwrap_or(0) };
@@ -40,7 +40,7 @@ pub fn open(ui: &Rc<Ui>) {
         .model(&gtk::StringList::new(&["This computer", "OpenAI, or a service like it"])).selected(if now.local() { 0 } else { 1 }).build();
     let service_about = adw::ActionRow::builder().title("What is said is sent to the service")
         .subtitle("Each piece of speech, yours and the others', is sent to the service as it is said, under your own account and key. Nothing is kept here as audio. Voices are still told apart on this computer.").build();
-    let service_key = adw::PasswordEntryRow::builder().title(if notetaker_core::engine::has_speech_key(&data) { "API key (one is kept; type to replace it)" } else { "API key" }).show_apply_button(true).build();
+    let service_key = adw::PasswordEntryRow::builder().title(if elg_core::engine::has_speech_key(&data) { "API key (one is kept; type to replace it)" } else { "API key" }).show_apply_button(true).build();
     let service_model = adw::EntryRow::builder().title("Model, e.g. gpt-4o-transcribe").text(&now.service_model).show_apply_button(true).build();
     let service_address = adw::EntryRow::builder().title("Address, if not OpenAI itself").text(&now.service_address).show_apply_button(true).build();
     for row in [languages.upcast_ref::<gtk::Widget>(), microphone.upcast_ref(), listen.upcast_ref(), apart.upcast_ref(), echo.upcast_ref(), noise.upcast_ref(),
@@ -76,13 +76,13 @@ pub fn open(ui: &Rc<Ui>) {
             if let Err(e) = t.save(&data) { ui.toast(&format!("Could not save the settings: {e}")); return }
             let typed = service_key.text();
             if !typed.is_empty() {
-                match notetaker_core::engine::set_speech_key(&data, &typed) {
+                match elg_core::engine::set_speech_key(&data, &typed) {
                     Ok(()) => { service_key.set_text(""); service_key.set_title("API key (one is kept; type to replace it)") }
                     Err(e) => { ui.toast(&e.to_string()); return }
                 }
             }
             if let Some(why) = t.service_lacks(&data) { ui.toast(why) }
-            if std::env::var_os("NOTETAKER_ENGINE").is_none() { let engine = load_config().engine; ui.config.borrow_mut().engine = engine; }
+            if std::env::var_os("ELG_ENGINE").is_none() { let engine = load_config().engine; ui.config.borrow_mut().engine = engine; }
             ui.read_calendar();
         })
     };
@@ -96,14 +96,14 @@ pub fn open(ui: &Rc<Ui>) {
     for row in [&listen, &apart, &echo, &noise] { let s = save.clone(); row.connect_active_notify(move |_| s()); }
 
     // Who writes the notes: the model on this computer unless the user says otherwise.
-    let by = notetaker_core::writer::By::load(&data);
+    let by = elg_core::writer::By::load(&data);
     let group = adw::PreferencesGroup::builder().title("Written notes").build();
     const KINDS: [&str; 4] = ["", "anthropic", "openai", "command"];
     let who = adw::ComboRow::builder().title("Notes are written by")
         .model(&gtk::StringList::new(&["This computer", "Claude (Anthropic API)", "OpenAI, or a service like it", "A command of my own"]))
         .selected(KINDS.iter().position(|k| *k == by.by).unwrap_or(0) as u32).build();
     let about = adw::ActionRow::new();
-    let has_key = !notetaker_core::writer::key(&data).is_empty();
+    let has_key = !elg_core::writer::key(&data).is_empty();
     let key = adw::PasswordEntryRow::builder().title(if has_key { "API key (one is kept; type to replace it)" } else { "API key" }).show_apply_button(true).build();
     let model = adw::EntryRow::builder().text(&by.model).show_apply_button(true).build();
     let address = adw::EntryRow::builder().title("Address, if not OpenAI itself, e.g. http://localhost:11434/v1").text(&by.address).show_apply_button(true).build();
@@ -116,7 +116,7 @@ pub fn open(ui: &Rc<Ui>) {
             let kind = KINDS[who.selected() as usize % 4];
             key.set_visible(kind == "anthropic" || kind == "openai");
             model.set_visible(kind == "anthropic" || kind == "openai");
-            model.set_title(&if kind == "anthropic" { format!("Model (empty for {})", notetaker_core::writer::CLAUDE) } else { "Model, by the provider's name for it".to_string() });
+            model.set_title(&if kind == "anthropic" { format!("Model (empty for {})", elg_core::writer::CLAUDE) } else { "Model, by the provider's name for it".to_string() });
             address.set_visible(kind == "openai");
             command.set_visible(kind == "command");
             about.set_title(match kind { "" => "Nothing leaves this computer", "command" => "Your command is given the meeting", _ => "The meeting is sent to the provider" });
@@ -133,11 +133,11 @@ pub fn open(ui: &Rc<Ui>) {
         let (who, key, model, address, command) = (who.clone(), key.clone(), model.clone(), address.clone(), command.clone());
         Rc::new(move || {
             show();
-            let by = notetaker_core::writer::By { by: KINDS[who.selected() as usize % 4].into(), model: model.text().trim().into(), address: address.text().trim().into(), command: command.text().trim().into() };
+            let by = elg_core::writer::By { by: KINDS[who.selected() as usize % 4].into(), model: model.text().trim().into(), address: address.text().trim().into(), command: command.text().trim().into() };
             if let Err(e) = by.save(&data) { ui.toast(&format!("Could not save the settings: {e}")); return }
             let typed = key.text();
             if !typed.is_empty() {
-                match notetaker_core::writer::set_key(&data, &typed) {
+                match elg_core::writer::set_key(&data, &typed) {
                     Ok(()) => { key.set_text(""); key.set_title("API key (one is kept; type to replace it)") }
                     Err(e) => { ui.toast(&e.to_string()); return }
                 }

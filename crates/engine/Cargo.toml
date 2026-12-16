@@ -1,5 +1,5 @@
 [package]
-name = "notetaker-engine"
+name = "elg-engine"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,7 +8,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-notetaker-core = { path = "../core" }
+elg-core = { path = "../core" }
 serde_json = "1"
 sherpa-rs = { version = "0.6.8", default-features = false, features = ["download-binaries"] }
 cpal = "0.18"
