@@ -29,6 +29,7 @@ struct AppState: Decodable {
     var notes: String?
     var notes_from: Int?
     var notes_rev: Int?
+    var ticks_made: Int?
     var loaded_from: [String]?
     var elapsed: String?
     var has_engine: Bool?
@@ -135,9 +136,11 @@ final class Core: ObservableObject {
     }
 
     /// Tell the core what the notes are; returns the number of that request.
-    func sendNotes(_ text: String) -> Int {
+    /// `line` is the notepad line the cursor is on (no tick lands there); `seen` is how
+    /// many of the checker's ticks the editor had shown (`ticks_made`) when it was typed.
+    func sendNotes(_ text: String, line: Int?, seen: Int) -> Int {
         let id = nextId
-        send("set_notes", ["text": text])
+        send("set_notes", ["text": text, "line": line.map { $0 as Any } ?? NSNull(), "seen_ticks": seen])
         return id
     }
 

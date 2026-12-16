@@ -60,6 +60,25 @@ public sealed partial class MainWindow : Window
     private bool loading;
     // The request in which the core was last told the notes.
     private int sentNotes;
+    // The checker's ticks the editor has shown ("ticks_made"), and the line the cursor is on.
+    private int seenTicks;
+    private int? cursorLine;
+
+    /// The line (from 0) and column of an offset in the editor's text, whose lines end in '\r'.
+    private static (int, int) LineAndColumn(string text, int at)
+    {
+        at = Math.Clamp(at, 0, text.Length);
+        var start = at == 0 ? 0 : text.LastIndexOf('\r', at - 1) + 1;
+        return (text[..at].Count(c => c == '\r'), at - start);
+    }
+    /// The offset of a line and column, kept inside that line and the text.
+    private static int OffsetOf(string text, int line, int column)
+    {
+        var start = 0;
+        for (var n = 0; n < line; n++) { var next = text.IndexOf('\r', start); if (next < 0) return text.Length; start = next + 1; }
+        var end = text.IndexOf('\r', start);
+        return Math.Min(start + column, end < 0 ? text.Length : end);
+    }
     // What the app has to say during a meeting: never a dialog, which would take the keyboard from the notes.
     private readonly InfoBar trouble = new() { IsOpen = false, IsClosable = true, Severity = InfoBarSeverity.Warning };
     private readonly StackPanel bars = new() { Spacing = 6 };
@@ -69,7 +88,7 @@ public sealed partial class MainWindow : Window
     /// Tell the core what the notes are now.  If the core has stopped, keep them in a file instead.
     private void PushNotes()
     {
-        sentNotes = core.Send("set_notes", new JsonObject { ["text"] = notes.Text });
+        sentNotes = core.Send("set_notes", new JsonObject { ["text"] = notes.Text, ["line"] = cursorLine, ["seen_ticks"] = seenTicks });
         if (!core.Stopped) return;
         try { Directory.CreateDirectory(Path.GetDirectoryName(Rescue)!); File.WriteAllText(Rescue, notes.Text.Replace("\r\n", "\n").Replace("\r", "\n")); }
         catch (IOException) { }
@@ -140,6 +159,23 @@ public sealed partial class MainWindow : Window
         Grid.SetRow(split, 1); Root.Children.Add(split);
 
         notes.Edited += () => { if (!loading && IsOpen) PushNotes(); };
+        // No tick lands on the line being typed on: the core is told where the cursor is.
+        notes.SelectionChanged += (_, _) =>
+        {
+            if (loading || !IsOpen) return;
+            var (line, _) = LineAndColumn(notes.Text, notes.SelectionStart);
+            if (line != cursorLine) { cursorLine = line; core.Send("set_line", new JsonObject { ["line"] = line }); }
+        };
+        // Ctrl+Enter ticks or unticks the cursor's line, as the user's own.
+        notes.PreviewKeyDown += (_, e) =>
+        {
+            var ctrl = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+            if (e.Key != VirtualKey.Enter || !ctrl || !IsOpen) return;
+            e.Handled = true;
+            var (line, _) = LineAndColumn(notes.Text, notes.SelectionStart);
+            PushNotes();
+            core.Send("toggle_line", new JsonObject { ["index"] = line });
+        };
         // While the notes are being written the file is the model's to finish.
         savedText.Edited += () => { if (!loading && savedPath is not null && writingPath != savedPath) core.Send("write_saved", new JsonObject { ["path"] = savedPath, ["text"] = savedText.Text }); };
 
@@ -448,7 +484,13 @@ public sealed partial class MainWindow : Window
         if (IsOpen && rev != seenRev && (core.State["notes_from"]?.GetValue<int>() ?? 0) >= sentNotes)
         {
             seenRev = rev;
-            if (notes.Text != coreNotes) { loading = true; notes.Text = coreNotes; notes.SelectionStart = notes.Text.Length; loading = false; }
+            seenTicks = core.State["ticks_made"]?.GetValue<int>() ?? 0;
+            if (notes.Text != coreNotes)
+            {
+                // The cursor keeps its line and column: a tick on another line must not move it.
+                var (line, column) = LineAndColumn(notes.Text, notes.SelectionStart);
+                loading = true; notes.Text = coreNotes; notes.SelectionStart = OffsetOf(coreNotes, line, column); loading = false;
+            }
             // What was typed after the core stopped last time belongs to the meeting it left open.
             try
             {

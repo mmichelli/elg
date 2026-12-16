@@ -276,6 +276,15 @@ impl App {
                     if landed || s.meeting.notes != text { self.notes_rev += 1 }
                 }
             }
+            "toggle_line" => {
+                // Ctrl/Cmd+Enter: the core ticks or unticks that line as the user's own; the app takes the notes back.
+                let lines: Vec<&str> = s.meeting.notes.split('\n').collect();
+                let Some(old) = lines.get(r.index) else { return Err("That line does not exist".into()) };
+                let new = notetaker_core::checklist::toggle_line(old.trim_end_matches('\r'));
+                let text = lines.iter().enumerate().map(|(i, l)| if i == r.index { new.as_str() } else { l }).collect::<Vec<_>>().join("\n");
+                s.set_notes(&text).map_err(e)?;
+                self.notes_rev += 1;
+            }
             "set_line" => { if !s.set_editing_line(r.line).map_err(e)?.is_empty() { self.notes_rev += 1 } }
             "set_title" => s.set_title(&r.title).map_err(e)?,
             "load_note" => { s.load_note(&PathBuf::from(&r.path)).map_err(e)?; }
@@ -442,5 +451,28 @@ mod tests {
         assert_eq!(app.state()["notes"], "- [x] pricing ✓ 00:01\nnext\n");
         assert!(app.state()["notes_rev"].as_u64().unwrap() > rev);
         assert_eq!(app.state()["ticks_made"], 1);
+    }
+
+    #[test]
+    fn a_key_ticks_the_cursors_line_as_the_users_own() {
+        let t = tempfile::tempdir().unwrap();
+        let (data, vault) = (t.path().join("data"), t.path().join("vault"));
+        std::fs::create_dir_all(&vault).unwrap();
+        let (tx, _rx) = mpsc::channel();
+        let mut app = App::new(tx);
+        app.handle(req(json!({"id": 1, "cmd": "open", "data_dir": data, "vault": vault}))).unwrap();
+        app.handle(req(json!({"id": 2, "cmd": "start", "title": "Sync"}))).unwrap();
+        app.handle(req(json!({"id": 3, "cmd": "set_notes", "text": "Agenda\npricing\n- [ ] roadmap\n"}))).unwrap();
+        let rev = app.state()["notes_rev"].as_u64().unwrap();
+        app.handle(req(json!({"id": 4, "cmd": "toggle_line", "index": 1}))).unwrap();
+        app.handle(req(json!({"id": 5, "cmd": "toggle_line", "index": 2}))).unwrap();
+        assert_eq!(app.state()["notes"], "Agenda\n- [ ] pricing\n- [x] roadmap\n");
+        assert!(app.state()["notes_rev"].as_u64().unwrap() > rev);
+        // Ticked by hand, so the checker leaves it alone.
+        assert!(app.on_engine(r#"{"event":"segment","at":1.0,"chan":"system","speaker":"","text":"Roadmap."}"#));
+        let asked = notetaker_core::Asked { seg: 0, turn: "Roadmap.".into(), items: vec!["roadmap".into()] };
+        app.handle(req(json!({"id": 6, "cmd": "toggle_line", "index": 2}))).unwrap();
+        assert!(!app.on_checked(asked, notetaker_core::Verdict { settled: vec![0], kind: None }));
+        assert_eq!(app.state()["notes"], "Agenda\n- [ ] pricing\n- [ ] roadmap\n");
     }
 }

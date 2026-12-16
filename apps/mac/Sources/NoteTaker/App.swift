@@ -23,6 +23,9 @@ struct ContentView: View {
     @State private var sentNotes = ""
     @State private var sentId = 0
     @State private var seenRev = 0
+    // The checker's ticks the editor has shown, and the line the cursor is on.
+    @State private var seenTicks = 0
+    @State private var cursorLine: Int?
     @FocusState private var titleFocused: Bool
     @State private var title = ""
     @State private var lookup: LookupMode?
@@ -166,8 +169,13 @@ struct ContentView: View {
             if let from = core.state.loaded_from, !from.isEmpty {
                 Text("Started from \(from.joined(separator: ", ")) (a copy; the original is not changed)").font(.caption).foregroundStyle(.secondary)
             }
-            MarkdownEditor(text: $notes)
+            MarkdownEditor(text: $notes, onLine: { line in
+                if line != cursorLine { cursorLine = line; core.send("set_line", ["line": line.map { $0 as Any } ?? NSNull()]) }
+            })
                 .onChange(of: notes) { _, new in if new != sentNotes { push() } }
+            // ⌘Return ticks or unticks the line the cursor is on, as the user's own.
+            Button("") { if let line = cursorLine { push(); core.send("toggle_line", ["index": line]) } }
+                .keyboardShortcut(.return, modifiers: .command).frame(width: 0, height: 0).opacity(0)
         }
         .frame(maxWidth: 720).padding(.horizontal, 24).padding(.top, 28)
         .frame(maxWidth: .infinity)
@@ -218,7 +226,7 @@ struct ContentView: View {
     func push() {
         core.keep(notes)   // first, in case the core is gone
         sentNotes = notes
-        sentId = core.sendNotes(notes)
+        sentId = core.sendNotes(notes, line: cursorLine, seen: seenTicks)
     }
 
     /// Take the notes from the core (a loaded note, a follow-up, a meeting found again
@@ -230,6 +238,7 @@ struct ContentView: View {
         let rev = core.state.notes_rev ?? 0
         guard rev != seenRev, (core.state.notes_from ?? 0) >= sentId else { return }
         seenRev = rev
+        seenTicks = core.state.ticks_made ?? 0
         let theirs = core.state.notes ?? ""
         if theirs != notes { sentNotes = theirs; notes = theirs }
         // What was typed after the core stopped last time belongs to the meeting it left open.

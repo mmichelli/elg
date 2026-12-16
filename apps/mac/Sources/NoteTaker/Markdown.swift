@@ -7,6 +7,8 @@ import AppKit
 struct MarkdownEditor: NSViewRepresentable {
     @Binding var text: String
     var editable = true
+    /// Told the line the cursor is on (counted from 0), or nil when the editor is not focused.
+    var onLine: ((Int?) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -32,12 +34,19 @@ struct MarkdownEditor: NSViewRepresentable {
         guard let view = scroll.documentView as? NSTextView else { return }
         if view.isEditable != editable { view.isEditable = editable }
         guard view.string != text else { return }
+        // The core changed the text (a tick, a loaded note): the cursor keeps its line and column.
+        let (line, column) = Coordinator.lineAndColumn(view.string, view.selectedRange().location)
+        context.coordinator.updating = true
         view.string = text
+        view.setSelectedRange(NSRange(location: Coordinator.offset(text, line: line, column: column), length: 0))
+        context.coordinator.updating = false
         Coordinator.style(view)
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: MarkdownEditor
+        /// True while the text is being put in from outside: that is no move of the user's.
+        var updating = false
         init(_ parent: MarkdownEditor) { self.parent = parent }
 
         func textDidChange(_ notification: Notification) {
@@ -50,8 +59,30 @@ struct MarkdownEditor: NSViewRepresentable {
         private var cursorLine = NSRange(location: NSNotFound, length: 0)
         func textViewDidChangeSelection(_ notification: Notification) {
             guard let view = notification.object as? NSTextView else { return }
+            if !updating { parent.onLine?(Coordinator.lineAndColumn(view.string, view.selectedRange().location).0) }
             let line = (view.string as NSString).lineRange(for: NSRange(location: min(view.selectedRange().location, (view.string as NSString).length), length: 0))
             if line != cursorLine { cursorLine = line; Coordinator.style(view) }
+        }
+
+        /// The line (from 0) and column, in UTF-16 units as NSTextView counts, of an offset.
+        static func lineAndColumn(_ s: String, _ at: Int) -> (Int, Int) {
+            let ns = s as NSString
+            let end = min(at, ns.length)
+            var line = 0, start = 0
+            for i in 0..<end where ns.character(at: i) == 10 { line += 1; start = i + 1 }
+            return (line, end - start)
+        }
+        /// The offset of a line and column, kept inside that line and the text.
+        static func offset(_ s: String, line: Int, column: Int) -> Int {
+            let ns = s as NSString
+            var start = 0, n = 0
+            while n < line, start < ns.length {
+                let r = ns.range(of: "\n", range: NSRange(location: start, length: ns.length - start))
+                if r.location == NSNotFound { start = ns.length; break }
+                start = r.location + 1; n += 1
+            }
+            let lineEnd = ns.range(of: "\n", range: NSRange(location: start, length: ns.length - start)).location
+            return min(start + column, lineEnd == NSNotFound ? ns.length : lineEnd)
         }
 
         static let inline: [(NSRegularExpression, String, Int)] = [
