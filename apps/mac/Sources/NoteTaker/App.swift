@@ -200,7 +200,7 @@ struct ContentView: View {
     /// Tell the core what the notes are now.
     func push() {
         sentNotes = notes
-        sentId = core.send("set_notes", ["text": notes])
+        sentId = core.sendNotes(notes)
         core.keep(notes)
     }
 

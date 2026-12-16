@@ -122,18 +122,22 @@ final class Core: ObservableObject {
         }
     }
 
-    @discardableResult
-    func send(_ cmd: String, _ args: [String: Any] = [:], then: ((Reply) -> Void)? = nil) -> Int {
+    /// Tell the core what the notes are; returns the number of that request.
+    func sendNotes(_ text: String) -> Int {
         let id = nextId
+        send("set_notes", ["text": text])
+        return id
+    }
+
+    func send(_ cmd: String, _ args: [String: Any] = [:], then: ((Reply) -> Void)? = nil) {
         var body = args
         body["cmd"] = cmd
         body["id"] = nextId
         if let then { waiting[nextId] = then }
         nextId += 1
-        guard let input, var data = try? JSONSerialization.data(withJSONObject: body) else { return id }
+        guard let input, var data = try? JSONSerialization.data(withJSONObject: body) else { return }
         data.append(0x0A)
         try? input.write(contentsOf: data)
-        return id
     }
 
     func open(vault: String) {
