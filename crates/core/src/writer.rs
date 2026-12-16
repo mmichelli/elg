@@ -14,28 +14,60 @@ const OURS: [&str; 5] = ["## Notes", "## My notes", "## Summary", "## Decisions 
 /// Longer transcripts lose their middle before they are given to the model.
 const MOST: usize = 90_000;
 
-/// The folder with the notes model, when it has been downloaded.
-pub fn model_dir(models: &Path) -> Option<PathBuf> {
-    let dir = models.join("writer");
+/// Added to the request for a meeting that was not held in English.
+const SAME_LANGUAGE: &str = " Write the notes in the language the meeting was held in, but keep the two headings \"Decisions\" and \"Action items\" in English. Do not copy lines from the transcript and do not write who said what: sum up what was said, in your own words. Do not repeat the title, date or participants.";
+/// The folder of the model that writes English, and of the one that writes other languages too.
+const ENGLISH: &str = "writer";
+const ANY: &str = "writer-any";
+
+fn model_in(models: &Path, name: &str) -> Option<PathBuf> {
+    let dir = models.join(name);
     let has = |ext: &str| std::fs::read_dir(&dir).is_ok_and(|d| d.flatten().any(|e| e.path().extension().is_some_and(|x| x == ext)));
     (has("gguf") && dir.join("tokenizer.json").exists()).then_some(dir)
 }
 
-/// The helper program, when it is installed next to the app and has its model.
-pub fn command(models: &Path) -> Option<Command> {
+/// The folder with a notes model, when one has been downloaded.
+pub fn model_dir(models: &Path) -> Option<PathBuf> { model_in(models, ENGLISH).or_else(|| model_in(models, ANY)) }
+
+/// Whether a notes model is still to be downloaded, given the languages the
+/// transcriber is set to: the English one always, the other one when a
+/// language other than English is among them.
+pub fn missing(models: &Path, languages: &[String]) -> bool {
+    model_in(models, ENGLISH).is_none() || (languages.iter().any(|l| l != "en") && model_in(models, ANY).is_none())
+}
+
+/// Whether the model for other languages is there.
+pub fn has_any_language(models: &Path) -> bool { model_in(models, ANY).is_some() }
+
+/// Whether a text is English, by how many of its words are among the
+/// commonest English ones.  Only English or not: that decides which model writes.
+pub fn english(text: &str) -> bool {
+    const COMMON: [&str; 14] = ["the", "and", "that", "you", "this", "what", "with", "are", "have", "will", "they", "not", "of", "it"];
+    let (mut words, mut hits) = (0usize, 0usize);
+    for w in text.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()) {
+        words += 1;
+        if COMMON.iter().any(|c| w.eq_ignore_ascii_case(c)) { hits += 1 }
+    }
+    words > 0 && hits * 100 >= words * 8
+}
+
+/// What was said in a saved meeting, without names and times.
+fn spoken(saved: &str) -> String {
+    section(saved, "## Transcript").unwrap_or_default().iter().filter_map(|l| l.split_once("): ").map(|(_, said)| said)).collect::<Vec<_>>().join(" ")
+}
+
+/// The helper program with the model that suits this meeting, when both are
+/// installed: the English model for a meeting in English, the other one for
+/// any other language.  No model that suits means no written notes: the
+/// meeting keeps its picked-out lines rather than notes in the wrong language.
+pub fn command(models: &Path, saved: &str) -> Option<Command> {
     let exe = std::env::current_exe().ok()?;
     let writer = exe.parent()?.join(if cfg!(windows) { "notetaker-writer.exe" } else { "notetaker-writer" });
     if !writer.exists() { return None }
+    let dir = if english(&spoken(saved)) { model_dir(models) } else { model_in(models, ANY) }?;
     let mut c = Command::new(writer);
-    c.arg(model_dir(models)?);
+    c.arg(dir);
     Some(c)
-}
-
-/// Whether notes are written by themselves for meetings in these languages.
-/// The model shipped with the app writes English; when the transcriber is
-/// set to languages without English, the meeting keeps its picked-out lines.
-pub fn writes(languages: &[String]) -> bool {
-    languages.is_empty() || languages.iter().any(|l| l == "en")
 }
 
 /// The lines of one of the app's own sections, without its heading.
@@ -71,7 +103,8 @@ pub fn request(saved: &str) -> Option<String> {
     let when = head.find(|l| !l.trim().is_empty()).unwrap_or("");
     let (date, length) = when.split_once(" · ").unwrap_or((when, ""));
     let people = crate::meeting::people_in(saved);
-    let mut o = format!("{ASK}\n\nTitle: {title}\nDate: {date}\n");
+    let same = if english(&said) { "" } else { SAME_LANGUAGE };
+    let mut o = format!("{ASK}{same}\n\nTitle: {title}\nDate: {date}\n");
     if !length.is_empty() { o.push_str(&format!("Duration: {length}\n")) }
     if !people.is_empty() { o.push_str(&format!("Participants: Me, {}\n", people.join(", "))) }
     let notes = own_notes(saved);
@@ -83,11 +116,16 @@ pub fn request(saved: &str) -> Option<String> {
 /// The model's text as it goes into the file: its headings one level under
 /// "Notes", plain "-" bullets, and action items as tasks Obsidian can tick.
 fn tidy(written: &str, title: &str) -> String {
-    let (mut out, mut tasks, mut first) = (String::new(), false, true);
+    let (mut out, mut tasks, mut first, mut top) = (String::new(), false, true, true);
     for line in written.trim().lines() {
         let line = line.trim_end();
-        if line.trim_start().starts_with('#') {
-            let name = line.trim_start().trim_start_matches('#').trim();
+        let bare = line.trim();
+        // The meeting's own heading already says these.
+        if top && ["**Date", "**Duration", "**Participants", "**Title", "Date:", "Duration:", "Participants:", "Title:"].iter().any(|p| bare.starts_with(p)) { continue }
+        // A line that is all bold is a heading the model did not mark as one.
+        let bold = bare.len() > 4 && bare.starts_with("**") && bare.ends_with("**") && !bare[2..bare.len() - 2].contains("**");
+        if bare.starts_with('#') || bold {
+            let name = bare.trim_start_matches('#').trim().trim_matches('*').trim().trim_end_matches(':');
             let lower = name.to_lowercase();
             // A heading that only repeats the meeting's title is left out.
             if std::mem::take(&mut first) && (lower.contains(&title.to_lowercase()) || lower.contains("meeting notes")) { continue }
@@ -95,7 +133,7 @@ fn tidy(written: &str, title: &str) -> String {
             out.push_str(&format!("### {name}\n"));
             continue;
         }
-        if !line.trim().is_empty() { first = false }
+        if !line.trim().is_empty() { first = false; top = false }
         let indent = &line[..line.len() - line.trim_start().len()];
         let body = line.trim_start();
         match body.strip_prefix("* ").or_else(|| body.strip_prefix("- ")) {
@@ -144,8 +182,9 @@ impl Job {
     /// called from another thread with each new piece and once at the end.
     /// `None` when there is no model, no helper or no transcript.
     pub fn start(models: &Path, path: &Path, tell: impl Fn(Progress) + Send + 'static) -> Option<Job> {
-        let request = request(&std::fs::read_to_string(path).ok()?)?;
-        let mut child = command(models)?.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+        let saved = std::fs::read_to_string(path).ok()?;
+        let request = request(&saved)?;
+        let mut child = command(models, &saved)?.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
         let mut stdin = child.stdin.take()?;
         let mut out = child.stdout.take()?;
         std::thread::spawn(move || {
@@ -182,6 +221,15 @@ impl Drop for Job {
 mod tests {
     use super::*;
     const SAVED: &str = "# Pricing sync\n\n2026-12-15 · 3 min\n\nPeople: [[Anna]], [[Tomas]]\n\n## Notes\n\n## Pricing\n- tiers before holidays\n\n## Summary\n\n- We want the tiers live. (**Anna**, 00:29)\n\n## Decisions and action items\n\n- Decision: Two months free. (**Anna**, 00:50)\n\n## Transcript\n\n**Me** (00:08): Thanks for joining.\n\n**Anna** (00:29): We want the tiers live.\n\n";
+    #[test]
+    fn english_is_told_from_other_languages_and_loose_headings_are_tidied() {
+        assert!(english("We want the tiers live before the holidays and that is what you asked for"));
+        assert!(!english("Vi må bli ferdige med prismodellen i dag, og salg ønsker den fra første januar"));
+        assert!(!english("Wir müssen heute mit dem Preismodell fertig werden und das ist wichtig"));
+        let t = tidy("**Date:** 2026-12-15\n**Participants:** Me\n\n- punkt\n\n**Action items**\n- Tomas: plan til fredag\n", "Prismøte");
+        assert_eq!(t, "- punkt\n\n### Action items\n- [ ] Tomas: plan til fredag");
+    }
+
     const WRITTEN: &str = "## Pricing Sync - Meeting Notes\n\n### Pricing\n* Tiers go live on 21 December.\n\n### Decisions\n* Two months free.\n\n### Action Items\n* **Tomas:** Draft the email by Friday.\n";
 
     #[test]

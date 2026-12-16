@@ -1,6 +1,7 @@
 # Download the models the app needs, once: speech (about 900 MB) and the
-# one that writes the notes (about 1.6 GB).
-param([string]$Dir = "$env:LOCALAPPDATA\NoteTaker\data\models")
+# one that writes the notes (about 1.6 GB).  With "any" as second argument,
+# also the one that writes notes in languages other than English (2.5 GB).
+param([string]$Dir = "$env:LOCALAPPDATA\NoteTaker\data\models", [string]$More = "")
 $ErrorActionPreference = "Stop"
 $Base = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
 $Asr = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
@@ -29,5 +30,14 @@ if (-not (Test-Path writer\*.gguf)) {
   curl.exe -fL -o writer\model.part "$Hf/LFM2-2.6B-Transcript-GGUF/resolve/main/LFM2-2.6B-Transcript-Q4_K_M.gguf"
   if ($LASTEXITCODE -ne 0) { throw "download failed" }
   Move-Item writer\model.part writer\LFM2-2.6B-Transcript-Q4_K_M.gguf
+}
+if ($More -eq "any") {
+  New-Item -ItemType Directory -Force writer-any | Out-Null
+  if (-not (Test-Path writer-any\tokenizer.json)) { curl.exe -fL -o writer-any\tokenizer.json "https://huggingface.co/Qwen/Qwen3-4B/resolve/main/tokenizer.json" }
+  if (-not (Test-Path writer-any\*.gguf)) {
+    curl.exe -fL -o writer-any\model.part "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf"
+    if ($LASTEXITCODE -ne 0) { throw "download failed" }
+    Move-Item writer-any\model.part writer-any\Qwen3-4B-Q4_K_M.gguf
+  }
 }
 Write-Host "Models are in $Dir"

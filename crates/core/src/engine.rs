@@ -80,6 +80,8 @@ pub fn fetch_models(models: &std::path::Path) -> Option<std::process::Command> {
         c
     } else { std::process::Command::new("bash") };
     c.arg(found).arg(models);
+    // With a language other than English set, also the notes model for other languages.
+    if models.parent().is_some_and(|d| Transcriber::load(d).languages.iter().any(|l| l != "en")) { c.arg("any"); }
     Some(c)
 }
 

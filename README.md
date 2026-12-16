@@ -86,12 +86,17 @@ uses memory (about 3 GB) while it writes.
   made for meeting notes on a laptop. Its licence (LFM Open License 1.0) is free
   for personal use and for companies under 10 million USD in yearly revenue;
   read it before using the app in a larger company.
-- It writes **English**. When the transcriber's languages are set and do not
-  include `en`, notes are not written by themselves and the saved meeting keeps
-  the lines the app picks out (summary, decisions, action items). To try
-  another language, put a Qwen3 model (`.gguf`) and its `tokenizer.json` in the
-  `models/writer` folder in place of the shipped one; in our tests Qwen3-4B
-  wrote correct but thin Norwegian notes, slowly.
+- It writes **English**. For meetings in other languages there is a second
+  model, [Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B) (Apache 2.0, 2.5 GB
+  more). Put a language other than `en` in *Languages spoken* in Settings and
+  **Get the models** appears again and downloads it. The app looks at each
+  meeting and uses the English model for English and the other one for
+  anything else; the notes are in the meeting's language, with the headings
+  *Decisions* and *Action items* kept in English. In our Norwegian test the
+  decisions and action items were right, in about a minute, but the notes
+  were shorter than the English model's. Without the second model, a meeting
+  in another language keeps the lines the app picks out, never notes in the
+  wrong language.
 - A small model can get a detail wrong (who said it, or stating something as
   decided that was left open). The transcript is right below the notes for
   that reason.

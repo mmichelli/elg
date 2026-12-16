@@ -337,7 +337,7 @@ impl Ui {
             self.reindex();
             self.open_saved(path.clone());
             self.toast("Saved to your vault");
-            if notetaker_core::writer::writes(&notetaker_core::Transcriber::load(&glib::user_data_dir().join("notetaker")).languages) { self.write_notes(&path, false) }
+            self.write_notes(&path, false);
         }
     }
 

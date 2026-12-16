@@ -74,7 +74,7 @@ impl App {
             "can_get_models": notetaker_core::engine::fetch_models(&self.data_dir.join("models")).is_some(),
             // True when a download would bring something: speech models, or the one that writes the notes.
             "missing_models": notetaker_core::engine::fetch_models(&self.data_dir.join("models")).is_some() && self.models != "downloading"
-                && (self.engine_cmd.is_empty() || notetaker_core::writer::model_dir(&self.data_dir.join("models")).is_none()),
+                && (self.engine_cmd.is_empty() || notetaker_core::writer::missing(&self.data_dir.join("models"), &notetaker_core::Transcriber::load(&self.data_dir).languages)),
             "last_remote": s.last_remote().map(|(index, speaker, unnamed)| json!({"index": index, "speaker": speaker, "unnamed": unnamed, "text": s.meeting.segments[index].text})),
             "known_voices": s.known_voices(),
             "people": s.meeting.people,
@@ -91,7 +91,7 @@ impl App {
                 "now": notetaker_core::calendar::current(&self.events, notetaker_core::calendar::now()).map(event),
                 "next": notetaker_core::calendar::next(&self.events, notetaker_core::calendar::now()).map(event) },
             "offer_on_call": notetaker_core::Transcriber::load(&self.data_dir).offer_on_call,
-            "can_write": notetaker_core::writer::command(&self.data_dir.join("models")).is_some(),
+            "can_write": notetaker_core::writer::model_dir(&self.data_dir.join("models")).is_some(),
             "writing": self.writing.as_ref().map(|j| json!({"path": j.path, "text": j.text})),
         })
     }
@@ -228,7 +228,7 @@ impl App {
         }
         // A saved meeting gets its notes written, unless its language is one the notes model does not write.
         if let Some(id) = notes_from { self.notes_from = id }
-        if let Some(p) = write { if notetaker_core::writer::writes(&notetaker_core::Transcriber::load(&self.data_dir).languages) { self.write_notes(&p); } }
+        if let Some(p) = write { self.write_notes(&p); }
         Ok(extra)
     }
 }

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Download the models the app needs, once: speech (about 900 MB) and the
-# one that writes the notes (about 1.6 GB).
+# one that writes the notes (about 1.6 GB).  With "any" as second argument,
+# also the one that writes notes in languages other than English (2.5 GB).
 # They are stored where the app looks for them; pass a folder to override.
 set -euo pipefail
 case "$(uname -s)" in
@@ -33,5 +34,13 @@ mkdir -p writer
 if ! ls writer/*.gguf >/dev/null 2>&1; then
   curl -fL -o writer/model.part "$HF/LFM2-2.6B-Transcript-GGUF/resolve/main/LFM2-2.6B-Transcript-Q4_K_M.gguf"
   mv writer/model.part writer/LFM2-2.6B-Transcript-Q4_K_M.gguf
+fi
+if [ "${2:-}" = any ]; then
+  mkdir -p writer-any
+  [ -f writer-any/tokenizer.json ] || curl -fL -o writer-any/tokenizer.json "https://huggingface.co/Qwen/Qwen3-4B/resolve/main/tokenizer.json"
+  if ! ls writer-any/*.gguf >/dev/null 2>&1; then
+    curl -fL -o writer-any/model.part "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf"
+    mv writer-any/model.part writer-any/Qwen3-4B-Q4_K_M.gguf
+  fi
 fi
 echo "Models are in $DIR"

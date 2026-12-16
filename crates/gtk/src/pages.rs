@@ -340,7 +340,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     // Offer the speech models when the app has its engine but not the models.
     let downloading = ui.models_job.borrow().is_some();
     let models = glib::user_data_dir().join("notetaker").join("models");
-    let missing = (ui.config.borrow().engine.is_none() || notetaker_core::writer::model_dir(&models).is_none()) && notetaker_core::engine::fetch_models(&models).is_some();
+    let missing = (ui.config.borrow().engine.is_none() || notetaker_core::writer::missing(&models, &notetaker_core::Transcriber::load(&glib::user_data_dir().join("notetaker")).languages)) && notetaker_core::engine::fetch_models(&models).is_some();
     ui.models_btn.set_visible(missing || downloading);
     ui.vault_btn.set_visible(ui.store.borrow().is_none());
     ui.models_btn.set_sensitive(!downloading);
