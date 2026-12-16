@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""How much Elg asks of a computer, measured on a real meeting recording.
+
+    scripts/benchmark.py ENGINE MODELS MEETING.wav [--minutes N] [--checker CHECKER]
+
+ENGINE is elg-engine, MODELS the models folder (scripts/get-models.sh), and
+MEETING.wav a 16 kHz mono recording.  The first N minutes (default 5) are
+played to the engine as if heard live (--real-time), as the people on the
+call.  Reported:
+
+  - how far behind the transcript runs: for each sentence, from when its
+    last word was spoken to when its text arrived
+  - the engine's processor use (in cores, averaged over the run) and its
+    peak memory
+  - with --checker (elg-checker), how long the checklist judge takes for
+    each sentence against a five-item agenda, and its peak memory
+
+A free test meeting: the AMI Meeting Corpus (CC BY 4.0), e.g.
+https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/ES2002a/audio/ES2002a.Mix-Headset.wav
+Linux and macOS.
+"""
+import json, os, platform, statistics, subprocess, sys, tempfile, threading, time, wave
+
+def args():
+    a = sys.argv[1:]
+    def opt(name, default):
+        if name in a:
+            i = a.index(name); v = a[i + 1]; del a[i:i + 2]; return v
+        return default
+    minutes, checker = float(opt("--minutes", 5)), opt("--checker", None)
+    if len(a) != 3: sys.exit(__doc__)
+    return a[0], a[1], a[2], minutes, checker
+
+def clip(path, minutes):
+    """The first minutes of the recording, as a file of their own."""
+    with wave.open(path) as w:
+        if (w.getframerate(), w.getnchannels(), w.getsampwidth()) != (16000, 1, 2): sys.exit(f"{path}: must be 16 kHz mono, 16 bit")
+        frames = w.readframes(int(minutes * 60 * 16000))
+    out = tempfile.NamedTemporaryFile(suffix=".wav", delete=False).name
+    with wave.open(out, "wb") as w:
+        w.setframerate(16000); w.setnchannels(1); w.setsampwidth(2); w.writeframes(frames)
+    return out, len(frames) / 2 / 16000
+
+def cpu_seconds(pid):
+    """Processor time a process has used so far: user and system, all threads."""
+    t = subprocess.run(["ps", "-o", "time=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+    if not t: return None
+    days, _, t = t.rpartition("-")
+    parts = [float(x) for x in t.split(":")]
+    while len(parts) < 3: parts.insert(0, 0.0)
+    return (float(days) if days else 0) * 86400 + parts[0] * 3600 + parts[1] * 60 + parts[2]
+
+def memory_mb(pid):
+    r = subprocess.run(["ps", "-o", "rss=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+    return int(r) / 1024 if r else None
+
+class Watch:
+    """Samples a process's memory once a second while it runs."""
+    def __init__(self, pid):
+        self.pid, self.peak, self.done = pid, 0.0, False
+        threading.Thread(target=self.run, daemon=True).start()
+    def run(self):
+        while not self.done:
+            m = memory_mb(self.pid)
+            if m: self.peak = max(self.peak, m)
+            time.sleep(1)
+
+def engine_run(engine, models, wav, seconds):
+    p = subprocess.Popen([engine, "--models", models, "--system-wav", wav, "--real-time"],
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    watch, lags, segments, cpu = Watch(p.pid), [], [], 0.0
+    started = time.time()
+    def stop_when_played():
+        # The recording is over: ask the engine to finish what it heard (stdin "stop").
+        time.sleep(seconds + 1)
+        try: p.stdin.write("stop\n"); p.stdin.flush()
+        except OSError: pass
+    threading.Thread(target=stop_when_played, daemon=True).start()
+    for line in p.stdout:
+        try: e = json.loads(line)
+        except ValueError: continue
+        if e.get("event") == "lag": lags.append(e["seconds"])
+        elif e.get("event") == "segment": segments.append(e["text"])
+        c = cpu_seconds(p.pid)
+        if c is not None: cpu = c
+    p.wait(); watch.done = True
+    return lags, segments, cpu / (time.time() - started), watch.peak
+
+def checker_run(checker, models, segments):
+    agenda = ["budget", "the remote control design", "who does the user interface", "next meeting", "project timeline"]
+    p = subprocess.Popen([checker, "--models", os.path.join(models, "checker")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    watch, times = Watch(p.pid), []
+    for i, turn in enumerate(segments):
+        t = time.time()
+        p.stdin.write(json.dumps({"id": i + 1, "turn": turn, "lang": "", "items": agenda}) + "\n"); p.stdin.flush()
+        p.stdout.readline()
+        times.append(time.time() - t)
+    p.stdin.close(); p.wait(); watch.done = True
+    return times, watch.peak
+
+def pct(xs, q):
+    xs = sorted(xs); return xs[min(len(xs) - 1, int(q * len(xs)))]
+
+def main():
+    engine, models, meeting, minutes, checker = args()
+    wav, seconds = clip(meeting, minutes)
+    print(f"{platform.platform()}, {os.cpu_count()} cores; {seconds / 60:.1f} minutes of {os.path.basename(meeting)}, played live", flush=True)
+    lags, segments, cores, peak = engine_run(engine, models, wav, seconds)
+    os.remove(wav)
+    if not lags: sys.exit("the engine transcribed nothing: are the models in place?")
+    print(f"transcript: {len(segments)} sentences; behind by {statistics.median(lags):.1f} s typically, {pct(lags, 0.95):.1f} s at worst for 19 in 20, {max(lags):.1f} s once")
+    print(f"engine: {cores:.2f} cores on average, {peak:.0f} MB at most")
+    if checker:
+        times, cpeak = checker_run(checker, models, segments)
+        print(f"checklist judge: {statistics.median(times) * 1000:.0f} ms per sentence against 5 items typically, {pct(times, 0.95) * 1000:.0f} ms for 19 in 20; {cpeak:.0f} MB at most")
+
+if __name__ == "__main__":
+    main()

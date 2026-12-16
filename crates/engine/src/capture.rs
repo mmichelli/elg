@@ -97,21 +97,53 @@ pub fn start(tx: Sender<Audio>, mic: Option<String>, system: Option<String>) -> 
 }
 
 /// Testing: feed recordings as if they were being heard now.
-pub fn play_files(tx: Sender<Audio>, mic: Option<String>, system: Option<String>) -> Result<(), String> {
+pub fn play_files(tx: Sender<Audio>, mic: Option<String>, system: Option<String>, paced: bool) -> Result<(), String> {
     let read = |p: Option<String>| -> Result<Vec<f32>, String> {
         let Some(p) = p else { return Ok(vec![]) };
         let (samples, rate) = sherpa_rs::read_audio_file(&p).map_err(|e| format!("{p}: {e}"))?;
         if rate != RATE { return Err(format!("{p}: must be 16 kHz mono")) }
         Ok(samples)
     };
-    let (m, s) = (read(mic)?, read(system)?);
+    replay(tx, read(mic)?, read(system)?, paced);
+    Ok(())
+}
+
+/// Feed recorded audio in blocks of a tenth of a second: as fast as it is
+/// taken, or `paced`, each block when it would have been heard live.
+fn replay(tx: Sender<Audio>, m: Vec<f32>, s: Vec<f32>, paced: bool) {
     std::thread::spawn(move || {
         let block = RATE as usize / 10;
+        let started = std::time::Instant::now();
         for i in (0..m.len().max(s.len())).step_by(block) {
+            if paced { std::thread::sleep(std::time::Duration::from_secs_f64(i as f64 / RATE as f64).saturating_sub(started.elapsed())) }
             for (chan, data) in [(Channel::System, &s), (Channel::Mic, &m)] {
                 if i < data.len() { let _ = tx.send((chan, data[i..(i + block).min(data.len())].to_vec())); }
             }
         }
     });
-    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    fn last_block_after(paced: bool) -> Duration {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let started = Instant::now();
+        replay(tx, vec![0.0; RATE as usize / 2], vec![], paced);
+        let mut last = Duration::ZERO;
+        while rx.recv_timeout(Duration::from_secs(5)).is_ok() { last = started.elapsed() }
+        last
+    }
+
+    #[test]
+    fn a_file_played_in_real_time_takes_as_long_as_it_lasts() {
+        assert!(last_block_after(true) >= Duration::from_millis(400));
+    }
+
+    #[test]
+    fn a_file_played_flat_out_takes_no_time() {
+        assert!(last_block_after(false) < Duration::from_millis(100));
+    }
 }

@@ -257,7 +257,10 @@ fn run() -> Result<(), String> {
     });
     let files = (arg("--mic-wav"), arg("--system-wav"));
     let live = files.0.is_none() && files.1.is_none();
-    let streams = if live { capture::start(tx, arg("--mic"), arg("--system"))? } else { capture::play_files(tx, files.0, files.1)?; vec![] };
+    // --real-time: recordings are played as if heard live, so how far behind
+    // the transcript runs is measured as it would be in a meeting.
+    let paced = std::env::args().any(|a| a == "--real-time");
+    let streams = if live { capture::start(tx, arg("--mic"), arg("--system"))? } else { capture::play_files(tx, files.0, files.1, paced)?; vec![] };
     let started = Instant::now();
     let wanted = arg("--model").unwrap_or_default().to_lowercase();
     let mut folders: Vec<PathBuf> = std::fs::read_dir(models).map_err(|e| format!("{}: {e}", models.display()))?.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
@@ -317,7 +320,7 @@ fn run() -> Result<(), String> {
     }
     let mut engine = Engine { service, asr, whisper, detector, languages, last_lang: [String::new(), String::new()],
         split_speakers: !std::env::args().any(|a| a == "--one-remote-speaker"), voices, known, speakers: 0, last_remote: None, heard: VecDeque::new(),
-        offset: arg("--at").and_then(|s| s.parse().ok()).unwrap_or(0.0), started, live };
+        offset: arg("--at").and_then(|s| s.parse().ok()).unwrap_or(0.0), started, live: live || paced };
     let mut mic = Lane::new(models)?;
     let mut system = Lane::new(models)?;
     let flag = |name: &str| std::env::args().any(|a| a == name);
