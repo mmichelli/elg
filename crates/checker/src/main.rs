@@ -49,7 +49,9 @@ impl Judge {
         // never the item it is judged against.
         tok.with_truncation(Some(tokenizers::TruncationParams { max_length: 256, ..Default::default() })).map_err(failed("tokenizer"))?;
         let pad = tok.token_to_id("<pad>").or_else(|| tok.token_to_id("[PAD]")).unwrap_or(0) as i64;
-        let env = ort::init().build().map_err(failed("runtime"))?;
+        let exe = std::env::current_exe().map_err(failed("runtime"))?;
+        let runtime = exe.parent().and_then(elg_core::onnx_runtime).ok_or(format!("runtime: no {} beside {}", elg_core::ONNX_RUNTIME, exe.display()))?;
+        let env = ort::init_from(runtime).map_err(failed("runtime"))?.build().map_err(failed("runtime"))?;
         let session = ort::session::Session::builder(&env)
             .map_err(failed("model"))?
             .with_intra_threads(2)

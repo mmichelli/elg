@@ -90,7 +90,10 @@ With the model downloaded, the tests run every eval turn through the shipped
 program and fail on a single wrong tick, or if fewer than 90% of settled
 turns tick:
 
-    ELG_CHECKER_MODELS=~/.local/share/elg/models/checker cargo test --release -p elg-checker
+    ELG_ONNX_RUNTIME=target/release/libonnxruntime.so ELG_CHECKER_MODELS=~/.local/share/elg/models/checker cargo test --release -p elg-checker
+
+(The judge runs on the ONNX Runtime the speech engine ships, found beside
+the program when installed; `ELG_ONNX_RUNTIME` names it in development.)
 
 and a whole meeting runs through the service with the checker installed as
 an app installs it, then checked against the spec:

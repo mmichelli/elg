@@ -21,6 +21,22 @@ pub use vault::{Hit, VaultIndex};
 
 use std::{fs, io::Write, path::Path};
 
+/// The ONNX Runtime library installed with the app (the one the speech
+/// engine is built with).  The checklist judge and the language detector
+/// run on it too, so the app ships one runtime.
+pub const ONNX_RUNTIME: &str = if cfg!(windows) { "onnxruntime.dll" } else if cfg!(target_os = "macos") { "libonnxruntime.dylib" } else { "libonnxruntime.so" };
+
+/// Where ONNX_RUNTIME is for a program in `dir`: beside it, as installed.
+/// In development, ELG_ONNX_RUNTIME names it (cargo keeps it in
+/// target/release, away from test programs).
+pub fn onnx_runtime(dir: &Path) -> Option<std::path::PathBuf> {
+    runtime_in(dir, std::env::var_os("ELG_ONNX_RUNTIME").filter(|p| !p.is_empty()))
+}
+
+fn runtime_in(dir: &Path, named: Option<std::ffi::OsString>) -> Option<std::path::PathBuf> {
+    named.map(std::path::PathBuf::from).or_else(|| Some(dir.join(ONNX_RUNTIME))).filter(|p| p.exists())
+}
+
 /// The app was called Note Taker before it was Elg: its folder under the
 /// old name moves to the new one, once.  A folder already under the new name
 /// is never touched.
@@ -71,5 +87,32 @@ mod moving_tests {
         super::move_from_old_name(&old, &new);
         assert_eq!(std::fs::read_to_string(new.join("current.json")).unwrap(), "new");
         assert!(old.exists());
+    }
+}
+
+#[cfg(test)]
+mod runtime_tests {
+    use super::*;
+
+    #[test]
+    fn the_runtime_beside_a_program_is_found() {
+        let t = tempfile::tempdir().unwrap();
+        std::fs::write(t.path().join(ONNX_RUNTIME), "").unwrap();
+        assert_eq!(runtime_in(t.path(), None), Some(t.path().join(ONNX_RUNTIME)));
+    }
+
+    #[test]
+    fn a_runtime_named_for_development_comes_first() {
+        let t = tempfile::tempdir().unwrap();
+        let other = t.path().join("elsewhere.so");
+        std::fs::write(t.path().join(ONNX_RUNTIME), "").unwrap();
+        std::fs::write(&other, "").unwrap();
+        assert_eq!(runtime_in(t.path(), Some(other.clone().into())), Some(other));
+    }
+
+    #[test]
+    fn without_it_there_is_none() {
+        let t = tempfile::tempdir().unwrap();
+        assert_eq!(runtime_in(t.path(), None), None);
     }
 }
