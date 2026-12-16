@@ -30,7 +30,7 @@ struct Req {
 #[derive(Deserialize)]
 struct Given { title: String, start: i64, end: i64, #[serde(default)] people: Vec<String> }
 
-enum Msg { Line(String), Engine(String), Models(bool), Written(u32, notetaker_core::writer::Progress), Calendar(Vec<notetaker_core::calendar::Event>), Tick, Eof }
+enum Msg { Line(String), Engine(String), Models(bool), Written(u32, notetaker_core::writer::Progress), Calendar(Vec<notetaker_core::calendar::Event>), Tick, Control, Eof }
 
 struct App {
     store: Option<Store>, index: VaultIndex, engine_cmd: String, engine: Option<Child>,
@@ -99,6 +99,8 @@ impl App {
             "can_write": notetaker_core::writer::able(&self.data_dir),
             // True when the user chose a provider or a command to write the notes: then a meeting does leave the computer.
             "notes_leave": !notetaker_core::writer::By::load(&self.data_dir).local(),
+            // True when the user chose a service to transcribe: then speech leaves the computer as it is said.
+            "speech_leaves": !notetaker_core::Transcriber::load(&self.data_dir).local(),
             "writing": self.writing.as_ref().map(|j| json!({"path": j.path, "text": j.text})),
         })
     }
@@ -192,6 +194,7 @@ impl App {
         if r.cmd == "settings" {
             return Ok(json!({"transcriber": notetaker_core::Transcriber::load(&self.data_dir), "inputs": notetaker_core::engine::inputs(),
                 // Who writes the notes.  The key itself is never sent back, only whether one is kept.
+                "has_speech_key": notetaker_core::engine::has_speech_key(&self.data_dir),
                 "writer": notetaker_core::writer::By::load(&self.data_dir), "has_key": !notetaker_core::writer::key(&self.data_dir).is_empty()}));
         }
         if r.cmd == "set_writer" {
@@ -204,6 +207,8 @@ impl App {
         if r.cmd == "set_settings" {
             let t: notetaker_core::Transcriber = serde_json::from_str(&r.text).map_err(|e| format!("Bad settings: {e}"))?;
             t.save(&self.data_dir).map_err(io)?;
+            // The transcription service's key, when one was typed; it is kept apart and never sent back.
+            if let Some(key) = &r.key { notetaker_core::engine::set_speech_key(&self.data_dir, key).map_err(io)? }
             self.find_engine();
             self.read_calendar();
             return Ok(Value::Null);
@@ -284,6 +289,8 @@ fn main() {
     thread::spawn(move || { for l in std::io::stdin().lock().lines().map_while(Result::ok) { if t.send(Msg::Line(l)).is_err() { return } } let _ = t.send(Msg::Eof); });
     let t = tx.clone();
     thread::spawn(move || loop { thread::sleep(Duration::from_secs(5)); if t.send(Msg::Tick).is_err() { return } });
+    let t = tx.clone();
+    thread::spawn(move || loop { thread::sleep(Duration::from_secs(1)); if t.send(Msg::Control).is_err() { return } });
     let mut app = App { store: None, index: VaultIndex::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0, data_dir: PathBuf::new(), engine_given: false, models: "missing", writing: None, job: 0, notes_from: 0, notes_rev: 0, events: vec![], events_age: 0, from_file: vec![], from_system: vec![] };
     let mut out = std::io::stdout();
     let mut send = |v: Value| { let _ = writeln!(out, "{v}"); let _ = out.flush(); };
@@ -338,6 +345,27 @@ fn main() {
                     app.index = VaultIndex::build(app.store.as_ref().unwrap().vault());
                     send(json!({"event": "changed", "state": app.state()}));
                 }
+            }
+            // A program beside the app (the assistant's server) asked for a meeting to be started or stopped.
+            Msg::Control => {
+                let Some(asked) = (if app.store.is_some() { notetaker_core::control::take(&app.data_dir) } else { None }) else { continue };
+                let phase = app.store.as_ref().map(|s| s.meeting.phase);
+                let run = |app: &mut App, cmd: &str, title: &str| serde_json::from_value::<Req>(json!({"cmd": cmd, "title": title})).map_err(|e| e.to_string()).and_then(|r| app.handle(r));
+                let how = match (asked.cmd.as_str(), phase) {
+                    ("start", Some(Phase::Idle)) => {
+                        app.find_engine();
+                        run(&mut app, "start", &asked.title).map(|_| {
+                            let title = app.store.as_ref().map(|s| s.meeting.title.clone()).unwrap_or_default();
+                            if app.engine_cmd.is_empty() { format!("Started \"{title}\", but speech is not being transcribed: the speech models are not installed.") } else { format!("Recording \"{title}\".") }
+                        })
+                    }
+                    ("start", _) => Err("A meeting is already open in the app. Stop it first.".into()),
+                    ("stop", Some(Phase::Recording)) => run(&mut app, "stop", "").map(|_| "Stopped. The app saves it to the vault in a few seconds; Resume in the app undoes the stop.".into()),
+                    ("stop", _) => Err("No meeting is being recorded.".into()),
+                    _ => Err("Only start and stop can be asked for.".into()),
+                };
+                notetaker_core::control::answer(&app.data_dir, asked.id, &how);
+                send(json!({"event": "changed", "state": app.state()}));
             }
             Msg::Eof => break,
         }

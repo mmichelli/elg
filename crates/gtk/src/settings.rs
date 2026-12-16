@@ -35,7 +35,17 @@ pub fn open(ui: &Rc<Ui>) {
     let apart = adw::SwitchRow::builder().title("Tell the other speakers apart").subtitle("By voice. Turn off for one-to-one calls.").active(now.tell_speakers_apart).build();
     let echo = adw::SwitchRow::builder().title("Cancel echo").subtitle("On loudspeakers, keeps the others' voices out of your own lines. Does nothing with headphones.").active(now.echo_cancelling).build();
     let noise = adw::SwitchRow::builder().title("Remove background noise").subtitle("Rarely needed: the speech model copes with noise by itself.").active(now.noise_removal).build();
-    for row in [languages.upcast_ref::<gtk::Widget>(), microphone.upcast_ref(), listen.upcast_ref(), apart.upcast_ref(), echo.upcast_ref(), noise.upcast_ref()] { group.add(row) }
+    // Who turns speech into text: the models on this computer unless the user says otherwise.
+    let by_service = adw::ComboRow::builder().title("Speech is turned into text by")
+        .model(&gtk::StringList::new(&["This computer", "OpenAI, or a service like it"])).selected(if now.local() { 0 } else { 1 }).build();
+    let service_about = adw::ActionRow::builder().title("What is said is sent to the service")
+        .subtitle("Each piece of speech, yours and the others', is sent to the service as it is said, under your own account and key. Nothing is kept here as audio. Voices are still told apart on this computer.").build();
+    let service_key = adw::PasswordEntryRow::builder().title(if notetaker_core::engine::has_speech_key(&data) { "API key (one is kept; type to replace it)" } else { "API key" }).show_apply_button(true).build();
+    let service_model = adw::EntryRow::builder().title("Model, e.g. gpt-4o-transcribe").text(&now.service_model).show_apply_button(true).build();
+    let service_address = adw::EntryRow::builder().title("Address, if not OpenAI itself").text(&now.service_address).show_apply_button(true).build();
+    for row in [languages.upcast_ref::<gtk::Widget>(), microphone.upcast_ref(), listen.upcast_ref(), apart.upcast_ref(), echo.upcast_ref(), noise.upcast_ref(),
+        by_service.upcast_ref(), service_about.upcast_ref(), service_key.upcast_ref(), service_model.upcast_ref(), service_address.upcast_ref()] { group.add(row) }
+    for row in [service_about.upcast_ref::<gtk::Widget>(), service_key.upcast_ref(), service_model.upcast_ref(), service_address.upcast_ref()] { row.set_visible(!now.local()) }
     page.add(&group);
 
     let group = adw::PreferencesGroup::builder().title("Starting a meeting").build();
@@ -48,6 +58,7 @@ pub fn open(ui: &Rc<Ui>) {
     let save = {
         let (ui, data, names) = (ui.clone(), data.clone(), names.clone());
         let (calendar, offer) = (calendar.clone(), offer.clone());
+        let (by_service, service_about, service_key, service_model, service_address) = (by_service.clone(), service_about.clone(), service_key.clone(), service_model.clone(), service_address.clone());
         let (languages, microphone, listen, apart, echo, noise) = (languages.clone(), microphone.clone(), listen.clone(), apart.clone(), echo.clone(), noise.clone());
         let kept = now.clone();
         Rc::new(move || {
@@ -58,8 +69,19 @@ pub fn open(ui: &Rc<Ui>) {
                 system_audio: if !listen.is_active() { "off".into() } else if kept.system_audio == "off" { String::new() } else { kept.system_audio.clone() },
                 tell_speakers_apart: apart.is_active(), echo_cancelling: echo.is_active(), noise_removal: noise.is_active(),
                 calendar: calendar.text().trim().to_string(), offer_on_call: offer.is_active(),
+                service: if by_service.selected() == 1 { "openai".into() } else { String::new() },
+                service_model: service_model.text().trim().to_string(), service_address: service_address.text().trim().to_string(),
             };
+            for row in [service_about.upcast_ref::<gtk::Widget>(), service_key.upcast_ref(), service_model.upcast_ref(), service_address.upcast_ref()] { row.set_visible(!t.local()) }
             if let Err(e) = t.save(&data) { ui.toast(&format!("Could not save the settings: {e}")); return }
+            let typed = service_key.text();
+            if !typed.is_empty() {
+                match notetaker_core::engine::set_speech_key(&data, &typed) {
+                    Ok(()) => { service_key.set_text(""); service_key.set_title("API key (one is kept; type to replace it)") }
+                    Err(e) => { ui.toast(&e.to_string()); return }
+                }
+            }
+            if let Some(why) = t.service_lacks(&data) { ui.toast(why) }
             if std::env::var_os("NOTETAKER_ENGINE").is_none() { let engine = load_config().engine; ui.config.borrow_mut().engine = engine; }
             ui.read_calendar();
         })
@@ -67,6 +89,9 @@ pub fn open(ui: &Rc<Ui>) {
     let s = save.clone(); languages.connect_apply(move |_| s());
     let s = save.clone(); microphone.connect_selected_notify(move |_| s());
     let s = save.clone(); calendar.connect_apply(move |_| s());
+    let s = save.clone(); by_service.connect_selected_notify(move |_| s());
+    let s = save.clone(); service_key.connect_apply(move |_| s());
+    for row in [&service_model, &service_address] { let s = save.clone(); row.connect_apply(move |_| s()); }
     let s = save.clone(); offer.connect_active_notify(move |_| s());
     for row in [&listen, &apart, &echo, &noise] { let s = save.clone(); row.connect_active_notify(move |_| s()); }
 

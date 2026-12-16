@@ -71,7 +71,59 @@ impl Lane {
     }
 }
 
+/// A transcription service the user chose in place of the models on this
+/// computer: OpenAI's, or one with the same protocol.  Each piece of speech
+/// goes to it as it is said, through the system's `curl`; the sound is
+/// handed over on standard input and is never written to disk.
+struct Service { address: String, model: String, auth: Option<String> }
+
+impl Service {
+    fn ask(&self, wav: &[u8], lang: &str) -> Result<String, String> {
+        use std::{io::Write, process::{Command, Stdio}};
+        let mut c = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
+        c.args(["-sS", "--fail-with-body", "--max-time", "60", "--proto", "=https,http", "-F", "file=@-;filename=speech.wav;type=audio/wav",
+            "--form-string", &format!("model={}", self.model), "--form-string", "response_format=json"]);
+        if !lang.is_empty() { c.args(["--form-string", &format!("language={lang}")]); }
+        // The key is in a file that curl reads the header from, so it is not on the command line.
+        if let Some(auth) = &self.auth { c.args(["-H", &format!("@{auth}")]); }
+        let mut child = c.arg(&self.address).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("curl: {e}"))?;
+        let mut stdin = child.stdin.take().ok_or("curl: no input")?;
+        let sound = wav.to_vec();
+        let feed = std::thread::spawn(move || { let _ = stdin.write_all(&sound); });
+        let out = child.wait_with_output().map_err(|e| format!("curl: {e}"))?;
+        let _ = feed.join();
+        let said: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_default();
+        if let Some(e) = said.get("error") { return Err(e["message"].as_str().or(e.as_str()).unwrap_or("the service reported an error").to_string()) }
+        if !out.status.success() { return Err(String::from_utf8_lossy(&out.stderr).trim().trim_start_matches("curl: ").to_string()) }
+        said["text"].as_str().map(|t| t.trim().to_string()).ok_or_else(|| "the service's answer had no text".into())
+    }
+
+    /// The text of a piece of speech.  One more try when the first fails;
+    /// speech that still cannot be sent is marked in the transcript rather than lost without a word.
+    fn transcribe(&self, samples: &[f32], lang: &str) -> String {
+        let wav = wav(samples);
+        self.ask(&wav, lang).or_else(|_| self.ask(&wav, lang)).unwrap_or_else(|why| {
+            eprintln!("notetaker-engine: transcription service: {why}");
+            format!("[{:.0} s of speech not transcribed: {why}]", samples.len() as f32 / RATE as f32)
+        })
+    }
+}
+
+/// Sound as a WAV file in memory: one channel, 16 bits.
+fn wav(samples: &[f32]) -> Vec<u8> {
+    let bytes = samples.len() as u32 * 2;
+    let mut w = Vec::with_capacity(44 + bytes as usize);
+    w.extend_from_slice(b"RIFF"); w.extend_from_slice(&(36 + bytes).to_le_bytes()); w.extend_from_slice(b"WAVEfmt ");
+    w.extend_from_slice(&16u32.to_le_bytes()); w.extend_from_slice(&1u16.to_le_bytes()); w.extend_from_slice(&1u16.to_le_bytes());
+    w.extend_from_slice(&RATE.to_le_bytes()); w.extend_from_slice(&(RATE * 2).to_le_bytes()); w.extend_from_slice(&2u16.to_le_bytes()); w.extend_from_slice(&16u16.to_le_bytes());
+    w.extend_from_slice(b"data"); w.extend_from_slice(&bytes.to_le_bytes());
+    for s in samples { w.extend_from_slice(&((s.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes()) }
+    w
+}
+
 struct Engine {
+    /// Set when a service transcribes in place of the models below.
+    service: Option<Service>,
     asr: Option<TransducerRecognizer>,
     /// For languages the main model does not know (or when it is not installed).
     whisper: Option<WhisperRecognizer>,
@@ -112,11 +164,12 @@ impl Engine {
         if samples.len() < RATE as usize / 4 { return }
         let lang = self.language(chan, &samples);
         let main_knows = lang.is_empty() || MAIN_MODEL_LANGUAGES.contains(&lang.as_str());
-        let text = match (&mut self.asr, &mut self.whisper) {
-            (Some(asr), _) if main_knows => asr.transcribe(RATE, &samples),
-            (_, Some(w)) => w.transcribe(RATE, &samples).text,
-            (Some(asr), None) => asr.transcribe(RATE, &samples),
-            (None, None) => return,
+        let text = match (&self.service, &mut self.asr, &mut self.whisper) {
+            (Some(service), _, _) => service.transcribe(&samples, &lang),
+            (None, Some(asr), _) if main_knows => asr.transcribe(RATE, &samples),
+            (None, _, Some(w)) => w.transcribe(RATE, &samples).text,
+            (None, Some(asr), None) => asr.transcribe(RATE, &samples),
+            (None, None, None) => return,
         }.trim().to_string();
         if text.is_empty() { return }
         let at = self.offset + start as f32 / RATE as f32;
@@ -206,6 +259,10 @@ fn run() -> Result<(), String> {
     let threads = std::thread::available_parallelism().map_or(2, |n| n.get().min(4)) as i32;
     let file = |dir: &Path, stem: &str| ["int8.onnx", "onnx"].iter().map(|ext| dir.join(format!("{stem}.{ext}"))).find(|p| p.exists()).map(|p| p.display().to_string());
 
+    // A service instead of the speech models here: then only speech detection and voices need models.
+    let service = arg("--service").map(|address| Service { address, model: arg("--service-model").unwrap_or_default(), auth: arg("--service-auth") });
+    if service.is_some() { folders.clear(); eprintln!("notetaker-engine: speech is transcribed by the service chosen in Settings") }
+
     // Main model: a folder with tokens.txt and encoder / decoder / joiner.
     let mut asr = None;
     for dir in folders.iter().filter(|p| p.join("tokens.txt").exists()) {
@@ -237,7 +294,7 @@ fn run() -> Result<(), String> {
         }
         None => None,
     };
-    if asr.is_none() && whisper.is_none() { return Err("no speech model found in the models directory".into()) }
+    if service.is_none() && asr.is_none() && whisper.is_none() { return Err("no speech model found in the models directory".into()) }
     if languages.len() > 1 && detector.is_none() { eprintln!("notetaker-engine: no language detector installed; lines will not be tagged with a language") }
     let voices = EmbeddingExtractor::new(ExtractorConfig { model: models.join("speaker.onnx").display().to_string(), ..Default::default() })
         .map_err(|e| format!("speaker model: {e}"))?;
@@ -251,7 +308,7 @@ fn run() -> Result<(), String> {
             if v.len() == dim as usize { let _ = known.add(name.clone(), &mut v); }
         }
     }
-    let mut engine = Engine { asr, whisper, detector, languages, last_lang: [String::new(), String::new()],
+    let mut engine = Engine { service, asr, whisper, detector, languages, last_lang: [String::new(), String::new()],
         split_speakers: !std::env::args().any(|a| a == "--one-remote-speaker"), voices, known, speakers: 0, last_remote: None, heard: VecDeque::new(),
         offset: arg("--at").and_then(|s| s.parse().ok()).unwrap_or(0.0), started, live };
     let mut mic = Lane::new(models)?;

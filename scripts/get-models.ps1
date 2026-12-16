@@ -9,6 +9,9 @@ New-Item -ItemType Directory -Force $Dir | Out-Null
 Set-Location $Dir
 if (-not (Test-Path silero_vad.onnx)) { curl.exe -fL -o silero_vad.onnx "$Base/asr-models/silero_vad.onnx" }
 if (-not (Test-Path speaker.onnx)) { curl.exe -fL -o speaker.onnx "$Base/speaker-recongition-models/wespeaker_en_voxceleb_CAM++.onnx" }
+# "light": a service transcribes and writes the notes, so only the two small
+# models above (finding speech, telling voices apart) are needed here.
+if ($More -eq "light") { Write-Output "Models are in $Dir"; exit 0 }
 if (-not (Test-Path "$Asr\tokens.txt")) {
   curl.exe -fL -o asr.tar.bz2 "$Base/asr-models/$Asr.tar.bz2"
   tar -xjf asr.tar.bz2; Remove-Item asr.tar.bz2

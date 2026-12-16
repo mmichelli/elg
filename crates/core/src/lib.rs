@@ -3,6 +3,7 @@
 //! comments name the promise each rule keeps.
 pub mod calendar;
 pub mod calls;
+pub mod control;
 pub mod engine;
 pub mod summarize;
 pub mod meeting;

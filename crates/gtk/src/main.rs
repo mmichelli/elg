@@ -206,6 +206,29 @@ impl Ui {
         if let Some(mut c) = self.engine.borrow_mut().take() { let _ = c.kill(); let _ = c.wait(); }
     }
 
+    /// A program beside the app (the assistant's server) asked for a meeting to
+    /// be started or stopped: do it as if the button had been pressed, and say how it went.
+    fn asked_from_outside(self: &Rc<Self>) {
+        let data = glib::user_data_dir().join("notetaker");
+        if self.store.borrow().is_none() { return }
+        let Some(asked) = notetaker_core::control::take(&data) else { return };
+        let how = match (asked.cmd.as_str(), self.phase()) {
+            ("start", Phase::Idle) => {
+                self.new_meeting();
+                if !asked.title.trim().is_empty() && self.with(|s| s.set_title(asked.title.trim())).is_some() { self.title.set_text(asked.title.trim()); self.refresh() }
+                let title = self.store.borrow().as_ref().map(|s| s.meeting.title.clone()).unwrap_or_default();
+                if self.phase() != Phase::Recording { Err("The meeting could not be started.".to_string()) }
+                else if self.config.borrow().engine.is_none() { Ok(format!("Started \"{title}\", but speech is not being transcribed: the speech models are not installed.")) }
+                else { Ok(format!("Recording \"{title}\".")) }
+            }
+            ("start", _) => Err("A meeting is already open in the app. Stop it first.".into()),
+            ("stop", Phase::Recording) => { self.stop(); Ok("Stopped. The app saves it to the vault in a few seconds; Resume in the app undoes the stop.".into()) }
+            ("stop", _) => Err("No meeting is being recorded.".into()),
+            _ => Err("Only start and stop can be asked for.".into()),
+        };
+        notetaker_core::control::answer(&data, asked.id, &how);
+    }
+
     pub fn new_meeting(self: &Rc<Self>) {
         if self.phase() != Phase::Idle { self.show_meeting(); return }
         let earlier = self.home_picked.take();
@@ -559,6 +582,7 @@ fn main() -> glib::ExitCode {
         let ticks = Cell::new(0u32);
         glib::timeout_add_seconds_local(1, move || {
             if u.phase() == Phase::Recording { u.refresh() }
+            u.asked_from_outside();
             ticks.set(ticks.get() + 1);
             if ticks.get() % 3 == 0 { u.watch_for_calls(&app2) }
             if ticks.get() % 600 == 0 { u.read_calendar() }

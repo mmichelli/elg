@@ -328,6 +328,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
         ui.home_list.append(&h);
     };
     ui.home_text.set_text(if ui.store.borrow().is_none() { "Choose your Obsidian vault folder to begin. Notes and transcripts stay on this computer." }
+        else if !notetaker_core::Transcriber::load(&glib::user_data_dir().join("notetaker")).local() { "Saved to your vault as Markdown. What is said is sent to the transcription service you chose in Settings; no audio is kept." }
         else if !notetaker_core::writer::By::load(&glib::user_data_dir().join("notetaker")).local() { "Saved to your vault as Markdown. Audio stays on this computer; finished notes are written by the provider you chose in Settings." }
         else { "Notes and transcripts stay on this computer, saved to your vault as Markdown." });
     // What is on now.  A call that has started comes first; then the calendar.

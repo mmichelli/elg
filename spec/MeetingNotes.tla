@@ -18,12 +18,15 @@
 (*      split into remote speakers by a diarizer that may revise its       *)
 (*      labels, but never one the user has set by hand.                    *)
 (*   2. LOCAL UNLESS YOU CHOOSE OTHERWISE - nothing leaves the device,     *)
-(*      with one exception the user has to switch on: having the notes     *)
-(*      written by a provider of their choice instead of the model on      *)
-(*      this device.  Then writing a meeting's notes sends the provider    *)
-(*      what the writer is given (14) for that one meeting - its notes     *)
-(*      and kept transcript lines - and nothing else is ever sent: no      *)
-(*      audio, no other meeting, nothing from the vault, no dropped line.  *)
+(*      with two exceptions, each of which the user has to switch on.      *)
+(*      (a) Having the notes written by a provider of their choice         *)
+(*      instead of the model on this device.  Then writing a meeting's     *)
+(*      notes sends the provider what the writer is given (14) for that    *)
+(*      one meeting - its notes and kept transcript lines.                 *)
+(*      (b) Having speech transcribed by a service of their choice.  Then  *)
+(*      each piece of audio is sent to it once, when it is transcribed.    *)
+(*      Nothing else is ever sent: no other meeting, nothing from the      *)
+(*      vault, no dropped line, and no audio unless (b) is on.             *)
 (*   3. VAULT IS READ-ONLY - only the user changes existing notes.         *)
 (*   4. FAST LOOKUP - a key press is answered from the prebuilt index      *)
 (*      alone and can never be blocked by anything else the app is doing.  *)
@@ -151,7 +154,7 @@ ASSUME /\ Me \notin Remote /\ Remote # {} /\ Auto \notin Remote /\ Keyed \notin 
        /\ MaxChunks \in Nat /\ MaxNotes \in Nat /\ MaxMeetings \in Nat
        /\ Features \subseteq {"lookup", "summary", "facts", "crash", "library", "load",
                          "people", "followup", "transcript",
-                         "write", "calendar", "editor", "provider"}
+                         "write", "calendar", "editor", "provider", "speech"}
 
 VARIABLES
     \* ---- durable: survives a crash ----
@@ -456,7 +459,7 @@ WriteNotes(m) ==
           /\ w # library[m].ai
           /\ library' = [library EXCEPT ![m].ai = w]
     \* (2) With a provider chosen, what the writer is given goes to it.
-    /\ sent' = IF On("provider") THEN sent \cup {<<m, Given(library[m])>>} ELSE sent
+    /\ sent' = IF On("provider") THEN sent \cup {<<"notes", m, Given(library[m])>>} ELSE sent
     /\ UNCHANGED <<phase, audio, notes, transcript, vault, index, volatile, people, known, panel, editor, inflight, dialog>>
 
 \* Edit the vault in Obsidian: create, rewrite or delete a note.
@@ -515,7 +518,9 @@ Transcribe ==
                speaker |-> s, fixed |-> Auto, keep |-> TRUE])
           \* A voice the app recognises goes on the list by itself.
           /\ people' = IF On("people") /\ s \in known THEN people \cup {s} ELSE people
-    /\ UNCHANGED <<phase, audio, notes, library, vault, index, known, volatile, sent, editor, inflight, dialog>>
+    \* (2b) With a transcription service chosen, this piece of audio goes to it.
+    /\ sent' = IF On("speech") THEN sent \cup {<<"audio", audio[Len(transcript) + 1]>>} ELSE sent
+    /\ UNCHANGED <<phase, audio, notes, library, vault, index, known, volatile, editor, inflight, dialog>>
 
 \* With more audio the diarizer may re-cluster: a system-audio segment the
 \* user has not fixed moves to another remote speaker.
@@ -652,16 +657,22 @@ TypeOK ==
     /\ editor \in Seq(Typed) /\ Len(editor) <= MaxNotes
     /\ inflight \in Seq(Seq(Typed)) /\ Len(inflight) <= 1 /\ dialog \in BOOLEAN
 
-\* (2) Local unless the user chose a provider.
-NoEgress == ~On("provider") => sent = {}
+\* (2) Local unless the user chose a provider or a transcription service;
+\* no audio leaves without the service, no notes without the provider.
+NoEgress ==
+    /\ ~On("speech") => \A x \in sent : x[1] # "audio"
+    /\ ~On("provider") => \A x \in sent : x[1] # "notes"
 
 \* (2) With a provider, something is sent only when a meeting's notes are
 \* written, and it is what the writer is given for that meeting: its notes
 \* and kept lines, as they are at that moment.
 OnlyWritingSends ==
     [][ sent' # sent =>
-          /\ Writes
-          /\ \E m \in 1..Len(library) : sent' = sent \cup {<<m, Given(library[m])>>} ]_vars
+          \/ /\ Writes
+             /\ \E m \in 1..Len(library) : sent' = sent \cup {<<"notes", m, Given(library[m])>>}
+          \* (2b) ... or when a piece of audio is transcribed: that piece, nothing more.
+          \/ /\ Len(transcript') = Len(transcript) + 1
+             /\ sent' = sent \cup {<<"audio", audio[Len(transcript')]>>} ]_vars
 
 \* (1) The transcript is a faithful, in-order prefix of the audio: nothing
 \* invented, nothing skipped, nothing reordered.

@@ -84,7 +84,13 @@ pub fn key(data: &Path) -> String { std::fs::read_to_string(key_file(data)).map(
 
 /// Keep the provider's API key, in a file only the user can read; "" forgets it.
 pub fn set_key(data: &Path, new: &str) -> std::io::Result<()> {
-    let (file, new) = (key_file(data), new.trim());
+    keep_secret(&key_file(data), new, "")
+}
+
+/// Keep a key in a file only the user can read, after `before` (a file that
+/// `curl` reads a header from has the header's name there); "" forgets it.
+pub fn keep_secret(file: &Path, new: &str, before: &str) -> std::io::Result<()> {
+    let (file, new) = (file.to_path_buf(), new.trim());
     if new.is_empty() { return match std::fs::remove_file(&file) { Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e), _ => Ok(()) } }
     if !new.chars().all(|c| c.is_ascii_graphic() && c != '"' && c != '\\') { return Err(std::io::Error::other("That does not look like an API key")) }
     let mut o = std::fs::OpenOptions::new();
@@ -93,7 +99,7 @@ pub fn set_key(data: &Path, new: &str) -> std::io::Result<()> {
     { use std::os::unix::fs::OpenOptionsExt; o.mode(0o600); }
     // Made anew, so that the permissions are the ones asked for here.
     let _ = std::fs::remove_file(&file);
-    o.open(&file)?.write_all(new.as_bytes())
+    o.open(&file)?.write_all(format!("{before}{new}").as_bytes())
 }
 
 /// A value inside double quotes in what `curl` reads as its options.

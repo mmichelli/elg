@@ -395,9 +395,19 @@ public sealed partial class MainWindow : Window
     private static FrameworkElement Column(FrameworkElement child, double width) =>
         new Grid { MaxWidth = width, Padding = new Thickness(20, 20, 20, 0), Children = { child } };
 
+    // The phase last drawn: a meeting can also be started or stopped from outside (the assistant's server).
+    private string lastPhase = "";
     private void Render()
     {
         var phase = core.Phase;
+        if (phase != lastPhase)
+        {
+            // Stopped from outside: saved after a few seconds, as when the button is pressed.
+            if (lastPhase == "recording" && phase == "stopped" && countdown == 0) countdown = 5;
+            // Started from outside while a saved meeting was on screen: show the meeting.
+            if (lastPhase == "idle" && phase == "recording" && screen == "saved") { screen = "meeting"; savedPath = null; }
+            lastPhase = phase;
+        }
         var view = phase == "none" ? "novault" : screen == "saved" && savedPath is not null ? "saved" : !IsOpen ? "home" : screen;
 
         // header
@@ -474,7 +484,7 @@ public sealed partial class MainWindow : Window
             body.Content = view switch
             {
                 "novault" => HomePage("Choose your Obsidian vault folder to begin. Notes and transcripts stay on this PC."),
-                "home" => HomePage(core.State["notes_leave"]?.GetValue<bool>() == true ? "Saved to your vault as Markdown. Audio stays on this PC; finished notes are written by the provider you chose in Settings." : "Notes and transcripts stay on this PC, saved to your vault as Markdown."),
+                "home" => HomePage(core.State["speech_leaves"]?.GetValue<bool>() == true ? "Saved to your vault as Markdown. What is said is sent to the transcription service you chose in Settings; no audio is kept." : core.State["notes_leave"]?.GetValue<bool>() == true ? "Saved to your vault as Markdown. Audio stays on this PC; finished notes are written by the provider you chose in Settings." : "Notes and transcripts stay on this PC, saved to your vault as Markdown."),
                 "saved" => SavedPage(),
                 _ => MeetingPage(),
             };
@@ -898,6 +908,21 @@ public sealed partial class MainWindow : Window
         var apart = Switch("Tell the other speakers apart", "By voice; turn off for one-to-one calls", Flag("tell_speakers_apart", true));
         var echo = Switch("Cancel echo", "Keeps the others' voices out of your own lines on loudspeakers", Flag("echo_cancelling", true));
         var noise = Switch("Remove background noise", "Rarely needed", Flag("noise_removal", false));
+        // Who turns speech into text: the models on this PC unless the user says otherwise.
+        var byService = new ComboBox { Header = "Speech is turned into text by", HorizontalAlignment = HorizontalAlignment.Stretch,
+            ItemsSource = new List<string> { "This PC", "OpenAI, or a service like it" }, SelectedIndex = Str("service") == "openai" ? 1 : 0 };
+        var serviceAbout = Small("Each piece of speech, yours and the others', is sent to the service as it is said, under your own account and key. Nothing is kept as audio. Voices are still told apart on this PC.");
+        var serviceKey = new PasswordBox { Header = "API key", PlaceholderText = got?["has_speech_key"]?.GetValue<bool>() == true ? "One is kept; type to replace it" : "" };
+        var serviceModel = new TextBox { Header = "Model", PlaceholderText = "e.g. gpt-4o-transcribe", Text = Str("service_model") };
+        var serviceAddress = new TextBox { Header = "Address", PlaceholderText = "if not OpenAI itself", Text = Str("service_address") };
+        foreach (var c in new FrameworkElement[] { byService, serviceAbout, serviceKey, serviceModel, serviceAddress }) panel.Children.Add(c);
+        void ShowService()
+        {
+            var on = byService.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
+            serviceAbout.Visibility = serviceKey.Visibility = serviceModel.Visibility = serviceAddress.Visibility = on;
+        }
+        byService.SelectionChanged += (_, _) => ShowService();
+        ShowService();
 
         panel.Children.Add(Head("Starting a meeting"));
         var calendar = new TextBox { Header = "Calendar", PlaceholderText = "an .ics file, or its private address", Text = Str("calendar") };
@@ -967,8 +992,12 @@ public sealed partial class MainWindow : Window
             ["system_audio"] = listen.IsOn ? keptSystem : "off",
             ["tell_speakers_apart"] = apart.IsOn, ["echo_cancelling"] = echo.IsOn, ["noise_removal"] = noise.IsOn,
             ["calendar"] = calendar.Text.Trim(), ["offer_on_call"] = offerOn.IsOn,
+            ["service"] = byService.SelectedIndex == 1 ? "openai" : "", ["service_model"] = serviceModel.Text.Trim(), ["service_address"] = serviceAddress.Text.Trim(),
         };
-        core.Send("set_settings", new JsonObject { ["text"] = settings.ToJsonString() });
+        var keep = new JsonObject { ["text"] = settings.ToJsonString() };
+        // A key goes to the core only when one was typed; the kept one is never read back.
+        if (serviceKey.Password.Length > 0) keep["key"] = serviceKey.Password;
+        core.Send("set_settings", keep);
         var writer = new JsonObject { ["by"] = kinds[Math.Max(0, who.SelectedIndex)], ["model"] = model.Text.Trim(), ["address"] = address.Text.Trim(), ["command"] = command.Text.Trim() };
         var set = new JsonObject { ["text"] = writer.ToJsonString() };
         // A key goes to the core only when one was typed; the kept one is never read back.

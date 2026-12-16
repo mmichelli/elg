@@ -1,9 +1,10 @@
 # note-taker
 
 A native meeting-notes app that is local unless you choose otherwise: Markdown
-notepad, who-said-what transcript, finished notes written on your own computer
-(or, if you prefer, by Claude, OpenAI or another provider), and fast lookup in
-an Obsidian vault.
+notepad, who-said-what transcript, finished notes, and fast lookup in an
+Obsidian vault. Speech is transcribed and notes are written on your own
+computer; if you prefer, either can be handed to OpenAI, Claude or another
+service instead.
 
 ## What it does for you
 
@@ -17,11 +18,12 @@ an Obsidian vault.
   minute or two. What you typed stays underneath; the transcript is one click away, in a file of its own.
 - **Keeps everything on the machine.** No bot joins the call, no audio is
   kept, and nothing about a meeting is sent anywhere, unless you yourself
-  choose a provider to write the notes (see *Having a provider write the notes*).
+  choose a service to transcribe or a provider to write the notes (see
+  *Having a service transcribe* and *Having a provider write the notes*).
 
 See `docs/competitors.md` for how this compares with Granola and the others.
 
-- `spec/` – TLA+ specification (`MeetingNotes.tla`) with nine model-checking
+- `spec/` – TLA+ specification (`MeetingNotes.tla`) with ten model-checking
   configurations. Run `./check.sh /path/to/tla2tools.jar` to check them all and
   `./mutants.py /path/to/tla2tools.jar` to confirm every deliberate break is caught.
 - `design/` – UI design screens (light and dark) as HTML artboards.
@@ -109,6 +111,33 @@ uses memory (about 3 GB) while it writes.
 - Before the meeting is saved, **Summary** still answers at once: it shows
   lines picked from the transcript, not written text.
 
+### Having a service transcribe
+
+**Settings → Transcription → Speech is turned into text by** is *This
+computer* unless you change it. The other choice is **OpenAI, or a service
+like it**: any service with OpenAI's transcription protocol
+(`/v1/audio/transcriptions`). Give the model's name (for OpenAI, for example
+`gpt-4o-transcribe` or `whisper-1`), an API key, and an address if it is not
+OpenAI itself. An address on your own machine (`http://localhost:…`) needs no
+key and sends nothing off the computer.
+
+What is sent, and when: while a meeting is being recorded, each piece of
+speech (a sentence or so, yours and the other people's) is sent to the
+service when it has been said, and the text comes back into the transcript.
+The sound goes straight from memory to the service; it is still never written
+to disk, here. What the service keeps is up to the service. If you list one
+language in *Languages spoken*, the service is told it.
+
+What stays on your computer: finding where speech is, cancelling echo, and
+telling voices apart, so who-said-what and remembered voices work the same.
+Those need two small models (about 30 MB); the large speech models are not
+needed. If the service cannot be reached, the transcript says so in place of
+the line (`[5 s of speech not transcribed: …]`) rather than dropping it
+silently, and the home screen says that speech is being sent while this is on.
+
+The key is kept like the notes provider's, in a file of its own
+(`speech-key`) that only your user account can read.
+
 ### Having a provider write the notes
 
 If you would rather not run a language model on your computer, **Settings →
@@ -165,20 +194,27 @@ vault by itself once the app has run (`--data` and `--vault` say otherwise).
 
 The assistant can then:
 
+- start a meeting and stop it. The app does the recording, so it has to be
+  open; its window shows the recording as usual, and a stopped meeting is saved
+  after a few seconds unless you press **Resume**;
 - list saved meetings, by person or title, and read a meeting's notes and transcript;
 - search the vault, as the lookup key does;
 - have a meeting's notes written again, and name a speaker throughout a meeting;
 - read and change the settings: languages, microphone, telling speakers apart,
-  echo and noise, the offer when a call starts, and who writes the notes;
+  echo and noise, the offer when a call starts, who transcribes and who writes
+  the notes;
 - say how the app is set up (models installed, a meeting in progress), and
   forget a remembered voice.
 
-What it cannot do, on purpose: start or stop a recording (that is done in the
-app, where you can see it), or set the calendar, a provider's address, an API
-key or a command to run. An assistant reads transcripts, and a transcript is
+There is no tool for editing notes: they are Markdown files in your vault,
+which an assistant edits as files.
+
+What it cannot do, on purpose: set the calendar, a provider's or service's
+address, an API key or a command to run. An assistant reads transcripts, and a transcript is
 whatever somebody said in a meeting; those four could send your meetings
 somewhere or run a program, so only you set them, in Settings. It can switch
-to a provider you have already set up, never to one you have not. It reads
+to a provider or transcription service you have already set up, never to one
+you have not. It reads
 only files in the meetings folder.
 
 Changes made while the app is open show the next time the app reads them:

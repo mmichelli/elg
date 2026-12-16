@@ -11,6 +11,10 @@ struct Transcriber: Codable {
     var noise_removal = false
     var calendar = ""
     var offer_on_call = true
+    /// "" for the models on this Mac, "openai" for OpenAI or a service like it.
+    var service = ""
+    var service_model = ""
+    var service_address = ""
 }
 
 /// Who writes the notes, as kept in writer.json: "" is the model on this Mac.
@@ -83,6 +87,8 @@ struct SettingsView: View {
     @State private var loaded = false
     @State private var writer = WrittenBy()
     @State private var hasKey = false
+    @State private var speechKey = ""
+    @State private var hasSpeechKey = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -113,7 +119,20 @@ struct SettingsView: View {
                     Toggle(isOn: $t.tell_speakers_apart) { Text("Tell the other speakers apart"); Text("By voice. Turn off for one-to-one calls.") }
                     Toggle(isOn: $t.echo_cancelling) { Text("Cancel echo"); Text("On loudspeakers, keeps the others' voices out of your own lines. Does nothing with headphones.") }
                     Toggle(isOn: $t.noise_removal) { Text("Remove background noise"); Text("Rarely needed: the speech model copes with noise by itself.") }
-                } header: { Text("Transcription") } footer: { Text("Used from the next time a recording starts.").foregroundStyle(.secondary) }
+                    Picker("Speech is turned into text by", selection: $t.service) {
+                        Text("This Mac").tag("")
+                        Text("OpenAI, or a service like it").tag("openai")
+                    }
+                    if t.service == "openai" {
+                        SecureField("API key", text: $speechKey, prompt: Text(hasSpeechKey ? "One is kept; type to replace it" : "")).onSubmit(save)
+                        TextField("Model", text: $t.service_model, prompt: Text("e.g. gpt-4o-transcribe")).onSubmit(save)
+                        TextField("Address", text: $t.service_address, prompt: Text("if not OpenAI itself")).onSubmit(save)
+                    }
+                } header: { Text("Transcription") } footer: {
+                    Text(t.service == "openai"
+                         ? "Each piece of speech, yours and the others', is sent to the service as it is said, under your own account and key. Nothing is kept as audio. Voices are still told apart on this Mac. Used from the next time a recording starts."
+                         : "Used from the next time a recording starts.").foregroundStyle(.secondary)
+                }
                 Section {
                     Toggle(isOn: $systemCalendar) { Text("Use this Mac's calendar"); Text("The accounts set up in the Calendar app. The Mac asks for your permission once.") }
                         .onChange(of: systemCalendar) { _, _ in SystemCalendar.read(into: core) }
@@ -141,6 +160,7 @@ struct SettingsView: View {
                 inputs = reply.result?.inputs ?? []
                 writer = reply.result?.writer ?? WrittenBy()
                 hasKey = reply.result?.has_key ?? false
+                hasSpeechKey = reply.result?.has_speech_key ?? false
                 if !t.microphone.isEmpty, !inputs.contains(t.microphone) { inputs.append(t.microphone) }
                 loaded = true
             }
@@ -151,12 +171,16 @@ struct SettingsView: View {
         .onChange(of: t.echo_cancelling) { _, _ in save() }
         .onChange(of: t.noise_removal) { _, _ in save() }
         .onChange(of: t.offer_on_call) { _, _ in save() }
+        .onChange(of: t.service) { _, _ in save() }
     }
 
     func save() {
         guard loaded else { return }
         t.languages = languages.split(whereSeparator: { ", ;".contains($0) }).map { $0.lowercased() }
         guard let data = try? JSONEncoder().encode(t), let text = String(data: data, encoding: .utf8) else { return }
-        core.send("set_settings", ["text": text])
+        var with = ["text": text]
+        // A key goes to the core only when one was typed; the kept one is never read back.
+        if !speechKey.isEmpty { with["key"] = speechKey; speechKey = ""; hasSpeechKey = true }
+        core.send("set_settings", with)
     }
 }

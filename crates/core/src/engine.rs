@@ -50,18 +50,39 @@ pub fn bundled(models: &std::path::Path, how: &Transcriber) -> Option<String> {
     let exe = std::env::current_exe().ok()?;
     let engine = exe.parent()?.join(if cfg!(windows) { "notetaker-engine.exe" } else { "notetaker-engine" });
     let has_models = std::fs::read_dir(models).ok()?.flatten().any(|e| e.path().join("tokens.txt").exists());
+    // With a service transcribing, only the two small models that find speech and tell voices apart are needed.
+    let service = models.parent().and_then(|data| how.service_args(data));
+    let has_models = if service.is_some() { has_small_models(models) } else { has_models };
     (engine.exists() && has_models).then(|| {
         let mut parts = vec![engine.display().to_string(), "--models".into(), models.display().to_string()];
         if let Some(data) = models.parent() { parts.extend(["--voices".to_string(), crate::voices::VoiceBook::path(data).display().to_string()]) }
+        parts.extend(service.unwrap_or_default());
         parts.extend(how.args());
         parts.join("\t")
     })
 }
 
-/// True when the speech models are in `models`.
+/// True when the models that transcription needs are in `models`: all the
+/// speech models, or only the two small ones when a service transcribes.
 pub fn has_models(models: &std::path::Path) -> bool {
-    std::fs::read_dir(models).is_ok_and(|d| d.flatten().any(|e| e.path().join("tokens.txt").exists()))
-        && models.join("silero_vad.onnx").exists() && models.join("speaker.onnx").exists()
+    let service = models.parent().is_some_and(|data| Transcriber::load(data).service_args(data).is_some());
+    has_small_models(models) && (service || std::fs::read_dir(models).is_ok_and(|d| d.flatten().any(|e| e.path().join("tokens.txt").exists())))
+}
+
+/// The models that find where speech is and tell voices apart.  They stay
+/// on this computer whoever transcribes.
+fn has_small_models(models: &std::path::Path) -> bool { models.join("silero_vad.onnx").exists() && models.join("speaker.onnx").exists() }
+
+fn speech_key_file(data: &std::path::Path) -> std::path::PathBuf { data.join("speech-key") }
+
+/// Whether a key for the transcription service is kept.
+pub fn has_speech_key(data: &std::path::Path) -> bool { std::fs::metadata(speech_key_file(data)).is_ok_and(|m| m.len() > 0) }
+
+/// Keep the transcription service's API key, in a file only the user can
+/// read ("" forgets it).  It is kept as the header `curl` sends, so the key
+/// is read from the file and is never on a command line.
+pub fn set_speech_key(data: &std::path::Path, key: &str) -> std::io::Result<()> {
+    crate::writer::keep_secret(&speech_key_file(data), key, "authorization: Bearer ")
 }
 
 /// The command that downloads the speech models into `models`: a script
@@ -80,8 +101,10 @@ pub fn fetch_models(models: &std::path::Path) -> Option<std::process::Command> {
         c
     } else { std::process::Command::new("bash") };
     c.arg(found).arg(models);
+    // Nothing big is needed when a service transcribes and the notes are not written here.
+    if models.parent().is_some_and(|d| !Transcriber::load(d).local() && !crate::writer::By::load(d).local()) { c.arg("light"); }
     // With a language other than English set, also the notes model for other languages.
-    if models.parent().is_some_and(|d| Transcriber::load(d).languages.iter().any(|l| l != "en")) { c.arg("any"); }
+    else if models.parent().is_some_and(|d| Transcriber::load(d).languages.iter().any(|l| l != "en")) { c.arg("any"); }
     Some(c)
 }
 
@@ -129,13 +152,21 @@ pub struct Transcriber {
     /// Your calendar: an .ics file, or the private address of one.  The
     /// meeting's title and people are taken from it.  Empty for none.
     pub calendar: String,
+    /// Who turns speech into text: "" for the models on this computer,
+    /// "openai" for OpenAI or a service with the same transcription
+    /// protocol.  Then each piece of speech is sent there as it is said.
+    pub service: String,
+    /// The service's name for its model, e.g. "gpt-4o-transcribe".
+    pub service_model: String,
+    /// Where the service is, when it is not OpenAI itself.
+    pub service_address: String,
     /// Offer to take notes when a call app starts using the microphone.
     pub offer_on_call: bool,
 }
 
 impl Default for Transcriber {
     fn default() -> Self {
-        Transcriber { languages: vec![], model: String::new(), microphone: String::new(), system_audio: String::new(), tell_speakers_apart: true, echo_cancelling: true, noise_removal: false, calendar: String::new(), offer_on_call: true }
+        Transcriber { languages: vec![], model: String::new(), microphone: String::new(), system_audio: String::new(), tell_speakers_apart: true, echo_cancelling: true, noise_removal: false, calendar: String::new(), service: String::new(), service_model: String::new(), service_address: String::new(), offer_on_call: true }
     }
 }
 
@@ -165,6 +196,35 @@ impl Transcriber {
         self.languages.dedup();
         self
     }
+    /// True when speech is transcribed on this computer.
+    pub fn local(&self) -> bool { self.service != "openai" }
+
+    fn service_address(&self) -> String {
+        let a = self.service_address.trim().trim_end_matches('/');
+        if a.is_empty() { "https://api.openai.com/v1/audio/transcriptions".into() } else if a.ends_with("/audio/transcriptions") { a.into() } else { format!("{a}/audio/transcriptions") }
+    }
+
+    /// Why the chosen service cannot be used with these settings, if it cannot.
+    pub fn service_lacks(&self, data: &std::path::Path) -> Option<&'static str> {
+        if self.local() { return None }
+        let a = self.service_address();
+        let own = ["http://localhost", "http://127.0.0.1", "http://[::1]"].iter().any(|l| a.starts_with(l));
+        if self.service_model.trim().is_empty() { Some("Name the transcription model in Settings") }
+        // Speech and the key are only ever sent encrypted, or to this computer itself.
+        else if !a.starts_with("https://") && !own { Some("The transcription service's address must start with https://") }
+        else if !has_speech_key(data) && !own { Some("Add the transcription service's API key in Settings") }
+        else { None }
+    }
+
+    /// The engine arguments that make it use the service; `None` when
+    /// speech is transcribed here, or the service is not fully set up.
+    fn service_args(&self, data: &std::path::Path) -> Option<Vec<String>> {
+        if self.local() || self.service_lacks(data).is_some() { return None }
+        let mut a = vec!["--service".to_string(), self.service_address(), "--service-model".into(), self.service_model.trim().to_string()];
+        if has_speech_key(data) { a.extend(["--service-auth".to_string(), speech_key_file(data).display().to_string()]) }
+        Some(a)
+    }
+
     /// The settings as engine arguments.
     pub fn args(&self) -> Vec<String> {
         let mut a = vec![];
