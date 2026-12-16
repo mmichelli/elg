@@ -474,7 +474,7 @@ public sealed partial class MainWindow : Window
             body.Content = view switch
             {
                 "novault" => HomePage("Choose your Obsidian vault folder to begin. Notes and transcripts stay on this PC."),
-                "home" => HomePage("Notes and transcripts stay on this PC, saved to your vault as Markdown."),
+                "home" => HomePage(core.State["notes_leave"]?.GetValue<bool>() == true ? "Saved to your vault as Markdown. Audio stays on this PC; finished notes are written by the provider you chose in Settings." : "Notes and transcripts stay on this PC, saved to your vault as Markdown."),
                 "saved" => SavedPage(),
                 _ => MeetingPage(),
             };
@@ -506,7 +506,7 @@ public sealed partial class MainWindow : Window
             // The buttons act on the meeting, whichever of its two files is on screen.
             var saved = savedNote;
             var onNotes = shown == saved;
-            var write = Plain("Write notes", "Have the notes written again from your notes and the transcript, on this PC", () =>
+            var write = Plain("Write notes", "Have the notes written again from your notes and the transcript", () =>
             {
                 if (!onNotes) OpenSaved(saved);
                 core.Send("write_notes", new JsonObject { ["path"] = saved });
@@ -905,6 +905,38 @@ public sealed partial class MainWindow : Window
         panel.Children.Add(Small("A new meeting takes its title and people from the calendar event that is on. An address is only downloaded from; nothing about your meetings is sent."));
         var offerOn = Switch("Offer to take notes when a call starts", "When another app starts using the microphone", Flag("offer_on_call", true));
 
+        // Who writes the notes: the model on this PC unless the user says otherwise.
+        panel.Children.Add(Head("Written notes"));
+        var w = got?["writer"];
+        var kinds = new[] { "", "anthropic", "openai", "command" };
+        var hasKey = got?["has_key"]?.GetValue<bool>() == true;
+        var who = new ComboBox { Header = "Notes are written by", HorizontalAlignment = HorizontalAlignment.Stretch,
+            ItemsSource = new List<string> { "This PC", "Claude (Anthropic API)", "OpenAI, or a service like it", "A command of my own" },
+            SelectedIndex = Math.Max(0, Array.IndexOf(kinds, w?["by"]?.GetValue<string>() ?? "")) };
+        var about = Small("");
+        var apiKey = new PasswordBox { Header = "API key", PlaceholderText = hasKey ? "One is kept; type to replace it" : "" };
+        var model = new TextBox { Header = "Model", Text = w?["model"]?.GetValue<string>() ?? "" };
+        var address = new TextBox { Header = "Address", PlaceholderText = "if not OpenAI itself, e.g. http://localhost:11434/v1", Text = w?["address"]?.GetValue<string>() ?? "" };
+        var command = new TextBox { Header = "Command", PlaceholderText = "reads the request, prints the notes, e.g. claude -p", Text = w?["command"]?.GetValue<string>() ?? "" };
+        foreach (var c in new FrameworkElement[] { who, about, apiKey, model, address, command }) panel.Children.Add(c);
+        void ShowWriter()
+        {
+            var kind = kinds[Math.Max(0, who.SelectedIndex)];
+            Visibility On(bool yes) => yes ? Visibility.Visible : Visibility.Collapsed;
+            apiKey.Visibility = model.Visibility = On(kind is "anthropic" or "openai");
+            address.Visibility = On(kind == "openai");
+            command.Visibility = On(kind == "command");
+            model.PlaceholderText = kind == "anthropic" ? "empty for claude-opus-5-5" : "the provider's name for it";
+            about.Text = kind switch
+            {
+                "" => "A model on this PC writes the notes. Nothing leaves the PC.",
+                "command" => "When a meeting's notes are written, its notes and transcript are handed to the command. Where they go from there is up to the command.",
+                _ => "When a meeting's notes are written, its notes and transcript are sent to the provider, under your own account and key. Audio is never sent, and nothing else is. This needs an API key, which is separate from a chat subscription.",
+            };
+        }
+        who.SelectionChanged += (_, _) => ShowWriter();
+        ShowWriter();
+
         panel.Children.Add(Head("Voices the app remembers"));
         panel.Children.Add(Small("People you have named are recognised in later meetings. What is kept is a list of numbers describing the voice, not audio."));
         var known = (core.State["known_voices"]?.AsArray() ?? new JsonArray()).Select(x => x!.GetValue<string>()).ToList();
@@ -937,6 +969,11 @@ public sealed partial class MainWindow : Window
             ["calendar"] = calendar.Text.Trim(), ["offer_on_call"] = offerOn.IsOn,
         };
         core.Send("set_settings", new JsonObject { ["text"] = settings.ToJsonString() });
+        var writer = new JsonObject { ["by"] = kinds[Math.Max(0, who.SelectedIndex)], ["model"] = model.Text.Trim(), ["address"] = address.Text.Trim(), ["command"] = command.Text.Trim() };
+        var set = new JsonObject { ["text"] = writer.ToJsonString() };
+        // A key goes to the core only when one was typed; the kept one is never read back.
+        if (apiKey.Password.Length > 0) set["key"] = apiKey.Password;
+        core.Send("set_writer", set);
         if (change) ChooseVault();
     }
 

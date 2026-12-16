@@ -344,7 +344,7 @@ struct Home: View {
         let hasVault = core.state.phase != "none"
         VStack(alignment: .leading, spacing: 10) {
             Text("Meetings").font(.system(size: 28, weight: .bold))
-            Text(hasVault ? "Notes and transcripts stay on this Mac, saved to your vault as Markdown."
+            Text(hasVault ? (core.state.notes_leave == true ? "Saved to your vault as Markdown. Audio stays on this Mac; finished notes are written by the provider you chose in Settings." : "Notes and transcripts stay on this Mac, saved to your vault as Markdown.")
                           : "Choose your Obsidian vault folder to begin. Notes and transcripts stay on this Mac.").foregroundStyle(.secondary)
             OfferBanner(start: newMeeting)
             // Everyone met so far: click a person to see only their meetings.

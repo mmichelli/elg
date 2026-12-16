@@ -1,7 +1,9 @@
 # note-taker
 
-A native, fully local meeting-notes app: Markdown notepad, who-said-what transcript,
-finished notes written on your own computer, and fast lookup in an Obsidian vault.
+A native meeting-notes app that is local unless you choose otherwise: Markdown
+notepad, who-said-what transcript, finished notes written on your own computer
+(or, if you prefer, by Claude, OpenAI or another provider), and fast lookup in
+an Obsidian vault.
 
 ## What it does for you
 
@@ -14,11 +16,12 @@ finished notes written on your own computer, and fast lookup in an Obsidian vaul
   decisions, and action items as tick-boxes with the person's name. It takes a
   minute or two. What you typed stays underneath; the transcript is one click away, in a file of its own.
 - **Keeps everything on the machine.** No bot joins the call, no audio is
-  kept, and nothing about a meeting is sent anywhere.
+  kept, and nothing about a meeting is sent anywhere, unless you yourself
+  choose a provider to write the notes (see *Having a provider write the notes*).
 
 See `docs/competitors.md` for how this compares with Granola and the others.
 
-- `spec/` – TLA+ specification (`MeetingNotes.tla`) with six model-checking
+- `spec/` – TLA+ specification (`MeetingNotes.tla`) with nine model-checking
   configurations. Run `./check.sh /path/to/tla2tools.jar` to check them all and
   `./mutants.py /path/to/tla2tools.jar` to confirm every deliberate break is caught.
 - `design/` – UI design screens (light and dark) as HTML artboards.
@@ -105,6 +108,44 @@ uses memory (about 3 GB) while it writes.
   that reason.
 - Before the meeting is saved, **Summary** still answers at once: it shows
   lines picked from the transcript, not written text.
+
+### Having a provider write the notes
+
+If you would rather not run a language model on your computer, **Settings →
+Written notes → Notes are written by** offers three other choices. Speech is
+still transcribed on your computer whichever you pick, and audio is never sent.
+
+- **Claude (Anthropic API).** Needs an API key from the
+  [Claude Console](https://platform.claude.com). The model is
+  `claude-opus-5-5` unless you name another (for example `claude-haiku-5-5`,
+  which is much cheaper and fine for most meetings). If the model declines a
+  request, Anthropic lets another of its models answer instead.
+- **OpenAI, or a service like it.** Needs the model's name and an API key.
+  With an address it is any service that speaks the same chat protocol,
+  including one on your own machine: Ollama (`http://localhost:11434/v1`),
+  LM Studio or `llama-server` need no key, send nothing off the computer, and
+  are a way to use a model of your own choosing.
+- **A command of my own.** Any program that reads the request on its standard
+  input and prints the notes. `claude -p` (Claude Code) is one, and is how to
+  use a Claude subscription rather than an API key. Give the full path if
+  the app does not find the program.
+
+A chat subscription (Claude Pro, ChatGPT Plus) does not include API access;
+the first two choices need an API key, which is billed by use.
+
+What is sent, and when: only when a meeting's notes are written (after it is
+saved, and when you press **Write notes**), the provider gets that meeting's
+title, date, people, your notes and the transcript lines you did not drop.
+Nothing else is sent, at any time: no audio, no other meeting, nothing from
+your vault. A line dropped with × during the meeting is kept struck out in the
+transcript file and is not sent. The note says who wrote it. The home screen
+says so while a provider is chosen. If the provider refuses (a wrong key, no
+connection), the app says why and the meeting keeps the lines it picked out.
+
+The key is kept in the app's data folder in a file of its own (`writer-key`),
+readable only by your user account, not in the system keychain. It is handed
+to the system's `curl` on its standard input, so it is never on a command
+line. Typing a new key replaces it; to forget it, delete the file.
 
 ### Starting a meeting from the calendar, or when a call starts
 

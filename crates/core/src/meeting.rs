@@ -536,7 +536,9 @@ fn render_transcript(m: &Meeting, title: &str, stem: &str) -> String {
     langs.sort_unstable(); langs.dedup();
     for s in &m.segments {
         let lang = if langs.len() > 1 && !s.lang.is_empty() { format!(", {}", s.lang) } else { String::new() };
-        o.push_str(&format!("**{}** ({}{lang}): {}\n\n", s.speaker, clock(s.at), s.text))
+        // A line the user dropped stays in the record, struck out; the notes are never written from it.
+        let (open, close) = if s.keep { ("", "") } else { ("~~", "~~") };
+        o.push_str(&format!("{open}**{}** ({}{lang}): {}{close}\n\n", s.speaker, clock(s.at), s.text))
     }
     o
 }
@@ -672,9 +674,12 @@ mod tests {
         let said = transcript_path(&paths[0]);
         let stem = paths[0].file_stem().unwrap().to_str().unwrap();
         assert!(text.contains(&format!("Transcript: [[{stem} transcript]]")));
-        assert!(fs::read_to_string(&said).unwrap().contains("**Me** (00:01): I'll send the email."));
         assert!(whole(&paths[0]).unwrap().contains("## Transcript\n\n**Speaker 1**"));
-        assert_eq!(speakers_in(&whole(&paths[0]).unwrap()), vec!["Speaker 1", "Me"]);
+        assert_eq!(speakers_in(&whole(&paths[0]).unwrap()), vec!["Speaker 1"]);
+        // The line that was dropped is struck out, and whoever writes the notes is not given it.
+        assert!(fs::read_to_string(&said).unwrap().contains("~~**Me** (00:01): I'll send the email.~~"));
+        let asked = crate::writer::request(&whole(&paths[0]).unwrap()).unwrap();
+        assert!(asked.contains("We decided to wait.") && !asked.contains("send the email"));
         assert_eq!(note_of(&said).as_ref(), Some(&paths[0]));
         assert_eq!(note_of(&paths[0]), None);
         // A meeting saved before transcripts had their own file reads as it always did.

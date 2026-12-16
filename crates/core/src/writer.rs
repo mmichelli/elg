@@ -1,14 +1,140 @@
-//! Finished notes.  After a meeting is saved, a small language model on this
-//! computer writes its notes from what the user typed and what was said, and
-//! they are put into the saved file.  The model runs in a helper program
-//! (`notetaker-writer`) that ends when it is done; nothing leaves the machine.
+//! Finished notes.  After a meeting is saved, a language model writes its
+//! notes from what the user typed and what was said, and they are put into
+//! the saved file.
 //!
-//! The model can get a detail wrong, so the file keeps what it was written
-//! from: the user's own notes and the whole transcript stay underneath.
-use std::{io::{Read, Write}, path::{Path, PathBuf}, process::{Child, Command, Stdio}};
+//! Unless the user chooses otherwise the model is a small one on this
+//! computer, run in a helper program (`notetaker-writer`) that ends when it
+//! is done, and nothing leaves the machine.  The user can instead choose a
+//! provider (see [`By`]): then that meeting's notes and transcript, and
+//! nothing else, are sent to it when its notes are written.
+//!
+//! A model can get a detail wrong, so what it wrote from is kept: the user's
+//! own notes stay underneath and the transcript is in the file beside it.
+use std::{io::{BufRead, Read, Write}, path::{Path, PathBuf}, process::{Child, Command, Stdio}, sync::{Arc, Mutex}};
+use serde::{Deserialize, Serialize};
 
 const ASK: &str = "Write the notes for this meeting in Markdown. Start from my own notes: keep my headings and points and complete them with the details from the transcript, as short bullet points under a few topic headings. End with a section \"Decisions\" and a section \"Action items\", each action item starting with the name of the person who will do it. Say each thing once. Leave out small talk. Use only what was said in the transcript or written in my notes; if something was left open, say that it is open.";
-const WRITTEN_BY: &str = "_Written on this computer from your notes and the transcript below._";
+const SYSTEM: &str = "You write the notes of a meeting from its transcript and the user's own notes. Reply with the notes only, in Markdown.";
+/// The model asked for when the user chose Claude and named no other.
+pub const CLAUDE: &str = "claude-opus-5-5";
+
+/// Who writes the notes.  Kept in `writer.json` in the data folder; the key
+/// of a provider is kept apart from it, in a file only the user can read.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct By {
+    /// "" for the model on this computer, "anthropic" for Claude, "openai"
+    /// for OpenAI or any service that speaks its chat protocol, "command"
+    /// for a program of the user's own.
+    pub by: String,
+    /// The provider's name for the model.  Empty is [`CLAUDE`] for Claude; "openai" needs one.
+    pub model: String,
+    /// For "openai": where the service is, when it is not OpenAI itself,
+    /// for example `http://localhost:11434/v1`.
+    pub address: String,
+    /// For "command": a command line that reads the request on its standard
+    /// input and prints the notes.
+    pub command: String,
+}
+
+impl By {
+    pub fn load(data: &Path) -> By { std::fs::read(data.join("writer.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default() }
+    pub fn save(&self, data: &Path) -> std::io::Result<()> { crate::write_atomic(&data.join("writer.json"), &serde_json::to_vec_pretty(self).unwrap_or_default()) }
+    /// True when the notes are written on this computer by the app's own model.
+    pub fn local(&self) -> bool { !["anthropic", "openai", "command"].contains(&self.by.as_str()) }
+    fn model(&self) -> &str { if self.by == "anthropic" && self.model.trim().is_empty() { CLAUDE } else { self.model.trim() } }
+    fn address(&self) -> String {
+        let a = self.address.trim().trim_end_matches('/');
+        match self.by.as_str() {
+            "anthropic" => "https://api.anthropic.com/v1/messages".into(),
+            _ if a.is_empty() => "https://api.openai.com/v1/chat/completions".into(),
+            _ if a.ends_with("/chat/completions") => a.into(),
+            _ => format!("{a}/chat/completions"),
+        }
+    }
+    /// Why notes cannot be written with these settings, if they cannot.
+    pub fn lacks(&self, data: &Path) -> Option<&'static str> {
+        let a = self.address();
+        let own = ["http://localhost", "http://127.0.0.1", "http://[::1]"].iter().any(|l| a.starts_with(l));
+        match self.by.as_str() {
+            "anthropic" if key(data).is_empty() => Some("Add your Anthropic API key in Settings"),
+            "openai" if self.model.trim().is_empty() => Some("Name the model in Settings"),
+            // A key is only ever sent encrypted, or to this computer itself.
+            "openai" if !a.starts_with("https://") && !own => Some("The provider's address must start with https://"),
+            "openai" if key(data).is_empty() && !own => Some("Add the provider's API key in Settings"),
+            "command" if self.command.trim().is_empty() => Some("Give the command in Settings"),
+            _ => None,
+        }
+    }
+    /// The line put above the written notes, saying who wrote them.
+    fn line(&self) -> String {
+        match self.by.as_str() {
+            "anthropic" => format!("_Written by Claude ({}) from your notes and the transcript._", self.model()),
+            "openai" => format!("_Written by {} from your notes and the transcript._", self.model()),
+            "command" => "_Written by your own command from your notes and the transcript._".into(),
+            _ => "_Written on this computer from your notes and the transcript._".into(),
+        }
+    }
+}
+
+fn key_file(data: &Path) -> PathBuf { data.join("writer-key") }
+
+/// The provider's API key, or "" when none is kept.
+pub fn key(data: &Path) -> String { std::fs::read_to_string(key_file(data)).map(|k| k.trim().to_string()).unwrap_or_default() }
+
+/// Keep the provider's API key, in a file only the user can read; "" forgets it.
+pub fn set_key(data: &Path, new: &str) -> std::io::Result<()> {
+    let (file, new) = (key_file(data), new.trim());
+    if new.is_empty() { return match std::fs::remove_file(&file) { Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e), _ => Ok(()) } }
+    if !new.chars().all(|c| c.is_ascii_graphic() && c != '"' && c != '\\') { return Err(std::io::Error::other("That does not look like an API key")) }
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    { use std::os::unix::fs::OpenOptionsExt; o.mode(0o600); }
+    // Made anew, so that the permissions are the ones asked for here.
+    let _ = std::fs::remove_file(&file);
+    o.open(&file)?.write_all(new.as_bytes())
+}
+
+/// A value inside double quotes in what `curl` reads as its options.
+fn quoted(v: &str) -> String { v.replace('\\', "\\\\").replace('"', "\\\"") }
+
+/// The request to a provider, as options for `curl` given on its standard
+/// input: neither the key nor the meeting is on a command line or in a file.
+fn posted(by: &By, key: &str, request: &str) -> String {
+    let (mut headers, body) = (vec!["content-type: application/json".to_string()], if by.by == "anthropic" {
+        let mut b = serde_json::json!({"model": by.model(), "max_tokens": 16000, "stream": true, "system": SYSTEM, "messages": [{"role": "user", "content": request}]});
+        // Should the model decline, the provider lets another of its models write instead.
+        if by.model() == CLAUDE { b["fallbacks"] = "default".into() }
+        b
+    } else {
+        serde_json::json!({"model": by.model(), "stream": true, "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": request}]})
+    });
+    if by.by == "anthropic" {
+        headers.push(format!("x-api-key: {key}"));
+        headers.push("anthropic-version: 2026-10-21".into());
+        if by.model() == CLAUDE { headers.push("anthropic-beta: server-side-fallback-2026-07-01".into()) }
+    } else if !key.is_empty() { headers.push(format!("authorization: Bearer {key}")) }
+    let mut o = format!("url = \"{}\"\n", quoted(&by.address()));
+    for h in headers { o.push_str(&format!("header = \"{}\"\n", quoted(&h))) }
+    o.push_str(&format!("data = \"{}\"\n", quoted(&body.to_string())));
+    o
+}
+
+/// What one line of a provider's answer adds to the notes, or what went wrong.
+fn piece(line: &str) -> Result<String, String> {
+    let line = line.trim();
+    let json = line.strip_prefix("data:").map(str::trim).unwrap_or(line);
+    if json.is_empty() || json == "[DONE]" || line.starts_with("event:") || line.starts_with(':') { return Ok(String::new()) }
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(json) else { return Ok(String::new()) };
+    if let Some(e) = v.get("error") {
+        return Err(e.get("message").and_then(|m| m.as_str()).or(e.as_str()).unwrap_or("The provider reported an error").to_string())
+    }
+    if v["delta"]["stop_reason"] == "refusal" { return Err("The provider declined to write these notes".into()) }
+    // Claude sends "delta.text"; the OpenAI protocol "choices[0].delta.content".
+    let text = if v["type"] == "content_block_delta" { v["delta"]["text"].as_str() } else { v["choices"][0]["delta"]["content"].as_str() };
+    Ok(text.unwrap_or("").to_string())
+}
 /// The headings the app itself puts in a saved meeting.
 const OURS: [&str; 5] = ["## Notes", "## My notes", "## Summary", "## Decisions and action items", "## Transcript"];
 /// Longer transcripts lose their middle before they are given to the model.
@@ -148,10 +274,12 @@ fn tidy(written: &str, title: &str) -> String {
 /// The saved meeting with the written notes in it.  The user's own notes
 /// move under "My notes"; the picked-out summary lines give way to the
 /// written ones; the transcript stays as it is.
-pub fn place(saved: &str, written: &str) -> String {
+pub fn place(saved: &str, written: &str) -> String { place_by(saved, written, &By::default().line()) }
+
+fn place_by(saved: &str, written: &str, by: &str) -> String {
     let title = saved.lines().next().unwrap_or("").trim_start_matches("# ");
     let head: Vec<&str> = saved.lines().take_while(|l| !OURS.contains(l)).collect();
-    let mut o = format!("{}\n\n## Notes\n\n{WRITTEN_BY}\n\n{}\n", head.join("\n").trim_end(), tidy(written, title));
+    let mut o = format!("{}\n\n## Notes\n\n{by}\n\n{}\n", head.join("\n").trim_end(), tidy(written, title));
     let notes = own_notes(saved);
     if !notes.is_empty() { o.push_str(&format!("\n## My notes\n\n{notes}\n")) }
     if let Some(said) = section(saved, "## Transcript") { o.push_str(&format!("\n## Transcript\n\n{}\n", said.join("\n").trim())) }
@@ -174,43 +302,80 @@ pub fn outcomes(saved: &str) -> Vec<String> {
 /// What a running job reports.
 pub enum Progress { More(String), Done(bool) }
 
-/// One run of the helper program.  Dropping it stops the writing.
-pub struct Job { child: Child, pub path: PathBuf, pub text: String }
+/// One run of whatever writes the notes.  Dropping it stops the writing.
+pub struct Job { child: Child, pub path: PathBuf, pub text: String, by: String, trouble: Arc<Mutex<String>> }
+
+/// Whether notes can be written at all with what is installed and set.
+pub fn able(data: &Path) -> bool {
+    let by = By::load(data);
+    if by.local() { model_dir(&data.join("models")).is_some() } else { by.lacks(data).is_none() }
+}
 
 impl Job {
     /// Start writing the notes of the saved meeting at `path`.  `tell` is
     /// called from another thread with each new piece and once at the end.
-    /// `None` when there is no model, no helper or no transcript.
-    pub fn start(models: &Path, path: &Path, tell: impl Fn(Progress) + Send + 'static) -> Option<Job> {
+    /// An error says why nothing was started.
+    pub fn start(data: &Path, path: &Path, tell: impl Fn(Progress) + Send + 'static) -> Result<Job, String> {
         // The note and, from its own file, what was said.
-        let saved = crate::meeting::whole(path).ok()?;
-        let request = request(&saved)?;
-        let mut child = command(models, &saved)?.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
-        let mut stdin = child.stdin.take()?;
-        let mut out = child.stdout.take()?;
-        std::thread::spawn(move || {
-            let _ = stdin.write_all(request.as_bytes());
-            drop(stdin);
-            let (mut buf, mut held, mut any) = ([0u8; 256], Vec::new(), false);
-            while let Ok(n) = out.read(&mut buf) {
-                if n == 0 { break }
-                held.extend_from_slice(&buf[..n]);
-                // Pass on whole characters only.
-                let whole = match std::str::from_utf8(&held) { Ok(_) => held.len(), Err(e) => e.valid_up_to() };
-                if whole > 0 { any = true; tell(Progress::More(String::from_utf8_lossy(&held[..whole]).into_owned())); held.drain(..whole); }
+        let saved = crate::meeting::whole(path).map_err(|e| e.to_string())?;
+        let request = request(&saved).ok_or("Nothing was transcribed in this meeting")?;
+        let by = By::load(data);
+        if let Some(why) = by.lacks(data) { return Err(why.into()) }
+        let (mut command, given) = match by.by.as_str() {
+            "anthropic" | "openai" => {
+                let mut c = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
+                c.args(["-sS", "-N", "--fail-with-body", "--max-time", "900", "--proto", "=https,http", "-K", "-"]);
+                (c, posted(&by, &key(data), &request))
             }
+            "command" => {
+                let mut c = Command::new(if cfg!(windows) { "cmd" } else { "sh" });
+                c.args([if cfg!(windows) { "/C" } else { "-c" }, by.command.trim()]);
+                (c, request)
+            }
+            _ => (command(&data.join("models"), &saved).ok_or("The notes model for this meeting's language is not installed")?, request),
+        };
+        let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| format!("Could not start writing the notes: {e}"))?;
+        let (Some(mut stdin), Some(mut out)) = (child.stdin.take(), child.stdout.take()) else { return Err("Could not start writing the notes".into()) };
+        let trouble = Arc::new(Mutex::new(String::new()));
+        let (events, failed) = (!by.local() && by.by != "command", trouble.clone());
+        std::thread::spawn(move || {
+            // Written from a thread of its own: a program that answers before it has read everything must not block us.
+            let feed = std::thread::spawn(move || { let _ = stdin.write_all(given.as_bytes()); });
+            let mut any = false;
+            if events {
+                // A provider answers in events, one to a line; anything else it says is an error.
+                for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
+                    match piece(&line) {
+                        Ok(text) if text.is_empty() => {}
+                        Ok(text) => { any = true; tell(Progress::More(text)) }
+                        Err(why) => { *failed.lock().unwrap() = why; break }
+                    }
+                }
+            } else {
+                let (mut buf, mut held) = ([0u8; 256], Vec::new());
+                while let Ok(n) = out.read(&mut buf) {
+                    if n == 0 { break }
+                    held.extend_from_slice(&buf[..n]);
+                    // Pass on whole characters only.
+                    let whole = match std::str::from_utf8(&held) { Ok(_) => held.len(), Err(e) => e.valid_up_to() };
+                    if whole > 0 { any = true; tell(Progress::More(String::from_utf8_lossy(&held[..whole]).into_owned())); held.drain(..whole); }
+                }
+            }
+            let _ = feed.join();
             tell(Progress::Done(any));
         });
-        Some(Job { child, path: path.to_path_buf(), text: String::new() })
+        Ok(Job { child, path: path.to_path_buf(), text: String::new(), by: by.line(), trouble })
     }
 
     /// Put the finished notes into the file.  The file is read again first,
     /// so edits made while the model was writing are kept.
     pub fn finish(mut self) -> std::io::Result<()> {
+        let why = self.trouble.lock().unwrap().clone();
+        if !why.is_empty() { return Err(std::io::Error::other(format!("The notes could not be written: {why}"))) }
         let ok = self.child.wait().is_ok_and(|s| s.success());
         if !ok || self.text.trim().is_empty() { return Err(std::io::Error::other("The notes could not be written")) }
         let saved = std::fs::read_to_string(&self.path)?;
-        crate::write_atomic(&self.path, place(&saved, &self.text).as_bytes())
+        crate::write_atomic(&self.path, place_by(&saved, &self.text, &self.by).as_bytes())
     }
 }
 
@@ -222,6 +387,39 @@ impl Drop for Job {
 mod tests {
     use super::*;
     const SAVED: &str = "# Pricing sync\n\n2026-12-15 · 3 min\n\nPeople: [[Anna]], [[Tomas]]\n\n## Notes\n\n## Pricing\n- tiers before holidays\n\n## Summary\n\n- We want the tiers live. (**Anna**, 00:29)\n\n## Decisions and action items\n\n- Decision: Two months free. (**Anna**, 00:50)\n\n## Transcript\n\n**Me** (00:08): Thanks for joining.\n\n**Anna** (00:29): We want the tiers live.\n\n";
+    #[test]
+    fn a_provider_is_asked_without_the_key_showing_and_its_answer_is_read() {
+        let by = By { by: "anthropic".into(), ..By::default() };
+        let asked = posted(&by, "sk-test", "He said \"hi\"\nand left");
+        assert!(asked.starts_with("url = \"https://api.anthropic.com/v1/messages\"\n"));
+        assert!(asked.contains("header = \"x-api-key: sk-test\"\n") && asked.contains("header = \"anthropic-version: 2026-10-21\"\n"));
+        // The body is one line; undoing the quoting gives the JSON back.
+        let data = asked.lines().find_map(|l| l.strip_prefix("data = \"")).unwrap().strip_suffix('"').unwrap();
+        let body: serde_json::Value = serde_json::from_str(&data.replace("\\\"", "\"").replace("\\\\", "\\")).unwrap();
+        assert_eq!(body["model"], CLAUDE);
+        assert_eq!(body["messages"][0]["content"], "He said \"hi\"\nand left");
+        assert_eq!(piece("event: content_block_delta"), Ok(String::new()));
+        assert_eq!(piece(r#"data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Pricing"}}"#), Ok("Pricing".into()));
+        assert_eq!(piece(r#"data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"hm"}}"#), Ok(String::new()));
+        assert_eq!(piece(r#"data: {"choices":[{"delta":{"content":"- tiers"}}]}"#), Ok("- tiers".into()));
+        assert_eq!(piece("data: [DONE]"), Ok(String::new()));
+        assert_eq!(piece(r#"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#), Err("invalid x-api-key".into()));
+        assert!(piece(r#"data: {"type":"message_delta","delta":{"stop_reason":"refusal"}}"#).is_err());
+        // Another service is asked at its own address, and a key never goes out unencrypted.
+        let (t, mut other) = (tempfile::tempdir().unwrap(), By { by: "openai".into(), model: "m".into(), address: "http://localhost:11434/v1/".into(), ..By::default() });
+        assert!(posted(&other, "", "x").starts_with("url = \"http://localhost:11434/v1/chat/completions\"\n"));
+        assert_eq!(other.lacks(t.path()), None);
+        other.address = "http://example.com/v1".into();
+        assert!(other.lacks(t.path()).is_some());
+        assert!(by.lacks(t.path()).is_some());
+        set_key(t.path(), " sk-test\n").unwrap();
+        assert_eq!((key(t.path()), by.lacks(t.path())), ("sk-test".to_string(), None));
+        assert!(set_key(t.path(), "two words").is_err());
+        set_key(t.path(), "").unwrap();
+        assert_eq!(key(t.path()), "");
+        assert!(place_by(SAVED, "- x", &by.line()).contains("_Written by Claude (claude-opus-5-5) from your notes and the transcript._"));
+    }
+
     #[test]
     fn english_is_told_from_other_languages_and_loose_headings_are_tidied() {
         assert!(english("We want the tiers live before the holidays and that is what you asked for"));

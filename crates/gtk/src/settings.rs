@@ -70,6 +70,61 @@ pub fn open(ui: &Rc<Ui>) {
     let s = save.clone(); offer.connect_active_notify(move |_| s());
     for row in [&listen, &apart, &echo, &noise] { let s = save.clone(); row.connect_active_notify(move |_| s()); }
 
+    // Who writes the notes: the model on this computer unless the user says otherwise.
+    let by = notetaker_core::writer::By::load(&data);
+    let group = adw::PreferencesGroup::builder().title("Written notes").build();
+    const KINDS: [&str; 4] = ["", "anthropic", "openai", "command"];
+    let who = adw::ComboRow::builder().title("Notes are written by")
+        .model(&gtk::StringList::new(&["This computer", "Claude (Anthropic API)", "OpenAI, or a service like it", "A command of my own"]))
+        .selected(KINDS.iter().position(|k| *k == by.by).unwrap_or(0) as u32).build();
+    let about = adw::ActionRow::new();
+    let has_key = !notetaker_core::writer::key(&data).is_empty();
+    let key = adw::PasswordEntryRow::builder().title(if has_key { "API key (one is kept; type to replace it)" } else { "API key" }).show_apply_button(true).build();
+    let model = adw::EntryRow::builder().text(&by.model).show_apply_button(true).build();
+    let address = adw::EntryRow::builder().title("Address, if not OpenAI itself, e.g. http://localhost:11434/v1").text(&by.address).show_apply_button(true).build();
+    let command = adw::EntryRow::builder().title("Command: reads the request, prints the notes, e.g. claude -p").text(&by.command).show_apply_button(true).build();
+    for row in [who.upcast_ref::<gtk::Widget>(), about.upcast_ref(), key.upcast_ref(), model.upcast_ref(), address.upcast_ref(), command.upcast_ref()] { group.add(row) }
+    page.add(&group);
+    let show = {
+        let (who, about, key, model, address, command) = (who.clone(), about.clone(), key.clone(), model.clone(), address.clone(), command.clone());
+        Rc::new(move || {
+            let kind = KINDS[who.selected() as usize % 4];
+            key.set_visible(kind == "anthropic" || kind == "openai");
+            model.set_visible(kind == "anthropic" || kind == "openai");
+            model.set_title(&if kind == "anthropic" { format!("Model (empty for {})", notetaker_core::writer::CLAUDE) } else { "Model, by the provider's name for it".to_string() });
+            address.set_visible(kind == "openai");
+            command.set_visible(kind == "command");
+            about.set_title(match kind { "" => "Nothing leaves this computer", "command" => "Your command is given the meeting", _ => "The meeting is sent to the provider" });
+            about.set_subtitle(match kind {
+                "" => "A model on this computer writes the notes. It takes about a minute.",
+                "command" => "When a meeting's notes are written, its notes and transcript are handed to the command. Where they go from there is up to the command.",
+                _ => "When a meeting's notes are written, its notes and transcript are sent to the provider, under your own account and key. Audio is never sent, and nothing else is. This needs an API key, which is separate from a chat subscription.",
+            });
+        })
+    };
+    show();
+    let keep = {
+        let (ui, data, show) = (ui.clone(), data.clone(), show.clone());
+        let (who, key, model, address, command) = (who.clone(), key.clone(), model.clone(), address.clone(), command.clone());
+        Rc::new(move || {
+            show();
+            let by = notetaker_core::writer::By { by: KINDS[who.selected() as usize % 4].into(), model: model.text().trim().into(), address: address.text().trim().into(), command: command.text().trim().into() };
+            if let Err(e) = by.save(&data) { ui.toast(&format!("Could not save the settings: {e}")); return }
+            let typed = key.text();
+            if !typed.is_empty() {
+                match notetaker_core::writer::set_key(&data, &typed) {
+                    Ok(()) => { key.set_text(""); key.set_title("API key (one is kept; type to replace it)") }
+                    Err(e) => { ui.toast(&e.to_string()); return }
+                }
+            }
+            if let Some(why) = by.lacks(&data) { ui.toast(why) }
+            ui.refresh();
+        })
+    };
+    let k = keep.clone(); who.connect_selected_notify(move |_| k());
+    let k = keep.clone(); key.connect_apply(move |_| k());
+    for row in [&model, &address, &command] { let k = keep.clone(); row.connect_apply(move |_| k()); }
+
     let group = adw::PreferencesGroup::builder().title("Voices the app remembers")
         .description("People you have named are recognised in later meetings. What is kept is a list of numbers describing the voice, not audio.").build();
     let known = ui.store.borrow().as_ref().map(|s| s.known_voices()).unwrap_or_default();

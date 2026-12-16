@@ -13,6 +13,63 @@ struct Transcriber: Codable {
     var offer_on_call = true
 }
 
+/// Who writes the notes, as kept in writer.json: "" is the model on this Mac.
+struct WrittenBy: Codable, Equatable {
+    var by = ""
+    var model = ""
+    var address = ""
+    var command = ""
+}
+
+/// The part of Settings that says who writes the notes.  The key is only ever
+/// sent to the core, never read back: `hasKey` says whether one is kept.
+struct WriterSettings: View {
+    @EnvironmentObject var core: Core
+    @Binding var by: WrittenBy
+    @Binding var hasKey: Bool
+    @State private var key = ""
+
+    var about: String {
+        switch by.by {
+        case "": return "A model on this Mac writes the notes. Nothing leaves the Mac."
+        case "command": return "When a meeting's notes are written, its notes and transcript are handed to the command. Where they go from there is up to the command."
+        default: return "When a meeting's notes are written, its notes and transcript are sent to the provider, under your own account and key. Audio is never sent, and nothing else is. This needs an API key, which is separate from a chat subscription."
+        }
+    }
+
+    var body: some View {
+        Section {
+            Picker("Notes are written by", selection: $by.by) {
+                Text("This Mac").tag("")
+                Text("Claude (Anthropic API)").tag("anthropic")
+                Text("OpenAI, or a service like it").tag("openai")
+                Text("A command of my own").tag("command")
+            }
+            if by.by == "anthropic" || by.by == "openai" {
+                SecureField("API key", text: $key, prompt: Text(hasKey ? "One is kept; type to replace it" : "")).onSubmit(save)
+                TextField("Model", text: $by.model, prompt: Text(by.by == "anthropic" ? "empty for claude-opus-5-5" : "the provider's name for it")).onSubmit(save)
+            }
+            if by.by == "openai" {
+                TextField("Address", text: $by.address, prompt: Text("if not OpenAI itself, e.g. http://localhost:11434/v1")).onSubmit(save)
+            }
+            if by.by == "command" {
+                TextField("Command", text: $by.command, prompt: Text("reads the request, prints the notes, e.g. claude -p")).onSubmit(save)
+            }
+        } header: { Text("Written notes") } footer: { Text(about).foregroundStyle(.secondary) }
+        .onChange(of: by.by) { _, _ in save() }
+        .onDisappear(perform: save)
+    }
+
+    func save() {
+        guard let data = try? JSONEncoder().encode(by), let text = String(data: data, encoding: .utf8) else { return }
+        var with = ["text": text]
+        if !key.isEmpty { with["key"] = key }
+        core.send("set_writer", with) { reply in
+            if let has = reply.result?.has_key { hasKey = has; if has { key = "" } }
+        }
+    }
+}
+
 /// Settings: where the vault is, how meetings are transcribed, and the
 /// voices the app remembers.  Changes are kept as they are made and used
 /// from the next time a recording starts.
@@ -24,6 +81,8 @@ struct SettingsView: View {
     @State private var languages = ""
     @State private var inputs: [String] = []
     @State private var loaded = false
+    @State private var writer = WrittenBy()
+    @State private var hasKey = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -63,6 +122,7 @@ struct SettingsView: View {
                 } header: { Text("Starting a meeting") } footer: {
                     Text("A new meeting takes its title and people from the calendar event that is on. The calendar is only read; nothing about your meetings is sent.").foregroundStyle(.secondary)
                 }
+                if loaded { WriterSettings(by: $writer, hasKey: $hasKey) }
                 Section {
                     let known = core.state.known_voices ?? []
                     if known.isEmpty { Text("Nobody yet. Name a speaker in a meeting and their voice is remembered.").foregroundStyle(.secondary) }
@@ -79,6 +139,8 @@ struct SettingsView: View {
             core.send("settings") { reply in
                 if let got = reply.result?.transcriber { t = got; languages = got.languages.joined(separator: ", ") }
                 inputs = reply.result?.inputs ?? []
+                writer = reply.result?.writer ?? WrittenBy()
+                hasKey = reply.result?.has_key ?? false
                 if !t.microphone.isEmpty, !inputs.contains(t.microphone) { inputs.append(t.microphone) }
                 loaded = true
             }

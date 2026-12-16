@@ -131,11 +131,10 @@ impl Ui {
     /// computer.  The file is updated when they are done.
     pub fn write_notes(self: &Rc<Self>, path: &std::path::Path, asked: bool) {
         let (tx, rx) = std::sync::mpsc::channel();
-        let job = notetaker_core::writer::Job::start(&glib::user_data_dir().join("notetaker").join("models"), path, move |p| { let _ = tx.send(p); });
-        if job.is_none() {
-            if asked { self.toast("The notes cannot be written: the notes model is not installed, or nothing was transcribed") }
-            return;
-        }
+        let job = match notetaker_core::writer::Job::start(&glib::user_data_dir().join("notetaker"), path, move |p| { let _ = tx.send(p); }) {
+            Ok(job) => Some(job),
+            Err(why) => { if asked { self.toast(&why) }; return }
+        };
         let first = self.writing.borrow().is_none();
         *self.writing.borrow_mut() = job;
         *self.written.borrow_mut() = Some(rx);
@@ -154,10 +153,10 @@ impl Ui {
             if !done { ui.show_writing(); return glib::ControlFlow::Continue }
             let Some(job) = ui.writing.borrow_mut().take() else { return glib::ControlFlow::Break };
             let path = job.path.clone();
-            let ok = job.finish().is_ok();
+            let done = job.finish();
             ui.reindex();
             if ui.saved_path.borrow().as_deref() == Some(path.as_path()) && ui.stack.visible_child_name().as_deref() == Some("saved") { ui.open_saved(path) }
-            ui.toast(if ok { "The notes are written" } else { "The notes could not be written" });
+            match done { Ok(()) => ui.toast("The notes are written"), Err(why) => ui.toast(&why.to_string()) }
             glib::ControlFlow::Break
         });
     }

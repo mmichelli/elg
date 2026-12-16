@@ -1,6 +1,6 @@
 ---------------------------- MODULE MeetingNotes ----------------------------
 (***************************************************************************)
-(* A super simple, 100% local meeting-notes app.                           *)
+(* A super simple meeting-notes app, local unless the user says otherwise. *)
 (*                                                                         *)
 (* You jot Markdown notes while the meeting is recorded.  Transcription    *)
 (* trails the recording.  A small decision model tags every segment        *)
@@ -17,7 +17,13 @@
 (*      with exactly one speaker, in order.  Mic is "me"; system audio is  *)
 (*      split into remote speakers by a diarizer that may revise its       *)
 (*      labels, but never one the user has set by hand.                    *)
-(*   2. LOCAL ONLY - nothing ever leaves the device.                       *)
+(*   2. LOCAL UNLESS YOU CHOOSE OTHERWISE - nothing leaves the device,     *)
+(*      with one exception the user has to switch on: having the notes     *)
+(*      written by a provider of their choice instead of the model on      *)
+(*      this device.  Then writing a meeting's notes sends the provider    *)
+(*      what the writer is given (14) for that one meeting - its notes     *)
+(*      and kept transcript lines - and nothing else is ever sent: no      *)
+(*      audio, no other meeting, nothing from the vault, no dropped line.  *)
 (*   3. VAULT IS READ-ONLY - only the user changes existing notes.         *)
 (*   4. FAST LOOKUP - a key press is answered from the prebuilt index      *)
 (*      alone and can never be blocked by anything else the app is doing.  *)
@@ -56,8 +62,8 @@
 (*  13. THE TRANSCRIPT CAN BE WATCHED - a panel shows the transcript       *)
 (*      while the meeting runs.  It is a view: opening or closing it       *)
 (*      changes nothing else, and the recording carries on.                *)
-(*  14. WRITTEN NOTES - after a meeting is saved, a model on this device   *)
-(*      may write its notes out in full.  It is given that meeting's own   *)
+(*  14. WRITTEN NOTES - after a meeting is saved, a model (on this device, *)
+(*      or the provider of (2)) may write its notes out in full.  It is given that meeting's own   *)
 (*      notes and kept transcript lines and nothing else.  It replaces     *)
 (*      the summary only: what the user typed, the transcript and the      *)
 (*      list of people stay exactly as they were.  It can run again, and   *)
@@ -145,7 +151,7 @@ ASSUME /\ Me \notin Remote /\ Remote # {} /\ Auto \notin Remote /\ Keyed \notin 
        /\ MaxChunks \in Nat /\ MaxNotes \in Nat /\ MaxMeetings \in Nat
        /\ Features \subseteq {"lookup", "summary", "facts", "crash", "library", "load",
                          "people", "followup", "transcript",
-                         "write", "calendar", "editor"}
+                         "write", "calendar", "editor", "provider"}
 
 VARIABLES
     \* ---- durable: survives a crash ----
@@ -449,7 +455,9 @@ WriteNotes(m) ==
     /\ \E w \in SUBSET Given(library[m]) :
           /\ w # library[m].ai
           /\ library' = [library EXCEPT ![m].ai = w]
-    /\ UNCHANGED <<phase, audio, notes, transcript, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
+    \* (2) With a provider chosen, what the writer is given goes to it.
+    /\ sent' = IF On("provider") THEN sent \cup {<<m, Given(library[m])>>} ELSE sent
+    /\ UNCHANGED <<phase, audio, notes, transcript, vault, index, volatile, people, known, panel, editor, inflight, dialog>>
 
 \* Edit the vault in Obsidian: create, rewrite or delete a note.
 EditVault(n, t) ==
@@ -644,8 +652,16 @@ TypeOK ==
     /\ editor \in Seq(Typed) /\ Len(editor) <= MaxNotes
     /\ inflight \in Seq(Seq(Typed)) /\ Len(inflight) <= 1 /\ dialog \in BOOLEAN
 
-\* (2) 100% local.
-NoEgress == sent = {}
+\* (2) Local unless the user chose a provider.
+NoEgress == ~On("provider") => sent = {}
+
+\* (2) With a provider, something is sent only when a meeting's notes are
+\* written, and it is what the writer is given for that meeting: its notes
+\* and kept lines, as they are at that moment.
+OnlyWritingSends ==
+    [][ sent' # sent =>
+          /\ Writes
+          /\ \E m \in 1..Len(library) : sent' = sent \cup {<<m, Given(library[m])>>} ]_vars
 
 \* (1) The transcript is a faithful, in-order prefix of the audio: nothing
 \* invented, nothing skipped, nothing reordered.

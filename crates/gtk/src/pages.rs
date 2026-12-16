@@ -176,7 +176,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     saved_page.append(&saved_title); saved_page.append(&saved_where); saved_page.append(&saved_people);
     saved_page.append(&gtk::ScrolledWindow::builder().child(&saved_text).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     let all = pill("All meetings", "");
-    let write = pill("Write notes", "Have the notes written again from your notes and the transcript, on this computer");
+    let write = pill("Write notes", "Have the notes written again from your notes and the transcript");
     write.set_action_name(Some("win.write"));
     let saved = floating(&column(&saved_page, 720), &[&all, &said, &rename, &write, &obsidian, &export, &new_btn]);
 
@@ -328,6 +328,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
         ui.home_list.append(&h);
     };
     ui.home_text.set_text(if ui.store.borrow().is_none() { "Choose your Obsidian vault folder to begin. Notes and transcripts stay on this computer." }
+        else if !notetaker_core::writer::By::load(&glib::user_data_dir().join("notetaker")).local() { "Saved to your vault as Markdown. Audio stays on this computer; finished notes are written by the provider you chose in Settings." }
         else { "Notes and transcripts stay on this computer, saved to your vault as Markdown." });
     // What is on now.  A call that has started comes first; then the calendar.
     let now = notetaker_core::calendar::now();
@@ -348,7 +349,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     // Offer the speech models when the app has its engine but not the models.
     let downloading = ui.models_job.borrow().is_some();
     let models = glib::user_data_dir().join("notetaker").join("models");
-    let missing = (ui.config.borrow().engine.is_none() || notetaker_core::writer::missing(&models, &notetaker_core::Transcriber::load(&glib::user_data_dir().join("notetaker")).languages)) && notetaker_core::engine::fetch_models(&models).is_some();
+    let missing = (ui.config.borrow().engine.is_none() || notetaker_core::writer::By::load(&glib::user_data_dir().join("notetaker")).local() && notetaker_core::writer::missing(&models, &notetaker_core::Transcriber::load(&glib::user_data_dir().join("notetaker")).languages)) && notetaker_core::engine::fetch_models(&models).is_some();
     ui.models_btn.set_visible(missing || downloading);
     ui.vault_btn.set_visible(ui.store.borrow().is_none());
     ui.models_btn.set_sensitive(!downloading);

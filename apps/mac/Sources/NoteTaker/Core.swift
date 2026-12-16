@@ -38,6 +38,7 @@ struct AppState: Decodable {
     var calendar: CalendarState?
     var offer_on_call: Bool?
     var can_write: Bool?
+    var notes_leave: Bool?
     var writing: Writing?
     var people: [String]?
     var everyone: [Person]?
@@ -52,7 +53,7 @@ struct Hit: Decodable, Identifiable {
     let path: String; let title: String; let folder: String; let excerpt: String; let modified: Double
     var id: String { path }
 }
-struct ReplyResult: Decodable { var hits: [Hit]?; var text: String?; var saved: String?; var renamed: Int?; var speakers: [String]?; var transcript: String?; var transcriber: Transcriber?; var inputs: [String]? }
+struct ReplyResult: Decodable { var hits: [Hit]?; var text: String?; var saved: String?; var renamed: Int?; var writer: WrittenBy?; var has_key: Bool?; var speakers: [String]?; var transcript: String?; var transcriber: Transcriber?; var inputs: [String]? }
 struct Reply: Decodable {
     var id: Int?; var ok: Bool?; var error: String?; var event: String?; var state: AppState?; var result: ReplyResult?
 }

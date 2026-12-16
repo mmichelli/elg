@@ -185,7 +185,7 @@ struct SavedView: View {
             Button("Rename speaker") { oldName = speakers.first ?? ""; newName = ""; renaming = true }.disabled(speakers.isEmpty)
             if core.state.can_write == true {
                 Button("Write notes") { if said { said = false; load() }; core.send("write_notes", ["path": path]) }.disabled(writingWords != nil)
-                    .help("Have the notes written again from your notes and the transcript, on this Mac")
+                    .help("Have the notes written again from your notes and the transcript")
             }
             Button("Open in Obsidian") { openInObsidian(shown) }
             Button("Download", action: download).help("Save a copy as a .md file")

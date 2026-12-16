@@ -22,6 +22,8 @@ struct Req {
     #[serde(default)] query: String, #[serde(default)] index: usize, #[serde(default)] name: String,
     #[serde(default)] old: String, #[serde(default)] all: bool, #[serde(default)] paths: Vec<String>,
     #[serde(default)] events: Vec<Given>,
+    /// A provider's API key, only with "set_writer"; absent leaves the kept one alone.
+    #[serde(default)] key: Option<String>,
 }
 
 /// A meeting from the system's own calendar, as the app read it: times in seconds since 1970.
@@ -77,7 +79,7 @@ impl App {
             "can_get_models": notetaker_core::engine::fetch_models(&self.data_dir.join("models")).is_some(),
             // True when a download would bring something: speech models, or the one that writes the notes.
             "missing_models": notetaker_core::engine::fetch_models(&self.data_dir.join("models")).is_some() && self.models != "downloading"
-                && (self.engine_cmd.is_empty() || notetaker_core::writer::missing(&self.data_dir.join("models"), &notetaker_core::Transcriber::load(&self.data_dir).languages)),
+                && (self.engine_cmd.is_empty() || (notetaker_core::writer::By::load(&self.data_dir).local() && notetaker_core::writer::missing(&self.data_dir.join("models"), &notetaker_core::Transcriber::load(&self.data_dir).languages))),
             "last_remote": s.last_remote().map(|(index, speaker, unnamed)| json!({"index": index, "speaker": speaker, "unnamed": unnamed, "text": s.meeting.segments[index].text})),
             "known_voices": s.known_voices(),
             "people": s.meeting.people,
@@ -94,7 +96,9 @@ impl App {
                 "now": notetaker_core::calendar::current(&self.events, notetaker_core::calendar::now()).map(event),
                 "next": notetaker_core::calendar::next(&self.events, notetaker_core::calendar::now()).map(event) },
             "offer_on_call": notetaker_core::Transcriber::load(&self.data_dir).offer_on_call,
-            "can_write": notetaker_core::writer::model_dir(&self.data_dir.join("models")).is_some(),
+            "can_write": notetaker_core::writer::able(&self.data_dir),
+            // True when the user chose a provider or a command to write the notes: then a meeting does leave the computer.
+            "notes_leave": !notetaker_core::writer::By::load(&self.data_dir).local(),
             "writing": self.writing.as_ref().map(|j| json!({"path": j.path, "text": j.text})),
         })
     }
@@ -134,13 +138,14 @@ impl App {
         thread::spawn(move || { let _ = tx.send(Msg::Calendar(notetaker_core::calendar::today(&dir, &known))); });
     }
 
-    /// Have the notes of a saved meeting written.  Quietly does nothing without the model.
-    fn write_notes(&mut self, path: &std::path::Path) -> bool {
+    /// Have the notes of a saved meeting written, by the model on this computer or whoever the user chose.
+    fn write_notes(&mut self, path: &std::path::Path) -> Result<(), String> {
         let tx = self.tx.clone();
         self.job += 1;
         let job = self.job;
-        self.writing = notetaker_core::writer::Job::start(&self.data_dir.join("models"), path, move |p| { let _ = tx.send(Msg::Written(job, p)); });
-        self.writing.is_some()
+        self.writing = None;
+        self.writing = Some(notetaker_core::writer::Job::start(&self.data_dir, path, move |p| { let _ = tx.send(Msg::Written(job, p)); })?);
+        Ok(())
     }
 
     fn stop_engine(&mut self) { if let Some(mut c) = self.engine.take() { let _ = c.kill(); let _ = c.wait(); } }
@@ -174,7 +179,7 @@ impl App {
             return Ok(Value::Null);
         }
         if r.cmd == "write_notes" {
-            if !self.write_notes(&PathBuf::from(&r.path)) { return Err("The notes cannot be written: the notes model is not installed, or nothing was transcribed".into()) }
+            self.write_notes(&PathBuf::from(&r.path))?;
             return Ok(Value::Null);
         }
         if r.cmd == "calendar_events" {
@@ -185,7 +190,16 @@ impl App {
         if r.cmd == "stop_writing" { self.writing = None; return Ok(Value::Null) }
         if r.cmd == "get_models" { self.get_models()?; return Ok(Value::Null) }
         if r.cmd == "settings" {
-            return Ok(json!({"transcriber": notetaker_core::Transcriber::load(&self.data_dir), "inputs": notetaker_core::engine::inputs()}));
+            return Ok(json!({"transcriber": notetaker_core::Transcriber::load(&self.data_dir), "inputs": notetaker_core::engine::inputs(),
+                // Who writes the notes.  The key itself is never sent back, only whether one is kept.
+                "writer": notetaker_core::writer::By::load(&self.data_dir), "has_key": !notetaker_core::writer::key(&self.data_dir).is_empty()}));
+        }
+        if r.cmd == "set_writer" {
+            let by: notetaker_core::writer::By = serde_json::from_str(&r.text).map_err(|e| format!("Bad settings: {e}"))?;
+            by.save(&self.data_dir).map_err(io)?;
+            // No key in the request leaves the kept one alone; an empty one forgets it.
+            if let Some(key) = &r.key { notetaker_core::writer::set_key(&self.data_dir, key).map_err(io)? }
+            return Ok(json!({"has_key": !notetaker_core::writer::key(&self.data_dir).is_empty()}));
         }
         if r.cmd == "set_settings" {
             let t: notetaker_core::Transcriber = serde_json::from_str(&r.text).map_err(|e| format!("Bad settings: {e}"))?;
@@ -259,7 +273,7 @@ impl App {
         }
         // A saved meeting gets its notes written, unless its language is one the notes model does not write.
         if r.cmd != "set_notes" && self.store.as_ref().is_some_and(|s| s.meeting.notes != before) { self.notes_rev += 1 }
-        if let Some(p) = write { self.write_notes(&p); }
+        if let Some(p) = write { let _ = self.write_notes(&p); }
         Ok(extra)
     }
 }
@@ -304,9 +318,9 @@ fn main() {
             Msg::Written(_, notetaker_core::writer::Progress::Done(_)) => {
                 if let Some(j) = app.writing.take() {
                     let path = j.path.clone();
-                    let ok = j.finish().is_ok();
+                    let done = j.finish();
                     if let Some(s) = app.store.as_ref() { app.index = VaultIndex::build(s.vault()) }
-                    send(json!({"event": "written", "path": path, "ok": ok, "state": app.state()}));
+                    send(json!({"event": "written", "path": path, "ok": done.is_ok(), "error": done.err().map(|e| e.to_string()), "state": app.state()}));
                 }
             }
             Msg::Calendar(events) => {
