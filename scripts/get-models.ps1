@@ -28,7 +28,6 @@ if (-not (Test-Path "$Lid\tiny-tokens.txt")) {
 # that was cut off is never taken for the model.
 $Hf = "https://huggingface.co/LiquidAI"
 New-Item -ItemType Directory -Force writer | Out-Null
-if (-not (Test-Path writer\tokenizer.json)) { curl.exe -fL -o writer\tokenizer.json "$Hf/LFM2-2.6B-Transcript/resolve/main/tokenizer.json" }
 if (-not (Test-Path writer\*.gguf)) {
   curl.exe -fL -o writer\model.part "$Hf/LFM2-2.6B-Transcript-GGUF/resolve/main/LFM2-2.6B-Transcript-Q4_K_M.gguf"
   if ($LASTEXITCODE -ne 0) { throw "download failed" }
@@ -36,7 +35,6 @@ if (-not (Test-Path writer\*.gguf)) {
 }
 if ($More -eq "any") {
   New-Item -ItemType Directory -Force writer-any | Out-Null
-  if (-not (Test-Path writer-any\tokenizer.json)) { curl.exe -fL -o writer-any\tokenizer.json "https://huggingface.co/Qwen/Qwen3-4B/resolve/main/tokenizer.json" }
   if (-not (Test-Path writer-any\*.gguf)) {
     curl.exe -fL -o writer-any\model.part "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf"
     if ($LASTEXITCODE -ne 0) { throw "download failed" }

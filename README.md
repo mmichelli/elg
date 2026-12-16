@@ -87,8 +87,13 @@ is not in the note: it is saved beside it as
 `Meetings/Transcripts/<meeting> transcript.md`, linked from the note, and the
 **Transcript** button on a saved meeting shows it (and **Notes** goes back).
 Meetings saved by earlier versions, with the transcript in the note, still work. **Write notes** on a saved meeting does it again, for
-example after renaming a speaker. The helper ends when it is done, so it only
-uses memory (about 3 GB) while it writes.
+example after renaming a speaker. The helper runs the model with
+[llama.cpp](https://github.com/ggml-org/llama.cpp) and ends when it is done, so
+it only uses memory (about 3 GB) while it writes. On the four-core test
+computer (no graphics chip) a three-minute meeting takes about half a minute
+and ten minutes of talk about a minute, growing with the length of the
+meeting; a Mac uses its graphics chip and should be quicker (not yet measured). On an Intel or AMD processor without AVX2 (older than about 2013)
+the helper says it cannot run, and a provider can write the notes instead.
 
 - The model is [LFM2-2.6B-Transcript](https://huggingface.co/LiquidAI/LFM2-2.6B-Transcript),
   made for meeting notes on a laptop. Its licence (LFM Open License 1.0) is free
@@ -353,20 +358,23 @@ quotes them, so it can only say what was said. No language model is involved.
   storage, vault index, Markdown export). No `unsafe`.
 - `crates/gtk` – the Linux app (GTK 4 / libadwaita).
 - `crates/mcp` – `notetaker-mcp`, the server an AI assistant uses to look after the app.
-- `crates/engine` – the transcription engine (helper process; the only part that links C++ model runtimes).
+- `crates/engine` – the transcription engine (a helper process that links a C++ model runtime).
+- `crates/writer` – `notetaker-writer`, the helper that writes the notes (links llama.cpp, C++). These two
+  helpers are the only places C++ runs, each in a process of its own; build the writer with
+  `scripts/build-writer.sh` (needs CMake and Clang).
 - `crates/engine-demo` – a scripted stand-in for it.
 - `crates/service` – the core as a helper process, for the Mac and Windows apps.
 - `packaging/` – PKGBUILD for Arch Linux, the Linux tarball installer, the Windows installer script, and the icon.
 
 ## Building the Mac app
 
-Needs Xcode 16+ and Rust, on macOS 14 or later:
+Needs Xcode 16+, Rust and CMake, on macOS 14 or later:
 
     apps/mac/make-app.sh        # produces "target/Note Taker.app" and target/NoteTaker.dmg
 
 ## Building the Windows app
 
-Needs the .NET 8 SDK and Rust, on Windows 10 or 11:
+Needs the .NET 8 SDK, Rust, CMake and LLVM (Clang), on Windows 10 or 11:
 
     cargo build --release -p notetaker-service -p notetaker-engine-demo
     dotnet publish apps/windows/NoteTaker.csproj -c Release -p:Platform=x64 -o out

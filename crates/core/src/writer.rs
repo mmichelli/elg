@@ -155,7 +155,7 @@ const ANY: &str = "writer-any";
 fn model_in(models: &Path, name: &str) -> Option<PathBuf> {
     let dir = models.join(name);
     let has = |ext: &str| std::fs::read_dir(&dir).is_ok_and(|d| d.flatten().any(|e| e.path().extension().is_some_and(|x| x == ext)));
-    (has("gguf") && dir.join("tokenizer.json").exists()).then_some(dir)
+    has("gguf").then_some(dir)
 }
 
 /// The folder with a notes model, when one has been downloaded.

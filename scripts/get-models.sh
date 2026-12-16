@@ -33,14 +33,12 @@ fi
 # that was cut off is never taken for the model.
 HF=https://huggingface.co/LiquidAI
 mkdir -p writer
-[ -f writer/tokenizer.json ] || curl -fL -o writer/tokenizer.json "$HF/LFM2-2.6B-Transcript/resolve/main/tokenizer.json"
 if ! ls writer/*.gguf >/dev/null 2>&1; then
   curl -fL -o writer/model.part "$HF/LFM2-2.6B-Transcript-GGUF/resolve/main/LFM2-2.6B-Transcript-Q4_K_M.gguf"
   mv writer/model.part writer/LFM2-2.6B-Transcript-Q4_K_M.gguf
 fi
 if [ "${2:-}" = any ]; then
   mkdir -p writer-any
-  [ -f writer-any/tokenizer.json ] || curl -fL -o writer-any/tokenizer.json "https://huggingface.co/Qwen/Qwen3-4B/resolve/main/tokenizer.json"
   if ! ls writer-any/*.gguf >/dev/null 2>&1; then
     curl -fL -o writer-any/model.part "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf"
     mv writer-any/model.part writer-any/Qwen3-4B-Q4_K_M.gguf

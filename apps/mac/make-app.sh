@@ -4,7 +4,8 @@
 #   apps/mac/make-app.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-cargo build --release -p notetaker-service -p notetaker-engine -p notetaker-engine-demo -p notetaker-writer -p notetaker-mcp
+cargo build --release -p notetaker-service -p notetaker-engine -p notetaker-engine-demo -p notetaker-mcp
+scripts/build-writer.sh
 swift build -c release --package-path apps/mac
 APP="target/Note Taker.app/Contents"
 rm -rf "target/Note Taker.app"; mkdir -p "$APP/MacOS" "$APP/Resources"

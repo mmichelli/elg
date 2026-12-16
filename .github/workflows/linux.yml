@@ -9,9 +9,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev libasound2-dev libpulse-dev
+      - run: sudo apt-get update && sudo apt-get install -y cmake clang libgtk-4-dev libadwaita-1-dev libasound2-dev libpulse-dev
       - run: cargo test --workspace
-      - run: cargo build --release -p notetaker -p notetaker-engine -p notetaker-engine-demo -p notetaker-writer -p notetaker-mcp
+      - run: cargo build --release -p notetaker -p notetaker-engine -p notetaker-engine-demo -p notetaker-mcp
+      - run: scripts/build-writer.sh
       - run: packaging/linux/make-tarball.sh
       - uses: actions/upload-artifact@v4
         with:
