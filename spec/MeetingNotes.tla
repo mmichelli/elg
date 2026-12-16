@@ -35,8 +35,12 @@
 (*      captured up to the moment of asking, every line cites the segment  *)
 (*      it came from, and the recording carries on.  The user - and only   *)
 (*      the user - can drop a line from the summary, or restore it.        *)
-(*   6. YOUR NOTES ARE YOURS - only the user changes notepad lines, and    *)
-(*      they reach the saved note exactly as typed.  A note from the      *)
+(*   6. YOUR NOTES ARE YOURS - only the user changes the words of         *)
+(*      notepad lines, and they reach the saved note exactly as typed.     *)
+(*      The one thing the app may change is a task box: the checker may    *)
+(*      tick an open box the user has not touched, citing the segment      *)
+(*      that settled it.  A box the user set or cleared is theirs, and     *)
+(*      an automatic tick stays until the user changes it.  A note from the *)
 (*      vault can be loaded into the notepad: that is a copy of the note   *)
 (*      as it is on disk at that moment.  The original is never changed,   *)
 (*      and later changes to either side do not reach the other.           *)
@@ -77,15 +81,19 @@
 (*  16. THE NOTES STAY PUT WHILE YOU TYPE - what is typed shows at once    *)
 (*      and reaches the saved notes in order.  The app changes what the    *)
 (*      editor shows only to add to it (a loaded note, an earlier          *)
-(*      meeting), and only once everything typed has been taken in: an     *)
-(*      older copy never comes back over newer text.  While a meeting is   *)
-(*      open the app never opens a dialog: whatever it has to say is a     *)
-(*      line in the window, and the keyboard stays with the notes.         *)
+(*      meeting, a ticked box), and only once everything typed has been    *)
+(*      taken in: an older copy never comes back over newer text.  While  *)
+(*      a meeting is open the app never opens a dialog: whatever it has   *)
+(*      to say is a line in the window, and the keyboard stays with the    *)
+(*      notes.                                                             *)
 (*                                                                         *)
 (* WHAT THE SPEC ASSUMES (the implementation must make these true)         *)
 (*   A1. The mic channel carries only the local voice: echo of the remote  *)
 (*       side is cancelled (or headphones are worn) before capture.        *)
 (*   A2. A captured chunk is on disk: Capture is atomic and durable.       *)
+(*       The mechanism: each channel is appended to a WAV file, fsynced    *)
+(*       about once a second and repaired at startup, so a power cut may   *)
+(*       lose that last second.                                            *)
 (*   A3. Writing the note is atomic (write a temp file, then rename).      *)
 (*   A4. The models are as good as they are.  The spec constrains what     *)
 (*       they may touch and cite, not how accurate they are.  For the      *)
@@ -93,6 +101,8 @@
 (*       given and what it may replace.  It cannot show that every         *)
 (*       sentence the writer produces is right.                            *)
 (*   A5. "Fast" means "waits for nothing", not a number of milliseconds.   *)
+(*       The target for the transcript: a turn's text about two seconds    *)
+(*       after the turn ends.                                              *)
 (*   A6. Model runtimes that are not memory-safe run in a helper process   *)
 (*       with no network and no files beyond the audio it is handed.  If   *)
 (*       it dies, the app restarts it and re-sends the chunk: Transcribe   *)
@@ -115,6 +125,12 @@
 (* written to a place the user picks on this device - it changes nothing   *)
 (* here), and the fact that saved meetings, being vault files, are         *)
 (* themselves indexed.                                                     *)
+(*                                                                         *)
+(* Also NOT MODELLED: notetaker-mcp, the assistant's server (11 tools).    *)
+(* It reads transcripts, so words spoken in a meeting could steer an       *)
+(* assistant into writing notes or changing settings in a way that sends   *)
+(* a meeting to a provider or speech to a service the user already set     *)
+(* up.  Nor the rule that a tick waits while the cursor is on its line.    *)
 (*                                                                         *)
 (* Abstractions: a chunk of audio is (channel, topic); a vault note is the *)
 (* one topic it is about; all model output is reduced to topics, kinds     *)
@@ -154,7 +170,7 @@ ASSUME /\ Me \notin Remote /\ Remote # {} /\ Auto \notin Remote /\ Keyed \notin 
        /\ MaxChunks \in Nat /\ MaxNotes \in Nat /\ MaxMeetings \in Nat
        /\ Features \subseteq {"lookup", "summary", "facts", "crash", "library", "load",
                          "people", "followup", "transcript",
-                         "write", "calendar", "editor", "provider", "speech"}
+                         "write", "calendar", "editor", "provider", "speech", "checklist"}
 
 VARIABLES
     \* ---- durable: survives a crash ----
@@ -191,10 +207,19 @@ Segment == [chan : Channels, topic : Topics, kind : Kinds,
             fixed : Speakers \cup {Auto},    \* the speaker the user chose, if any
             keep : BOOLEAN]                  \* FALSE once the user drops the line
 Typed   == [at : 0..MaxChunks, topic : Topics,
-            src : NoteIds \cup {Keyed, Carried}]   \* where the line came from
+            src : NoteIds \cup {Keyed, Carried},  \* where the line came from
+            box : {"none", "open", "done"},     \* a Markdown task box, if any
+            tick : 0..MaxChunks,                \* the segment an automatic tick cites, or 0
+            yours : BOOLEAN]                    \* TRUE once the user set or cleared the box
 Line    == [speaker : Speakers, topic : Topics, kind : Kinds, keep : BOOLEAN]
 Export  == [mine : Seq(Typed), ai : SUBSET Topics, transcript : Seq(Line),
             people : SUBSET Remote]         \* who was in it, besides the user
+\* A new notepad line.  With the checklist on, every line is a task.
+Box == IF On("checklist") THEN "open" ELSE "none"
+NewLine(a, t, s) == [at |-> a, topic |-> t, src |-> s, box |-> Box, tick |-> 0, yours |-> FALSE]
+\* A line's words: everything but its box.
+Words(n) == [i \in 1..Len(n) |-> [at |-> n[i].at, topic |-> n[i].topic, src |-> n[i].src]]
+
 Fact    == [seg : 1..MaxChunks, note : NoteIds, topic : Topics]
 Answer  == [query : Topics \cup {NoQuery}, notes : SUBSET NoteIds, excerpt : BOOLEAN]
 
@@ -227,7 +252,7 @@ MeetingsWith(p) == {m \in 1..Len(library) : p \in library[m].people}
 Carry(m) ==
     LET kept == SelectSeq(library[m].transcript, LAMBDA l : l.keep /\ l.kind # Other)
         n    == IF Len(kept) < MaxNotes THEN Len(kept) ELSE MaxNotes
-    IN  [i \in 1..n |-> [at |-> 0, topic |-> kept[i].topic, src |-> Carried]]
+    IN  [i \in 1..n |-> NewLine(0, kept[i].topic, Carried)]
 
 \* (16) The user's notes with what is still on its way to the core.  Saving
 \* takes these: what was typed just before is part of the meeting.
@@ -282,7 +307,7 @@ TypeNote(t) ==
     /\ ~On("editor")
     /\ phase # "idle"
     /\ Len(notes) < MaxNotes
-    /\ notes' = Append(notes, [at |-> Len(audio), topic |-> t, src |-> Keyed])
+    /\ notes' = Append(notes, NewLine(Len(audio), t, Keyed))
     /\ UNCHANGED <<phase, audio, transcript, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* (16) Type a line.  It shows at once and is on its way to the core.
@@ -290,7 +315,7 @@ EdType(t) ==
     /\ On("editor")
     /\ phase # "idle"
     /\ Len(editor) < MaxNotes /\ inflight = <<>> /\ editor = notes
-    /\ editor' = Append(editor, [at |-> Len(audio), topic |-> t, src |-> Keyed])
+    /\ editor' = Append(editor, NewLine(Len(audio), t, Keyed))
     /\ inflight' = <<editor'>>
     /\ UNCHANGED <<durable, volatile, sent, dialog>>
 
@@ -330,7 +355,7 @@ LoadNote(n) ==
     /\ phase # "idle" /\ inflight = <<>>
     /\ Len(notes) < MaxNotes
     /\ vault[n] # NoNote
-    /\ notes' = Append(notes, [at |-> Len(audio), topic |-> vault[n], src |-> n])
+    /\ notes' = Append(notes, NewLine(Len(audio), vault[n], n))
     /\ UNCHANGED <<phase, audio, transcript, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Rewrite a line already in the notepad.
@@ -416,6 +441,39 @@ TogglePanel ==
     /\ panel' = ~panel
     /\ UNCHANGED <<durable, facts, pending, shown, ask, summary, sent, editor, inflight, dialog>>
 
+\* --- the live checklist (6)(16) ---
+\* The checker judged that segment j settled open line i: the box is
+\* ticked, citing it.  Never a box the user set or cleared, and only once
+\* everything typed has been taken in.  (The cursor rule - a tick waits
+\* while the user is on that line - is not modelled.)
+AutoTick(i, j) ==
+    /\ phase # "idle" /\ inflight = <<>> /\ On("checklist")
+    /\ i \in 1..Len(notes) /\ j \in 1..Len(transcript)
+    /\ notes[i].box = "open" /\ ~notes[i].yours
+    /\ transcript[j].topic = notes[i].topic
+    /\ notes' = [notes EXCEPT ![i].box = "done", ![i].tick = j]
+    /\ UNCHANGED <<phase, audio, transcript, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
+
+\* The user ticks or unticks a box.  From then on it is theirs.
+Flip(l) == [l EXCEPT !.box = IF @ = "done" THEN "open" ELSE "done", !.tick = 0, !.yours = TRUE]
+
+ToggleBox(i) ==
+    /\ On("checklist") /\ ~On("editor")
+    /\ phase # "idle"
+    /\ i \in 1..Len(notes) /\ notes[i].box # "none"
+    /\ notes' = [notes EXCEPT ![i] = Flip(@)]
+    /\ UNCHANGED <<phase, audio, transcript, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
+
+\* (16) The same in the editor: it shows at once and is on its way, like typing.
+EdToggle(i) ==
+    /\ On("checklist") /\ On("editor")
+    /\ phase # "idle"
+    /\ inflight = <<>> /\ editor = notes
+    /\ i \in 1..Len(editor) /\ editor[i].box # "none"
+    /\ editor' = [editor EXCEPT ![i] = Flip(@)]
+    /\ inflight' = <<editor'>>
+    /\ UNCHANGED <<durable, volatile, sent, dialog>>
+
 \* --- editing a saved meeting, in the app or directly in Obsidian ---
 \* Add a line to the notes of saved meeting m.
 LibAddNote(m, t) ==
@@ -423,7 +481,7 @@ LibAddNote(m, t) ==
     /\ m \in 1..Len(library)
     /\ Len(library[m].mine) < MaxNotes
     /\ library' = [library EXCEPT ![m].mine =
-                      Append(@, [at |-> Len(library[m].transcript), topic |-> t, src |-> Keyed])]
+                      Append(@, NewLine(Len(library[m].transcript), t, Keyed))]
     /\ UNCHANGED <<phase, audio, notes, transcript, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Rewrite a line in the notes of saved meeting m.
@@ -600,6 +658,9 @@ Save ==
 
 -----------------------------------------------------------------------------
 EdTypes      == \E t \in Topics : EdType(t)
+EdToggles    == \E i \in 1..MaxNotes : EdToggle(i)
+UserToggles  == \E i \in 1..MaxNotes : ToggleBox(i)
+AutoTicks    == \E i \in 1..MaxNotes, j \in 1..MaxChunks : AutoTick(i, j)
 UserNotes    == \/ \E t \in Topics : TypeNote(t)
                 \/ \E n \in NoteIds : LoadNote(n)
                 \/ \E i \in 1..MaxNotes, t \in Topics : EditNote(i, t)
@@ -621,6 +682,7 @@ Next ==
     \/ UserPeople \/ UserForgets \/ FollowUps \/ BringIns \/ TogglePanel
     \/ StartEvents \/ Writes
     \/ EdTypes \/ Deliver \/ Adopt \/ Complain \/ Dismiss
+    \/ EdToggles \/ UserToggles \/ AutoTicks
     \/ Start \/ Stop \/ Resume \/ UserDrops \/ UserNotes \/ UserRelabels \/ UserLibEdits \/ UserEdits
     \/ \E q \in Topics : KeyPress(q)
     \/ AskSummary \/ Crash
@@ -749,8 +811,11 @@ KeepIsUsers ==
     [][ Save \/ UserDrops \/
         \A i \in 1..Len(transcript) : transcript'[i].keep = transcript[i].keep ]_vars
 
-\* (6) Only the user changes the notepad.
-NotesAreUsers == [][notes' # notes => UserNotes \/ FollowUps \/ StartEvents \/ BringIns \/ Save \/ Deliver]_vars
+\* (6) Only the user changes the notepad, except that the checker may tick
+\* a box - and then nothing but boxes changes.
+NotesAreUsers ==
+    [][notes' # notes => \/ UserNotes \/ UserToggles \/ FollowUps \/ StartEvents \/ BringIns \/ Save \/ Deliver
+                         \/ AutoTicks /\ Words(notes') = Words(notes)]_vars
 
 \* (16) What is on its way to the core is what the editor shows.
 InFlightIsTyped == inflight # <<>> => inflight[Len(inflight)] = editor
@@ -761,7 +826,7 @@ DeliverIsTyped == [][Deliver => notes' = Head(inflight)]_vars
 \* (16) What reaches the core adds to the notes it holds: typing never
 \* wipes a loaded note or lines brought in from an earlier meeting.
 DeliverOnlyAdds ==
-    [][ Deliver => Len(notes') >= Len(notes) /\ SubSeq(notes', 1, Len(notes)) = notes ]_vars
+    [][ Deliver => Len(notes') >= Len(notes) /\ Words(SubSeq(notes', 1, Len(notes))) = Words(notes) ]_vars
 
 \* (16) During a meeting the editor only grows: the app never takes typed
 \* text away and never puts an older copy back.  (A crash is A8; saving
@@ -769,13 +834,13 @@ DeliverOnlyAdds ==
 TypedStays ==
     [][ (editor' # editor /\ ~Crash /\ ~Save) =>
           /\ Len(editor') >= Len(editor)
-          /\ SubSeq(editor', 1, Len(editor)) = editor ]_vars
+          /\ Words(SubSeq(editor', 1, Len(editor))) = Words(editor) ]_vars
 
 \* (16) The editor changes because the user typed, or to show the notes
 \* the core holds once it has taken in everything typed.
 EditorIsUsers ==
     [][ editor' # editor =>
-          EdTypes \/ Crash \/ Save \/ (inflight = <<>> /\ editor' = notes) ]_vars
+          EdTypes \/ EdToggles \/ Crash \/ Save \/ (inflight = <<>> /\ editor' = notes) ]_vars
 
 \* (16) No dialog while a meeting is open.
 KeyboardStaysWithNotes == phase # "idle" => ~dialog
@@ -907,6 +972,33 @@ PanelIsAView ==
     [][ panel' # panel =>
           \/ Crash \/ Save
           \/ UNCHANGED <<durable, facts, pending, shown, ask, summary, sent, editor, inflight, dialog>> ]_vars
+
+\* (6) The live checklist.  Stubs until the actions exist.
+\* An automatic tick, when it appears, cites a segment that exists and is
+\* about what the line is about.
+TickGrounded ==
+    [][ \A i \in 1..Len(notes') :
+          (notes'[i].tick > 0 /\ (i > Len(notes) \/ notes[i].tick # notes'[i].tick))
+            => /\ notes'[i].tick <= Len(transcript')
+               /\ transcript'[notes'[i].tick].topic = notes'[i].topic ]_vars
+
+\* A box the user set or cleared changes only when the user changes it.
+UserTickWins ==
+    [][ \A i \in 1..Len(notes) :
+          (notes[i].yours /\ i <= Len(notes') /\ notes'[i].box # notes[i].box)
+            => UserToggles \/ Deliver ]_vars
+
+\* The checker changes a box and nothing else: no words, not the editor,
+\* not what is on its way from it.
+CheckerTouchesOnlyBox ==
+    [][ AutoTicks => /\ Words(notes') = Words(notes)
+                     /\ editor' = editor /\ inflight' = inflight ]_vars
+
+\* An automatic tick is not lost: it stays until the user changes the box.
+TicksKept ==
+    [][ \A i \in 1..Len(notes) :
+          (notes[i].tick > 0 /\ i <= Len(notes'))
+            => notes'[i].tick = notes[i].tick \/ notes'[i].yours ]_vars
 
 (***************************** liveness **********************************)
 \* (4) Every key press gets its answer.
