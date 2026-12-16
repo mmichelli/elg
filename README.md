@@ -124,6 +124,23 @@ On the Mac, *Use this Mac's calendar* in Settings reads today's meetings from
 the accounts set up in the Calendar app instead of (or as well as) an `.ics`
 address. The Mac asks for permission once; the calendar is only read.
 
+### While you type
+
+During a meeting the notes keep the keyboard and stay where they are:
+
+- Every key press is written to disk at once. If the app or the computer
+  stops, the meeting comes back with your notes when you open the app again,
+  and waits 30 seconds before saving so you can press **Resume**.
+- The app never opens a dialog over an open meeting. What it has to say
+  (an error, *Has the call ended?*) is a line at the lower edge of the window
+  that does not move the notes or take the keyboard.
+- The app changes the text in the editor only to add what you asked for (a
+  loaded note, an earlier meeting). An older copy of the notes never comes
+  back over newer text.
+- Tab or Enter in the title goes to the notes.
+- On Mac and Windows, if the app's core stops, the window says so and keeps
+  what you type in `unsaved-notes.md` in the app's data folder.
+
 ### Transcriber settings and multilingual meetings
 
 **Settings** on the home screen (Ctrl , or ⌘ ,) has the vault folder, the

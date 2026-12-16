@@ -151,6 +151,7 @@ struct CallEndedBanner: View {
     @State private var onCall: String?
     @State private var gone = 0
     @State private var ended: String?
+    @State private var asked = false   // once in a meeting is enough
     @State private var clock = Timer.publish(every: 3, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -168,14 +169,20 @@ struct CallEndedBanner: View {
         .onReceive(clock) { _ in
             guard core.state.phase == "recording", core.state.offer_on_call != false, let listed = Calls.recorders() else {
                 if ended != nil { Calls.withdraw() }
-                onCall = nil; ended = nil; return
+                onCall = nil; ended = nil
+                if core.state.phase != "recording" { asked = false }
+                return
             }
             if let name = listed.first {
                 if ended != nil { Calls.withdraw() }
                 onCall = name; gone = 0; ended = nil
             } else if let name = onCall {
                 gone += 1
-                if gone == 2 { ended = name; onCall = nil; Calls.notifyEnded() }
+                if gone == 2 && !asked {
+                    asked = true; ended = name; onCall = nil
+                    // With the notes in front, the bar in the window is enough.
+                    if !NSApp.isActive { Calls.notifyEnded() }
+                }
             }
         }
     }

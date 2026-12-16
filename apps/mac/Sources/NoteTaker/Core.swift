@@ -27,6 +27,7 @@ struct AppState: Decodable {
     var phase: String = "none"
     var title: String?
     var notes: String?
+    var notes_from: Int?
     var loaded_from: [String]?
     var elapsed: String?
     var has_engine: Bool?
@@ -58,6 +59,10 @@ struct Reply: Decodable {
 final class Core: ObservableObject {
     @Published var state = AppState()
     @Published var message: String?
+    /// True once the core has stopped by itself: from then on the notes typed are kept in `rescue`.
+    @Published var stopped = false
+    static let rescue = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("NoteTaker/unsaved-notes.md")
+    private var quitting = false
 
     private var process: Process?
     private var input: FileHandle?
@@ -79,6 +84,13 @@ final class Core: ObservableObject {
             if data.isEmpty { return }
             DispatchQueue.main.async { self?.receive(data) }
         }
+        p.terminationHandler = { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self, !self.quitting else { return }
+                self.stopped = true
+                self.message = "The app's core has stopped, so the recording has too. What you type is kept in \(Core.rescue.path). Restart Note Taker to carry on with this meeting."
+            }
+        }
         do {
             try p.run()
             process = p
@@ -89,7 +101,14 @@ final class Core: ObservableObject {
         if let vault = UserDefaults.standard.string(forKey: "vault") { open(vault: vault) }
     }
 
-    deinit { process?.terminate() }
+    deinit { quitting = true; process?.terminate() }
+
+    /// Keep the notes somewhere safe when the core is no longer there to keep them.
+    func keep(_ notes: String) {
+        guard stopped else { return }
+        try? FileManager.default.createDirectory(at: Core.rescue.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? notes.write(to: Core.rescue, atomically: true, encoding: .utf8)
+    }
 
     private func receive(_ data: Data) {
         buffer.append(data)
@@ -103,15 +122,18 @@ final class Core: ObservableObject {
         }
     }
 
-    func send(_ cmd: String, _ args: [String: Any] = [:], then: ((Reply) -> Void)? = nil) {
+    @discardableResult
+    func send(_ cmd: String, _ args: [String: Any] = [:], then: ((Reply) -> Void)? = nil) -> Int {
+        let id = nextId
         var body = args
         body["cmd"] = cmd
         body["id"] = nextId
         if let then { waiting[nextId] = then }
         nextId += 1
-        guard let input, var data = try? JSONSerialization.data(withJSONObject: body) else { return }
+        guard let input, var data = try? JSONSerialization.data(withJSONObject: body) else { return id }
         data.append(0x0A)
         try? input.write(contentsOf: data)
+        return id
     }
 
     func open(vault: String) {

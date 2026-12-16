@@ -201,7 +201,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     crate::markdown::attach(&saved_text);
     let ui = Rc::new(Ui {
         win, toasts, split, stack, title, status, sidebar, vault_label, notes, loaded_from, footer, stopped_text, people, people_text, add_label, people_key: RefCell::new(String::new()),
-        summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, home_people, saved_people, home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None),
+        summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, home_people, saved_people, home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), asked_ended: Cell::new(false), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None),
         store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), config: RefCell::new(load_config()),
         engine: RefCell::new(None), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
         countdown: Cell::new(0), countdown_timer: RefCell::new(None), summary_upto: Cell::new(0),
@@ -215,6 +215,14 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     });
     let u = ui.clone();
     ui.notes.buffer().connect_changed(move |_| if !u.loading.get() { u.flush_notes() });
+    // Tab in the title goes to the notes, like Enter: what is typed next must land there.
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let t = ui.title.clone();
+    keys.connect_key_pressed(move |_, key, _, _| {
+        if key == gtk::gdk::Key::Tab && t.is_editing() { t.stop_editing(true); glib::Propagation::Stop } else { glib::Propagation::Proceed }
+    });
+    ui.title.add_controller(keys);
     let u = ui.clone();
     ui.title.connect_editing_notify(move |t| {
         if !t.is_editing() && u.stack.visible_child_name().as_deref() == Some("meeting") && u.phase() != Phase::Idle {

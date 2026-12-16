@@ -76,6 +76,8 @@ pub struct Ui {
     /// The call the open meeting is recording, and for how many checks it has been gone.
     pub on_call: RefCell<Option<String>>, pub call_gone: Cell<u8>,
     pub ended: RefCell<Option<adw::Toast>>,
+    /// The question has been put in this meeting: once is enough.
+    pub asked_ended: Cell<bool>,
     /// The notes being written for a saved meeting, and where its words arrive.
     pub writing: RefCell<Option<notetaker_core::writer::Job>>,
     pub written: RefCell<Option<std::sync::mpsc::Receiver<notetaker_core::writer::Progress>>>,
@@ -232,6 +234,7 @@ impl Ui {
     fn watch_for_calls(self: &Rc<Self>, app: &adw::Application) {
         let offers = notetaker_core::Transcriber::load(&glib::user_data_dir().join("notetaker")).offer_on_call;
         if self.phase() != Phase::Recording || !offers {
+            if self.phase() != Phase::Recording { self.asked_ended.set(false) }
             self.on_call.take();
             if let Some(t) = self.ended.take() { t.dismiss(); app.withdraw_notification("ended"); }
         } else {
@@ -244,7 +247,7 @@ impl Ui {
                 }
                 None if self.on_call.borrow().is_some() => {
                     self.call_gone.set(self.call_gone.get() + 1);
-                    if self.call_gone.get() == 2 {
+                    if self.call_gone.get() == 2 && !self.asked_ended.replace(true) {
                         let name = self.on_call.take().unwrap_or_default();
                         let text = format!("{name} has left the microphone. Has the call ended?");
                         let t = adw::Toast::builder().title(&text).button_label("Stop and save").action_name("win.stop").timeout(0).build();
@@ -254,7 +257,8 @@ impl Ui {
                         n.set_body(Some("The notes are still recording."));
                         n.set_default_action("app.stop-notes");
                         n.add_button("Stop and save", "app.stop-notes");
-                        app.send_notification(Some("ended"), &n);
+                        // With the notes in front, the line in the window is enough.
+                        if !self.win.is_active() { app.send_notification(Some("ended"), &n) }
                     }
                 }
                 None => {}
@@ -296,13 +300,13 @@ impl Ui {
         self.running_since.set(None);
         self.stop_engine();
         self.show_meeting();
-        self.begin_countdown();
+        self.begin_countdown(5);
     }
 
     /// After stopping, wait a few seconds before saving so the stop can be undone.
-    pub fn begin_countdown(self: &Rc<Self>) {
+    pub fn begin_countdown(self: &Rc<Self>, seconds: u32) {
         self.cancel_countdown();
-        self.countdown.set(5);
+        self.countdown.set(seconds);
         self.refresh();
         let ui = self.clone();
         let id = glib::timeout_add_seconds_local(1, move || {
@@ -425,8 +429,9 @@ impl Ui {
                 self.reindex();
                 self.read_calendar();
                 self.show_meeting();
-                // A meeting cut off by a crash comes back stopped and is saved like any other.
-                if self.phase() == Phase::Stopped { self.begin_countdown() }
+                // A meeting cut off by a crash comes back stopped and is saved like any other,
+                // but with time to press Resume: the call may still be going on.
+                if self.phase() == Phase::Stopped { self.begin_countdown(30) }
             }
             Err(e) => self.toast(&format!("Could not open that folder: {e}")),
         }

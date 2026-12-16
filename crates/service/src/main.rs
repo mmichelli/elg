@@ -40,6 +40,9 @@ struct App {
     /// Counts the writing jobs, so a late word from a stopped one is not taken for the current one's.
     job: u32,
     /// Today's meetings from the calendar, and how many ticks ago they were read.
+    /// The request that last set the notes.  An app takes the notes from here only when this is
+    /// its own latest one, so that a reply to an earlier key press never puts older text back.
+    notes_from: u64,
     events: Vec<notetaker_core::calendar::Event>, events_age: u32,
     /// Today's meetings from the calendar file, and from the system's calendar; `events` is both.
     from_file: Vec<notetaker_core::calendar::Event>, from_system: Vec<notetaker_core::calendar::Event>,
@@ -65,7 +68,7 @@ impl App {
         let group = |k: Kind| m.summary(self.summary_upto).into_iter().filter(|&i| m.segments[i].kind == k).map(seg).collect::<Vec<_>>();
         json!({
             "phase": match m.phase { Phase::Idle => "idle", Phase::Recording => "recording", Phase::Stopped => "stopped" },
-            "title": m.title, "notes": m.notes, "loaded_from": m.loaded_from, "elapsed": clock(self.elapsed()),
+            "title": m.title, "notes": m.notes, "notes_from": self.notes_from, "loaded_from": m.loaded_from, "elapsed": clock(self.elapsed()),
             "has_engine": !self.engine_cmd.is_empty(),
             "models": if self.models == "downloading" { "downloading" } else if !self.engine_cmd.is_empty() { "ready" } else { self.models },
             "can_get_models": notetaker_core::engine::fetch_models(&self.data_dir.join("models")).is_some(),
@@ -190,6 +193,7 @@ impl App {
         let elapsed = self.elapsed();
         let s = self.store.as_mut().ok_or("Choose your vault folder first")?;
         let (mut extra, mut write) = (Value::Null, None);
+        let mut notes_from = None;
         match r.cmd.as_str() {
             "state" => {}
             "start" => {
@@ -201,7 +205,7 @@ impl App {
             "stop" => { s.set_elapsed(elapsed); s.stop().map_err(e)?; self.base = elapsed; self.since = None; self.stop_engine() }
             "resume" => { s.resume().map_err(e)?; self.since = Some(Instant::now()); self.start_engine() }
             "save" => { let p = s.save().map_err(e)?; self.index = VaultIndex::build(s.vault()); extra = json!({"saved": p}); write = Some(p) }
-            "set_notes" => s.set_notes(&r.text).map_err(e)?,
+            "set_notes" => { s.set_notes(&r.text).map_err(e)?; notes_from = Some(r.id) }
             "set_title" => s.set_title(&r.title).map_err(e)?,
             "load_note" => { s.load_note(&PathBuf::from(&r.path)).map_err(e)?; }
             "follow_up" => {
@@ -223,6 +227,7 @@ impl App {
             other => return Err(format!("Unknown command: {other}")),
         }
         // A saved meeting gets its notes written, unless its language is one the notes model does not write.
+        if let Some(id) = notes_from { self.notes_from = id }
         if let Some(p) = write { if notetaker_core::writer::writes(&notetaker_core::Transcriber::load(&self.data_dir).languages) { self.write_notes(&p); } }
         Ok(extra)
     }
@@ -234,7 +239,7 @@ fn main() {
     thread::spawn(move || { for l in std::io::stdin().lock().lines().map_while(Result::ok) { if t.send(Msg::Line(l)).is_err() { return } } let _ = t.send(Msg::Eof); });
     let t = tx.clone();
     thread::spawn(move || loop { thread::sleep(Duration::from_secs(5)); if t.send(Msg::Tick).is_err() { return } });
-    let mut app = App { store: None, index: VaultIndex::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0, data_dir: PathBuf::new(), engine_given: false, models: "missing", writing: None, job: 0, events: vec![], events_age: 0, from_file: vec![], from_system: vec![] };
+    let mut app = App { store: None, index: VaultIndex::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0, data_dir: PathBuf::new(), engine_given: false, models: "missing", writing: None, job: 0, notes_from: 0, events: vec![], events_age: 0, from_file: vec![], from_system: vec![] };
     let mut out = std::io::stdout();
     let mut send = |v: Value| { let _ = writeln!(out, "{v}"); let _ = out.flush(); };
     for msg in rx {

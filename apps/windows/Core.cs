@@ -47,6 +47,7 @@ public sealed class Core
                 if (reply is null) continue;
                 ui.TryEnqueue(() => { try { Receive(reply); } catch (Exception e) { App.Note(e); } });
             }
+            ui.TryEnqueue(Gone);
         });
     }
 
@@ -60,20 +61,34 @@ public sealed class Core
         Changed?.Invoke();
     }
 
-    public void Send(string cmd, JsonObject? args = null, Action<JsonNode>? then = null)
+    /// True once the core has stopped by itself.
+    public bool Stopped { get; private set; }
+
+    public int Send(string cmd, JsonObject? args = null, Action<JsonNode>? then = null)
     {
-        if (process is null) return;
+        var id = nextId;
+        if (process is null || Stopped) return id;
         var body = args ?? new JsonObject();
         body["cmd"] = cmd;
         body["id"] = nextId;
         if (then is not null) waiting[nextId] = then;
         nextId++;
         try { process.StandardInput.WriteLine(body.ToJsonString()); process.StandardInput.Flush(); }
-        catch (IOException) { Failed?.Invoke("The app's core has stopped. Please restart Note Taker."); }
+        catch (IOException) { Gone(); }
+        return id;
+    }
+
+    private bool closing;
+    private void Gone()
+    {
+        if (Stopped || closing) return;
+        Stopped = true;
+        Failed?.Invoke("The app's core has stopped, so the recording has too. Restart Note Taker to carry on with this meeting.");
     }
 
     public void Close()
     {
+        closing = true;
         try { process?.StandardInput.Close(); process?.WaitForExit(1500); if (process is { HasExited: false }) process.Kill(); }
         catch (Exception) { }
     }

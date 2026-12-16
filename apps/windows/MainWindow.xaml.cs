@@ -52,6 +52,22 @@ public sealed partial class MainWindow : Window
     private int countdown;
     private int demo;
     private bool loading;
+    // The request in which the core was last told the notes.
+    private int sentNotes;
+    // What the app has to say during a meeting: never a dialog, which would take the keyboard from the notes.
+    private readonly InfoBar trouble = new() { IsOpen = false, IsClosable = true, Severity = InfoBarSeverity.Warning };
+    private readonly StackPanel bars = new() { Spacing = 6 };
+    private bool askedEnded;   // once in a meeting is enough
+    private static readonly string Rescue = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NoteTaker", "unsaved-notes.md");
+
+    /// Tell the core what the notes are now.  If the core has stopped, keep them in a file instead.
+    private void PushNotes()
+    {
+        sentNotes = core.Send("set_notes", new JsonObject { ["text"] = notes.Text });
+        if (!core.Stopped) return;
+        try { Directory.CreateDirectory(Path.GetDirectoryName(Rescue)!); File.WriteAllText(Rescue, notes.Text.Replace("\r\n", "\n").Replace("\r", "\n")); }
+        catch (IOException) { }
+    }
     private static string ConfigPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NoteTaker", "config.json");
 
     public MainWindow()
@@ -64,7 +80,8 @@ public sealed partial class MainWindow : Window
         core = new Core(DispatcherQueue);
         core.Changed += Render;
         core.Failed += message => _ = Tell(message);
-        Closed += (_, _) => { if (core.Phase != "none" && core.Phase != "idle") core.Send("set_notes", new JsonObject { ["text"] = notes.Text }); core.Close(); };
+        trouble.CloseButtonClick += (_, _) => trouble.IsOpen = false;
+        Closed += (_, _) => { if (core.Phase != "none" && core.Phase != "idle") PushNotes(); core.Close(); };
 
         // --- pane: meetings ---
         var pane = new Grid { Padding = new Thickness(12) };
@@ -100,7 +117,7 @@ public sealed partial class MainWindow : Window
         SetTitleBar(drag);
         title.HorizontalAlignment = HorizontalAlignment.Stretch;
         title.LostFocus += (_, _) => { if (IsOpen && title.Text != core.Text("title")) core.Send("set_title", new JsonObject { ["title"] = title.Text }); };
-        title.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) notes.Focus(FocusState.Programmatic); };
+        title.KeyDown += (_, e) => { if (e.Key is VirtualKey.Enter or VirtualKey.Tab) { notes.Focus(FocusState.Programmatic); e.Handled = true; } };
 
         // --- the page: a layer over the window's Mica, commands along its top ---
         var main = new Grid();
@@ -116,7 +133,7 @@ public sealed partial class MainWindow : Window
         Root.Children.Add(bar);
         Grid.SetRow(split, 1); Root.Children.Add(split);
 
-        notes.Edited += () => { if (!loading && IsOpen) core.Send("set_notes", new JsonObject { ["text"] = notes.Text }); };
+        notes.Edited += () => { if (!loading && IsOpen) PushNotes(); };
         savedText.Edited += () => { if (!loading && savedPath is not null) core.Send("write_saved", new JsonObject { ["path"] = savedPath, ["text"] = savedText.Text }); };
 
         // Shortcuts work wherever the focus is.
@@ -217,10 +234,12 @@ public sealed partial class MainWindow : Window
     private void WatchForCalls()
     {
         var offers = core.State["offer_on_call"]?.GetValue<bool>() != false;
+        if (core.Phase != "recording") askedEnded = false;
         if (core.Phase != "recording" || !offers) { onCall = null; ended.IsOpen = false; }
         else if (MicrophoneUser() is { } talking) { onCall = talking; callGone = 0; ended.IsOpen = false; }
-        else if (onCall is not null && ++callGone == 2)
+        else if (onCall is not null && ++callGone == 2 && !askedEnded)
         {
+            askedEnded = true;
             // Never stop by itself: a call app can let go of the microphone for a moment.
             ended.Message = $"{onCall} has left the microphone. The notes are still recording.";
             ended.ActionButton = new Button { Content = "Stop and save", Style = (Style)Application.Current.Resources["AccentButtonStyle"] }.OnClick(Stop);
@@ -283,7 +302,7 @@ public sealed partial class MainWindow : Window
         {
             if (reply["ok"]?.GetValue<bool>() != true) return;
             WriteConfig("vault", vault);
-            if (core.Phase == "stopped") countdown = 5;   // a meeting cut off by a crash is saved like any other
+            if (core.Phase == "stopped") countdown = 30;   // a meeting cut off by a crash is saved like any other, with time to press Resume
         });
     }
 
@@ -315,7 +334,7 @@ public sealed partial class MainWindow : Window
     private void Stop()
     {
         if (core.Phase != "recording") return;
-        core.Send("set_notes", new JsonObject { ["text"] = notes.Text });
+        PushNotes();
         core.Send("stop", null, _ => { countdown = 5; Render(); });
     }
     private void Resume() { countdown = 0; core.Send("resume"); }
@@ -323,7 +342,7 @@ public sealed partial class MainWindow : Window
     {
         if (core.Phase != "stopped") return;
         countdown = 0;
-        core.Send("set_notes", new JsonObject { ["text"] = notes.Text });
+        PushNotes();
         core.Send("save", null, reply => { if (reply["result"]?["saved"]?.GetValue<string>() is { } p) OpenSaved(p); });
     }
     private void ShowSummary()
@@ -384,7 +403,9 @@ public sealed partial class MainWindow : Window
 
         // notes arriving from the core (a loaded note, or a restart)
         var coreNotes = core.Text("notes").Replace("\n", "\r");
-        if (IsOpen && notes.Text.Replace("\r\n", "\r") != coreNotes && notes.FocusState == FocusState.Unfocused) { loading = true; notes.Text = coreNotes; loading = false; }
+        // The core's notes (a loaded note, a follow-up) are taken only once it has seen everything typed here:
+        // a reply to an earlier key press must never put older text back.
+        if (IsOpen && (core.State["notes_from"]?.GetValue<int>() ?? 0) >= sentNotes && notes.Text.Replace("\r\n", "\r") != coreNotes) { loading = true; notes.Text = coreNotes; notes.SelectionStart = notes.Text.Length; loading = false; }
         var from = string.Join(", ", (core.State["loaded_from"]?.AsArray() ?? new JsonArray()).Select(x => x!.GetValue<string>()));
         loadedFrom.Text = from.Length == 0 ? "" : $"Started from {from} (a copy; the original is not changed)";
         loadedFrom.Visibility = from.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -534,7 +555,8 @@ public sealed partial class MainWindow : Window
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         g.RowDefinitions.Add(new RowDefinition());
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        Detach(ended); Grid.SetRow(ended, 4); g.Children.Add(ended); held[ended] = g;
+        if (bars.Children.Count == 0) { bars.Children.Add(ended); bars.Children.Add(trouble); }
+        Detach(bars); Grid.SetRow(bars, 4); g.Children.Add(bars); held[bars] = g;
         Detach(title); g.Children.Add(title); held[title] = g;
         var top = new Grid();
         top.ColumnDefinitions.Add(new ColumnDefinition());
@@ -865,6 +887,12 @@ public sealed partial class MainWindow : Window
     private async Task Tell(string message)
     {
         if (Root.XamlRoot is null) return;
+        if (IsOpen || core.Stopped)
+        {
+            trouble.Message = message + (core.Stopped ? $" What you type is kept in {Rescue}." : "");
+            trouble.IsOpen = true;
+            return;
+        }
         try { await new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Note Taker", Content = message, CloseButtonText = "OK" }.ShowAsync(); }
         catch (Exception) { /* another dialog is already open */ }
     }
@@ -918,7 +946,7 @@ public sealed partial class MainWindow : Window
         var hit = hits[i];
         if (result == ContentDialogResult.Secondary) { _ = Launcher.LaunchUriAsync(new Uri("obsidian://open?path=" + Uri.EscapeDataString(hit["path"]!.GetValue<string>()))); return; }
         if (result != ContentDialogResult.Primary) return;
-        if (load) { core.Send("set_notes", new JsonObject { ["text"] = notes.Text }); core.Send("load_note", new JsonObject { ["path"] = hit["path"]!.GetValue<string>() }); return; }
+        if (load) { PushNotes(); core.Send("load_note", new JsonObject { ["path"] = hit["path"]!.GetValue<string>() }); return; }
         var line = $"{hit["excerpt"]!.GetValue<string>()} ([[{hit["title"]!.GetValue<string>()}]])";
         if (IsOpen && screen == "meeting") { var at = notes.SelectionStart; notes.Text = notes.Text.Insert(at, line); notes.SelectionStart = at + line.Length; notes.Focus(FocusState.Programmatic); }
     }

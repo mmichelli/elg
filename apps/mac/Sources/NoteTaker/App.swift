@@ -19,6 +19,9 @@ struct ContentView: View {
     @State private var screen: Screen = .meeting
     @State private var columns: NavigationSplitViewVisibility = .detailOnly   // sidebar closed until asked for
     @State private var notes = ""
+    // What the core was last told the notes are, and in which request.
+    @State private var sentNotes = ""
+    @State private var sentId = 0
     @State private var title = ""
     @State private var lookup: LookupMode?
     @State private var countdown = 0
@@ -51,14 +54,17 @@ struct ContentView: View {
             LookupView(mode: mode) { text in notes += (notes.isEmpty || notes.hasSuffix("\n") ? "" : "\n") + text }
         }
         .sheet(isPresented: $settings) { SettingsView() }
-        .alert("Note Taker", isPresented: Binding(get: { core.message != nil }, set: { if !$0 { core.message = nil } })) {
+        // Never a dialog over an open meeting: it would take the keyboard from the notes.
+        .alert("Note Taker", isPresented: Binding(get: { core.message != nil && !open }, set: { if !$0 { core.message = nil } })) {
             Button("OK") { core.message = nil }
         } message: { Text(core.message ?? "") }
-        .onChange(of: core.state.notes ?? "") { _, new in if new != notes { notes = new } }
+        .onChange(of: core.state.notes ?? "") { _, _ in adopt() }
+        .onChange(of: core.state.notes_from ?? 0) { _, _ in adopt() }
         .onChange(of: core.state.title ?? "") { _, new in if new != title { title = new } }
         .onChange(of: phase) { old, new in
             // A stop can be undone for a few seconds; then the meeting is saved.
-            if new == "stopped" { countdown = 5 }
+            // A meeting found again after a restart leaves time to press Resume: the call may still be going on.
+            if new == "stopped" { countdown = old == "recording" ? 5 : 30 }
             if new == "recording" || new == "stopped" { if case .saved = screen { screen = .meeting } }
         }
         .onAppear {
@@ -140,15 +146,30 @@ struct ContentView: View {
                 .textFieldStyle(.plain).font(.system(size: 28, weight: .bold))
                 .onSubmit { core.send("set_title", ["title": title]) }
             PeopleRow()
-            CallEndedBanner { core.send("set_notes", ["text": notes]); core.send("stop") }
             if let from = core.state.loaded_from, !from.isEmpty {
                 Text("Started from \(from.joined(separator: ", ")) (a copy; the original is not changed)").font(.caption).foregroundStyle(.secondary)
             }
             MarkdownEditor(text: $notes)
-                .onChange(of: notes) { _, new in if new != (core.state.notes ?? "") { core.send("set_notes", ["text": new]) } }
+                .onChange(of: notes) { _, new in if new != sentNotes { push() } }
         }
         .frame(maxWidth: 720).padding(.horizontal, 24).padding(.top, 28)
         .frame(maxWidth: .infinity)
+        // Anything the app has to say during a meeting floats over the lower edge:
+        // the notes do not move and keep the keyboard.
+        .overlay(alignment: .bottom) {
+            VStack(spacing: 8) {
+                CallEndedBanner { push(); core.send("stop") }
+                if let message = core.message {
+                    HStack(spacing: 10) {
+                        Text(message).frame(maxWidth: .infinity, alignment: .leading)
+                        Button("OK") { core.message = nil }
+                    }
+                    .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 10)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                }
+            }
+            .frame(maxWidth: 640).padding(.horizontal, 24).padding(.bottom, 84)
+        }
         .floatBar {
             if phase == "stopped" {
                 Text(countdown > 0 ? "Stopped · saving in \(countdown) s" : "Stopped · not saved yet").padding(.horizontal, 10)
@@ -158,7 +179,7 @@ struct ContentView: View {
                 Button("Look up") { lookup = .lookup }.keyboardShortcut(.space, modifiers: [.command, .shift]).help("Find something in your vault (⌘⇧Space)")
                 Button("Transcript") { showTranscript.toggle() }.keyboardShortcut("t").help("Show or hide what is being said (⌘T)")
                 Button("Summary") { core.send("summarize"); screen = .summary }.keyboardShortcut("m").help("Summary so far (⌘M)")
-                Button("Stop") { core.send("set_notes", ["text": notes]); core.send("stop") }
+                Button("Stop") { push(); core.send("stop") }
                     .keyboardShortcut("s", modifiers: [.command, .shift]).foregroundStyle(.red).help("Stop recording (⌘⇧S)")
             }
         }
@@ -171,14 +192,30 @@ struct ContentView: View {
     }
     func start() {
         if open { screen = .meeting; return }
-        notes = ""; title = "Untitled meeting"
+        notes = ""; sentNotes = ""; title = "Untitled meeting"
         core.send("start", ["title": title])
         screen = .meeting
     }
 
+    /// Tell the core what the notes are now.
+    func push() {
+        sentNotes = notes
+        sentId = core.send("set_notes", ["text": notes])
+        core.keep(notes)
+    }
+
+    /// Take the notes from the core (a loaded note, a follow-up, a meeting found again
+    /// after a restart), but only once it has seen everything typed here: a reply to an
+    /// earlier key press must never put older text back into the notes.
+    func adopt() {
+        guard (core.state.notes_from ?? 0) >= sentId else { return }
+        let theirs = core.state.notes ?? ""
+        if theirs != notes { sentNotes = theirs; notes = theirs }
+    }
+
     func save() {
         countdown = 0
-        core.send("set_notes", ["text": notes])
+        push()
         core.send("save") { reply in if let p = reply.result?.saved { screen = .saved(p) } }
     }
 }

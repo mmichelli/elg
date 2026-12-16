@@ -62,6 +62,13 @@
 (*  15. START FROM THE CALENDAR - a meeting can start with the people the  *)
 (*      calendar lists for it, and as a follow-up of the last meeting of   *)
 (*      the same name.  It is otherwise a start like any other.            *)
+(*  16. THE NOTES STAY PUT WHILE YOU TYPE - what is typed shows at once    *)
+(*      and reaches the saved notes in order.  The app changes what the    *)
+(*      editor shows only to add to it (a loaded note, an earlier          *)
+(*      meeting), and only once everything typed has been taken in: an     *)
+(*      older copy never comes back over newer text.  While a meeting is   *)
+(*      open the app never opens a dialog: whatever it has to say is a     *)
+(*      line in the window, and the keyboard stays with the notes.         *)
 (*                                                                         *)
 (* WHAT THE SPEC ASSUMES (the implementation must make these true)         *)
 (*   A1. The mic channel carries only the local voice: echo of the remote  *)
@@ -82,6 +89,9 @@
 (*   A7. An in-app edit of a saved meeting re-reads the file and applies   *)
 (*       itself in one atomic step; the app never writes back a stale      *)
 (*       copy over changes made in Obsidian.                               *)
+(*   A8. What the user does reaches the app's core in the order it was     *)
+(*       done.  A crash can lose the key presses the core had not yet      *)
+(*       received (a moment's worth), and nothing else.                    *)
 (*                                                                         *)
 (* NOT MODELLED: reading the calendar.  It is a file on this device, the   *)
 (* system's own calendar, or an address the user gave that the app         *)
@@ -129,7 +139,7 @@ ASSUME /\ Me \notin Remote /\ Remote # {} /\ Auto \notin Remote /\ Keyed \notin 
        /\ MaxChunks \in Nat /\ MaxNotes \in Nat /\ MaxMeetings \in Nat
        /\ Features \subseteq {"lookup", "summary", "facts", "crash", "library", "load",
                          "people", "followup", "transcript",
-                         "write", "calendar"}
+                         "write", "calendar", "editor"}
 
 VARIABLES
     \* ---- durable: survives a crash ----
@@ -150,11 +160,15 @@ VARIABLES
     summary,     \* the summary on screen covers this many segments, or None
     panel,       \* TRUE while the transcript panel is open
     \* ---- must stay empty ----
-    sent         \* everything that has ever left the device
+    sent,        \* everything that has ever left the device
+    \* ---- the notes editor (16) ----
+    editor,      \* the notepad as the screen shows it
+    inflight,    \* what was typed and has not reached the app's core yet
+    dialog       \* TRUE while a dialog is open and has the keyboard
 
 durable  == <<phase, audio, notes, transcript, library, vault, index, people, known>>
 volatile == <<facts, pending, shown, ask, summary, panel>>
-vars     == <<durable, volatile, sent>>
+vars     == <<durable, volatile, sent, editor, inflight, dialog>>
 
 Chunk   == [chan : Channels, topic : Topics]
 Segment == [chan : Channels, topic : Topics, kind : Kinds,
@@ -200,6 +214,10 @@ Carry(m) ==
         n    == IF Len(kept) < MaxNotes THEN Len(kept) ELSE MaxNotes
     IN  [i \in 1..n |-> [at |-> 0, topic |-> kept[i].topic, src |-> Carried]]
 
+\* (16) The user's notes with what is still on its way to the core.  Saving
+\* takes these: what was typed just before is part of the meeting.
+Latest == IF inflight = <<>> THEN notes ELSE Head(inflight)
+
 \* (13) What the transcript panel shows: every line so far, dropped or not.
 PanelLines == IF panel THEN 1..Len(transcript) ELSE {}
 
@@ -216,57 +234,97 @@ Init ==
     /\ ask = None  /\ summary = None
     /\ people = {} /\ known = {} /\ panel = FALSE
     /\ sent = {}
+    /\ editor = <<>> /\ inflight = <<>> /\ dialog = FALSE
 
 (*************************** the user ************************************)
 Start ==
-    /\ phase = "idle"
+    /\ phase = "idle" /\ ~dialog
     /\ Len(library) < MaxMeetings
     /\ phase' = "recording"
-    /\ UNCHANGED <<audio, notes, transcript, library, vault, index, volatile, people, known, panel, sent>>
+    /\ UNCHANGED <<audio, notes, transcript, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 Stop ==
     /\ phase = "recording"
     /\ phase' = "stopped"
-    /\ UNCHANGED <<audio, notes, transcript, library, vault, index, volatile, people, known, panel, sent>>
+    /\ UNCHANGED <<audio, notes, transcript, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Undo the stop: carry on recording the same meeting.  Possible until the
 \* meeting is saved (the app waits a few seconds before saving).
 Resume ==
     /\ phase = "stopped"
     /\ phase' = "recording"
-    /\ UNCHANGED <<audio, notes, transcript, library, vault, index, volatile, people, known, panel, sent>>
+    /\ UNCHANGED <<audio, notes, transcript, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Drop a line from the summary and the saved note, or restore it.
 ToggleKeep(i) ==
     /\ On("summary")
     /\ i \in 1..Len(transcript)
     /\ transcript' = [transcript EXCEPT ![i].keep = ~@]
-    /\ UNCHANGED <<phase, audio, notes, library, vault, index, volatile, people, known, panel, sent>>
+    /\ UNCHANGED <<phase, audio, notes, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Type a new line into the notepad.
 TypeNote(t) ==
+    /\ ~On("editor")
     /\ phase # "idle"
     /\ Len(notes) < MaxNotes
     /\ notes' = Append(notes, [at |-> Len(audio), topic |-> t, src |-> Keyed])
-    /\ UNCHANGED <<phase, audio, transcript, library, vault, index, volatile, people, known, panel, sent>>
+    /\ UNCHANGED <<phase, audio, transcript, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
+
+\* (16) Type a line.  It shows at once and is on its way to the core.
+EdType(t) ==
+    /\ On("editor")
+    /\ phase # "idle"
+    /\ Len(editor) < MaxNotes /\ inflight = <<>>
+    /\ editor' = Append(editor, [at |-> Len(audio), topic |-> t, src |-> Keyed])
+    /\ inflight' = <<editor'>>
+    /\ UNCHANGED <<durable, volatile, sent, dialog>>
+
+\* (16) What was typed reaches the core.
+Deliver ==
+    /\ inflight # <<>>
+    /\ notes' = Head(inflight)
+    /\ inflight' = Tail(inflight)
+    /\ UNCHANGED <<phase, audio, transcript, library, vault, index, volatile, people, known, panel, sent, editor, dialog>>
+
+\* (16) The editor takes the core's notes: a loaded note, an earlier
+\* meeting.  Only when nothing typed is still on its way.
+Adopt ==
+    /\ On("editor")
+    /\ inflight = <<>> /\ editor # notes
+    /\ editor' = notes
+    /\ UNCHANGED <<durable, volatile, sent, inflight, dialog>>
+
+\* (16) The app has something to say.  Between meetings that may be a
+\* dialog.  During one it is a line in the window, which changes nothing here.
+Complain ==
+    /\ On("editor")
+    /\ phase = "idle" /\ ~dialog
+    /\ dialog' = TRUE
+    /\ UNCHANGED <<durable, volatile, sent, editor, inflight>>
+
+Dismiss ==
+    /\ dialog
+    /\ dialog' = FALSE
+    /\ UNCHANGED <<durable, volatile, sent, editor, inflight>>
 
 \* Load vault note n into the notepad.  The file is read from disk, not
 \* from the index, so the copy is what the note says right now.  The line
 \* remembers where it came from; after that it is an ordinary notepad line.
 LoadNote(n) ==
     /\ On("load")
-    /\ phase # "idle"
+    /\ phase # "idle" /\ inflight = <<>>
     /\ Len(notes) < MaxNotes
     /\ vault[n] # NoNote
     /\ notes' = Append(notes, [at |-> Len(audio), topic |-> vault[n], src |-> n])
-    /\ UNCHANGED <<phase, audio, transcript, library, vault, index, volatile, people, known, panel, sent>>
+    /\ UNCHANGED <<phase, audio, transcript, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Rewrite a line already in the notepad.
 EditNote(i, t) ==
+    /\ ~On("editor")
     /\ i \in 1..Len(notes)
     /\ notes[i].topic # t
     /\ notes' = [notes EXCEPT ![i].topic = t]
-    /\ UNCHANGED <<phase, audio, transcript, library, vault, index, volatile, people, known, panel, sent>>
+    /\ UNCHANGED <<phase, audio, transcript, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Fix a speaker.  The choice is remembered: the diarizer may never change it.
 Relabel(i, s) ==
@@ -277,7 +335,7 @@ Relabel(i, s) ==
     /\ people' = IF On("people") /\ s \in Remote THEN people \cup {s} ELSE people
     /\ known'  = IF On("people") /\ s \in Remote /\ transcript[i].chan = "system"
                  THEN known \cup {s} ELSE known
-    /\ UNCHANGED <<phase, audio, notes, library, vault, index, volatile, sent>>
+    /\ UNCHANGED <<phase, audio, notes, library, vault, index, volatile, sent, editor, inflight, dialog>>
 
 \* Put a person on the list of the meeting, or take them off.
 AddPerson(p) ==
@@ -285,63 +343,63 @@ AddPerson(p) ==
     /\ phase # "idle"
     /\ p \in Remote \ people
     /\ people' = people \cup {p}
-    /\ UNCHANGED <<phase, audio, notes, transcript, library, vault, index, known, volatile, sent>>
+    /\ UNCHANGED <<phase, audio, notes, transcript, library, vault, index, known, volatile, sent, editor, inflight, dialog>>
 
 RemovePerson(p) ==
     /\ On("people")
     /\ p \in people
     /\ people' = people \ {p}
-    /\ UNCHANGED <<phase, audio, notes, transcript, library, vault, index, known, volatile, sent>>
+    /\ UNCHANGED <<phase, audio, notes, transcript, library, vault, index, known, volatile, sent, editor, inflight, dialog>>
 
 \* Forget somebody's voice.
 ForgetVoice(p) ==
     /\ On("people")
     /\ p \in known
     /\ known' = known \ {p}
-    /\ UNCHANGED <<phase, audio, notes, transcript, library, vault, index, people, volatile, sent>>
+    /\ UNCHANGED <<phase, audio, notes, transcript, library, vault, index, people, volatile, sent, editor, inflight, dialog>>
 
 \* Start a meeting that follows saved meeting m: same people, and a copy
 \* of what was decided there.  Meeting m itself is only read.
 FollowUp(m) ==
     /\ On("followup")
-    /\ phase = "idle"
+    /\ phase = "idle" /\ ~dialog
     /\ m \in 1..Len(library)
     /\ Len(library) < MaxMeetings
     /\ phase' = "recording"
     /\ notes' = Carry(m)
     /\ people' = library[m].people
-    /\ UNCHANGED <<audio, transcript, library, vault, index, known, volatile, sent>>
+    /\ UNCHANGED <<audio, transcript, library, vault, index, known, volatile, sent, editor, inflight, dialog>>
 
 \* (15) Start from a calendar event: the people it lists, and, when m is
 \* not 0, as a follow-up of saved meeting m (the last one of that name).
 StartEvent(ps, m) ==
     /\ On("calendar")
-    /\ phase = "idle"
+    /\ phase = "idle" /\ ~dialog
     /\ m \in 0..Len(library)
     /\ Len(library) < MaxMeetings
     /\ phase' = "recording"
     /\ notes' = IF m = 0 THEN <<>> ELSE Carry(m)
     /\ people' = ps \cup (IF m = 0 THEN {} ELSE library[m].people)
-    /\ UNCHANGED <<audio, transcript, library, vault, index, known, volatile, sent>>
+    /\ UNCHANGED <<audio, transcript, library, vault, index, known, volatile, sent, editor, inflight, dialog>>
 
 \* Bring another earlier meeting into the one that is open (a meeting can
 \* follow several): its decisions and action items go after the notes
 \* already there, and its people join the list.
 BringIn(m) ==
     /\ On("followup")
-    /\ phase # "idle"
+    /\ phase # "idle" /\ inflight = <<>>
     /\ m \in 1..Len(library)
     /\ Len(notes) + Len(Carry(m)) <= MaxNotes
     /\ notes' = notes \o Carry(m)
     /\ people' = people \cup library[m].people
-    /\ UNCHANGED <<phase, audio, transcript, library, vault, index, known, volatile, sent>>
+    /\ UNCHANGED <<phase, audio, transcript, library, vault, index, known, volatile, sent, editor, inflight, dialog>>
 
 \* Open or close the transcript panel.
 TogglePanel ==
     /\ On("transcript")
     /\ phase # "idle"
     /\ panel' = ~panel
-    /\ UNCHANGED <<durable, facts, pending, shown, ask, summary, sent>>
+    /\ UNCHANGED <<durable, facts, pending, shown, ask, summary, sent, editor, inflight, dialog>>
 
 \* --- editing a saved meeting, in the app or directly in Obsidian ---
 \* Add a line to the notes of saved meeting m.
@@ -351,7 +409,7 @@ LibAddNote(m, t) ==
     /\ Len(library[m].mine) < MaxNotes
     /\ library' = [library EXCEPT ![m].mine =
                       Append(@, [at |-> Len(library[m].transcript), topic |-> t, src |-> Keyed])]
-    /\ UNCHANGED <<phase, audio, notes, transcript, vault, index, volatile, people, known, panel, sent>>
+    /\ UNCHANGED <<phase, audio, notes, transcript, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Rewrite a line in the notes of saved meeting m.
 LibEditNote(m, i, t) ==
@@ -360,7 +418,7 @@ LibEditNote(m, i, t) ==
     /\ i \in 1..Len(library[m].mine)
     /\ library[m].mine[i].topic # t
     /\ library' = [library EXCEPT ![m].mine[i].topic = t]
-    /\ UNCHANGED <<phase, audio, notes, transcript, vault, index, volatile, people, known, panel, sent>>
+    /\ UNCHANGED <<phase, audio, notes, transcript, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Fix a speaker in saved meeting m.
 LibRelabel(m, i, s) ==
@@ -371,7 +429,7 @@ LibRelabel(m, i, s) ==
     \* The file's list of people follows the rename.
     /\ library' = [library EXCEPT ![m].transcript[i].speaker = s,
                                   ![m].people = IF On("people") /\ s \in Remote THEN @ \cup {s} ELSE @]
-    /\ UNCHANGED <<phase, audio, notes, transcript, vault, index, volatile, people, known, panel, sent>>
+    /\ UNCHANGED <<phase, audio, notes, transcript, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* (14) What the writer is given for a saved meeting: its notes and the
 \* transcript lines the user kept.
@@ -385,20 +443,20 @@ WriteNotes(m) ==
     /\ \E w \in SUBSET Given(library[m]) :
           /\ w # library[m].ai
           /\ library' = [library EXCEPT ![m].ai = w]
-    /\ UNCHANGED <<phase, audio, notes, transcript, vault, index, volatile, people, known, panel, sent>>
+    /\ UNCHANGED <<phase, audio, notes, transcript, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Edit the vault in Obsidian: create, rewrite or delete a note.
 EditVault(n, t) ==
     /\ vault[n] # t
     /\ vault' = [vault EXCEPT ![n] = t]
-    /\ UNCHANGED <<phase, audio, notes, transcript, library, index, volatile, people, known, panel, sent>>
+    /\ UNCHANGED <<phase, audio, notes, transcript, library, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* The hotkey: ask the vault about q.  Allowed in every phase.
 KeyPress(q) ==
     /\ On("lookup")
     /\ pending = NoQuery
     /\ pending' = q
-    /\ UNCHANGED <<durable, facts, shown, ask, summary, people, known, panel, sent>>
+    /\ UNCHANGED <<durable, facts, shown, ask, summary, people, known, panel, sent, editor, inflight, dialog>>
 
 \* "Summarise the meeting so far" - asked while it is still running.
 AskSummary ==
@@ -406,7 +464,7 @@ AskSummary ==
     /\ phase = "recording"
     /\ ask = None
     /\ ask' = Len(audio)
-    /\ UNCHANGED <<durable, facts, pending, shown, summary, people, known, panel, sent>>
+    /\ UNCHANGED <<durable, facts, pending, shown, summary, people, known, panel, sent, editor, inflight, dialog>>
 
 (*************************** the world ***********************************)
 \* The app dies and restarts (crash, power loss, forced quit).  Everything
@@ -418,6 +476,8 @@ Crash ==
     /\ facts' = {}
     /\ pending' = NoQuery /\ shown' = NoAnswer
     /\ ask' = None /\ summary' = None /\ panel' = FALSE
+    \* The app comes back showing the notes the core has; key presses on their way are gone (A8).
+    /\ editor' = notes /\ inflight' = <<>> /\ dialog' = FALSE
     /\ UNCHANGED <<audio, notes, transcript, library, vault, index, people, known, sent>>
 
 (*************************** the app *************************************)
@@ -425,7 +485,7 @@ Capture(c) ==
     /\ phase = "recording"
     /\ Len(audio) < MaxChunks
     /\ audio' = Append(audio, c)
-    /\ UNCHANGED <<phase, notes, transcript, library, vault, index, volatile, people, known, panel, sent>>
+    /\ UNCHANGED <<phase, notes, transcript, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Transcribe the next chunk, strictly in order - trailing the recording
 \* while it runs, finishing the tail after it stops.  Mic is always "me";
@@ -441,7 +501,7 @@ Transcribe ==
                speaker |-> s, fixed |-> Auto, keep |-> TRUE])
           \* A voice the app recognises goes on the list by itself.
           /\ people' = IF On("people") /\ s \in known THEN people \cup {s} ELSE people
-    /\ UNCHANGED <<phase, audio, notes, library, vault, index, known, volatile, sent>>
+    /\ UNCHANGED <<phase, audio, notes, library, vault, index, known, volatile, sent, editor, inflight, dialog>>
 
 \* With more audio the diarizer may re-cluster: a system-audio segment the
 \* user has not fixed moves to another remote speaker.
@@ -452,7 +512,7 @@ Rediarize(i, s) ==
     /\ transcript[i].fixed = Auto
     /\ s \in Remote \ {transcript[i].speaker}
     /\ transcript' = [transcript EXCEPT ![i].speaker = s]
-    /\ UNCHANGED <<phase, audio, notes, library, vault, index, volatile, people, known, panel, sent>>
+    /\ UNCHANGED <<phase, audio, notes, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Re-read one note from disk.  Fact cards that the new content no longer
 \* supports are withdrawn in the same step.
@@ -461,7 +521,7 @@ Reindex(n) ==
     /\ index' = [index EXCEPT ![n] = vault[n]]
     /\ facts' = {f \in facts : f.note # n \/ f.topic = vault[n]}
     /\ UNCHANGED <<phase, audio, notes, transcript, library, vault,
-                   pending, shown, ask, summary, people, known, panel, sent>>
+                   pending, shown, ask, summary, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Show a fact card: segment i mentions what indexed note n is about.
 Surface(i, n) ==
@@ -470,7 +530,7 @@ Surface(i, n) ==
     /\ index[n] = transcript[i].topic
     /\ [seg |-> i, note |-> n, topic |-> index[n]] \notin facts
     /\ facts' = facts \cup {[seg |-> i, note |-> n, topic |-> index[n]]}
-    /\ UNCHANGED <<durable, pending, shown, ask, summary, people, known, panel, sent>>
+    /\ UNCHANGED <<durable, pending, shown, ask, summary, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Answer the hotkey.  Its ONLY precondition is that a question is waiting,
 \* and it reads nothing but the index: no model, no disk scan, no transcript.
@@ -478,7 +538,7 @@ AnswerLookup ==
     /\ pending # NoQuery
     /\ shown' = [query |-> pending, notes |-> Hits(pending), excerpt |-> FALSE]
     /\ pending' = NoQuery
-    /\ UNCHANGED <<durable, facts, ask, summary, people, known, panel, sent>>
+    /\ UNCHANGED <<durable, facts, ask, summary, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Later, the small model may highlight an excerpt in the notes already on
 \* screen - only while that answer is still what the index says.
@@ -488,7 +548,7 @@ Highlight ==
     /\ shown.notes # {}
     /\ shown.notes = Hits(shown.query)
     /\ shown' = [shown EXCEPT !.excerpt = TRUE]
-    /\ UNCHANGED <<durable, facts, pending, ask, summary, people, known, panel, sent>>
+    /\ UNCHANGED <<durable, facts, pending, ask, summary, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Deliver the summary once the transcript has caught up with the moment of
 \* asking.
@@ -497,7 +557,7 @@ Summarize ==
     /\ Len(transcript) >= ask
     /\ summary' = ask
     /\ ask' = None
-    /\ UNCHANGED <<durable, facts, pending, shown, people, known, panel, sent>>
+    /\ UNCHANGED <<durable, facts, pending, shown, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Save the meeting - automatically, once every chunk has been transcribed.
 \* The new file is the user's lines, untouched, the tagged transcript, and
@@ -510,15 +570,17 @@ Save ==
     /\ AllTranscribed
     /\ \E ai \in SUBSET KeptSaid :
           library' = Append(library,
-                [mine |-> notes, ai |-> ai, transcript |-> Render(transcript),
+                [mine |-> Latest, ai |-> ai, transcript |-> Render(transcript),
                  people |-> people \cup Named])
     /\ phase' = "idle"
     /\ audio' = <<>> /\ notes' = <<>> /\ transcript' = <<>>
     /\ facts' = {} /\ ask' = None /\ summary' = None
     /\ people' = {} /\ panel' = FALSE
-    /\ UNCHANGED <<vault, index, pending, shown, known, sent>>
+    /\ editor' = <<>> /\ inflight' = <<>>    \* the screen leaves the meeting
+    /\ UNCHANGED <<vault, index, pending, shown, known, sent, dialog>>
 
 -----------------------------------------------------------------------------
+EdTypes      == \E t \in Topics : EdType(t)
 UserNotes    == \/ \E t \in Topics : TypeNote(t)
                 \/ \E n \in NoteIds : LoadNote(n)
                 \/ \E i \in 1..MaxNotes, t \in Topics : EditNote(i, t)
@@ -539,6 +601,7 @@ UserEdits    == \E n \in NoteIds, t \in Topics \cup {NoNote} : EditVault(n, t)
 Next ==
     \/ UserPeople \/ UserForgets \/ FollowUps \/ BringIns \/ TogglePanel
     \/ StartEvents \/ Writes
+    \/ EdTypes \/ Deliver \/ Adopt \/ Complain \/ Dismiss
     \/ Start \/ Stop \/ Resume \/ UserDrops \/ UserNotes \/ UserRelabels \/ UserLibEdits \/ UserEdits
     \/ \E q \in Topics : KeyPress(q)
     \/ AskSummary \/ Crash
@@ -553,7 +616,7 @@ Next ==
 \* user owes us nothing.
 Spec == /\ Init /\ [][Next]_vars
         /\ WF_vars(AnswerLookup) /\ WF_vars(Summarize)
-        /\ WF_vars(Transcribe) /\ WF_vars(Save)
+        /\ WF_vars(Transcribe) /\ WF_vars(Save) /\ WF_vars(Deliver)
         /\ \A n \in NoteIds : WF_vars(Reindex(n))
 
 -----------------------------------------------------------------------------
@@ -572,6 +635,8 @@ TypeOK ==
     /\ ask \in 0..MaxChunks \cup {None}
     /\ summary \in 0..MaxChunks \cup {None}
     /\ people \subseteq Remote /\ known \subseteq Remote /\ panel \in BOOLEAN
+    /\ editor \in Seq(Typed) /\ Len(editor) <= MaxNotes
+    /\ inflight \in Seq(Seq(Typed)) /\ Len(inflight) <= 1 /\ dialog \in BOOLEAN
 
 \* (2) 100% local.
 NoEgress == sent = {}
@@ -652,7 +717,30 @@ KeepIsUsers ==
         \A i \in 1..Len(transcript) : transcript'[i].keep = transcript[i].keep ]_vars
 
 \* (6) Only the user changes the notepad.
-NotesAreUsers == [][notes' # notes => UserNotes \/ FollowUps \/ StartEvents \/ BringIns \/ Save]_vars
+NotesAreUsers == [][notes' # notes => UserNotes \/ FollowUps \/ StartEvents \/ BringIns \/ Save \/ Deliver]_vars
+
+\* (16) What is on its way to the core is what the editor shows.
+InFlightIsTyped == inflight # <<>> => inflight[Len(inflight)] = editor
+
+\* (16) What reaches the core is exactly what was typed.
+DeliverIsTyped == [][Deliver => notes' = Head(inflight)]_vars
+
+\* (16) During a meeting the editor only grows: the app never takes typed
+\* text away and never puts an older copy back.  (A crash is A8; saving
+\* closes the meeting.)
+TypedStays ==
+    [][ (editor' # editor /\ ~Crash /\ ~Save) =>
+          /\ Len(editor') >= Len(editor)
+          /\ SubSeq(editor', 1, Len(editor)) = editor ]_vars
+
+\* (16) The editor changes because the user typed, or to show the notes
+\* the core holds once it has taken in everything typed.
+EditorIsUsers ==
+    [][ editor' # editor =>
+          EdTypes \/ Crash \/ Save \/ (inflight = <<>> /\ editor' = notes) ]_vars
+
+\* (16) No dialog while a meeting is open.
+KeyboardStaysWithNotes == phase # "idle" => ~dialog
 
 \* (6) A loaded line is an exact copy of its note as the vault held it at
 \* that moment (the vault itself, not the possibly stale index).
@@ -671,7 +759,7 @@ SaveIsComplete ==
     [][ Len(library') > Len(library) =>
           /\ phase = "stopped" /\ AllTranscribed
           /\ Len(library') = Len(library) + 1
-          /\ library'[Len(library')].mine = notes
+          /\ library'[Len(library')].mine = Latest
           /\ library'[Len(library')].transcript = Render(transcript) ]_vars
 
 \* (8) The summary quotes only what was said, and only from lines the user
@@ -780,7 +868,7 @@ BringInIsACopy ==
 PanelIsAView ==
     [][ panel' # panel =>
           \/ Crash \/ Save
-          \/ UNCHANGED <<durable, facts, pending, shown, ask, summary, sent>> ]_vars
+          \/ UNCHANGED <<durable, facts, pending, shown, ask, summary, sent, editor, inflight, dialog>> ]_vars
 
 (***************************** liveness **********************************)
 \* (4) Every key press gets its answer.
@@ -796,4 +884,7 @@ IndexCatchesUp == \A n \in NoteIds : (index[n] # vault[n]) ~> (index[n] = vault[
 \* user resumes it first.  (PhaseOrder
 \* shows those are the only two ways out.)
 EventuallySaved == (phase = "stopped") ~> (phase # "stopped")
+
+\* (16) Everything typed reaches the core.
+TypedArrives == (inflight # <<>>) ~> (inflight = <<>>)
 =============================================================================
