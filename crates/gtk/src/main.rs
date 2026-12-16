@@ -95,6 +95,8 @@ pub struct Ui {
     pub countdown_timer: RefCell<Option<glib::SourceId>>,
     pub summary_upto: Cell<usize>,
     pub saved_path: RefCell<Option<PathBuf>>,
+    /// Goes between a saved meeting's notes and its transcript.
+    pub said_btn: gtk::Button,
     pub sidebar_paths: RefCell<Vec<Option<PathBuf>>>,
     pub loading: Cell<bool>,
 }
@@ -399,11 +401,21 @@ impl Ui {
         pages::fill_sidebar(self);
     }
 
+    /// The note of the saved meeting on screen, whether its notes or its transcript is shown.
+    pub fn saved_note(&self) -> Option<PathBuf> {
+        let shown = self.saved_path.borrow().clone()?;
+        Some(notetaker_core::meeting::note_of(&shown).unwrap_or(shown))
+    }
+
     pub fn open_saved(self: &Rc<Self>, path: PathBuf) {
         let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let of = notetaker_core::meeting::note_of(&path);
+        let note = of.clone().unwrap_or_else(|| path.clone());
+        self.said_btn.set_label(if of.is_some() { "Notes" } else { "Transcript" });
+        self.said_btn.set_visible(of.is_some() || notetaker_core::meeting::transcript_path(&note).exists());
         self.loading.set(true);
         self.saved_text.buffer().set_text(&text);
-        pages::fill_saved_people(self, &text);
+        pages::fill_saved_people(self, &if of.is_some() { std::fs::read_to_string(&note).unwrap_or_default() } else { text.clone() });
         self.loading.set(false);
         self.saved_title.set_text(&path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default());
         self.title.set_text(path.file_stem().and_then(|s| s.to_str()).unwrap_or(""));
@@ -509,7 +521,11 @@ fn main() -> glib::ExitCode {
         let u = ui.clone();
         stop.connect_activate(move |_, _| { u.win.present(); u.stop() });
         app.add_action(&stop);
-        add("write", &[], |u| { let p = u.saved_path.borrow().clone(); if let Some(p) = p { u.write_notes(&p, true) } });
+        add("write", &[], |u| if let Some(p) = u.saved_note() {
+            // Written notes go into the note, so that is what is shown while they are written.
+            if u.saved_path.borrow().as_ref() != Some(&p) { u.open_saved(p.clone()) }
+            u.write_notes(&p, true)
+        });
         add("settings", &["<Ctrl>comma"], settings::open);
         add("transcript", &["<Ctrl>t"], |u| { u.transcript_rev.set_reveal_child(!u.transcript_rev.reveals_child()); pages::fill_transcript(u) });
         add("sidebar", &["F9"], |u| u.split.set_show_sidebar(!u.split.shows_sidebar()));

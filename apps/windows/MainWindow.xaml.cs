@@ -39,6 +39,9 @@ public sealed partial class MainWindow : Window
 
     private string screen = "meeting";      // meeting | summary | saved
     private string? savedPath;
+    // The saved file on screen is a note or its transcript: the note it belongs to, where the transcript is, and who spoke.
+    private string savedNote = "", savedTranscript = "";
+    private List<string> savedSpeakers = new();
     private string? writingPath;   // the meeting whose notes are being written, as last seen
     // The offer on the home screen: a call that has started, or the calendar's meeting.
     private InfoBar offer = new();
@@ -368,6 +371,10 @@ public sealed partial class MainWindow : Window
         core.Send("read_saved", new JsonObject { ["path"] = path }, reply =>
         {
             loading = true; savedText.Text = reply["result"]?["text"]?.GetValue<string>() ?? ""; loading = false;
+            var note = reply["result"]?["note"]?.GetValue<string>() ?? "";
+            savedNote = note.Length > 0 ? note : path;
+            savedTranscript = reply["result"]?["transcript"]?.GetValue<string>() ?? "";
+            savedSpeakers = (reply["result"]?["speakers"]?.AsArray() ?? new JsonArray()).Select(x => x!.GetValue<string>()).ToList();
             savedPath = path; screen = "saved"; shownScreen = ""; Render();
         });
     }
@@ -456,7 +463,7 @@ public sealed partial class MainWindow : Window
         if (view == "saved")
         {
             var words = (writing?["text"]?.GetValue<string>() ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
-            savedWhere.Text = nowWriting != savedPath ? "Meetings\\" + Path.GetFileName(savedPath) : words == 0 ? "Writing the notes: reading the meeting…" : $"Writing the notes: {words} words so far…";
+            savedWhere.Text = nowWriting != savedPath ? (savedPath == savedNote ? "Meetings\\" : "Meetings\\Transcripts\\") + Path.GetFileName(savedPath) : words == 0 ? "Writing the notes: reading the meeting…" : $"Writing the notes: {words} words so far…";
         }
 
         if (!changed) return;
@@ -494,17 +501,27 @@ public sealed partial class MainWindow : Window
                 }),
                 more);
         }
-        else if (view == "saved" && savedPath is { } saved)
+        else if (view == "saved" && savedPath is { } shown)
         {
-            var write = Plain("Write notes", "Have the notes written again from your notes and the transcript, on this PC", () => core.Send("write_notes", new JsonObject { ["path"] = saved }));
+            // The buttons act on the meeting, whichever of its two files is on screen.
+            var saved = savedNote;
+            var onNotes = shown == saved;
+            var write = Plain("Write notes", "Have the notes written again from your notes and the transcript, on this PC", () =>
+            {
+                if (!onNotes) OpenSaved(saved);
+                core.Send("write_notes", new JsonObject { ["path"] = saved });
+            });
+            var said = Plain(onNotes ? "Transcript" : "Back to notes", onNotes ? "What was said, line by line" : "", () => OpenSaved(onNotes ? savedTranscript : saved));
+            said.Visibility = savedTranscript.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             write.IsEnabled = nowWriting is null;
             write.Visibility = core.State["can_write"]?.GetValue<bool>() == true ? Visibility.Visible : Visibility.Collapsed;
             footer.Content = FloatBar(
                 Plain("All meetings", "", () => ShowPerson(null)),
-                Plain("Rename speaker", "Give a speaker their name everywhere in this meeting", () => _ = RenameSpeaker(saved)),
+                said,
+                Plain("Rename speaker", "Give a speaker their name everywhere in this meeting", () => _ = RenameSpeaker(shown)),
                 write,
-                Plain("Open in Obsidian", "", () => _ = Launcher.LaunchUriAsync(new Uri("obsidian://open?path=" + Uri.EscapeDataString(saved)))),
-                Plain("Download", "Save a copy as a .md file", () => _ = Download(saved)),
+                Plain("Open in Obsidian", "", () => _ = Launcher.LaunchUriAsync(new Uri("obsidian://open?path=" + Uri.EscapeDataString(shown)))),
+                Plain("Download", "Save a copy as a .md file", () => _ = Download(shown)),
                 Plain("Follow-up", "Start a meeting with the same people, from what was decided here", () =>
                     core.Send("follow_up", new JsonObject { ["path"] = saved }, _ => { savedPath = null; screen = "meeting"; shownScreen = ""; Render(); }), accent: true));
         }
@@ -825,7 +842,7 @@ public sealed partial class MainWindow : Window
         Detach(savedWhere); where.Children.Add(savedWhere); held[savedWhere] = where;
         // The people in this meeting, each a way to their other meetings.
         var pills = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        var entry = (core.State["library"]?.AsArray() ?? new JsonArray()).FirstOrDefault(m => m!["path"]!.GetValue<string>() == path);
+        var entry = (core.State["library"]?.AsArray() ?? new JsonArray()).FirstOrDefault(m => m!["path"]!.GetValue<string>() == savedNote);
         foreach (var x in entry?["people"]?.AsArray() ?? new JsonArray())
         {
             var name = x!.GetValue<string>();
@@ -993,13 +1010,7 @@ public sealed partial class MainWindow : Window
 
     private async Task RenameSpeaker(string path)
     {
-        var names = new List<string>();
-        foreach (var raw in savedText.Text.Split('\r', '\n'))
-        {
-            if (!raw.StartsWith("**")) continue;
-            var end = raw.IndexOf("**", 2, StringComparison.Ordinal);
-            if (end > 2 && raw[(end + 2)..].StartsWith(" (") && !names.Contains(raw[2..end])) names.Add(raw[2..end]);
-        }
+        var names = savedSpeakers;
         if (names.Count == 0) { await Tell("This meeting has no transcript."); return; }
         var who = new ComboBox { ItemsSource = names, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var name = new TextBox { PlaceholderText = "Their name" };

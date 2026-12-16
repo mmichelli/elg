@@ -12,7 +12,7 @@ finished notes written on your own computer, and fast lookup in an Obsidian vaul
 - **Writes the notes.** After a meeting is saved, a small language model on
   your computer writes the notes from what you typed and what was said: topics,
   decisions, and action items as tick-boxes with the person's name. It takes a
-  minute or two. What you typed and the whole transcript stay underneath.
+  minute or two. What you typed stays underneath; the transcript is one click away, in a file of its own.
 - **Keeps everything on the machine.** No bot joins the call, no audio is
   kept, and nothing about a meeting is sent anywhere.
 
@@ -77,8 +77,11 @@ To try the app without a microphone, use the scripted demo engine:
 
 When a meeting is saved, `notetaker-writer` (a helper program next to the app)
 is given your notes and the transcript and writes the notes into the saved
-file, under **Notes**; your own notes move to **My notes** and the transcript
-stays where it was. **Write notes** on a saved meeting does it again, for
+file, under **Notes**; your own notes move to **My notes**. The transcript
+is not in the note: it is saved beside it as
+`Meetings/Transcripts/<meeting> transcript.md`, linked from the note, and the
+**Transcript** button on a saved meeting shows it (and **Notes** goes back).
+Meetings saved by earlier versions, with the transcript in the note, still work. **Write notes** on a saved meeting does it again, for
 example after renaming a speaker. The helper ends when it is done, so it only
 uses memory (about 3 GB) while it writes.
 
@@ -98,7 +101,7 @@ uses memory (about 3 GB) while it writes.
   in another language keeps the lines the app picks out, never notes in the
   wrong language.
 - A small model can get a detail wrong (who said it, or stating something as
-  decided that was left open). The transcript is right below the notes for
+  decided that was left open). The transcript is one click from the notes for
   that reason.
 - Before the meeting is saved, **Summary** still answers at once: it shows
   lines picked from the transcript, not written text.

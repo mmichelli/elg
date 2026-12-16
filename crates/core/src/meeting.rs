@@ -113,6 +113,8 @@ pub struct Store {
 fn anonymous(label: &str) -> bool { label.is_empty() || label.starts_with("Speaker ") || label == "Them" }
 
 pub const MEETINGS_DIR: &str = "Meetings";
+/// Inside the meetings folder: what was said, one file per meeting.
+pub const TRANSCRIPTS_DIR: &str = "Transcripts";
 
 impl Store {
     /// Open the app's state.  A recording that was cut off by a crash comes
@@ -337,7 +339,15 @@ impl Store {
         let mut path = dir.join(format!("{base}.md"));
         let mut n = 2;
         while path.exists() { path = dir.join(format!("{base} ({n}).md")); n += 1 }
-        write_atomic(&path, render(&self.meeting, &title).as_bytes())?;
+        // The transcript is a file of its own, written first: the note is what makes the meeting
+        // saved, so a crash in between leaves nothing that looks like a meeting.
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or(&base).to_string();
+        if !self.meeting.segments.is_empty() {
+            let transcript = transcript_path(&path);
+            if let Some(dir) = transcript.parent() { fs::create_dir_all(dir)? }
+            write_atomic(&transcript, render_transcript(&self.meeting, &title, &stem).as_bytes())?;
+        }
+        write_atomic(&path, render(&self.meeting, &title, &stem).as_bytes())?;
         // Voices nobody has named yet are kept aside, so naming them later still works.
         let unnamed = std::mem::take(&mut self.meeting.voices);
         if !unnamed.is_empty() {
@@ -352,6 +362,8 @@ impl Store {
 
     /// Rename a speaker in a saved meeting, and remember the voice under that name.
     pub fn rename_saved_speaker(&self, path: &Path, old: &str, new: &str) -> Result<usize> {
+        let note = note_of(path);
+        let path = note.as_deref().unwrap_or(path);
         let n = rename_speaker_in_file(path, old, new)?;
         let mut book = VoiceBook::load(&self.data_dir);
         if n > 0 && book.name_parked(path, old, new) { book.save(&self.data_dir)?; }
@@ -463,10 +475,19 @@ pub fn people_in(text: &str) -> Vec<String> {
 /// Rename a speaker in a saved meeting file.  The file is re-read and written
 /// in one step, so edits made in Obsidian meanwhile are kept (assumption A7).
 pub fn rename_speaker_in_file(path: &Path, old: &str, new: &str) -> Result<usize> {
+    let note = note_of(path);
+    let path = note.as_deref().unwrap_or(path);
+    let transcript = transcript_path(path);
+    let said = if transcript.exists() { rename_speaker_in_one(&transcript, old, new, false)? } else { 0 };
+    // Someone who spoke is on the note's list of people even if no line of theirs is in the note.
+    Ok(said + rename_speaker_in_one(path, old, new, said > 0)?)
+}
+
+fn rename_speaker_in_one(path: &Path, old: &str, new: &str, spoke: bool) -> Result<usize> {
     let text = fs::read_to_string(path)?;
     let (from, to) = (format!("**{old}**"), format!("**{}**", new.trim()));
     let n = text.matches(&from).count();
-    if n > 0 {
+    if n > 0 || spoke {
         // The list of people follows: the old name goes, the new one is on it.
         let new = new.trim();
         let text: String = text.replace(&from, &to).split('\n').map(|line| match line.strip_prefix("People: ") {
@@ -482,13 +503,14 @@ pub fn rename_speaker_in_file(path: &Path, old: &str, new: &str) -> Result<usize
     Ok(n)
 }
 
-fn render(m: &Meeting, title: &str) -> String {
+fn render(m: &Meeting, title: &str, stem: &str) -> String {
     let mut o = format!("# {title}\n\n{}", m.date);
     if m.elapsed > 0.0 { o.push_str(&format!(" · {} min", (m.elapsed / 60.0).ceil() as u32)) }
     // Links, so that in Obsidian each person's page lists the meetings they were in.
     let mut people = m.people.clone();
     for s in &m.segments { if s.chan == Channel::System && !anonymous(&s.speaker) && !people.contains(&s.speaker) { people.push(s.speaker.clone()) } }
     if !people.is_empty() { o.push_str(&format!("\n\nPeople: {}", people.iter().map(|n| format!("[[{n}]]")).collect::<Vec<_>>().join(", "))) }
+    if !m.segments.is_empty() { o.push_str(&format!("\n\nTranscript: [[{stem} transcript]]")) }
     o.push_str("\n\n## Notes\n\n");
     o.push_str(if m.notes.trim().is_empty() { "_No notes typed._" } else { m.notes.trim_end() });
     o.push('\n');
@@ -503,17 +525,63 @@ fn render(m: &Meeting, title: &str) -> String {
         o.push_str("\n## Decisions and action items\n\n");
         for s in picked { o.push_str(&format!("- {}: {} (**{}**, {})\n", s.kind.label(), s.text, s.speaker, clock(s.at))) }
     }
-    if !m.segments.is_empty() {
-        o.push_str("\n## Transcript\n\n");
-        // In a meeting held in more than one language, each line says which.
-        let mut langs: Vec<&str> = m.segments.iter().map(|s| s.lang.as_str()).filter(|l| !l.is_empty()).collect();
-        langs.sort_unstable(); langs.dedup();
-        for s in &m.segments {
-            let lang = if langs.len() > 1 && !s.lang.is_empty() { format!(", {}", s.lang) } else { String::new() };
-            o.push_str(&format!("**{}** ({}{lang}): {}\n\n", s.speaker, clock(s.at), s.text))
-        }
+    o
+}
+
+/// The transcript of a meeting, as the file that goes beside its note.
+fn render_transcript(m: &Meeting, title: &str, stem: &str) -> String {
+    let mut o = format!("# {title} – transcript\n\nNotes: [[{stem}]]\n\n## Transcript\n\n");
+    // In a meeting held in more than one language, each line says which.
+    let mut langs: Vec<&str> = m.segments.iter().map(|s| s.lang.as_str()).filter(|l| !l.is_empty()).collect();
+    langs.sort_unstable(); langs.dedup();
+    for s in &m.segments {
+        let lang = if langs.len() > 1 && !s.lang.is_empty() { format!(", {}", s.lang) } else { String::new() };
+        o.push_str(&format!("**{}** ({}{lang}): {}\n\n", s.speaker, clock(s.at), s.text))
     }
     o
+}
+
+/// Where the transcript of a saved meeting is kept: beside the note, in a
+/// folder of its own, so the note is the notes and nothing else.
+pub fn transcript_path(note: &Path) -> PathBuf {
+    let stem = note.file_stem().and_then(|s| s.to_str()).unwrap_or("meeting");
+    note.parent().unwrap_or(Path::new(".")).join(TRANSCRIPTS_DIR).join(format!("{stem} transcript.md"))
+}
+
+/// The note a transcript file belongs to, when the file is a transcript.
+pub fn note_of(path: &Path) -> Option<PathBuf> {
+    let dir = path.parent()?;
+    if dir.file_name()? != TRANSCRIPTS_DIR { return None }
+    let stem = path.file_stem()?.to_str()?.strip_suffix(" transcript")?;
+    Some(dir.parent()?.join(format!("{stem}.md")))
+}
+
+/// A saved meeting with its transcript: the note, and after it what was
+/// said.  A meeting saved by an earlier version has the transcript in the
+/// note already.
+pub fn whole(note: &Path) -> std::io::Result<String> {
+    let mut text = fs::read_to_string(note)?;
+    if !text.lines().any(|l| l == "## Transcript") {
+        if let Ok(said) = fs::read_to_string(transcript_path(note)) {
+            if let Some(at) = said.find("## Transcript") {
+                if !text.ends_with('\n') { text.push('\n') }
+                text.push('\n');
+                text.push_str(&said[at..]);
+            }
+        }
+    }
+    Ok(text)
+}
+
+/// Everyone who has a line in a transcript, in order of first speaking.
+pub fn speakers_in(text: &str) -> Vec<String> {
+    let mut names: Vec<String> = vec![];
+    for line in text.lines() {
+        if let Some((name, after)) = line.strip_prefix("**").and_then(|r| r.split_once("**")) {
+            if after.starts_with(" (") && !names.iter().any(|n| n == name) { names.push(name.to_string()) }
+        }
+    }
+    names
 }
 
 /// A stand-in for the small decision model: simple wording rules.  It only
@@ -599,7 +667,20 @@ mod tests {
         let text = fs::read_to_string(&paths[0]).unwrap();
         assert!(text.contains("- Decision: We decided to wait."));
         assert!(!text.contains("- Action"));
-        assert!(text.contains("**Me** (00:01): I'll send the email."));
+        // The note is the notes; what was said is in the file it links to.
+        assert!(!text.contains("## Transcript"));
+        let said = transcript_path(&paths[0]);
+        let stem = paths[0].file_stem().unwrap().to_str().unwrap();
+        assert!(text.contains(&format!("Transcript: [[{stem} transcript]]")));
+        assert!(fs::read_to_string(&said).unwrap().contains("**Me** (00:01): I'll send the email."));
+        assert!(whole(&paths[0]).unwrap().contains("## Transcript\n\n**Speaker 1**"));
+        assert_eq!(speakers_in(&whole(&paths[0]).unwrap()), vec!["Speaker 1", "Me"]);
+        assert_eq!(note_of(&said).as_ref(), Some(&paths[0]));
+        assert_eq!(note_of(&paths[0]), None);
+        // A meeting saved before transcripts had their own file reads as it always did.
+        let old = d.join("old.md");
+        fs::write(&old, "# Old\n\n## Notes\n\n## Transcript\n\n**Ann** (00:01): Hi.\n").unwrap();
+        assert_eq!(speakers_in(&whole(&old).unwrap()), vec!["Ann"]);
         assert_eq!(s.library().len(), 2);
         assert_eq!(rename_speaker_in_file(&paths[0], "Speaker 1", "Lena").unwrap(), 2);
     }

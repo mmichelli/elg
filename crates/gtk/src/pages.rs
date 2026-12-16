@@ -169,6 +169,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let rename = pill("Rename speaker", "Give a speaker their name everywhere in this meeting");
     let obsidian = pill("Open in Obsidian", "");
     let export = pill("Download", "Save a copy as a .md file");
+    let said = pill("Transcript", "What was said, line by line");
     let saved_page = gtk::Box::new(gtk::Orientation::Vertical, 10);
     saved_page.set_margin_top(36);
     let saved_people = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -177,7 +178,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let all = pill("All meetings", "");
     let write = pill("Write notes", "Have the notes written again from your notes and the transcript, on this computer");
     write.set_action_name(Some("win.write"));
-    let saved = floating(&column(&saved_page, 720), &[&all, &rename, &write, &obsidian, &export, &new_btn]);
+    let saved = floating(&column(&saved_page, 720), &[&all, &said, &rename, &write, &obsidian, &export, &new_btn]);
 
     let stack = gtk::Stack::new();
     stack.add_named(&home, Some("home"));
@@ -205,7 +206,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), config: RefCell::new(load_config()),
         engine: RefCell::new(None), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
         countdown: Cell::new(0), countdown_timer: RefCell::new(None), summary_upto: Cell::new(0),
-        saved_path: RefCell::new(None), sidebar_paths: RefCell::new(vec![]), loading: Cell::new(false),
+        said_btn: said.clone(), saved_path: RefCell::new(None), sidebar_paths: RefCell::new(vec![]), loading: Cell::new(false),
     });
 
     let u = ui.clone();
@@ -240,7 +241,14 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let u = ui.clone();
     all.connect_clicked(move |_| show_person(&u, None));
     let u = ui.clone();
-    new_btn.connect_clicked(move |_| { let p = u.saved_path.borrow().clone(); if let Some(p) = p { u.follow_up(&[p]) } });
+    new_btn.connect_clicked(move |_| if let Some(p) = u.saved_note() { u.follow_up(&[p]) });
+    let u = ui.clone();
+    said.connect_clicked(move |_| {
+        // The same button goes to the transcript and back to the notes.
+        let Some(shown) = u.saved_path.borrow().clone() else { return };
+        let note = u.saved_note().unwrap_or_else(|| shown.clone());
+        u.open_saved(if shown == note { notetaker_core::meeting::transcript_path(&note) } else { note })
+    });
     let u = ui.clone();
     ui.home_list.connect_row_activated(move |_, row| {
         let target = u.home_paths.borrow().get(row.index() as usize).cloned();
@@ -522,16 +530,8 @@ pub fn name_speaking(ui: &Rc<Ui>, name: &str) {
 /// Fix a speaker name everywhere in a saved meeting.
 fn rename_speaker(ui: &Rc<Ui>) {
     let Some(path) = ui.saved_path.borrow().clone() else { return };
-    let b = ui.saved_text.buffer();
-    let text = b.text(&b.start_iter(), &b.end_iter(), true).to_string();
-    let mut names: Vec<String> = vec![];
-    for line in text.lines() {
-        if let Some(rest) = line.strip_prefix("**") {
-            if let Some((name, after)) = rest.split_once("**") {
-                if after.starts_with(" (") && !names.iter().any(|n| n == name) { names.push(name.to_string()) }
-            }
-        }
-    }
+    let Some(note) = ui.saved_note() else { return };
+    let names = notetaker_core::meeting::speakers_in(&notetaker_core::meeting::whole(&note).unwrap_or_default());
     if names.is_empty() { ui.toast("This meeting has no transcript"); return }
     let refs: Vec<&str> = names.iter().map(String::as_str).collect();
     let who = gtk::DropDown::from_strings(&refs);

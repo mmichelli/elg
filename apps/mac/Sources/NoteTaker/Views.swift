@@ -140,17 +140,13 @@ struct SavedView: View {
     @State private var oldName = ""
     @State private var newName = ""
 
-    var speakers: [String] {
-        var names: [String] = []
-        for line in text.split(separator: "\n") where line.hasPrefix("**") {
-            let rest = line.dropFirst(2)
-            if let end = rest.range(of: "**"), rest[end.upperBound...].hasPrefix(" (") {
-                let n = String(rest[..<end.lowerBound])
-                if !names.contains(n) { names.append(n) }
-            }
-        }
-        return names
-    }
+    /// Who spoke, from the transcript, and where the transcript is (empty when there is none).
+    @State private var speakers: [String] = []
+    @State private var transcript = ""
+    /// True while the transcript is shown in place of the notes.
+    @State private var said = false
+    /// The file on screen: the note, or its transcript.
+    var shown: String { said && !transcript.isEmpty ? transcript : path }
 
     /// How many words the model has written for this meeting so far; nil when it is not writing.
     var writingWords: Int? {
@@ -165,7 +161,7 @@ struct SavedView: View {
             if let words = writingWords {
                 Text(words == 0 ? "Writing the notes: reading the meeting…" : "Writing the notes: \(words) words so far…").foregroundStyle(.secondary)
             } else {
-                Text("Meetings/\((path as NSString).lastPathComponent)").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                Text((said ? "Meetings/Transcripts/" : "Meetings/") + (shown as NSString).lastPathComponent).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
             // The people in this meeting, each a way to their other meetings.
             HStack(spacing: 6) {
@@ -177,17 +173,21 @@ struct SavedView: View {
             }
             // While the notes are being written the file is the model's to finish.
             MarkdownEditor(text: $text, editable: writingWords == nil)
-                .onChange(of: text) { _, new in if loaded && writingWords == nil { core.send("write_saved", ["path": path, "text": new]) } }
+                .onChange(of: text) { _, new in if loaded && writingWords == nil { core.send("write_saved", ["path": shown, "text": new]) } }
         }
         .frame(maxWidth: 720).padding(.horizontal, 24).padding(.top, 28).frame(maxWidth: .infinity)
         .floatBar {
             Button("All meetings") { showPerson(nil) }
+            // What was said has a file of its own; the same button goes there and back.
+            if !transcript.isEmpty {
+                Button(said ? "Notes" : "Transcript") { said.toggle(); load() }.help(said ? "Back to the notes" : "What was said, line by line")
+            }
             Button("Rename speaker") { oldName = speakers.first ?? ""; newName = ""; renaming = true }.disabled(speakers.isEmpty)
             if core.state.can_write == true {
-                Button("Write notes") { core.send("write_notes", ["path": path]) }.disabled(writingWords != nil)
+                Button("Write notes") { if said { said = false; load() }; core.send("write_notes", ["path": path]) }.disabled(writingWords != nil)
                     .help("Have the notes written again from your notes and the transcript, on this Mac")
             }
-            Button("Open in Obsidian") { openInObsidian(path) }
+            Button("Open in Obsidian") { openInObsidian(shown) }
             Button("Download", action: download).help("Save a copy as a .md file")
             Button("Follow-up", action: followUp).buttonStyle(.borderedProminent).help("Start a meeting with the same people, from what was decided here")
         }
@@ -214,14 +214,16 @@ struct SavedView: View {
 
     func load() {
         loaded = false
-        core.send("read_saved", ["path": path]) { reply in
+        core.send("read_saved", ["path": shown]) { reply in
             text = reply.result?.text ?? ""
+            speakers = reply.result?.speakers ?? []
+            transcript = reply.result?.transcript ?? ""
             DispatchQueue.main.async { loaded = true }
         }
     }
     func download() {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = (path as NSString).lastPathComponent
+        panel.nameFieldStringValue = (shown as NSString).lastPathComponent
         if panel.runModal() == .OK, let to = panel.url { try? text.write(to: to, atomically: true, encoding: .utf8) }
     }
 }

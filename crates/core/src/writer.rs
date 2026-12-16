@@ -182,7 +182,8 @@ impl Job {
     /// called from another thread with each new piece and once at the end.
     /// `None` when there is no model, no helper or no transcript.
     pub fn start(models: &Path, path: &Path, tell: impl Fn(Progress) + Send + 'static) -> Option<Job> {
-        let saved = std::fs::read_to_string(path).ok()?;
+        // The note and, from its own file, what was said.
+        let saved = crate::meeting::whole(path).ok()?;
         let request = request(&saved)?;
         let mut child = command(models, &saved)?.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
         let mut stdin = child.stdin.take()?;

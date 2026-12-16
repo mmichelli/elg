@@ -232,7 +232,22 @@ impl App {
             "summarize" => self.summary_upto = s.meeting.segments.len(),
             "search" => extra = json!({"hits": self.index.search(&r.query, 20).iter().map(hit).collect::<Vec<_>>()}),
             "notes" => extra = json!({"hits": self.index.notes(&r.query, 50).iter().map(hit).collect::<Vec<_>>()}),
-            "read_saved" => extra = json!({"text": std::fs::read_to_string(&r.path).map_err(io)?}),
+            "read_saved" => {
+                // The note is what is shown and edited; who spoke comes from the transcript beside it.
+                let path = PathBuf::from(&r.path);
+                let text = std::fs::read_to_string(&path).map_err(io)?;
+                // The path may be the transcript itself: then "note" says where its meeting is.
+                let of = notetaker_core::meeting::note_of(&path);
+                let note = of.clone().unwrap_or_else(|| path.clone());
+                let transcript = notetaker_core::meeting::transcript_path(&note);
+                let whole = notetaker_core::meeting::whole(&note).unwrap_or_else(|_| text.clone());
+                extra = json!({
+                    "text": text,
+                    "speakers": notetaker_core::meeting::speakers_in(&whole),
+                    "note": of.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
+                    "transcript": if transcript.exists() { transcript.to_string_lossy().into_owned() } else { String::new() },
+                })
+            }
             "write_saved" => {
                 // While the model writes this meeting's notes the file is its to finish: an edit made
                 // from the text as it was before would wipe what it wrote.
