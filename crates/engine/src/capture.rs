@@ -100,7 +100,7 @@ pub fn start(tx: Sender<Audio>, mic: Option<String>, system: Option<String>) -> 
 pub fn play_files(tx: Sender<Audio>, mic: Option<String>, system: Option<String>, paced: bool) -> Result<(), String> {
     let read = |p: Option<String>| -> Result<Vec<f32>, String> {
         let Some(p) = p else { return Ok(vec![]) };
-        let (samples, rate) = sherpa_rs::read_audio_file(&p).map_err(|e| format!("{p}: {e}"))?;
+        let (samples, rate) = crate::speech::read_wav(&p)?;
         if rate != RATE { return Err(format!("{p}: must be 16 kHz mono")) }
         Ok(samples)
     };

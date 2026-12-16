@@ -10,7 +10,9 @@ workspace = true
 [dependencies]
 elg-core = { path = "../core" }
 serde_json = "1"
-sherpa-rs = { version = "0.6.8", default-features = false, features = ["download-binaries"] }
+# Shared libraries, so the ONNX Runtime sherpa ships (beside the engine) is
+# also the one the language detector and the checklist judge open.
+sherpa-onnx = { version = "=2.0.4", default-features = false, features = ["shared"] }
 cpal = "0.18"
 sonora = "0.3.0"
 # The language detector, on the ONNX Runtime sherpa ships (elg_core::onnx_runtime).
@@ -18,3 +20,6 @@ ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "
 
 [target.'cfg(target_os = "linux")'.dependencies]
 cpal = { version = "0.18", features = ["pulseaudio"] }
+
+[dev-dependencies]
+tempfile = "3"

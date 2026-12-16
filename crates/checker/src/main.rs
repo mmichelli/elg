@@ -56,6 +56,9 @@ impl Judge {
             .map_err(failed("model"))?
             .with_intra_threads(2)
             .map_err(failed("model"))?
+            // Between turns its threads sleep instead of spinning for work.
+            .with_intra_op_spinning(false)
+            .map_err(failed("model"))?
             .commit_from_file(dir.join("judge.onnx"))
             .map_err(failed("model"))?;
         Ok(Judge { session, tok, pad })
