@@ -4,6 +4,9 @@
 #   apps/mac/make-app.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+# The app needs macOS 14.6.  Saying so here also lets the checker link with
+# the ONNX Runtime it bundles, which is built for 13.4 and later.
+export MACOSX_DEPLOYMENT_TARGET=14.6
 cargo build --release -p elg-service -p elg-engine -p elg-engine-demo -p elg-mcp -p elg-checker
 scripts/build-writer.sh
 swift build -c release --package-path apps/mac
