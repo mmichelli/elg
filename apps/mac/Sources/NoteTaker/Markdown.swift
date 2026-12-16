@@ -55,6 +55,9 @@ struct MarkdownEditor: NSViewRepresentable {
             Coordinator.style(view)
         }
 
+        // Leaving the editor: no line is being typed on, so ticks held back for one land.
+        func textDidEndEditing(_ notification: Notification) { parent.onLine?(nil) }
+
         // Moving to another line shows that line's markers and hides the old line's.
         private var cursorLine = NSRange(location: NSNotFound, length: 0)
         func textViewDidChangeSelection(_ notification: Notification) {

@@ -9,7 +9,7 @@
 
 use crate::Kind;
 use serde::{Deserialize, Serialize};
-use std::{collections::HashMap, io::{self, BufRead, BufReader, Write}, process::{Child, ChildStdin, Command, Stdio}, sync::{Arc, Mutex}};
+use std::{collections::HashMap, io::{self, BufRead, BufReader, Write}, process::{Child, ChildStdin, Command, Stdio}, sync::{mpsc, Arc, Mutex}};
 
 /// What one turn was checked against.  `turn` is kept so an answer that
 /// arrives after its meeting has gone cannot land in another one.
@@ -25,7 +25,10 @@ pub struct Verdict { #[serde(default)] pub settled: Vec<usize>, #[serde(default)
 /// answers nonsense is simply not heard from again; the meeting goes on.
 pub struct Checker {
     child: Child,
-    stdin: Option<ChildStdin>,
+    /// Questions on their way to the checker, written by a thread of its own: a
+    /// checker that stops reading fills this small queue, and then questions are
+    /// dropped, never waited for.
+    questions: Option<mpsc::SyncSender<(u64, String)>>,
     next: u64,
     asked: Arc<Mutex<HashMap<u64, Asked>>>,
 }
@@ -39,7 +42,7 @@ struct Answer { id: u64, #[serde(flatten)] verdict: Verdict }
 impl Checker {
     pub fn start(mut cmd: Command, done: impl Fn(Asked, Verdict) + Send + 'static) -> io::Result<Checker> {
         let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
-        let stdin = child.stdin.take();
+        let mut stdin: ChildStdin = child.stdin.take().ok_or_else(|| io::Error::other("checker: no input"))?;
         let out = child.stdout.take().ok_or_else(|| io::Error::other("checker: no output"))?;
         let asked: Arc<Mutex<HashMap<u64, Asked>>> = Arc::default();
         let waiting = asked.clone();
@@ -50,27 +53,40 @@ impl Checker {
                 done(q, a.verdict);
             }
         });
-        Ok(Checker { child, stdin, next: 0, asked })
+        let (tx, rx) = mpsc::sync_channel::<(u64, String)>(16);
+        let forget = asked.clone();
+        std::thread::spawn(move || {
+            for (id, line) in rx {
+                if stdin.write_all(line.as_bytes()).and_then(|_| stdin.flush()).is_err() {
+                    forget.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
+                    return;
+                }
+            }
+        });
+        Ok(Checker { child, questions: Some(tx), next: 0, asked })
     }
 
     pub fn ask(&mut self, seg: usize, turn: &str, lang: &str, items: Vec<String>) {
-        let Some(stdin) = self.stdin.as_mut() else { return };
+        let Some(questions) = self.questions.as_ref() else { return };
         self.next += 1;
         let id = self.next;
         let mut line = serde_json::to_string(&Question { id, turn, lang, items: &items }).expect("a question serialises");
         line.push('\n');
         self.asked.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Asked { seg, turn: turn.into(), items });
-        if stdin.write_all(line.as_bytes()).and_then(|_| stdin.flush()).is_err() {
-            // Gone: nothing more is asked, and the meeting goes on without it.
-            self.asked.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
-            self.stdin = None;
+        match questions.try_send((id, line)) {
+            Ok(()) => {}
+            // Behind: this turn is not judged.  Gone: nothing more is asked.  The meeting goes on either way.
+            Err(e) => {
+                self.asked.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
+                if matches!(e, mpsc::TrySendError::Disconnected(_)) { self.questions = None }
+            }
         }
     }
 }
 
 impl Drop for Checker {
     fn drop(&mut self) {
-        self.stdin = None;
+        self.questions = None;
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -101,6 +117,15 @@ mod tests {
         assert_eq!(a, Asked { seg: 3, turn: "Pricing stays.".into(), items: vec!["pricing".into()] });
         assert_eq!(v, Verdict { settled: vec![0], kind: Some(Kind::Decision) });
         assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap().0.seg, 4);
+    }
+
+    #[test]
+    fn a_checker_that_stops_reading_never_holds_up_the_app() {
+        let mut c = Checker::start(fake("sleep 30"), |_, _| {}).unwrap();
+        let turn = "x".repeat(1000);
+        let started = std::time::Instant::now();
+        for i in 0..500 { c.ask(i, &turn, "en", vec!["pricing".into()]) }
+        assert!(started.elapsed() < Duration::from_secs(2), "asking took {:?}", started.elapsed());
     }
 
     #[test]

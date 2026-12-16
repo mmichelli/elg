@@ -208,7 +208,7 @@ During a meeting the notes keep the keyboard and stay where they are:
   (an error, *Has the call ended?*) is a line at the lower edge of the window
   that does not move the notes or take the keyboard.
 - The app changes the text in the editor only to add what you asked for (a
-  loaded note, an earlier meeting). An older copy of the notes never comes
+  loaded note, an earlier meeting) or to tick a checklist box. An older copy of the notes never comes
   back over newer text.
 - Tab or Enter in the title goes to the notes.
 - A line that starts with `- [ ]` is a checklist item. **Ctrl+Enter** (⌘Return

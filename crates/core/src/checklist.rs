@@ -59,13 +59,19 @@ pub fn items(notes: &str) -> Vec<Item> {
 }
 
 /// The words of the boxes the user changed between two versions of the
-/// notes: ticked or unticked, or a new line typed already ticked.
+/// notes: ticked or unticked, or a new line typed already ticked.  Items
+/// with the same words are paired in order (the second with the second), and
+/// each changed item is named once.
 pub fn user_changes(before: &str, after: &str) -> Vec<String> {
     let was = items(before);
-    items(after).into_iter().filter(|now| match was.iter().find(|w| w.words == now.words) {
-        Some(w) => w.done != now.done,
-        None => now.done,
-    }).map(|i| i.words).collect()
+    let mut seen: Vec<(String, usize)> = vec![];
+    let mut changed: Vec<String> = vec![];
+    for now in items(after) {
+        let k = match seen.iter_mut().find(|(w, _)| *w == now.words) { Some((_, n)) => { *n += 1; *n - 1 } None => { seen.push((now.words.clone(), 1)); 0 } };
+        let differs = match was.iter().filter(|w| w.words == now.words).nth(k) { Some(w) => w.done != now.done, None => now.done };
+        if differs && !changed.contains(&now.words) { changed.push(now.words) }
+    }
+    changed
 }
 
 /// Tick the first open item that says `words`, adding ` ✓ {at}`.  Returns
@@ -182,6 +188,10 @@ mod tests {
         // Typed open, or words edited with the box left alone: nothing of the user's.
         assert!(user_changes("", "- [ ] budget\n").is_empty());
         assert!(user_changes("- [x] pricing ✓ 00:01\n", "- [x] pricing ✓ 00:01\nmore\n").is_empty());
+        // Two items alike are paired in order: typing elsewhere changes neither box.
+        assert!(user_changes("- [x] pricing ✓ 00:01\n- [ ] pricing\n", "- [x] pricing ✓ 00:01\n- [ ] pricing\nmore\n").is_empty());
+        // And one changed box is named once.
+        assert_eq!(user_changes("- [x] pricing\n- [ ] pricing\n", "- [ ] pricing\n- [ ] pricing\n"), ["pricing"]);
     }
 
     #[test]

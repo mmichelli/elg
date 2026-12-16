@@ -166,6 +166,13 @@ public sealed partial class MainWindow : Window
             var (line, _) = LineAndColumn(notes.Text, notes.SelectionStart);
             if (line != cursorLine) { cursorLine = line; core.Send("set_line", new JsonObject { ["line"] = line }); }
         };
+        // Leaving the notes: no line is being typed on, so ticks held back for one land.
+        notes.LostFocus += (_, _) =>
+        {
+            if (!IsOpen || cursorLine is null) return;
+            cursorLine = null;
+            core.Send("set_line", new JsonObject { ["line"] = null });
+        };
         // Ctrl+Enter ticks or unticks the cursor's line, as the user's own.
         notes.PreviewKeyDown += (_, e) =>
         {

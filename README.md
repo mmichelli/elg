@@ -25,8 +25,8 @@ with names, and the topics you covered, with the transcript one click away.
 ## Made for the meetings you actually have
 
 - **Norwegian, English, or both at once.** Every line is transcribed in the
-  language it was spoken, and the notes are written in the meeting's own
-  language.
+  language it was spoken, and with a second notes model (2.5 GB more) the
+  notes are written in the meeting's own language.
 - **It starts when the call does.** When Zoom, Teams or Meet opens the
   microphone, Elg offers to take notes. With your calendar connected, the
   meeting arrives with its title and people, and a meeting that repeats starts
@@ -37,8 +37,8 @@ with names, and the topics you covered, with the transcript one click away.
 - **Your AI assistant can use it.** `notetaker-mcp` lets Claude, or any
   assistant that speaks MCP, find meetings, read them, start and stop a
   recording, and rename a speaker.
-- **Your notes stay where you typed them.** The app never moves your cursor,
-  never opens a dialog during a meeting, and saves every key press, so a crash
+- **Your notes stay where you typed them.** The app never puts a tick on the
+  line you are typing on, never opens a dialog during a meeting, and saves every key press, so a crash
   loses nothing.
 
 ## On your computer, unless you say otherwise

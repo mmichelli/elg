@@ -217,6 +217,8 @@ impl Store {
         self.meeting.elapsed = self.meeting.elapsed.max(last);
         self.meeting.phase = Phase::Stopped;
         (self.talking, self.pending) = (None, None);
+        // Nobody is typing any more: ticks that were waiting for the cursor land now.
+        self.set_editing_line(None)?;
         self.persist()
     }
     /// Undo the stop.  Possible until the meeting is saved.
@@ -800,6 +802,20 @@ mod tests {
     }
 
     #[test]
+    fn a_tick_still_waiting_lands_when_the_meeting_stops() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Sync").unwrap();
+        s.set_notes("- [ ] budget").unwrap();
+        s.set_editing_line(Some(0)).unwrap();
+        s.engine_event(seg(Channel::System, "", "The budget is agreed.")).unwrap();
+        assert!(s.checked(&asked(&s, 0, &["budget"]), &settled(&[0])).unwrap().is_empty());
+        s.stop().unwrap();
+        assert_eq!(s.meeting.notes, "- [x] budget ✓ 00:01");
+        assert!(s.meeting.waiting.is_empty());
+    }
+
+    #[test]
     fn a_typed_copy_from_before_a_tick_does_not_undo_it() {
         let (_t, d, v) = dirs();
         let mut s = Store::open(&d, &v).unwrap();
@@ -815,6 +831,24 @@ mod tests {
         s.set_notes_seen("- [ ] pricing\nnext\n", s.ticks_made()).unwrap();
         assert_eq!(s.meeting.notes, "- [ ] pricing\nnext\n");
         assert!(s.open_items().is_empty());
+    }
+
+    #[test]
+    fn two_items_alike_keep_their_own_boxes() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Sync").unwrap();
+        s.set_notes("- [ ] pricing\n- [ ] pricing\n").unwrap();
+        let seen = s.ticks_made();
+        s.engine_event(seg(Channel::System, "", "Pricing is settled.")).unwrap();
+        s.checked(&asked(&s, 0, &["pricing"]), &settled(&[0])).unwrap();
+        // Typing elsewhere leaves both boxes as they are, and the second can still be ticked.
+        s.set_notes("- [x] pricing ✓ 00:01\n- [ ] pricing\nmore\n").unwrap();
+        assert_eq!(s.open_items(), ["pricing"]);
+        assert!(s.meeting.ticks.contains_key("pricing"));
+        // A copy from before the tick puts back one tick, not two.
+        s.set_notes_seen("- [ ] pricing\n- [ ] pricing\nmore\nx\n", seen).unwrap();
+        assert_eq!(s.meeting.notes, "- [x] pricing ✓ 00:01\n- [ ] pricing\nmore\nx\n");
     }
 
     #[test]

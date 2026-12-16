@@ -973,7 +973,7 @@ PanelIsAView ==
           \/ Crash \/ Save
           \/ UNCHANGED <<durable, facts, pending, shown, ask, summary, sent, editor, inflight, dialog>> ]_vars
 
-\* (6) The live checklist.  Stubs until the actions exist.
+\* (6) The live checklist.
 \* An automatic tick, when it appears, cites a segment that exists and is
 \* about what the line is about.
 TickGrounded ==
