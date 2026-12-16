@@ -4,3 +4,5 @@ bin/
 obj/
 out/
 .superpowers/
+spec/*_TTrace_*
+__pycache__/

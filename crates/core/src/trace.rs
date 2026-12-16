@@ -48,5 +48,5 @@ pub fn observe(m: &Meeting) -> Value {
     }).collect();
     let chan = |c: &Channel| match c { Channel::Mic => "mic", Channel::System => "system" };
     json!({"phase": phase, "notes": notes, "transcript": transcript,
-           "captured": m.captured, "answered": m.answered, "talking": m.speaking.iter().map(chan).collect::<Vec<_>>()})
+           "captured": m.captured, "answered": m.answered, "unheard": m.unheard.iter().map(chan).collect::<Vec<_>>()})
 }

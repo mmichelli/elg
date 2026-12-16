@@ -53,7 +53,8 @@ Every push builds all three apps in GitHub Actions and uploads them as artifacts
   makes, as properties, with eleven model-checking configurations. Run
   `./check.sh /path/to/tla2tools.jar` to check them all and
   `./mutants.py /path/to/tla2tools.jar` to confirm every deliberate break is
-  caught. A change to a rule changes the spec first.
+  caught. A change to a rule changes the spec first. Real runs are checked
+  against it too (below).
 - `design/` – UI design screens (light and dark) as HTML artboards.
 - `docs/superpowers/` – designs and implementation plans.
 - `docs/competitors.md` – how Elg compares with Granola and the open-source note-takers.
@@ -69,7 +70,37 @@ the checklist is tested before the real model lands:
     {"id": 7, "turn": "Pricing stays as it is.", "lang": "en", "items": ["pricing"]}
     {"id": 7, "settled": [0], "kind": "decision"}
 
+## Checking real runs against the spec
+
+Model checking proves the design; it says nothing about the code. So the
+code is checked as well. With `NOTETAKER_TRACE=/path/run.jsonl`, the core
+writes what the spec can see after every change: the phase, each notepad
+line's words, box, tick and owner, the transcript, and how many pieces of
+speech were captured and answered (`crates/core/src/trace.rs`).
+`spec/trace.py` asks TLC whether steps of the spec, and only those, lead
+from each recorded state to the next (`spec/TraceMeetingNotes.tla`), with
+the spec's properties checked on the way. The checker's real judgements stand
+in for the model's. A run the spec does not allow is rejected, and the
+first entry that cannot be reached is named.
+
+    spec/trace.py /path/to/tla2tools.jar run.jsonl
+    spec/trace.py /path/to/tla2tools.jar --selftest    # spec/traces: good accepted, bad rejected
+
+`spec/drive_service.py` runs the service the way the Mac and Windows apps
+do. `spec/drive_linux_app.py` runs the Linux app headless on Broadway. Both
+type an agenda and let the demo checker tick it, untick by hand, hold a tick
+while the cursor is on its line, and stop while somebody is mid-sentence.
+CI runs them on every OS (`spec/ci-trace.sh`), checks the records, and keeps
+them with the build.
+
+The engine contract this relies on: the engine says `heard` for each piece
+of speech and answers each, in order, with one `segment` or `nothing`. Told
+`stop` on its input, it stops listening, finishes what it heard, says `done`
+and ends. The apps ask it to stop and do not kill it. A meeting is saved
+once every piece is answered.
+
 ## Tests
 
     cargo test --workspace --exclude notetaker-engine
     spec/check.sh /path/to/tla2tools.jar && spec/mutants.py /path/to/tla2tools.jar
+    spec/trace.py /path/to/tla2tools.jar --selftest

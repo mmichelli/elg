@@ -78,9 +78,10 @@ pub struct Meeting {
     /// engine's report of finishing it is not a new piece.
     #[serde(default)]
     pub flushing: Vec<Channel>,
-    /// Who is talking right now, by channel.  Not kept: after a crash nobody is.
+    /// Channels whose speech began and whose piece the engine has not announced
+    /// yet: at the stop, that speech is captured audio.  Not kept: after a crash nobody is.
     #[serde(skip)]
-    pub speaking: Vec<Channel>,
+    pub unheard: Vec<Channel>,
 }
 
 /// A notepad line the checker ticked: its index and its new text, so an
@@ -93,7 +94,7 @@ impl Meeting {
         Meeting { phase: Phase::Idle, title: String::new(), date: String::new(), notes: String::new(),
                   loaded_from: vec![], segments: vec![], elapsed: 0.0, voices: BTreeMap::new(), names: BTreeMap::new(), people: vec![],
                   user_boxes: vec![], ticks: BTreeMap::new(), waiting: vec![],
-                  captured: 0, answered: 0, flushing: vec![], speaking: vec![] }
+                  captured: 0, answered: 0, flushing: vec![], unheard: vec![] }
     }
     /// Indexes of the first `upto` segments that belong in a summary.
     pub fn summary(&self, upto: usize) -> Vec<usize> {
@@ -262,9 +263,9 @@ impl Store {
         (self.talking, self.pending) = (None, None);
         // Speech in progress is captured audio: the engine finishes it before the meeting is saved.
         for chan in [Channel::System, Channel::Mic] {
-            if self.meeting.speaking.contains(&chan) { self.meeting.captured += 1; self.meeting.flushing.push(chan) }
+            if self.meeting.unheard.contains(&chan) { self.meeting.captured += 1; self.meeting.flushing.push(chan) }
         }
-        self.meeting.speaking.clear();
+        self.meeting.unheard.clear();
         // Nobody is typing any more: ticks that were waiting for the cursor land now.
         self.move_to_line(None)?;
         self.persist()
@@ -414,7 +415,7 @@ impl Store {
                 // The end of speech that was in progress at the stop was captured then.
                 match self.meeting.flushing.iter().position(|&c| c == chan) {
                     Some(i) => { self.meeting.flushing.remove(i); }
-                    None => self.meeting.captured += 1,
+                    None => { self.meeting.captured += 1; self.meeting.unheard.retain(|&c| c != chan) }
                 }
             }
             EngineEvent::Nothing { .. } => { self.doing("nothing"); self.answer(); }
@@ -456,10 +457,10 @@ impl Store {
             }
             EngineEvent::Voice { speaker, signature } => { self.meeting.voices.insert(speaker, signature); }
             EngineEvent::Talking { chan, on, at, speaker } => {
-                // Who is talking is part of the record: at the stop, their speech is captured audio.
+                // Speech that began is owed a piece until the engine announces one, after
+                // the talking ended: a stop in between must not drop it.
                 self.doing("talking");
-                self.meeting.speaking.retain(|&c| c != chan);
-                if on && self.meeting.phase == Phase::Recording { self.meeting.speaking.push(chan) }
+                if on && self.meeting.phase == Phase::Recording && !self.meeting.unheard.contains(&chan) { self.meeting.unheard.push(chan) }
                 self.record(None);
                 if chan == Channel::System {
                     let since = self.talking.as_ref().map_or(at, |t| t.0);
@@ -884,7 +885,7 @@ mod tests {
         assert_eq!(r[4]["notes"][1], serde_json::json!({"w": "pricing", "box": "done", "tick": 1, "yours": false}));
         assert_eq!(r[5]["notes"][2], serde_json::json!({"w": "roadmap", "box": "done", "tick": 0, "yours": true}));
         assert_eq!((r[7]["phase"].clone(), r[7]["notes"].clone()), (serde_json::json!("idle"), serde_json::json!([])));
-        assert_eq!((r[3]["captured"].clone(), r[3]["answered"].clone(), r[3]["talking"].clone()), (serde_json::json!(1), serde_json::json!(1), serde_json::json!([])));
+        assert_eq!((r[3]["captured"].clone(), r[3]["answered"].clone(), r[3]["unheard"].clone()), (serde_json::json!(1), serde_json::json!(1), serde_json::json!([])));
     }
 
     fn heard(chan: Channel) -> EngineEvent { EngineEvent::Heard { chan } }
@@ -920,6 +921,21 @@ mod tests {
         s.engine_event(seg(Channel::System, "", "...and that is the plan.")).unwrap();
         assert_eq!((s.meeting.captured, s.meeting.answered), (1, 1));
         s.save().unwrap();
+    }
+
+    #[test]
+    fn speech_that_ended_just_before_the_stop_is_captured_audio_too() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Sync").unwrap();
+        s.engine_event(talking(Channel::Mic, true)).unwrap();
+        s.engine_event(talking(Channel::Mic, false)).unwrap();
+        // Stop lands before the engine has announced that piece.
+        s.stop().unwrap();
+        assert_eq!(s.meeting.captured, 1);
+        s.engine_event(heard(Channel::Mic)).unwrap();
+        s.engine_event(seg(Channel::Mic, "", "That is all from me.")).unwrap();
+        assert_eq!((s.meeting.captured, s.meeting.answered), (1, 1));
     }
 
     #[test]

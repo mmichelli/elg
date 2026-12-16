@@ -14,6 +14,12 @@ jobs:
       - run: dotnet publish apps/windows/NoteTaker.csproj -c Release -p:Platform=x64 -o out
       - run: copy target\release\notetaker-service.exe out\ && copy target\release\notetaker-engine-demo.exe out\ && copy target\release\notetaker-engine.exe out\ && copy target\release\notetaker-writer.exe out\ && copy target\release\notetaker-mcp.exe out\ && copy target\release\*.dll out\ && copy scripts\get-models.ps1 out\
         shell: cmd
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Check a real run against the spec
+        run: bash spec/ci-trace.sh out/notetaker-service.exe "$PWD/out/notetaker-engine-demo.exe" target/release/notetaker-checker-demo.exe win-trace
       - name: Smoke test and screenshots
         shell: pwsh
         run: |
@@ -54,6 +60,7 @@ jobs:
           path: |
             target/NoteTaker-Setup.exe
             win-*.jpg
+            win-trace.jsonl
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
