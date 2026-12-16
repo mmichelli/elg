@@ -22,8 +22,10 @@ function Fetch($File, $Sha) {
   if ((Get-FileHash "checker\$File.part" -Algorithm SHA256).Hash -ne $Sha.ToUpper()) { Remove-Item "checker\$File.part"; throw "checker\$File: wrong checksum" }
   Move-Item "checker\$File.part" "checker\$File"
 }
+# judge.onnx last: the app takes the judge as there once that file is.
 Fetch "judge-tokenizer.json" "084ad8ee5b669fffbb68687976f431035903b78c49e31f66fdce58282e157610"
-Fetch "judge.onnx" "554c8d6a2f879145d7c7d724b01c0f1b0c9fc0a4f4ea28a143691620a7985df4"
+Fetch "judge.onnx.data" "d85d2fa091213899caaf5d9183034c74cf087f97b43f0b94673533d3c9e2b94e"
+Fetch "judge.onnx" "587d1f83e2bb6edf44cb2c41c1ea43e8c5859616dca1eca9cfc28c017b98607c"
 # "light": a service transcribes and writes the notes, so only the models
 # above (finding speech, telling voices apart, the checklist judge) are needed here.
 if ($More -eq "light") { Write-Output "Models are in $Dir"; exit 0 }

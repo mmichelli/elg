@@ -10,7 +10,8 @@ a good start for "does the turn settle the item"). DATA_DIR holds the
 training files (*.jsonl), one example per line:
 {"turn", "item", "settled", "kind", "lang"}. The kind of each turn is
 learnt by the same model, as pairs with KINDS' phrases. OUT_DIR gets
-judge.onnx (its vocabulary table in 8 bits) and judge-tokenizer.json, ready for elg-checker.
+judge.onnx with its weights in judge.onnx.data (the vocabulary table in 8
+bits), and judge-tokenizer.json, ready for elg-checker.
 
 Every test set (crates/checker/eval/*.jsonl, never trained on) is reported
 with the exported model, the one that ships, at the threshold the checker
@@ -84,8 +85,16 @@ def export(model, tok, out):
     # Only the vocabulary table is made smaller (it is most of the file).  Quantising
     # the layers' own weights too wrecks a fine-tuned judge: its answers stop
     # agreeing with the trained model's (correlation 0.4 on eval/unseen.jsonl).
-    quantize_dynamic(fp32, os.path.join(out, "judge.onnx"), op_types_to_quantize=["Gather"], weight_type=QuantType.QUInt8)
+    quantize_dynamic(fp32, os.path.join(out, "judge-one-file.onnx"), op_types_to_quantize=["Gather"], weight_type=QuantType.QUInt8)
     os.remove(fp32)
+    # The weights in a file of their own, which the runtime maps from disk:
+    # with them inside the model, it holds two copies while loading (1.3 GB
+    # at the checker's peak instead of 0.8).
+    import onnx
+    one = os.path.join(out, "judge-one-file.onnx")
+    onnx.save_model(onnx.load(one), os.path.join(out, "judge.onnx"), save_as_external_data=True,
+                    all_tensors_to_one_file=True, location="judge.onnx.data", size_threshold=1024)
+    os.remove(one)
     tok.backend_tokenizer.save(os.path.join(out, "judge-tokenizer.json"))
     print("wrote", out)
 
