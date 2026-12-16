@@ -4,6 +4,7 @@
 pub mod calendar;
 pub mod checklist;
 pub mod calls;
+pub mod checker;
 pub mod control;
 pub mod engine;
 pub mod summarize;
@@ -13,7 +14,7 @@ pub mod voices;
 pub mod writer;
 
 pub use engine::{EngineEvent, Transcriber};
-pub use meeting::{Channel, Error, Kind, Meeting, Phase, SavedMeeting, Segment, Store};
+pub use meeting::{Channel, Error, Kind, Meeting, Phase, SavedMeeting, Segment, Store, Ticked};
 pub use vault::{Hit, VaultIndex};
 
 use std::{fs, io::Write, path::Path};

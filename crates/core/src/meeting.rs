@@ -1,4 +1,4 @@
-use crate::{clock, engine::EngineEvent, write_atomic};
+use crate::{checker::{Asked, Verdict}, checklist, clock, engine::EngineEvent, write_atomic};
 use serde::{Deserialize, Serialize};
 use crate::voices::{Signature, VoiceBook};
 use std::{collections::BTreeMap, fmt, fs, path::{Path, PathBuf}};
@@ -59,12 +59,27 @@ pub struct Meeting {
     /// The people in this meeting, as the user listed them or as their voices were recognised.
     #[serde(default)]
     pub people: Vec<String>,
+    /// Checklist items whose box the user set or cleared: the checker never touches them again.
+    #[serde(default)]
+    pub user_boxes: Vec<String>,
+    /// Checklist items the checker ticked, and the segment each tick cites.
+    #[serde(default)]
+    pub ticks: BTreeMap<String, usize>,
+    /// Ticks held back while the user is on that line: the item and its segment.
+    #[serde(default)]
+    pub waiting: Vec<(String, usize)>,
 }
+
+/// A notepad line the checker ticked: its index and its new text, so an
+/// app can change that one line and nothing else.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ticked { pub line: usize, pub text: String }
 
 impl Meeting {
     fn idle() -> Self {
         Meeting { phase: Phase::Idle, title: String::new(), date: String::new(), notes: String::new(),
-                  loaded_from: vec![], segments: vec![], elapsed: 0.0, voices: BTreeMap::new(), names: BTreeMap::new(), people: vec![] }
+                  loaded_from: vec![], segments: vec![], elapsed: 0.0, voices: BTreeMap::new(), names: BTreeMap::new(), people: vec![],
+                  user_boxes: vec![], ticks: BTreeMap::new(), waiting: vec![] }
     }
     /// Indexes of the first `upto` segments that belong in a summary.
     pub fn summary(&self, upto: usize) -> Vec<usize> {
@@ -108,6 +123,11 @@ pub struct Store {
     pending: Option<(String, f32)>,
     /// Who was in each saved meeting, remembered until the file changes.
     people_cache: std::cell::RefCell<std::collections::HashMap<PathBuf, (std::time::SystemTime, Vec<String>)>>,
+    /// The notepad line the user is on, as the app last said: no tick lands there.
+    editing_line: Option<usize>,
+    /// How many ticks the checker has made, and when each item was ticked, by that count.
+    made: u64,
+    tick_rev: std::collections::HashMap<String, u64>,
 }
 
 fn anonymous(label: &str) -> bool { label.is_empty() || label.starts_with("Speaker ") || label == "Them" }
@@ -125,7 +145,7 @@ impl Store {
             .and_then(|b| serde_json::from_slice::<Meeting>(&b).ok())
             .unwrap_or_else(Meeting::idle);
         if meeting.phase == Phase::Recording { meeting.phase = Phase::Stopped }
-        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, talking: None, pending: None, people_cache: Default::default() };
+        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, talking: None, pending: None, people_cache: Default::default(), editing_line: None, made: 0, tick_rev: Default::default() };
         s.persist()?;
         // Where the vault is, for the programs beside the app that are not told (the assistant's server).
         let _ = crate::write_atomic(&data_dir.join("vault"), vault.to_string_lossy().as_bytes());
@@ -216,11 +236,91 @@ impl Store {
         if self.meeting.phase == Phase::Idle { Err(Error::WrongPhase("No meeting is open")) } else { Ok(()) }
     }
 
-    /// The user typed in the notepad (spec: TypeNote / EditNote).
-    pub fn set_notes(&mut self, markdown: &str) -> Result<()> {
+    /// The user typed in the notepad (spec: TypeNote / EditNote / ToggleBox).
+    pub fn set_notes(&mut self, markdown: &str) -> Result<()> { self.set_notes_seen(markdown, self.made) }
+
+    /// The same, from an app that had shown the first `seen` ticks when it
+    /// sent this.  A box that only looks unticked because the app had not
+    /// shown its tick yet keeps the tick (spec: TicksKept); any other box
+    /// the user changed is theirs from now on (spec: UserTickWins).
+    pub fn set_notes_seen(&mut self, markdown: &str, seen: u64) -> Result<()> {
         self.open_meeting()?;
-        if self.meeting.notes != markdown { self.meeting.notes = markdown.into(); self.persist()?; }
+        let mut text = markdown.to_string();
+        for words in checklist::user_changes(&self.meeting.notes, &text) {
+            let unseen = self.tick_rev.get(&words).is_some_and(|&r| r > seen);
+            let open = checklist::items(&text).iter().any(|i| i.words == words && !i.done);
+            let at = self.meeting.ticks.get(&words).and_then(|&seg| self.meeting.segments.get(seg)).map(|s| clock(s.at));
+            if let (true, true, Some(at)) = (unseen, open, at) {
+                if let Some((_, again)) = checklist::tick(&text, &words, &at) { text = again; continue }
+            }
+            if !self.meeting.user_boxes.contains(&words) { self.meeting.user_boxes.push(words.clone()) }
+            self.meeting.waiting.retain(|(w, _)| *w != words);
+            self.meeting.ticks.remove(&words);
+        }
+        if self.meeting.notes != text { self.meeting.notes = text; self.persist()?; }
         Ok(())
+    }
+
+    /// How many ticks the checker has made so far; an app passes back what it has shown.
+    pub fn ticks_made(&self) -> u64 { self.made }
+
+    /// The open checklist items the checker may still tick, each once.
+    pub fn open_items(&self) -> Vec<String> {
+        let mut v: Vec<String> = vec![];
+        for i in checklist::items(&self.meeting.notes) {
+            if !i.done && !self.meeting.user_boxes.contains(&i.words) && !v.contains(&i.words) { v.push(i.words) }
+        }
+        v
+    }
+
+    /// Tick `words` citing `seg`: `None` when there is nothing to tick any
+    /// more, `Some(None)` when it has to wait for the user to leave the line.
+    fn try_tick(&mut self, words: &str, seg: usize) -> Option<Option<Ticked>> {
+        if self.meeting.user_boxes.iter().any(|w| w == words) { return None }
+        let at = clock(self.meeting.segments.get(seg)?.at);
+        let (line, notes) = checklist::tick(&self.meeting.notes, words, &at)?;
+        if self.editing_line == Some(line) { return Some(None) }
+        let text = notes.lines().nth(line).unwrap_or_default().trim_end_matches('\r').to_string();
+        self.meeting.notes = notes;
+        self.meeting.ticks.insert(words.to_string(), seg);
+        self.made += 1;
+        self.tick_rev.insert(words.to_string(), self.made);
+        Some(Some(Ticked { line, text }))
+    }
+
+    /// Apply what the checker said about one turn (spec: AutoTick).  An
+    /// answer about a turn that is not in this meeting any more is ignored.
+    pub fn checked(&mut self, asked: &Asked, verdict: &Verdict) -> Result<Vec<Ticked>> {
+        if self.meeting.phase == Phase::Idle || self.meeting.segments.get(asked.seg).map(|s| &s.text) != Some(&asked.turn) { return Ok(vec![]) }
+        if let Some(kind) = verdict.kind { self.meeting.segments[asked.seg].kind = kind }
+        let mut done = vec![];
+        for words in verdict.settled.iter().filter_map(|&i| asked.items.get(i)) {
+            match self.try_tick(words, asked.seg) {
+                Some(Some(t)) => done.push(t),
+                Some(None) if !self.meeting.waiting.iter().any(|(w, _)| w == words) => self.meeting.waiting.push((words.clone(), asked.seg)),
+                _ => {}
+            }
+        }
+        self.persist()?;
+        Ok(done)
+    }
+
+    /// The user is on notepad line `line` now (or on none).  Ticks that were
+    /// waiting for them to leave a line land; returns those.
+    pub fn set_editing_line(&mut self, line: Option<usize>) -> Result<Vec<Ticked>> {
+        self.editing_line = line;
+        if self.meeting.waiting.is_empty() { return Ok(vec![]) }
+        let (mut done, mut still) = (vec![], vec![]);
+        for (words, seg) in std::mem::take(&mut self.meeting.waiting) {
+            match self.try_tick(&words, seg) {
+                Some(Some(t)) => done.push(t),
+                Some(None) => still.push((words, seg)),
+                None => {}
+            }
+        }
+        self.meeting.waiting = still;
+        self.persist()?;
+        Ok(done)
     }
 
     /// Copy a vault note into the notepad (spec: LoadNote).  The file is read
@@ -505,6 +605,25 @@ fn rename_speaker_in_one(path: &Path, old: &str, new: &str, spoke: bool) -> Resu
     Ok(n)
 }
 
+/// Each segment's block id in the transcript file: `t-` and its time, with
+/// `-2`, `-3` for further lines in the same second.
+fn anchors(m: &Meeting) -> Vec<String> {
+    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+    m.segments.iter().map(|s| {
+        let base = format!("t-{}", clock(s.at).replace(':', ""));
+        let n = seen.entry(base.clone()).or_default();
+        *n += 1;
+        if *n == 1 { base } else { format!("{base}-{n}") }
+    }).collect()
+}
+
+/// The ticks still standing in the notes, by item: the segment each cites.
+fn standing_ticks(m: &Meeting) -> BTreeMap<String, usize> {
+    checklist::items(&m.notes).into_iter().filter(|i| i.done)
+        .filter_map(|i| m.ticks.get(&i.words).filter(|&&seg| seg < m.segments.len()).map(|&seg| (i.words, seg)))
+        .collect()
+}
+
 fn render(m: &Meeting, title: &str, stem: &str) -> String {
     let mut o = format!("# {title}\n\n{}", m.date);
     if m.elapsed > 0.0 { o.push_str(&format!(" · {} min", (m.elapsed / 60.0).ceil() as u32)) }
@@ -514,7 +633,12 @@ fn render(m: &Meeting, title: &str, stem: &str) -> String {
     if !people.is_empty() { o.push_str(&format!("\n\nPeople: {}", people.iter().map(|n| format!("[[{n}]]")).collect::<Vec<_>>().join(", "))) }
     if !m.segments.is_empty() { o.push_str(&format!("\n\nTranscript: [[{stem} transcript]]")) }
     o.push_str("\n\n## Notes\n\n");
-    o.push_str(if m.notes.trim().is_empty() { "_No notes typed._" } else { m.notes.trim_end() });
+    // A tick the checker made links to the line of the transcript it cites.
+    let ids = anchors(m);
+    let links = standing_ticks(m).into_iter()
+        .map(|(words, seg)| (words, format!("[[{stem} transcript#^{}|{}]]", ids[seg], clock(m.segments[seg].at)))).collect();
+    let notes = checklist::link_ticks(&m.notes, &links);
+    o.push_str(if notes.trim().is_empty() { "_No notes typed._" } else { notes.trim_end() });
     o.push('\n');
     // The summary is picked from the transcript itself, so it can only say what was said.
     let points = crate::summarize::key_points(m);
@@ -536,11 +660,14 @@ fn render_transcript(m: &Meeting, title: &str, stem: &str) -> String {
     // In a meeting held in more than one language, each line says which.
     let mut langs: Vec<&str> = m.segments.iter().map(|s| s.lang.as_str()).filter(|l| !l.is_empty()).collect();
     langs.sort_unstable(); langs.dedup();
-    for s in &m.segments {
+    let ids = anchors(m);
+    let cited: Vec<usize> = standing_ticks(m).into_values().collect();
+    for (i, s) in m.segments.iter().enumerate() {
+        let id = if cited.contains(&i) { format!(" ^{}", ids[i]) } else { String::new() };
         let lang = if langs.len() > 1 && !s.lang.is_empty() { format!(", {}", s.lang) } else { String::new() };
         // A line the user dropped stays in the record, struck out; the notes are never written from it.
         let (open, close) = if s.keep { ("", "") } else { ("~~", "~~") };
-        o.push_str(&format!("{open}**{}** ({}{lang}): {}{close}\n\n", s.speaker, clock(s.at), s.text))
+        o.push_str(&format!("{open}**{}** ({}{lang}): {}{close}{id}\n\n", s.speaker, clock(s.at), s.text))
     }
     o
 }
@@ -613,6 +740,138 @@ mod tests {
         let (d, v) = (t.path().join("data"), t.path().join("vault"));
         fs::create_dir_all(&v).unwrap();
         (t, d, v)
+    }
+
+    fn asked(s: &Store, seg: usize, items: &[&str]) -> crate::checker::Asked {
+        crate::checker::Asked { seg, turn: s.meeting.segments[seg].text.clone(), items: items.iter().map(|i| i.to_string()).collect() }
+    }
+    fn settled(which: &[usize]) -> crate::checker::Verdict { crate::checker::Verdict { settled: which.to_vec(), kind: None } }
+
+    #[test]
+    fn a_verdict_ticks_the_item_and_cites_the_turn() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Sync").unwrap();
+        s.set_notes("## Agenda\n- [ ] pricing\n- [ ] roadmap\n").unwrap();
+        assert_eq!(s.open_items(), ["pricing", "roadmap"]);
+        s.engine_event(seg(Channel::System, "", "Pricing stays as it is.")).unwrap();
+        let a = asked(&s, 0, &["pricing", "roadmap"]);
+        assert_eq!(s.checked(&a, &settled(&[0])).unwrap(), vec![Ticked { line: 1, text: "- [x] pricing ✓ 00:01".into() }]);
+        assert_eq!(s.meeting.notes, "## Agenda\n- [x] pricing ✓ 00:01\n- [ ] roadmap\n");
+        assert_eq!(s.open_items(), ["roadmap"]);
+        // Kept across a crash, like everything else in the meeting.
+        drop(s);
+        assert_eq!(Store::open(&d, &v).unwrap().meeting.ticks.get("pricing"), Some(&0));
+    }
+
+    #[test]
+    fn the_checker_never_touches_a_box_the_user_set_or_cleared() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Sync").unwrap();
+        s.set_notes("- [ ] pricing\n- [ ] roadmap\n").unwrap();
+        s.engine_event(seg(Channel::System, "", "Pricing is settled.")).unwrap();
+        s.checked(&asked(&s, 0, &["pricing"]), &settled(&[0])).unwrap();
+        // The user disagrees: unticks it and deletes the time.
+        s.set_notes("- [ ] pricing\n- [ ] roadmap\n").unwrap();
+        assert_eq!(s.open_items(), ["roadmap"]);
+        s.engine_event(seg(Channel::System, "", "Pricing, again.")).unwrap();
+        assert!(s.checked(&asked(&s, 1, &["pricing"]), &settled(&[0])).unwrap().is_empty());
+        // And one the user ticked by hand is theirs too.
+        s.set_notes("- [ ] pricing\n- [x] roadmap\n").unwrap();
+        s.set_notes("- [ ] pricing\n- [ ] roadmap\n").unwrap();
+        assert!(s.checked(&asked(&s, 1, &["roadmap"]), &settled(&[0])).unwrap().is_empty());
+        assert_eq!(s.meeting.notes, "- [ ] pricing\n- [ ] roadmap\n");
+    }
+
+    #[test]
+    fn a_tick_waits_while_the_cursor_is_on_its_line() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Sync").unwrap();
+        s.set_notes("- [ ] pricing\n- [ ] roadmap\n").unwrap();
+        s.set_editing_line(Some(0)).unwrap();
+        s.engine_event(seg(Channel::System, "", "Pricing is settled.")).unwrap();
+        assert!(s.checked(&asked(&s, 0, &["pricing"]), &settled(&[0])).unwrap().is_empty());
+        assert_eq!(s.meeting.notes, "- [ ] pricing\n- [ ] roadmap\n");
+        assert!(s.set_editing_line(Some(0)).unwrap().is_empty());
+        assert_eq!(s.set_editing_line(Some(1)).unwrap(), vec![Ticked { line: 0, text: "- [x] pricing ✓ 00:01".into() }]);
+        assert!(s.set_editing_line(None).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_typed_copy_from_before_a_tick_does_not_undo_it() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Sync").unwrap();
+        s.set_notes("- [ ] pricing\n").unwrap();
+        let seen = s.ticks_made();
+        s.engine_event(seg(Channel::System, "", "Pricing is settled.")).unwrap();
+        s.checked(&asked(&s, 0, &["pricing"]), &settled(&[0])).unwrap();
+        // The app typed on before it had shown the tick.
+        s.set_notes_seen("- [ ] pricing\nnext\n", seen).unwrap();
+        assert_eq!(s.meeting.notes, "- [x] pricing ✓ 00:01\nnext\n");
+        // Once it has seen the tick, unticking is the user's.
+        s.set_notes_seen("- [ ] pricing\nnext\n", s.ticks_made()).unwrap();
+        assert_eq!(s.meeting.notes, "- [ ] pricing\nnext\n");
+        assert!(s.open_items().is_empty());
+    }
+
+    #[test]
+    fn a_verdict_sets_the_turns_kind() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Sync").unwrap();
+        s.engine_event(seg(Channel::System, "", "Hmm, right.")).unwrap();
+        assert_eq!(s.meeting.segments[0].kind, Kind::Other);
+        let verdict = crate::checker::Verdict { settled: vec![], kind: Some(Kind::Decision) };
+        s.checked(&asked(&s, 0, &[]), &verdict).unwrap();
+        assert_eq!(s.meeting.segments[0].kind, Kind::Decision);
+    }
+
+    #[test]
+    fn a_late_verdict_is_ignored() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("One").unwrap();
+        s.set_notes("- [ ] pricing\n").unwrap();
+        s.engine_event(seg(Channel::System, "", "Pricing is settled.")).unwrap();
+        let late = asked(&s, 0, &["pricing"]);
+        s.stop().unwrap();
+        s.save().unwrap();
+        assert!(s.checked(&late, &settled(&[0])).unwrap().is_empty());
+        s.start("Two").unwrap();
+        s.set_notes("- [ ] pricing\n").unwrap();
+        s.engine_event(seg(Channel::System, "", "Something else.")).unwrap();
+        assert!(s.checked(&late, &settled(&[0])).unwrap().is_empty());
+        assert!(s.checked(&asked(&s, 0, &["pricing"]), &settled(&[3])).unwrap().is_empty());
+        assert_eq!(s.meeting.notes, "- [ ] pricing\n");
+    }
+
+    #[test]
+    fn saving_links_each_tick_to_its_line_in_the_transcript() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Sync").unwrap();
+        s.set_notes("- [ ] pricing\n- [ ] roadmap\n- [ ] hiring\n").unwrap();
+        for said in ["Pricing is settled.", "Roadmap too.", "And hiring."] { s.engine_event(seg(Channel::System, "", said)).unwrap() }
+        s.checked(&asked(&s, 0, &["pricing"]), &settled(&[0])).unwrap();
+        s.checked(&asked(&s, 1, &["roadmap"]), &settled(&[0])).unwrap();
+        // The user edits a ticked line's words: the tick stays, without a link.
+        s.checked(&asked(&s, 2, &["hiring"]), &settled(&[0])).unwrap();
+        let typed = s.meeting.notes.replace("hiring ✓", "hiring now ✓");
+        s.set_notes(&typed).unwrap();
+        s.stop().unwrap();
+        let p = s.save().unwrap();
+        let stem = p.file_stem().unwrap().to_str().unwrap().to_string();
+        let note = fs::read_to_string(&p).unwrap();
+        assert!(note.contains(&format!("- [x] pricing ✓ [[{stem} transcript#^t-0001|00:01]]")), "{note}");
+        assert!(note.contains(&format!("- [x] roadmap ✓ [[{stem} transcript#^t-0001-2|00:01]]")), "{note}");
+        assert!(note.contains("- [x] hiring now ✓ 00:01\n"), "{note}");
+        let said = fs::read_to_string(transcript_path(&p)).unwrap();
+        assert!(said.contains("Pricing is settled. ^t-0001\n"), "{said}");
+        assert!(said.contains("Roadmap too. ^t-0001-2\n"), "{said}");
+        assert!(said.contains("And hiring.\n"), "{said}");
     }
 
     #[test]
