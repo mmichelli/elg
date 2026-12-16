@@ -4,7 +4,7 @@ pkgver=0.1.0
 pkgrel=1
 pkgdesc="Local meeting notes with who-said-what transcript and Obsidian lookup"
 arch=('x86_64')
-url="https://github.com/mmichelli/note-taker"
+url="https://github.com/mmichelli/elg"
 license=('MIT')
 depends=('gtk4' 'libadwaita' 'alsa-lib' 'libpulse' 'curl' 'bzip2')
 makedepends=('rust' 'git' 'clang' 'cmake')
@@ -12,13 +12,13 @@ source=("git+$url.git")
 sha256sums=('SKIP')
 
 build() {
-  cd note-taker
+  cd elg
   cargo build --release --locked -p elg -p elg-engine -p elg-mcp
   scripts/build-writer.sh --locked
 }
 
 package() {
-  cd note-taker
+  cd elg
   install -Dm755 target/release/elg "$pkgdir/usr/lib/elg/elg"
   install -Dm755 target/release/elg-engine "$pkgdir/usr/lib/elg/elg-engine"
   install -Dm755 target/release/elg-writer "$pkgdir/usr/lib/elg/elg-writer"

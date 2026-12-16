@@ -1,7 +1,6 @@
 # Elg for developers
 
-How Elg is built, how to build it, and how its promises are checked. (The
-repository keeps its old name, `note-taker`.)
+How Elg is built, how to build it, and how its promises are checked.
 
 ## Building the Linux app
 
