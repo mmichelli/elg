@@ -9,10 +9,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - run: cargo build --release -p elg-service -p elg-engine -p elg-engine-demo -p elg-mcp
+      - run: cargo build --release -p elg-service -p elg-engine -p elg-engine-demo -p elg-mcp -p elg-checker
       - run: bash scripts/build-writer.sh
       - run: dotnet publish apps/windows/Elg.csproj -c Release -p:Platform=x64 -o out
-      - run: copy target\release\elg-service.exe out\ && copy target\release\elg-engine-demo.exe out\ && copy target\release\elg-engine.exe out\ && copy target\release\elg-writer.exe out\ && copy target\release\elg-mcp.exe out\ && copy target\release\*.dll out\ && copy scripts\get-models.ps1 out\
+      - run: copy target\release\elg-service.exe out\ && copy target\release\elg-engine-demo.exe out\ && copy target\release\elg-engine.exe out\ && copy target\release\elg-writer.exe out\ && copy target\release\elg-mcp.exe out\ && copy target\release\elg-checker.exe out\ && copy target\release\*.dll out\ && copy scripts\get-models.ps1 out\
         shell: cmd
       - uses: actions/setup-java@v4
         with:

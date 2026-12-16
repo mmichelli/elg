@@ -13,7 +13,7 @@ sha256sums=('SKIP')
 
 build() {
   cd elg
-  cargo build --release --locked -p elg -p elg-engine -p elg-mcp
+  cargo build --release --locked -p elg -p elg-engine -p elg-mcp -p elg-checker
   scripts/build-writer.sh --locked
 }
 
@@ -22,6 +22,7 @@ package() {
   install -Dm755 target/release/elg "$pkgdir/usr/lib/elg/elg"
   install -Dm755 target/release/elg-engine "$pkgdir/usr/lib/elg/elg-engine"
   install -Dm755 target/release/elg-writer "$pkgdir/usr/lib/elg/elg-writer"
+  install -Dm755 target/release/elg-checker "$pkgdir/usr/lib/elg/elg-checker"
   install -Dm755 target/release/elg-mcp "$pkgdir/usr/bin/elg-mcp"
   install -Dm755 -t "$pkgdir/usr/lib/elg" target/release/*.so
   install -Dm755 scripts/get-models.sh "$pkgdir/usr/lib/elg/get-models.sh"

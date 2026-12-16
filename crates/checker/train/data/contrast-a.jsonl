@@ -1,0 +1,500 @@
+{"turn": "ok we're shutting down the second staging environment at the end of the month, that saves us about four thousand a month.", "item": "staging environment costs", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "I'll shut down the second staging environment on Friday, I've already told the QA folks", "item": "staging environment costs", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "um we could shut down the second staging environment, it'd save about four thousand a month, but let's see what the QA folks say.", "item": "staging environment costs", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the second staging environment costs us about four thousand a month and honestly nobody's touched it since august", "item": "staging environment costs", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "staging costs, let's park that until Henrik is back from paternity leave", "item": "staging environment costs", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "january on-call is Priya, she's confirmed it, I already put her in the rota", "item": "Who owns the on-call rotation in January?", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "I'll take the on-call rotation in January, just put me down", "item": "Who owns the on-call rotation in January?", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "I think Priya could maybe take January on-call but I haven't asked her yet", "item": "Who owns the on-call rotation in January?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "january on call um we haven't figured that out, let's sort it at the next standup", "item": "Who owns the on-call rotation in January?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we need someone on call in January and it's three weeks with the holidays so it's a lot", "item": "Who owns the on-call rotation in January?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we're renewing Salesforce for one more year, same seat count, Martin signs it on Friday.", "item": "renew Salesforce contract", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "we'll probably renew Salesforce for one more year, same seat count, but I want to see the HubSpot quote first.", "item": "renew Salesforce contract", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "salesforce renews on the first of february and we're at forty two seats right now", "item": "renew Salesforce contract", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "renewing Salesforce is cheaper short term, moving to HubSpot is cheaper long term, so yeah, tough one", "item": "renew Salesforce contract", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll quarantine the flaky integration tests today and open a ticket for each one.", "item": "flaky integration tests", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "the flaky integration tests are fixed, it was the shared database fixture, we've had twenty green runs in a row", "item": "flaky integration tests", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "we've um fixed six of the eleven flaky integration tests so far", "item": "flaky integration tests", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "someone really needs to own the flaky integration tests, they're blocking merges like twice a day", "item": "flaky integration tests", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "flaky tests, can we come back to that next sprint, we're out of time", "item": "flaky integration tests", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "right so Q1 target is four hundred k per rep, no exceptions, Sofie sends the sheet out tomorrow", "item": "Q1 sales targets per rep", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "Q1 targets are set and sent out, four hundred k per rep, everyone's got the sheet", "item": "Q1 sales targets per rep", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "I'm leaning toward four hundred k per rep for Q1 but let's see what the pipeline looks like in January", "item": "Q1 sales targets per rep", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Q1 targets, um, last year it was three fifty per rep and about half of them hit it", "item": "Q1 sales targets per rep", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we can do four hundred flat per rep or tier it by territory, flat is simpler, tiered is fairer", "item": "Q1 sales targets per rep", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Sofie's still waiting on the pipeline numbers from finance before she can set the Q1 targets", "item": "Q1 sales targets per rep", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "no, we're dropping the Thursday all-hands, we'll do a written update instead starting in January.", "item": "Should we keep the Thursday all-hands?", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "honestly I'm not sure we should keep the Thursday all-hands, but let's ask the team first", "item": "Should we keep the Thursday all-hands?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "thursday all hands attendance has been like forty percent the last month", "item": "Should we keep the Thursday all-hands?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "let's skip the all-hands question today, Anna's not here and it's her meeting", "item": "Should we keep the Thursday all-hands?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the new parental leave policy is approved, full pay top-up for the whole period, HR publishes it on Monday.", "item": "parental leave policy update", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "we should probably top up pay for the whole parental leave period, but I want to check the cost with finance first.", "item": "parental leave policy update", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the parental leave policy update is with the union rep, we're still waiting on their comments", "item": "parental leave policy update", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the current parental leave policy is from 2019 and three people have asked about it this month", "item": "parental leave policy update", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "ok coffee machine, we're replacing it with two Moccamasters, I'll put the order in today", "item": "replace the office coffee machine", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "the Moccamasters are cheap but slow, the espresso machine is fast but it's like twelve thousand", "item": "replace the office coffee machine", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the coffee machine broke again yesterday, that's the second time this month", "item": "replace the office coffee machine", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "someone should really replace that coffee machine", "item": "replace the office coffee machine", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I haven't had a chance to get quotes on a new coffee machine yet", "item": "replace the office coffee machine", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll call Nordvik tomorrow morning and tell them we're pausing deliveries until the October invoice is paid.", "item": "late invoices from Nordvik Logistikk", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "we're pausing deliveries to Nordvik until the October invoice is paid, Erik agreed, that's it", "item": "late invoices from Nordvik Logistikk", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "someone needs to call Nordvik about the late invoices this week", "item": "late invoices from Nordvik Logistikk", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Nordvik is now sixty days late on October and they haven't answered two reminders", "item": "late invoices from Nordvik Logistikk", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we could pause deliveries to Nordvik or send it to collections, pausing is softer but collections is faster", "item": "late invoices from Nordvik Logistikk", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the password reset bug is fixed and deployed, it went out with this morning's release", "item": "fix the password reset bug", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "I'm picking up the password reset bug right after this meeting", "item": "fix the password reset bug", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "the password reset bug, we've reproduced it but we don't know the cause yet", "item": "fix the password reset bug", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "not yet on the password reset bug sorry, I was stuck on the release all week", "item": "fix the password reset bug", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "support got like thirty tickets about the password reset bug since monday", "item": "fix the password reset bug", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the February board meeting is on the twelfth at ten o'clock, Ingrid sends the invite today.", "item": "board meeting date in February", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "the twelfth of February might work for the board meeting but let's check with the chair first", "item": "board meeting date in February", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "february board meeting, we'll come back to the date once we know when the auditors are done", "item": "board meeting date in February", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the board usually meets on the second Thursday but two members are away that week", "item": "board meeting date in February", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we're going ahead with Lund and Haugen as the final two for CFO, the search firm books interviews in January.", "item": "CFO candidate shortlist", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "I'll call Lund and Haugen this week and tell them they're the final two for CFO", "item": "CFO candidate shortlist", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "I'd lean towards Lund and Haugen as the final two for CFO, but let's hear what the nominations committee thinks.", "item": "CFO candidate shortlist", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the search firm sent seven CFO profiles and three of them are really strong", "item": "CFO candidate shortlist", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "CFO shortlist, the committee hasn't had a chance to review it yet", "item": "CFO candidate shortlist", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Lund has more industry experience, Haugen is stronger on financing, and they're both expensive", "item": "CFO candidate shortlist", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the board proposes no dividend this year, we keep the cash for the expansion, that's what goes to the AGM.", "item": "dividend proposal for the AGM", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "I think we should probably propose no dividend this year but let's see the final numbers in February.", "item": "dividend proposal for the AGM", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "last year we paid out two kroner per share and um the cash position is weaker now", "item": "dividend proposal for the AGM", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "dividend proposal, let's take that after the auditors have signed off", "item": "dividend proposal for the AGM", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we're repainting the stairwells in May, the board voted for the Malermester Berg quote.", "item": "repaint the stairwells", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "I'll call Malermester Berg tomorrow and accept the quote for the stairwells", "item": "repaint the stairwells", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "the Malermester Berg quote looks good for repainting the stairwells but let's get one more quote", "item": "repaint the stairwells", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "repainting the stairwells, we'll come back to that at the spring meeting", "item": "repaint the stairwells", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Berg is cheaper but can only start in August, the other firm can start in May but costs thirty percent more", "item": "repaint the stairwells", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "yes residents can install EV chargers in the garage, but it has to go through the shared load balancing system, that's what we landed on", "item": "Can residents install EV chargers in the garage?", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "I'll write up the rules for EV chargers and send them to all residents before Christmas.", "item": "Can residents install EV chargers in the garage?", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "probably yes on EV chargers in the garage but we need to check the capacity of the main fuse first", "item": "Can residents install EV chargers in the garage?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "four residents have asked about EV chargers in the garage since September", "item": "Can residents install EV chargers in the garage?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the electrician is still working out whether the garage can even handle EV chargers", "item": "Can residents install EV chargers in the garage?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we're clearing out the basement storage room and turning it into bike storage, cleanup day is March fourth", "item": "bike storage in the basement", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "we could turn the basement storage room into bike storage but um some people still have stuff in there", "item": "bike storage in the basement", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "someone needs to deal with the bikes in the basement, there's like sixty of them and half are abandoned", "item": "bike storage in the basement", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "bike storage, let's skip that tonight, it's already nine", "item": "bike storage in the basement", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Thomas is the new coach for the under-12 team from January, he said yes yesterday.", "item": "new coach for the under-12 team", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "Thomas might be a good coach for the under-12 team, I'll ask around about him", "item": "new coach for the under-12 team", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we need a new coach for the under-twelve team by January or the team basically folds", "item": "new coach for the under-12 team", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "under-twelve coach, we're still waiting to hear back from Thomas", "item": "new coach for the under-12 team", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Thomas has the coaching license, Maria knows the kids better, so", "item": "new coach for the under-12 team", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Sparebank is the kit sponsor next season, three years, the contract's signed", "item": "kit sponsor for next season", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "Sparebank signed the kit sponsor contract this morning so that's done", "item": "kit sponsor for next season", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "Sparebank is interested in being kit sponsor next season but they want to see our numbers first", "item": "kit sponsor for next season", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Sparebank offers more money, the sports shop offers free kit, both are fine really", "item": "kit sponsor for next season", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "kit sponsor, we'll come back to it when Ole is back from the cup trip", "item": "kit sponsor for next season", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "winter training stays on Tuesdays and Thursdays at the indoor hall, six to seven thirty, I've booked it already", "item": "hall time for winter training", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "we've got the indoor hall on Tuesdays so far, still waiting on Thursdays from the municipality", "item": "hall time for winter training", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "winter training um we're competing with the handball club for the same hall slots", "item": "hall time for winter training", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I think Tuesdays and Thursdays would work for winter training but let's ask the parents", "item": "hall time for winter training", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll fill the remaining Christmas shifts at the food bank, I've got a list of people to call.", "item": "food bank Christmas shifts", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "all the Christmas shifts at the food bank are filled now, the last one came in this morning", "item": "food bank Christmas shifts", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "we have twelve of twenty Christmas shifts at the food bank filled so far", "item": "food bank Christmas shifts", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "someone needs to fill the remaining Christmas shifts at the food bank this week", "item": "food bank Christmas shifts", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "food bank shifts are always hard at Christmas, last year we had to close for two days", "item": "food bank Christmas shifts", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Grete represents us at the municipal hearing, she knows the case best and she's said yes", "item": "Who represents us at the municipal hearing?", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "Grete could maybe represent us at the municipal hearing, let's see if she has time", "item": "Who represents us at the municipal hearing?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the municipal hearing is on the ninth and we get five minutes to speak", "item": "Who represents us at the municipal hearing?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "municipal hearing rep, let's decide that next week", "item": "Who represents us at the municipal hearing?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we're going with the Gjensidige volunteer insurance policy, it covers all events, Per signs today.", "item": "volunteer insurance", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "Gjensidige covers all events but costs more, Frende only covers the big events", "item": "volunteer insurance", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we don't have volunteer insurance right now and the bazaar is in three weeks", "item": "volunteer insurance", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Per hasn't had a chance to look at volunteer insurance yet", "item": "volunteer insurance", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we should probably go with the Gjensidige volunteer insurance, but let's see what the treasurer says", "item": "volunteer insurance", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "dark mode for the dashboard is out of scope this quarter, we're not doing it.", "item": "dark mode for the dashboard", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "dark mode for the dashboard shipped yesterday, it's behind a toggle in settings", "item": "dark mode for the dashboard", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "dark mode for the dashboard is probably a quarter's work, it's going to be a lot of design work", "item": "dark mode for the dashboard", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we could probably fit dark mode for the dashboard in, but let's see how the roadmap looks after planning", "item": "dark mode for the dashboard", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "dark mode is the most upvoted request on the feedback board, like two hundred votes", "item": "dark mode for the dashboard", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we're shipping SSO with Okta and Azure AD only, no generic SAML for now, and Lars owns it", "item": "SSO for customers", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "SSO is done, Okta and Azure AD are both live and the three deals have been told", "item": "SSO for customers", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "Okta and Azure AD only would be faster, generic SAML covers everyone but takes twice as long", "item": "SSO for customers", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "SSO, we've built the Okta part so far, Azure AD is about halfway there", "item": "SSO for customers", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "three deals in the pipeline are waiting on SSO", "item": "SSO for customers", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "API v1 gets switched off on the thirtieth of June, we announce it in January.", "item": "deprecate API v1", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "I'll send the API v1 deprecation notice to all integration partners on Monday", "item": "deprecate API v1", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "we should probably switch off API v1 in June but let's see how many partners are still on it", "item": "deprecate API v1", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "about fifteen percent of API traffic is still on v1", "item": "deprecate API v1", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "API v1, let's not do that today, Jonas isn't here and he knows which partners are still on it", "item": "deprecate API v1", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "yes the export feature is GDPR compliant, the DPO signed it off last week", "item": "Is the export feature GDPR compliant?", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "I think the export feature is probably GDPR compliant but I haven't checked with the DPO", "item": "Is the export feature GDPR compliant?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the DPO is still reviewing the export feature, no answer yet", "item": "Is the export feature GDPR compliant?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "someone needs to ask the DPO about the export feature before we ship it", "item": "Is the export feature GDPR compliant?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the export feature includes email addresses and phone numbers, so um", "item": "Is the export feature GDPR compliant?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "from now on every PR gets a first review within one working day, that's the rule.", "item": "code review turnaround time", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "I'll set up a Slack reminder for PRs older than a day, I'll do it today", "item": "code review turnaround time", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "um a one working day rule for code review would be nice but let's see if people can actually keep it", "item": "code review turnaround time", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "average code review turnaround is three point two days right now", "item": "code review turnaround time", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we need to do something about code review turnaround, PRs are just sitting there", "item": "code review turnaround time", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the Postgres 16 upgrade is done on all clusters, finished last night, no issues", "item": "upgrade Postgres to 16", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "I'll do the Postgres 16 upgrade on the staging cluster this Thursday and production next week.", "item": "upgrade Postgres to 16", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "we're two of five clusters through the Postgres 16 upgrade", "item": "upgrade Postgres to 16", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the Postgres 16 upgrade is going to be a lot of work because of the extensions", "item": "upgrade Postgres to 16", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "postgres sixteen, haven't started, sorry", "item": "upgrade Postgres to 16", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll write the postmortem for the outage on the third and have it ready by Friday", "item": "postmortem for the outage on the 3rd", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "someone has to write the postmortem for the outage on the third", "item": "postmortem for the outage on the 3rd", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the outage on the third lasted forty minutes and hit about a thousand users", "item": "postmortem for the outage on the 3rd", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "postmortem, can we do it next week, half the team is still exhausted", "item": "postmortem for the outage on the 3rd", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the spring offsite is in Bergen, second week of April, two nights, Camilla books the hotel.", "item": "team offsite in spring", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "Bergen in April could be nice for the offsite but let's see what the budget looks like", "item": "team offsite in spring", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Bergen is cheaper, Lofoten is more memorable, it's a bit of a toss up", "item": "team offsite in spring", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "spring offsite, let's take it after Christmas", "item": "team offsite in spring", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "salary review happens in March this year, not January, we'll tell people tomorrow.", "item": "salary review timing", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "I lean towards moving the salary review to March but I need to check with the unions", "item": "salary review timing", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "salary review is normally in January and people are already asking about it", "item": "salary review timing", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "salary review timing, um, let's skip that today, Hilde's not here", "item": "salary review timing", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "March gives us the final numbers, January is what people expect, so I don't know", "item": "salary review timing", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we're keeping the current performance review template, we're just dropping the rating scale", "item": "performance review template", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "the new performance review template is done, it's in the HR folder and managers have been told", "item": "performance review template", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "the new performance review template is maybe seventy percent done", "item": "performance review template", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "managers hate the current performance review template, we hear it in every one on one", "item": "performance review template", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we could drop the rating scale or keep it with fewer levels, not sure", "item": "performance review template", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "yes, Mats gets the team lead role from February, he's accepted it", "item": "Should Mats get the team lead role?", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "I think Mats would probably make a good team lead but let's talk to the team first", "item": "Should Mats get the team lead role?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Mats has been acting team lead since October and it's gone fine", "item": "Should Mats get the team lead role?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "team lead role for Mats, we'll come back to it when Sara is back", "item": "Should Mats get the team lead role?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "no four-day week pilot this year, we've decided against it.", "item": "four-day week pilot", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "I'm kind of for a four-day week pilot but um let's see what the client teams say", "item": "four-day week pilot", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "a four-day week pilot would be good for retention but hard on the support rota", "item": "four-day week pilot", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "two other companies in our building ran a four-day week pilot this year", "item": "four-day week pilot", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we're writing off the Kvist receivable, all two hundred thousand, booked in December.", "item": "write-off of the Kvist receivable", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "we should probably write off the Kvist receivable, it's two hundred thousand, but let's wait for the debt collector's report", "item": "write-off of the Kvist receivable", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the Kvist receivable is two hundred thousand and it's been open for nine months", "item": "write-off of the Kvist receivable", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Kvist, we'll take that at the year-end close meeting", "item": "write-off of the Kvist receivable", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "writing it off cleans up the books, keeping it open keeps the pressure on Kvist, you know", "item": "write-off of the Kvist receivable", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we're moving our main account to DNB from the first of March, Tone starts the paperwork", "item": "switch main bank account to DNB", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "DNB has better FX rates, Nordea has the better accounting integration, I don't know", "item": "switch main bank account to DNB", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we pay fees to both DNB and Nordea and barely use the Nordea account", "item": "switch main bank account to DNB", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "still waiting on the final DNB offer before we can say anything", "item": "switch main bank account to DNB", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "client dinners are capped at eight hundred kroner per person including wine, that's the new rule.", "item": "expense policy for client dinners", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "maybe a cap of eight hundred kroner per person for client dinners, but let's see what sales says", "item": "expense policy for client dinners", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "client dinner expenses went up forty percent this year", "item": "expense policy for client dinners", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "someone needs to write an actual expense policy for client dinners", "item": "expense policy for client dinners", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "November is closed, books are locked and the reports went out this morning", "item": "close the books for November", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "I'll close November by Wednesday, I just need the last two supplier invoices", "item": "close the books for November", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "we're halfway through closing November, still missing the bank reconciliation", "item": "close the books for November", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "november close, haven't had a chance yet, the audit took the whole week", "item": "close the books for November", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "November close is always late because of the Black Friday volume", "item": "close the books for November", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we're going with the three-column version of the pricing page, it goes live after the holidays.", "item": "pricing page redesign", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "three-column looks cleaner, the comparison table converts better in the test, so, hm", "item": "pricing page redesign", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "pricing page redesign, design has done the mobile version so far", "item": "pricing page redesign", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'd probably go with the three-column version of the pricing page but let's wait for the A/B results", "item": "pricing page redesign", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the pricing page hasn't been touched since 2022", "item": "pricing page redesign", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we're not responding to the Telenor RFP, it's not a fit for us.", "item": "respond to the Telenor RFP", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "I'll put together the Telenor RFP response, I'll have a draft by Thursday", "item": "respond to the Telenor RFP", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "we should probably respond to the Telenor RFP but um it's going to be a lot of work", "item": "respond to the Telenor RFP", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the Telenor RFP is due on the tenth of January and it's eighty pages", "item": "respond to the Telenor RFP", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Telenor RFP, let's take it on Monday when Kristian is here", "item": "respond to the Telenor RFP", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "renewals pay half commission from next year, that's final", "item": "commission on renewals", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "I'm leaning towards half commission on renewals, but let's see what the reps say before we lock it", "item": "commission on renewals", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "today renewals pay full commission and that's about a third of the commission budget", "item": "commission on renewals", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "half commission on renewals saves money, full commission keeps the reps happy", "item": "commission on renewals", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll set up a separate demo environment for sales by the end of next week.", "item": "demo environment for the sales team", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "sales needs a separate demo environment, someone has to build it", "item": "demo environment for the sales team", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the sales team is using production for demos right now which um isn't great", "item": "demo environment for the sales team", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "demo environment, still waiting for ops to give us a server", "item": "demo environment for the sales team", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "our answer to Visma is no, we're not doing the partnership, Elin tells them tomorrow", "item": "What is our answer to Visma on the partnership?", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "I'm not sure what our answer to Visma is, I'd maybe lean towards no", "item": "What is our answer to Visma on the partnership?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Visma wants an answer on the partnership before the end of the year", "item": "What is our answer to Visma on the partnership?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Visma partnership, we'll come back to it in January", "item": "What is our answer to Visma on the partnership?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we're cutting Datadog log retention to seven days and dropping debug logs in production, Ahmed does it this week.", "item": "logging costs in Datadog", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "cutting log retention to seven days would help but let's see what the security team needs", "item": "logging costs in Datadog", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Datadog was a hundred and ten thousand last month, mostly logs", "item": "logging costs in Datadog", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we can cut retention or sample the logs, cutting is easier, sampling keeps more history", "item": "logging costs in Datadog", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Datadog costs, yeah, someone should really look at that", "item": "logging costs in Datadog", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll go through the accessibility audit findings and create tickets for all the critical ones today", "item": "accessibility audit findings", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "all the critical accessibility findings are fixed now, the rest are in the backlog", "item": "accessibility audit findings", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "we've fixed eight of the twenty critical accessibility findings so far", "item": "accessibility audit findings", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the accessibility audit found twenty critical issues, mostly contrast and keyboard navigation", "item": "accessibility audit findings", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "accessibility, not yet, we haven't even read the full report", "item": "accessibility audit findings", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "from January the mobile app ships every two weeks, on Tuesdays.", "item": "mobile app release cadence", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "every two weeks would probably work for the mobile app but let's see how review times are on the App Store", "item": "mobile app release cadence", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we ship the mobile app roughly every five weeks right now, there's no fixed cadence", "item": "mobile app release cadence", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "mobile release cadence, let's park that till Rune is back", "item": "mobile app release cadence", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the tech lead on the team approves feature flags in production, nobody else, we agreed on that", "item": "Who approves feature flags in production?", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "probably the tech lead should approve feature flags in production but I don't know", "item": "Who approves feature flags in production?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "right now anyone can flip a feature flag in production, which is how we got the outage", "item": "Who approves feature flags in production?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we need someone to own feature flag approvals", "item": "Who approves feature flags in production?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we're doing the volunteer recognition evening on the twenty fifth of January at the community hall", "item": "volunteer recognition evening", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "I'll book the community hall for the volunteer recognition evening tomorrow.", "item": "volunteer recognition evening", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "the community hall might be nice for the volunteer recognition evening but let's check the price", "item": "volunteer recognition evening", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we haven't had a volunteer recognition evening since before the pandemic", "item": "volunteer recognition evening", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "volunteer evening, we'll come back to it after Christmas", "item": "volunteer recognition evening", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "membership fee goes up to fifteen hundred next year, the annual meeting approved it.", "item": "membership fee for next year", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "I think fifteen hundred is probably right for next year's membership fee but let's see the budget first", "item": "membership fee for next year", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "membership fee, it's been twelve hundred for four years now", "item": "membership fee for next year", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "fifteen hundred covers the hall rent, twelve hundred keeps more kids in, so", "item": "membership fee for next year", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "membership fee, let's leave it to the annual meeting", "item": "membership fee for next year", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we're selling the old minibus and leasing a new one, Kjell signs the lease next week.", "item": "replace the club's minibus", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "leasing is cheaper per month, buying is cheaper over five years, I really don't know", "item": "replace the club's minibus", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the minibus failed the EU inspection and the repair is thirty thousand", "item": "replace the club's minibus", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "someone needs to sort out the minibus before the away games in February", "item": "replace the club's minibus", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "sublets require a deposit of three months' rent, that's going in the new house rules", "item": "deposit rules for sublets", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "three months' deposit for sublets seems reasonable but let's ask the co-op association first", "item": "deposit rules for sublets", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we've had four sublets this year and one of them left without paying", "item": "deposit rules for sublets", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "sublet deposits, let's leave that for the general meeting", "item": "deposit rules for sublets", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we're keeping Brøyting AS for snow clearing this winter at the same price as last year", "item": "snow clearing contract", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "Brøyting AS is reliable but expensive, the new guys are cheap but nobody knows them", "item": "snow clearing contract", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the snow clearing contract ran out in November and we don't have a new one", "item": "snow clearing contract", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "snow clearing, still waiting on the second quote", "item": "snow clearing contract", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we should probably just keep Brøyting AS, but let's see the other quote first", "item": "snow clearing contract", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll run churn interviews with ten SMB customers in January and report back.", "item": "SMB churn", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "we're giving every new SMB customer an onboarding call in the first week, that's the fix we're going with", "item": "SMB churn", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "someone should talk to the SMB customers who churned", "item": "SMB churn", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "SMB churn was six percent last quarter, up from four", "item": "SMB churn", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "SMB churn, um, it's going to be a lot of work to figure out what's going on", "item": "SMB churn", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the AWS root credentials are rotated, I did it yesterday, the new ones are in the vault", "item": "rotate the AWS root credentials", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "I'll rotate the AWS root credentials today after lunch", "item": "rotate the AWS root credentials", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "we need to rotate the AWS root credentials, it's been over a year", "item": "rotate the AWS root credentials", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "haven't had a chance to rotate the AWS root credentials yet", "item": "rotate the AWS root credentials", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "rotating the AWS root credentials, can we do it after the freeze", "item": "rotate the AWS root credentials", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we're taking two summer interns, one in backend and one in design.", "item": "summer interns", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "two summer interns would probably be good, but let's see if we have mentors", "item": "summer interns", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we got forty applications for summer interns last year and only took one", "item": "summer interns", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "summer interns, let's decide in January", "item": "summer interns", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we use Linear for the roadmap, we're dropping Productboard at renewal", "item": "Which tool do we use for the roadmap?", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "Linear is cheaper, Productboard has better customer insights, I don't know", "item": "Which tool do we use for the roadmap?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we pay for both Linear and Productboard and barely use the roadmap view in either", "item": "Which tool do we use for the roadmap?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "roadmap tool, I'm leaning towards Linear but let's see what product thinks", "item": "Which tool do we use for the roadmap?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the tournament budget is eighty thousand, approved, and Siri manages it.", "item": "budget for the annual tournament", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "eighty thousand would probably cover the tournament but let's see if the sponsors come through", "item": "budget for the annual tournament", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "last year's tournament cost ninety two thousand and we lost money on it", "item": "budget for the annual tournament", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "tournament budget, we'll come back to it in February", "item": "budget for the annual tournament", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we've got about half the tournament budget covered by sponsors so far", "item": "budget for the annual tournament", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we're ending the contract with the cleaning company at the end of January", "item": "contract with the cleaning company", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "ending the cleaning contract might make sense but let's talk to the landlord first", "item": "contract with the cleaning company", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the cleaning company missed three Fridays in a row", "item": "contract with the cleaning company", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "cleaning contract, haven't looked at it yet", "item": "contract with the cleaning company", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll write a reply to the Glassdoor review and show it to Hanne before I post it", "item": "respond to the negative Glassdoor review", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "we're not responding to the Glassdoor review, we'll let it be", "item": "respond to the negative Glassdoor review", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "we should probably respond to the Glassdoor review but let's see if more come in", "item": "respond to the negative Glassdoor review", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the Glassdoor review has been up for two weeks and candidates have mentioned it", "item": "respond to the negative Glassdoor review", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "someone needs to reply to that Glassdoor review", "item": "respond to the negative Glassdoor review", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "call recordings are deleted after ninety days unless the customer opts in to keep them longer.", "item": "retention policy for call recordings", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "ninety days is probably right for call recordings but let's see what the big customers want", "item": "retention policy for call recordings", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we keep call recordings forever right now and it's half our storage bill", "item": "retention policy for call recordings", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "data retention, let's take it with the security review next month", "item": "retention policy for call recordings", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "no, we're not renewing the Kafka support contract, we'll handle it ourselves", "item": "Do we renew the Kafka support contract?", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "probably not, but let's see how many incidents we had this year before we say no", "item": "Do we renew the Kafka support contract?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the Kafka support contract costs three hundred thousand a year and we've opened two tickets", "item": "Do we renew the Kafka support contract?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Kafka support, still waiting on the renewal offer", "item": "Do we renew the Kafka support contract?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Kafka support, let's take it next week", "item": "Do we renew the Kafka support contract?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll schedule the QBR with Elkjøp Nordic for the second week of January and send them the deck beforehand", "item": "quarterly business review with Elkjøp Nordic", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "someone needs to set up the QBR with Elkjøp Nordic", "item": "quarterly business review with Elkjøp Nordic", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Elkjøp Nordic's usage dropped twenty percent last quarter", "item": "quarterly business review with Elkjøp Nordic", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "QBR with Elkjøp, I haven't had a chance to reach out yet", "item": "quarterly business review with Elkjøp Nordic", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "support moves to the shared inbox in Front from Monday, no more personal inboxes for customer email", "item": "shared support inbox", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "we should probably move support to a shared inbox, but let's see what Front costs", "item": "shared support inbox", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "customers email five different people for support right now and stuff gets lost", "item": "shared support inbox", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "shared inbox, let's skip that today, Mona's not here", "item": "shared support inbox", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "free users get sixty requests a minute, that's the limit, it goes in with the next release", "item": "API rate limits for free users", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "sixty a minute is probably fine for free users but let's look at the logs first", "item": "API rate limits for free users", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "one free user hit us with two million requests yesterday", "item": "API rate limits for free users", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "rate limits, someone needs to own that before it takes us down", "item": "API rate limits for free users", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "rate limits, let's come back to it after the release", "item": "API rate limits for free users", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Bente is the new treasurer for the residents' association, it was voted tonight", "item": "treasurer for the residents' association", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "I'll take the treasurer role for the residents' association, I've done it before", "item": "treasurer for the residents' association", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "Bente might be willing to be treasurer but she hasn't said yes", "item": "treasurer for the residents' association", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the treasurer role has been empty since Arne moved out in September", "item": "treasurer for the residents' association", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "treasurer, we'll come back to it at the general meeting", "item": "treasurer for the residents' association", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "styrehonoraret blir femti tusen per medlem neste år, det er vedtatt", "item": "styrehonorar for neste år", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "jeg heller mot femti tusen per medlem i styrehonorar, men la oss høre hva valgkomiteen sier", "item": "styrehonorar for neste år", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "styrehonoraret har vært førti tusen siden 2021", "item": "styrehonorar for neste år", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "styrehonorar, den tar vi etter jul", "item": "styrehonorar for neste år", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi bytter heisen i oppgang B til våren, styret har godtatt tilbudet fra Schindler", "item": "heisen i oppgang B", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "jeg ringer Schindler i morgen og bestiller service på heisen", "item": "heisen i oppgang B", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "heisen i oppgang B har stått tre ganger denne måneden", "item": "heisen i oppgang B", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "altså vi burde kanskje bytte heisen i oppgang B, men det blir dyrt", "item": "heisen i oppgang B", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "heisen, vi venter fortsatt på tilbudet fra Schindler", "item": "heisen i oppgang B", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "dugnaden blir lørdag tjueførste april klokka ti, jeg sender ut lappen", "item": "dugnad i vår", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "tjueførste april kan kanskje passe for dugnaden, men la oss sjekke med borettslaget ved siden av", "item": "dugnad i vår", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi har ikke hatt dugnad på to år og bakgården ser ut deretter", "item": "dugnad i vår", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "dugnad, vi kan ta den på mandag", "item": "dugnad i vår", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "ja, vi går for felles internettavtale med Altibox, den gjelder fra mars", "item": "Skal vi ha felles internettavtale?", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "Altibox er billigst, Telia har bedre kundeservice, så ja, vet ikke", "item": "Skal vi ha felles internettavtale?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg heller mot felles internettavtale, men vi må høre beboerne først", "item": "Skal vi ha felles internettavtale?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "tjue av førti leiligheter har svart på spørsmålet om internett så langt", "item": "Skal vi ha felles internettavtale?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Kari blir ny trener for damelaget fra januar, hun sa ja i går", "item": "ny trener for damelaget", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "Kari kunne kanskje vært trener for damelaget, jeg skal høre litt rundt", "item": "ny trener for damelaget", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "damelaget trenger ny trener før sesongstart, ellers har vi et problem", "item": "ny trener for damelaget", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "trener for damelaget, ikke ennå, vi har ikke fått svar fra Kari", "item": "ny trener for damelaget", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg melder på fire foreldre til dommerkurset i februar, det gjør jeg i kveld", "item": "dommerkurs for foreldre", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "fire foreldre er påmeldt til dommerkurset i februar, det er ordnet", "item": "dommerkurs for foreldre", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "noen må melde på foreldre til dommerkurset denne uka", "item": "dommerkurs for foreldre", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi mangler dommer på nesten halvparten av hjemmekampene", "item": "dommerkurs for foreldre", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "dommerkurs, vi tar det etter jul", "item": "dommerkurs for foreldre", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "draktene er telt opp og bestilt, de kommer i uke tre", "item": "drakter til neste sesong", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "jeg teller opp draktene på lageret på lørdag og bestiller det som mangler", "item": "drakter til neste sesong", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "vi har telt opp draktene til G10 og G12 så langt, resten mangler", "item": "drakter til neste sesong", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "draktene altså det er mye som mangler, noen må bestille nytt", "item": "drakter til neste sesong", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "ikke ennå, jeg har ikke rukket å telle draktene", "item": "drakter til neste sesong", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg tar en samtale med hver enkelt i kundeservice før jul og ser på turnusen", "item": "sykefravær i kundeservice", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "sykefraværet i kundeservice er på elleve prosent, det er dobbelt så høyt som i fjor", "item": "sykefravær i kundeservice", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "noen må se på sykefraværet i kundeservice, det går ikke sånn", "item": "sykefravær i kundeservice", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg tror vi kanskje burde endre turnusen i kundeservice, men vi må snakke med tillitsvalgt først", "item": "sykefravær i kundeservice", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "fra januar gjelder tre dager på kontoret og to hjemme, det er bestemt", "item": "regler for hjemmekontor", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "jeg skriver de nye reglene for hjemmekontor og sender dem ut før jul", "item": "regler for hjemmekontor", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "jeg heller mot tre dager på kontoret, men la oss se hva folk sier i medarbeidersamtalene", "item": "regler for hjemmekontor", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "tre dager gir bedre samarbeid, to dager gjør folk mer fornøyde, vanskelig", "item": "regler for hjemmekontor", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "hjemmekontor, den tar vi etter jul", "item": "regler for hjemmekontor", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "halvparten av teamet jobber hjemmefra fire dager i uka nå", "item": "regler for hjemmekontor", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi bytter regnskapsfører til Azets fra første januar, Per sier opp den gamle avtalen i dag", "item": "regnskapsfører for neste år", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "Azets er billigere, men vi kjenner den lokale regnskapsføreren godt, så jeg vet ikke", "item": "regnskapsfører for neste år", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi betaler regnskapsføreren nesten tre hundre tusen i året", "item": "regnskapsfører for neste år", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "regnskapsfører, vi venter fortsatt på tilbudet fra Azets", "item": "regnskapsfører for neste år", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "det er hele styret og daglig leder som signerer årsregnskapet, sånn står det i loven", "item": "Hvem signerer årsregnskapet?", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "jeg tror kanskje det bare er styreleder som signerer, men jeg må sjekke", "item": "Hvem signerer årsregnskapet?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "årsregnskapet må være signert før trettiende juni", "item": "Hvem signerer årsregnskapet?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "hvem som signerer, vi kommer tilbake til det", "item": "Hvem signerer årsregnskapet?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg ringer banken i morgen og ber om å øke kassekreditten til to millioner", "item": "likviditet i januar", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "vi utsetter leverandørbetalingene til februar, det er bestemt, Linda gir beskjed til leverandørene", "item": "likviditet i januar", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "likviditeten blir stram i januar, vi har lønn og moms samme uke", "item": "likviditet i januar", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi kan øke kassekreditten eller utsette leverandørbetalinger, begge deler har en kostnad", "item": "likviditet i januar", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "noen må snakke med banken om januar", "item": "likviditet i januar", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi går for Pipedrive, avtalen signeres på fredag", "item": "nytt CRM-system", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "Pipedrive er enkelt, men vi vokser kanskje ut av det på et år", "item": "nytt CRM-system", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi har testet Pipedrive med tre selgere så langt", "item": "nytt CRM-system", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "CRM, altså jeg heller mot Pipedrive, men la oss se hva selgerne sier", "item": "nytt CRM-system", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg booker møte med Nordlys Energi i uke to og sender agendaen i forkant", "item": "oppfølging av Nordlys Energi", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "Nordlys Energi har ringt meg to ganger i går", "item": "oppfølging av Nordlys Energi", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "noen må følge opp Nordlys Energi før jul", "item": "oppfølging av Nordlys Energi", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Nordlys Energi, vi tar det på mandag", "item": "oppfølging av Nordlys Energi", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "versjon 4.2 er ute, den gikk i produksjon i går kveld", "item": "release av versjon 4.2", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "vi slipper 4.2 på torsdag, med eller uten eksportfunksjonen", "item": "release av versjon 4.2", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "4.2 er nesten klar, vi venter fortsatt på QA", "item": "release av versjon 4.2", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi burde kanskje vente med 4.2 til etter nyttår", "item": "release av versjon 4.2", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "ikke ennå, 4.2 har fortsatt to blokkerende feil", "item": "release av versjon 4.2", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg skriver tester for betalingsmodulen neste sprint, bare sett det på meg", "item": "testdekning i betalingsmodulen", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "testdekningen i betalingsmodulen er på tretti prosent", "item": "testdekning i betalingsmodulen", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "det blir mye arbeid å få opp testdekningen i betalingsmodulen", "item": "testdekning i betalingsmodulen", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "testdekning, den tar vi i neste sprintplanlegging", "item": "testdekning i betalingsmodulen", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "nei, vi blir på Jenkins, det er ikke verdt jobben å bytte nå", "item": "Skal vi bytte til GitHub Actions?", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "GitHub Actions er enklere, Jenkins har alle de gamle jobbene våre, så", "item": "Skal vi bytte til GitHub Actions?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg heller mot GitHub Actions, men vi må se hvor mye som må skrives om", "item": "Skal vi bytte til GitHub Actions?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Jenkins-serveren har krasjet to ganger denne måneden", "item": "Skal vi bytte til GitHub Actions?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi har nok frivillige til loppemarkedet nå, alle skiftene er fylt", "item": "frivillige til loppemarkedet", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "jeg ringer rundt i kveld og fyller de siste skiftene på loppemarkedet", "item": "frivillige til loppemarkedet", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "vi har fått fjorten av tjuefem frivillige til loppemarkedet så langt", "item": "frivillige til loppemarkedet", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "noen må ringe rundt og finne flere frivillige til loppemarkedet", "item": "frivillige til loppemarkedet", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "loppemarkedet, ja det er alltid vanskelig å få folk på søndagsskiftet", "item": "frivillige til loppemarkedet", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "årsmøtet blir på Grünerløkka kulturhus, jeg har booket salen", "item": "lokale til årsmøtet", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "Grünerløkka kulturhus kan kanskje passe for årsmøtet, men det er litt dyrt", "item": "lokale til årsmøtet", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "årsmøtet, vi venter på svar fra kulturhuset", "item": "lokale til årsmøtet", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "lokale til årsmøtet, den tar vi etter jul", "item": "lokale til årsmøtet", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "i fjor var vi på skolen og det var for lite plass", "item": "lokale til årsmøtet", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "ja, vi søker momskompensasjon i år, Bjørn sender søknaden før fristen", "item": "Skal vi søke momskompensasjon?", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "vi burde kanskje søke momskompensasjon, men det er mye papirarbeid", "item": "Skal vi søke momskompensasjon?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "fristen for momskompensasjon er første september", "item": "Skal vi søke momskompensasjon?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "momskompensasjon, ikke ennå, vi har ikke regnskapet klart", "item": "Skal vi søke momskompensasjon?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi sier opp lagerlokalet på Alnabru fra april", "item": "oppsigelse av lagerlokalet", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "vi betaler for både Alnabru og Lørenskog og bruker knapt det ene", "item": "oppsigelse av lagerlokalet", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg heller mot å si opp Alnabru, men la oss se hva logistikk sier", "item": "oppsigelse av lagerlokalet", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "lagerlokalet, vi kommer tilbake til det neste uke", "item": "oppsigelse av lagerlokalet", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg tar kontakt med headhunteren i morgen og setter i gang søket etter ny salgssjef", "item": "ny salgssjef", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "vi ansetter Hege internt som ny salgssjef, hun begynner første mars", "item": "ny salgssjef", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "vi må finne en ny salgssjef før sommeren, noen må ta tak i det", "item": "ny salgssjef", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "salgssjef, vi venter fortsatt på at Lene skal skrive stillingsbeskrivelsen", "item": "ny salgssjef", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "intern kandidat går raskere, ekstern gir mer erfaring, vanskelig valg", "item": "ny salgssjef", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "alle merknadene fra revisor er lukket, jeg sendte bekreftelsen i går", "item": "merknader fra revisor", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "jeg går gjennom merknadene fra revisor denne uka og lukker de enkle", "item": "merknader fra revisor", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "vi har lukket tre av sju merknader fra revisor så langt", "item": "merknader fra revisor", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "revisor hadde sju merknader, mest om fakturaflyt", "item": "merknader fra revisor", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "ikke ennå, vi har ikke rukket å se på merknadene", "item": "merknader fra revisor", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "alle frivillige får gavekort på fem hundre kroner, Anne kjøper dem i morgen", "item": "gave til de frivillige", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "gavekort på fem hundre kroner kunne vært fint, men vi må se om budsjettet tåler det", "item": "gave til de frivillige", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "i fjor fikk de frivillige ingenting, og det ble litt dårlig stemning", "item": "gave til de frivillige", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "gave til frivillige, den tar vi på neste styremøte", "item": "gave til de frivillige", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi merker opp fire plasser for besøkende ved inngangen, vaktmesteren gjør det neste uke", "item": "parkering for besøkende", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "altså fire plasser for besøkende ved inngangen kunne kanskje fungert, men da mister vi sykkelplass", "item": "parkering for besøkende", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "besøkende parkerer på brannveien hver helg", "item": "parkering for besøkende", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "parkering for besøkende, vi venter på svar fra kommunen", "item": "parkering for besøkende", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "nei, festsalen lånes ikke ut til andre lag, bare til medlemmer", "item": "Kan vi låne ut festsalen til andre lag?", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "vi kan kanskje låne ut festsalen, men ja, det blir slitasje", "item": "Kan vi låne ut festsalen til andre lag?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "to lag har spurt om å låne festsalen i vinter", "item": "Kan vi låne ut festsalen til andre lag?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "utlån av festsalen, den tar vi på neste styremøte", "item": "Kan vi låne ut festsalen til andre lag?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "den nye nettsiden er oppe, den gikk live i går", "item": "ny nettside for klubben", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "jeg lager ny nettside for klubben i romjula, jeg bruker samme mal som skiklubben", "item": "ny nettside for klubben", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "nettsiden er halvveis, vi mangler kampoversikten og påmeldingen", "item": "ny nettside for klubben", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "den gamle nettsiden er fra 2015 og fungerer ikke på mobil", "item": "ny nettside for klubben", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "nettside, ikke ennå, ingen har hatt tid", "item": "ny nettside for klubben", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "markedsføringsbudsjettet for første kvartal er åtte hundre tusen, det er godkjent", "item": "budsjett for markedsføring i Q1", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "åtte hundre tusen er nok riktig for første kvartal, men la oss vente på tallene fra desember", "item": "budsjett for markedsføring i Q1", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi brukte nesten en million på markedsføring i fjor høst", "item": "budsjett for markedsføring i Q1", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "markedsføringsbudsjett, vi kommer tilbake til det neste uke", "item": "budsjett for markedsføring i Q1", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "mer på annonser gir leads raskt, mer på innhold varer lenger, ehm", "item": "budsjett for markedsføring i Q1", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "ok så vi kjører code freeze fra tjuende desember, ingen deploys til prod før andre januar", "item": "code freeze før jul", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "vi burde kanskje ha code freeze fra tjuende, men altså la oss se hva support sier", "item": "code freeze før jul", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "code freeze, den tar vi på mandag", "item": "code freeze før jul", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "i fjor deployet vi på lille julaften and it broke checkout", "item": "code freeze før jul", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "jeg tar pipeline review med hver rep på fredag, one on one", "item": "pipeline review", "settled": true, "kind": "action", "lang": "mixed"}
+{"turn": "pipeline review er done med alle reps, stale deals er lukket i CRM", "item": "pipeline review", "settled": true, "kind": "other", "lang": "mixed"}
+{"turn": "pipeline review, ja vi har gått gjennom halvparten av dealene så langt", "item": "pipeline review", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "noen må ta pipeline review før quarter end", "item": "pipeline review", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "pipelinen er på seks millioner, men mye av det er stale deals", "item": "pipeline review", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "vi går for Amplitude, Mixpanel blir sagt opp i februar", "item": "Amplitude or Mixpanel?", "settled": true, "kind": "other", "lang": "mixed"}
+{"turn": "Amplitude er bedre på cohorts, Mixpanel er billigere, so I don't know", "item": "Amplitude or Mixpanel?", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "jeg heller mot Amplitude, men let's see what the data team thinks", "item": "Amplitude or Mixpanel?", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "vi betaler for både Amplitude og Mixpanel og bruker knapt noen av dem", "item": "Amplitude or Mixpanel?", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "analytics tool, vi kommer tilbake til det after the holidays", "item": "Amplitude or Mixpanel?", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "bug bash er på torsdag klokka ett, hele teamet er med, I've sent the invite", "item": "bug bash before release", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "bug bash, vi kan ta den på mandag", "item": "bug bash before release", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "altså vi burde probably ha en bug bash før release, men vi har ikke tid", "item": "bug bash before release", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "the last bug bash found like forty bugs, så det er verdt det", "item": "bug bash before release", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "OKRene for Q1 er låst, tre objectives, Marius publiserer dem i Notion i dag", "item": "OKRs for Q1", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "jeg lager draft av alle tre OKRs og sender til ledergruppa by Friday", "item": "OKRs for Q1", "settled": true, "kind": "action", "lang": "mixed"}
+{"turn": "vi har draft av to av tre OKRs så langt", "item": "OKRs for Q1", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "OKRs, jeg heller mot tre objectives, men la oss se hva ledergruppa sier", "item": "OKRs for Q1", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "OKRs for Q1, den tar vi etter jul", "item": "OKRs for Q1", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "jeg sender board papers til styret innen fredag, with the agenda and the numbers", "item": "board papers til styremøtet", "settled": true, "kind": "action", "lang": "mixed"}
+{"turn": "someone needs to send board papers til styret this week", "item": "board papers til styremøtet", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "styret vil ha papirene en uke før, og vi har ikke fått tallene fra finance", "item": "board papers til styremøtet", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "board papers, ikke ennå, I'm still waiting on the forecast", "item": "board papers til styremøtet", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "we're going with Heydays for the rebranding, jeg sender kontrakten i morgen", "item": "designbyrå for rebranding", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "Heydays er dyrere, men de har bedre portfolio, the other one is faster", "item": "designbyrå for rebranding", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "rebranding, ja vi venter fortsatt på pitchen fra Heydays", "item": "designbyrå for rebranding", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "jeg tror vi kanskje burde gå for Heydays, men vi må se budsjettet først", "item": "designbyrå for rebranding", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "jeg ringer Bergen Shipping i dag og tar escalationen selv", "item": "escalation fra Bergen Shipping", "settled": true, "kind": "action", "lang": "mixed"}
+{"turn": "Bergen Shipping escalation er løst, fixen er deployet og de har bekreftet", "item": "escalation fra Bergen Shipping", "settled": true, "kind": "other", "lang": "mixed"}
+{"turn": "Bergen Shipping har ringt to ganger i går, de er ganske sure", "item": "escalation fra Bergen Shipping", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "noen må ta Bergen Shipping escalation før de churner", "item": "escalation fra Bergen Shipping", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "escalation, ehm, vi har reprodusert feilen men ikke fikset den ennå", "item": "escalation fra Bergen Shipping", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "jeg gjør ferdig sponsor decket til mandag, I'll send it to the board", "item": "sponsor deck for klubben", "settled": true, "kind": "action", "lang": "mixed"}
+{"turn": "sponsor decket er sånn halfway there", "item": "sponsor deck for klubben", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "vi trenger et sponsor deck før vi kan ringe rundt, someone has to make it", "item": "sponsor deck for klubben", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "sponsor deck, let's take it after the cup", "item": "sponsor deck for klubben", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "from now on we do retro every other sprint, og vi bytter fasilitator hver gang", "item": "retro format", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "jeg tar ansvar for retroene fra januar, I'll try the new format first", "item": "retro format", "settled": true, "kind": "action", "lang": "mixed"}
+{"turn": "retro hver andre sprint, maybe, men la oss se hva teamet syns", "item": "retro format", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "folk har sagt i one on ones at retroene føles helt like hver gang", "item": "retro format", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "retro format, let's take it next sprint", "item": "retro format", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "ja, marketing budget er godkjent, tre millioner for hele året", "item": "Er marketing budget godkjent?", "settled": true, "kind": "other", "lang": "mixed"}
+{"turn": "marketing budget, ikke ennå, CFO har ikke sett på det", "item": "Er marketing budget godkjent?", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "jeg tror kanskje det blir godkjent, men vi har ikke hørt noe", "item": "Er marketing budget godkjent?", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "marketing budget er på tre millioner, det er det samme som i fjor", "item": "Er marketing budget godkjent?", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "vi pusser opp klubbhuset i juni, styret har sagt yes til tilbudet", "item": "oppussing av klubbhuset", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "klubbhuset, it's going to be a lot of work, og vi har ikke nok dugnadsfolk", "item": "oppussing av klubbhuset", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "altså vi burde kanskje pusse opp klubbhuset, but let's see what it costs", "item": "oppussing av klubbhuset", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "taket i klubbhuset lekker igjen, tredje gang i år", "item": "oppussing av klubbhuset", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "vi kutter Figma-lisensene til ti, Tobias does it before renewal", "item": "Figma-lisenser", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "Figma-lisensene er kuttet til ti, done before renewal", "item": "Figma-lisenser", "settled": true, "kind": "other", "lang": "mixed"}
+{"turn": "vi betaler for tjuefem Figma seats og bare ti bruker det", "item": "Figma-lisenser", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "Figma licenses, vi tar det når Tobias er tilbake", "item": "Figma-lisenser", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "vi burde kanskje kutte til ti seats, but design wants to keep a few spare", "item": "Figma-lisenser", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "standup flyttes til ni femten fra mandag, done", "item": "tidspunkt for standup", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "ni femten could work, men noen pendler fra Drammen", "item": "tidspunkt for standup", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "standup tid, let's come back to it next week", "item": "tidspunkt for standup", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "standup klokka ni er for tidlig for halve teamet, folk kommer for sent hele tiden", "item": "tidspunkt for standup", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "jeg booker auditor for SOC 2 i dag, we start in March", "item": "SOC 2 audit", "settled": true, "kind": "action", "lang": "mixed"}
+{"turn": "SOC 2, vi har femti av hundre controls på plass så langt", "item": "SOC 2 audit", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "SOC 2 er et krav fra tre av de største kundene", "item": "SOC 2 audit", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "SOC 2, ja det blir mye arbeid, someone needs to own it", "item": "SOC 2 audit", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "jeg går gjennom AWS-regningen denne uka og kutter idle instances, I'll report on Monday", "item": "cloud costs", "settled": true, "kind": "action", "lang": "mixed"}
+{"turn": "AWS-regningen var på to hundre tusen i november, opp tjue prosent", "item": "cloud costs", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "cloud costs, someone should really look at it, ja", "item": "cloud costs", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "vi kunne kjøpe reserved instances eller bare rydde opp, reserved er billigere men binder oss", "item": "cloud costs", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "cloud costs, ja vi har ryddet opp halvparten av idle instances så langt", "item": "cloud costs", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "nei, ingen on-site support i romjula, vi har bare on-call", "item": "Skal vi ha on-site support i romjula?", "settled": true, "kind": "other", "lang": "mixed"}
+{"turn": "on-site i romjula, hmm, kanskje, men let's see who's actually around", "item": "Skal vi ha on-site support i romjula?", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "i fjor hadde vi to stykker on-site i romjula and nothing happened", "item": "Skal vi ha on-site support i romjula?", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "romjula, vi tar det på fredag", "item": "Skal vi ha on-site support i romjula?", "settled": false, "kind": "other", "lang": "mixed"}

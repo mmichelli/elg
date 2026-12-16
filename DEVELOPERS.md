@@ -64,10 +64,38 @@ Every push builds all three apps in GitHub Actions and uploads them as artifacts
 checklist items, one JSON line each way, and answers which items the turn
 settled (see `crates/core/src/checker.rs`). It only judges: the core decides
 what may be ticked. Any program that speaks the protocol works, which is how
-the checklist is tested before the real model lands:
+the spec runs use `elg-checker-demo`:
 
     {"id": 7, "turn": "Pricing stays as it is.", "lang": "en", "items": ["pricing"]}
     {"id": 7, "settled": [0], "kind": "decision"}
+
+The real one (`crates/checker`) is a cross-encoder: mDeBERTa-v3 (multilingual
+NLI, MIT) fine-tuned to answer "does this turn settle this item?" and "is
+this turn a decision / someone taking on a task / a question?". It ticks
+above 0.8. The app starts it only when `models/checker/judge.onnx` is there;
+`scripts/get-models.sh` fetches it from the `checker-1` release and checks
+its sha256.
+
+- `crates/checker/train/data`: the 2,600 labelled turns it was trained on
+  (English, Norwegian, mixed; including contrast groups where a decision and
+  its deferral, hedge or progress report differ by a few words).
+- `crates/checker/eval`: turns it was never trained on. `unseen.jsonl` is
+  from kinds of meetings absent from training (clinics, research, building
+  sites, families, newsrooms, law firms).
+- `crates/checker/train/train.py`: trains, exports to ONNX and reports every
+  eval set. Only the vocabulary table is quantised: quantising the layers
+  too costs a third of the ticks.
+
+With the model downloaded, the tests run every eval turn through the shipped
+program and fail on a single wrong tick, or if fewer than 90% of settled
+turns tick:
+
+    ELG_CHECKER_MODELS=~/.local/share/elg/models/checker cargo test --release -p elg-checker
+
+and a whole meeting runs through the service with the checker installed as
+an app installs it, then checked against the spec:
+
+    spec/drive_service.py target/release/elg-service target/release/elg-engine-demo installed=~/.local/share/elg/models/checker run.jsonl
 
 ## Checking real runs against the spec
 

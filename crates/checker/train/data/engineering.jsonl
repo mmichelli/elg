@@ -1,0 +1,400 @@
+{"turn": "ok so the flaky one i'm just gonna quarantine that e2e test today and open a ticket for the real fix", "item": "flaky CI", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "the pipeline is still red like one in five runs and i honestly don't know why", "item": "flaky CI", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "do we know if it's the runners or the tests themselves", "item": "flaky CI", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "decision is no more automatic retries, if a test flakes twice it gets deleted, simple as that", "item": "flaky CI", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "next up flaky CI", "item": "flaky CI", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "found it it was a race in the compose healthcheck, fixed and merged, it's been green for two days now", "item": "flaky CI", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "um let's park the CI stuff until next sprint we just don't have the capacity", "item": "flaky CI", "settled": false, "kind": "decision", "lang": "en"}
+{"turn": "yeah the builds have been kind of annoying lately", "item": "flaky CI", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "could be the github runners could be our tests could be both i'd want to look at the logs first", "item": "flaky CI", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll take the flaky builds, Jonas can pair with me tomorrow morning", "item": "flaky CI", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "we're splitting the test job into four shards, that should get us under ten minutes", "item": "slow builds", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "builds are what, twenty five minutes now? that's insane", "item": "slow builds", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "caching the node modules layer is done, builds are down to eight minutes", "item": "speed up the build", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "I mean we could cache more or we could buy bigger runners, both have tradeoffs", "item": "speed up the build", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll take the flaky builds, Jonas can pair with me tomorrow morning", "item": "speed up the build", "settled": false, "kind": "action", "lang": "en"}
+{"turn": "so we're going to sixteen, not seventeen, seventeen isn't available on RDS in our region yet", "item": "Postgres upgrade", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "has anyone actually checked that pgvector works on the new version", "item": "Postgres upgrade", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "the upgrade ran last night, about forty seconds of read only and that was it", "item": "Postgres upgrade", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "i'd lean towards january for that but i don't know, depends on the freeze", "item": "Postgres upgrade", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "not yet, we still need a maintenance window", "item": "Postgres upgrade", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "yeah I can own the database upgrade, I'll have it done before the code freeze", "item": "Postgres upgrade", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "the migration is merged and ran on prod, all the old columns are dropped", "item": "database migration", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "are we doing the migration as one big bang or in steps", "item": "database migration", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "we go with expand and contract, two releases, no downtime, that's the plan", "item": "database migration", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "so the migration, uh, yeah, there's a lot to say about that one", "item": "database migration", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll write the backfill script for the new table this afternoon", "item": "database migration", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "let's take the schema change after the release, it's too risky this week", "item": "database migration", "settled": false, "kind": "decision", "lang": "en"}
+{"turn": "the upgrade ran last night, about forty seconds of read only and that was it", "item": "database migration", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I talked to Ola and he says the v1 endpoints stay until march at least", "item": "ask Ola about the API", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "Ola is out all week so that one has to wait", "item": "ask Ola about the API", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll ping him right after this meeting about the endpoints", "item": "ask Ola about the API", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "does anyone know if Ola even owns that service anymore", "item": "ask Ola about the API", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "Ola said something about it in slack but I didn't really follow it to be honest", "item": "ask Ola about the API", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "yes the API stays on v2, we're not cutting a v3 this year", "item": "will we need a v3 of the API?", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "what would actually break if we just changed the response shape in v2", "item": "will we need a v3 of the API?", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "I think a v3 is probably coming at some point but it's hard to say when", "item": "will we need a v3 of the API?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we version in the header from now on not in the url", "item": "API versioning", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "header versioning versus url versioning, honestly I can see it both ways", "item": "API versioning", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I talked to Ola and he says the v1 endpoints stay until march at least", "item": "API versioning", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Marte is taking on-call from monday, she's already set up in pagerduty", "item": "who owns on-call?", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "who's supposed to own that rotation anyway", "item": "who owns on-call?", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "we need someone on it and it can't be me again, I did three weeks straight", "item": "who owns on-call?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "fine I'll take the pager for december, someone else does january", "item": "who owns on-call?", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "let's sort out the rotation when the new people have started", "item": "who owns on-call?", "settled": false, "kind": "decision", "lang": "en"}
+{"turn": "on-call has been pretty quiet actually, two pages all week", "item": "who owns on-call?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we roll back, now, I don't want to debug this in prod on a friday", "item": "roll back 4.12?", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "should we roll back or try to hotfix forward", "item": "roll back 4.12?", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "the rollback is done, we're on 4.11 again and error rates are back to normal", "item": "rollback of the release", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "um I'm not sure rolling back helps if the migration already ran", "item": "rollback of the release", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "okay so first thing on the list is the rollback question", "item": "roll back 4.12?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we fix forward, the patch is small and rollback would lose the migration", "item": "roll back 4.12?", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "I'll write up the postmortem for tuesday's outage and share it by friday", "item": "postmortem for the outage", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "the postmortem is published, it's in confluence, root cause was the expired cert", "item": "postmortem for the outage", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "do we even do postmortems for something that only lasted ten minutes", "item": "postmortem for the outage", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "we should probably write something up about that outage at some point", "item": "postmortem for the outage", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll write up the postmortem for tuesday's outage and share it by friday", "item": "rollback of the release", "settled": false, "kind": "action", "lang": "en"}
+{"turn": "root cause was the connection pool, max was set to ten after the config refactor", "item": "what caused the outage on tuesday?", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "we still don't really know, it might be the pool, might be DNS", "item": "what caused the outage on tuesday?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "was it the deploy or was it the traffic spike, does anyone know", "item": "what caused the outage on tuesday?", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "the timeline is in the doc, I'd like everyone to read it before thursday", "item": "what caused the outage on tuesday?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll dig into the leak tomorrow, I'll start with a heap dump from one of the workers", "item": "look into the memory leak", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "I'll dig into the leak tomorrow, I'll start with a heap dump from one of the workers", "item": "do we restart workers nightly as a workaround?", "settled": false, "kind": "action", "lang": "en"}
+{"turn": "yes we restart them every night at three until the leak is fixed, I already added the cron", "item": "do we restart workers nightly as a workaround?", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "the leak is fixed, it was the event listeners never being removed, memory is flat since tuesday", "item": "memory leak in the worker", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "is the leak in our code or in the pdf library", "item": "memory leak in the worker", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "memory's still climbing, it's like two hundred megs an hour", "item": "memory leak in the worker", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we're doing a hundred requests per minute per token, enforced at the gateway", "item": "rate limits for the public API", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "what limit would the big customers actually hit, does anybody have numbers", "item": "rate limits for the public API", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "rate limiting is live in prod since this morning", "item": "rate limiting", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "we could do it in nginx or in the app, I don't have a strong opinion", "item": "rate limiting", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "let's not decide the limits before we have a week of traffic data", "item": "rate limits for the public API", "settled": false, "kind": "decision", "lang": "en"}
+{"turn": "we're going with Unleash, self-hosted, I'll set it up next week", "item": "pick a feature flag tool", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "LaunchDarkly is nice but the price, I don't know, Unleash is free but we host it", "item": "pick a feature flag tool", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "are feature flags even worth it for a team our size", "item": "pick a feature flag tool", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "the old flags are cleaned up, I deleted like forty of them yesterday", "item": "remove stale feature flags", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "there's a lot of dead flags in there yeah", "item": "remove stale feature flags", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll go through the flags on friday and kill everything that's been on for a month", "item": "remove stale feature flags", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "we're going with Unleash, self-hosted, I'll set it up next week", "item": "remove stale feature flags", "settled": false, "kind": "decision", "lang": "en"}
+{"turn": "strict mode is on in the whole frontend now, the last errors got fixed this morning", "item": "TypeScript strict mode", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "turning on strict is like eight hundred errors, I counted", "item": "TypeScript strict mode", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we turn it on per package, starting with the shared lib, everyone agreed", "item": "TypeScript strict mode", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "can we do strict mode incrementally or is it all or nothing", "item": "TypeScript strict mode", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "the react nineteen upgrade is merged, storybook too", "item": "upgrade React", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "we're blocked on the upgrade until the router supports it", "item": "upgrade React", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "next point react nineteen", "item": "upgrade React", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Lena takes the react upgrade, she's done it on the admin app already", "item": "upgrade React", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "from now on one approval is enough unless it touches billing", "item": "code review rules", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "PRs are sitting for like three days before anyone looks at them", "item": "code review rules", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "should juniors be allowed to approve on their own", "item": "code review rules", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "I think two reviewers is too many but I also don't want to lose the knowledge sharing", "item": "code review rules", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "from now on one approval is enough unless it touches billing", "item": "test coverage target", "settled": false, "kind": "decision", "lang": "en"}
+{"turn": "we're not doing a coverage gate, we tried it and people just wrote junk tests", "item": "test coverage target", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "what's our coverage even at right now", "item": "test coverage target", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "eighty percent sounds good on paper but you know how that goes", "item": "test coverage target", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we move logs to Grafana Loki, Datadog contract ends in february and we don't renew", "item": "logging costs", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "the datadog bill was what, four times last year?", "item": "logging costs", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "I'll drop the debug logs from the ingestion service today, that's most of the volume", "item": "logging costs", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "we really need to talk about observability at some point", "item": "logging costs", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "tracing is set up for the checkout service, you can see spans in tempo now", "item": "set up tracing", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "is it opentelemetry or are we just using the vendor agent", "item": "set up tracing", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "I muted the top ten noisy alerts and the channel is actually readable now", "item": "Sentry alert noise", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "sentry is just a wall of red, nobody looks at it anymore", "item": "Sentry alert noise", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll set up ownership rules so errors go to the right team, by wednesday", "item": "Sentry alert noise", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "let's revisit alerting when we do the observability work in Q1", "item": "Sentry alert noise", "settled": false, "kind": "decision", "lang": "en"}
+{"turn": "we stay on ECS, moving to kubernetes isn't worth it for eight services", "item": "should we move to Kubernetes?", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "I mean kubernetes would give us more control but someone has to run it", "item": "should we move to Kubernetes?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "who here has actually run a cluster in production", "item": "should we move to Kubernetes?", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "the kubernetes thing, we said we'd talk about that today right", "item": "should we move to Kubernetes?", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "we stay on ECS, moving to kubernetes isn't worth it for eight services", "item": "Terraform for the staging env", "settled": false, "kind": "decision", "lang": "en"}
+{"turn": "staging is fully in terraform now, I deleted the clickops resources", "item": "Terraform for the staging env", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "I'll import the remaining buckets into terraform this week", "item": "Terraform for the staging env", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "staging is down again by the way", "item": "staging environment", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "do we need staging at all if we have preview environments", "item": "staging environment", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "we keep staging but it gets reset every night from a prod snapshot, decided", "item": "staging environment", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "all the keys are rotated, the old aws credentials are revoked", "item": "rotate secrets after the leak", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "did the leaked key have write access or just read", "item": "rotate secrets after the leak", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "Erik and I will rotate everything tonight after traffic dies down", "item": "rotate secrets after the leak", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "there were a lot of keys in that repo honestly", "item": "rotate secrets after the leak", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the two highs from the pen test are fixed and the vendor confirmed it", "item": "pen test findings", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "we got the report back, it's thirty pages, I haven't read all of it", "item": "pen test findings", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the mediums we accept for now and the lows we just ignore, that's the call", "item": "pen test findings", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "do we have to fix the mediums before the audit or only the highs", "item": "pen test findings", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "I tested a restore yesterday, took eleven minutes and the data was all there", "item": "verify backups actually restore", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "when did anyone last restore from a backup, honestly", "item": "verify backups actually restore", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "we should really do that drill, maybe in january", "item": "verify backups actually restore", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I tested a restore yesterday, took eleven minutes and the data was all there", "item": "Postgres upgrade", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we load tested at three x black friday traffic and it held, p99 under 400", "item": "load test before black friday", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "I'll run the k6 scripts against staging tomorrow and post the numbers", "item": "load test before black friday", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "what traffic are we even assuming for black friday", "item": "load test before black friday", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "load testing, um, I think that's on Kim, Kim are you here? no?", "item": "load test before black friday", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "I'll look into redis versus just caching in memory and come back with numbers", "item": "caching strategy for the catalog", "settled": false, "kind": "action", "lang": "en"}
+{"turn": "we cache the catalog in redis with a five minute ttl, done, let's move on", "item": "caching strategy for the catalog", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "is stale data okay for the catalog or does pricing need to be live", "item": "caching strategy for the catalog", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "I'll look into redis versus just caching in memory and come back with numbers", "item": "look into caching options", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "we merge the two frontend repos into the monorepo, Petter starts on it in january", "item": "monorepo or not", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "there are good arguments both ways, the tooling is better now but the CI would get heavier", "item": "monorepo or not", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "what would happen to the deploy pipelines if we merged them", "item": "monorepo or not", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "no graphql, we stick with REST and generate the client from openapi", "item": "GraphQL for the mobile app?", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "the mobile team keeps asking for graphql and I kind of get it", "item": "GraphQL for the mobile app?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we can come back to graphql when the new mobile lead starts", "item": "GraphQL for the mobile app?", "settled": false, "kind": "decision", "lang": "en"}
+{"turn": "the crash fix is in 3.4.1, apple approved it an hour ago", "item": "iOS crash on login", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "it only happens on iOS sixteen as far as I can tell", "item": "iOS crash on login", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll take the login crash, I've got a device that reproduces it", "item": "iOS crash on login", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "can someone with an older iphone try to reproduce it", "item": "iOS crash on login", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "the crash fix is in 3.4.1, apple approved it an hour ago", "item": "release cadence for mobile", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we ship mobile every two weeks on thursdays from now on", "item": "release cadence for mobile", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "weekly releases would be nice but QA can't keep up", "item": "release cadence for mobile", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the timezone bug is fixed, we store everything in UTC now and convert in the client", "item": "timezone bug in reports", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "is that the same timezone thing as last month or a new one", "item": "timezone bug in reports", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "it's only customers in australia so far", "item": "timezone bug in reports", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we spend twenty percent of every sprint on debt, that's agreed, I'll put it in the sprint template", "item": "tech debt budget", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "there's always something more urgent than the debt, that's the problem", "item": "tech debt budget", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "how much time are other teams spending on that stuff", "item": "tech debt budget", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "the sprint goal is the new checkout flow end to end, nothing else", "item": "sprint goal", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "what did we say the goal was last time, I forget", "item": "sprint goal", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "okay before we get to the sprint goal, how was everyone's weekend", "item": "sprint goal", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "ha yeah the coffee machine is broken again", "item": "sprint goal", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll write the design doc for the notifications service and send it out monday", "item": "design doc for notifications", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "the design doc is approved, we start building next sprint", "item": "design doc for notifications", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "who should review the design doc, just the backend people or everyone", "item": "design doc for notifications", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "the design doc is approved, we start building next sprint", "item": "sprint goal", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we're replacing the homegrown queue with SQS, Martin is leading it", "item": "replace the job queue", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "SQS or rabbit, I keep going back and forth", "item": "replace the job queue", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "let's not touch the queue until after the peak season", "item": "replace the job queue", "settled": false, "kind": "decision", "lang": "en"}
+{"turn": "dependabot PRs get auto-merged if CI is green and it's a patch version", "item": "dependency updates", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "there are like sixty open dependabot PRs", "item": "dependency updates", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll go through the dependency PRs friday afternoon", "item": "dependency updates", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "node twenty two everywhere, I bumped the last service yesterday", "item": "bump Node version", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "are the lambdas on the same node version as the containers", "item": "bump Node version", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "from the retro, standups go async on fridays, starting this week", "item": "retro action items", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "we had a lot of action items last retro and I don't think we did any of them", "item": "retro action items", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "from the retro, standups go async on fridays, starting this week", "item": "who owns on-call?", "settled": false, "kind": "decision", "lang": "en"}
+{"turn": "SSO with Azure AD works, the first customer logged in through it this morning", "item": "SSO for customers", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "do we support SAML or only OIDC, a customer was asking", "item": "SSO for customers", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "SSO is going to be a big one, let's give it its own meeting", "item": "SSO for customers", "settled": false, "kind": "decision", "lang": "en"}
+{"turn": "yes we support SAML, it's in the same library, I checked", "item": "does the SSO setup support SAML?", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "so are we actually deciding the rate limit today or not", "item": "rate limits for the public API", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "the incident review is on the agenda but I think Anders wanted to present it himself", "item": "postmortem for the outage", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'm not a hundred percent sure the leak is in our code, could be upstream", "item": "look into the memory leak", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "yep the cert auto renews now, I set up cert-manager yesterday", "item": "expired certificates", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "vi går for Postgres sytten, det er støttet nå og vi tar det i romjula", "item": "oppgradere Postgres", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "har noen sjekket om utvidelsene våre fungerer på den nye versjonen", "item": "oppgradere Postgres", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "oppgraderingen gikk fint i natt altså, ett minutt nedetid og ingen feil", "item": "oppgradere Postgres", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "jeg vet ikke helt, det kommer litt an på når vi får et vedlikeholdsvindu", "item": "oppgradere Postgres", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "databasen tar vi etter nyttår, det er for mye annet nå", "item": "oppgradere Postgres", "settled": false, "kind": "decision", "lang": "no"}
+{"turn": "jeg tar den, jeg har gjort det samme hos forrige jobb", "item": "oppgradere Postgres", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "neste punkt er databaseoppgraderingen", "item": "oppgradere Postgres", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Per tar vakta fra mandag og ut januar", "item": "hvem eier on-call?", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "hvem har egentlig ansvaret for vaktordningen nå", "item": "hvem eier on-call?", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "det kan ikke være meg igjen altså jeg hadde de tre siste ukene", "item": "hvem eier on-call?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi tar vaktlista når de nye har begynt", "item": "hvem eier on-call?", "settled": false, "kind": "decision", "lang": "no"}
+{"turn": "ok jeg eier den da, jeg setter opp rotasjonen i pagerduty i dag", "item": "hvem eier on-call?", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "det har vært rolig på vakt, to varsler hele uka", "item": "hvem eier on-call?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg har skrudd av den ustabile testen og laget en sak på det, så får vi fikset den skikkelig senere", "item": "ustabile tester i CI", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "bygget feiler fortsatt sånn hver femte gang og jeg skjønner ikke hvorfor", "item": "ustabile tester i CI", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "er det runnerne eller er det testene som er problemet", "item": "ustabile tester i CI", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "vi bestemmer at tester som feiler tilfeldig blir slettet, ikke kjørt på nytt", "item": "ustabile tester i CI", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "eh det tar vi senere, vi har ikke tid denne sprinten", "item": "ustabile tester i CI", "settled": false, "kind": "decision", "lang": "no"}
+{"turn": "Kari og jeg ser på de røde byggene i morgen tidlig, vi fikser det før lunsj", "item": "ustabile tester i CI", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "Kari og jeg ser på de røde byggene i morgen tidlig, vi fikser det før lunsj", "item": "oppgradere Postgres", "settled": false, "kind": "action", "lang": "no"}
+{"turn": "vi ruller tilbake nå, jeg vil ikke feilsøke dette i prod på en fredag", "item": "rulle tilbake versjon 2.8?", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "skal vi rulle tilbake eller prøve å fikse fremover", "item": "rulle tilbake versjon 2.8?", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "tilbakerullingen er gjort, vi er på 2.7 igjen og feilraten er normal", "item": "rulle tilbake versjon 2.8?", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "jeg er usikker på om det hjelper å rulle tilbake når migreringen allerede har kjørt", "item": "rulle tilbake versjon 2.8?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi fikser fremover, patchen er liten og den er allerede testet", "item": "rulle tilbake versjon 2.8?", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "migreringen er kjørt i prod og de gamle kolonnene er borte", "item": "databasemigrering", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "tar vi det i ett jafs eller i flere steg", "item": "databasemigrering", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "vi gjør det i to steg, først legger vi til de nye feltene, så fjerner vi de gamle neste release", "item": "databasemigrering", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "ja migreringen, ehm, der er det mye å si", "item": "databasemigrering", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg skriver backfill-skriptet i ettermiddag", "item": "databasemigrering", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "migreringen er kjørt i prod og de gamle kolonnene er borte", "item": "rulle tilbake versjon 2.8?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg snakket med Ola og han sier at gamle endepunkter blir stående til mars", "item": "spørre Ola om API-et", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "Ola er på ferie hele uka så det må vente", "item": "spørre Ola om API-et", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg sender ham en melding rett etter møtet", "item": "spørre Ola om API-et", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "vet noen om Ola fortsatt eier den tjenesten", "item": "spørre Ola om API-et", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "Ola skrev noe om det på slack men jeg fikk ikke helt med meg hva", "item": "spørre Ola om API-et", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "ja vi holder oss på versjon to, det blir ingen ny versjon i år", "item": "blir det en ny versjon av API-et?", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "hva ville egentlig brukket hvis vi bare endret responsen", "item": "blir det en ny versjon av API-et?", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "det kommer sikkert en ny versjon en gang men vanskelig å si når", "item": "blir det en ny versjon av API-et?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg graver i lekkasjen i morgen, starter med en heap dump fra en av workerne", "item": "se på minnelekkasjen", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "lekkasjen er fikset, det var lyttere som aldri ble fjernet, minnet har vært flatt siden tirsdag", "item": "minnelekkasje i workeren", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "minnet stiger fortsatt, liksom to hundre mega i timen", "item": "minnelekkasje i workeren", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "er lekkasjen i vår kode eller i pdf-biblioteket", "item": "minnelekkasje i workeren", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "jeg graver i lekkasjen i morgen, starter med en heap dump fra en av workerne", "item": "skal vi restarte workerne hver natt?", "settled": false, "kind": "action", "lang": "no"}
+{"turn": "ja vi restarter dem hver natt klokka tre til det er fikset, jeg har lagt inn cron-jobben", "item": "skal vi restarte workerne hver natt?", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "jeg skriver gjennomgangen av nedetida og deler den innen fredag", "item": "skrive postmortem etter nedetida", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "gjennomgangen er publisert, årsaken var et utløpt sertifikat", "item": "skrive postmortem etter nedetida", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "gjør vi egentlig postmortem for noe som bare varte ti minutter", "item": "skrive postmortem etter nedetida", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "vi burde vel skrive noe om det en gang", "item": "skrive postmortem etter nedetida", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "årsaken var connection poolen, maks var satt til ti etter refaktoreringen", "item": "hva skjedde med nedetida tirsdag?", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "vi vet fortsatt ikke helt, kan være poolen, kan være DNS", "item": "hva skjedde med nedetida tirsdag?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "var det deployen eller var det trafikktoppen, vet noen det", "item": "hva skjedde med nedetida tirsdag?", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "årsaken var connection poolen, maks var satt til ti etter refaktoreringen", "item": "skrive postmortem etter nedetida", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "fra nå holder det med én godkjenning med mindre det gjelder fakturering", "item": "regler for kodegjennomgang", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "PR-ene ligger jo i tre dager før noen ser på dem", "item": "regler for kodegjennomgang", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "skal juniorene kunne godkjenne alene", "item": "regler for kodegjennomgang", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "jeg synes to er for mange men jeg vil heller ikke miste kunnskapsdelingen", "item": "regler for kodegjennomgang", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "fra nå holder det med én godkjenning med mindre det gjelder fakturering", "item": "testdekning", "settled": false, "kind": "decision", "lang": "no"}
+{"turn": "vi innfører ikke noe dekningskrav, vi prøvde det og folk skrev bare søppeltester", "item": "testdekning", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "hva er dekningen vår egentlig nå", "item": "testdekning", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "åtti prosent høres fint ut på papiret men du vet hvordan det går", "item": "testdekning", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi flytter loggene til Loki, kontrakten med Datadog går ut i februar og vi fornyer ikke", "item": "loggkostnader", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "regningen var vel fire ganger så høy som i fjor", "item": "loggkostnader", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg fjerner debug-loggene fra innlesingstjenesten i dag, det er det meste av volumet", "item": "loggkostnader", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "vi må snakke om overvåking en gang", "item": "loggkostnader", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg har dempet de ti mest støyende varslene og kanalen er faktisk lesbar nå", "item": "for mye støy i varslene", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "ingen ser jo på varslene lenger, det er bare en vegg av rødt", "item": "for mye støy i varslene", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "la oss ta varsling på nytt når vi gjør overvåkingsarbeidet i første kvartal", "item": "for mye støy i varslene", "settled": false, "kind": "decision", "lang": "no"}
+{"turn": "jeg setter opp eierregler så feilene havner hos riktig team, innen onsdag", "item": "for mye støy i varslene", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "vi blir på ECS, det er ikke verdt det å flytte til Kubernetes for åtte tjenester", "item": "flytte til Kubernetes?", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "altså Kubernetes gir mer kontroll men noen må jo drifte det", "item": "flytte til Kubernetes?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "hvem her har faktisk driftet et cluster i produksjon", "item": "flytte til Kubernetes?", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "vi blir på ECS, det er ikke verdt det å flytte til Kubernetes for åtte tjenester", "item": "staging-miljøet", "settled": false, "kind": "decision", "lang": "no"}
+{"turn": "staging er nede igjen forresten", "item": "staging-miljøet", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "trenger vi egentlig staging når vi har preview-miljøer", "item": "staging-miljøet", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "vi beholder staging men det nullstilles hver natt fra en kopi av prod, det er bestemt", "item": "staging-miljøet", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "staging er satt opp på nytt og alt ligger i terraform nå", "item": "staging-miljøet", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "alle nøklene er rotert og de gamle er trukket tilbake", "item": "rotere hemmeligheter etter lekkasjen", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "hadde den lekkede nøkkelen skrivetilgang eller bare lesetilgang", "item": "rotere hemmeligheter etter lekkasjen", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "Erik og jeg roterer alt i kveld når trafikken har roet seg", "item": "rotere hemmeligheter etter lekkasjen", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "det lå jo veldig mange nøkler i det repoet", "item": "rotere hemmeligheter etter lekkasjen", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "de to alvorlige funnene fra sikkerhetstesten er fikset og leverandøren har bekreftet det", "item": "funn fra sikkerhetstesten", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "rapporten er på tretti sider, jeg har ikke lest alt", "item": "funn fra sikkerhetstesten", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "må vi fikse de middels alvorlige før revisjonen eller bare de høye", "item": "funn fra sikkerhetstesten", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "de middels aksepterer vi foreløpig og de lave ignorerer vi, det er beslutningen", "item": "funn fra sikkerhetstesten", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "jeg testet en gjenoppretting i går, tok elleve minutter og alt var der", "item": "teste at backup kan gjenopprettes", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "når gjenopprettet noen sist fra backup egentlig", "item": "teste at backup kan gjenopprettes", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "vi burde ta den øvelsen, kanskje i januar", "item": "teste at backup kan gjenopprettes", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg testet en gjenoppretting i går, tok elleve minutter og alt var der", "item": "databasemigrering", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi lasttestet med tre ganger trafikken fra i fjor og det holdt", "item": "lasttest før black friday", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "hvilken trafikk regner vi egentlig med", "item": "lasttest før black friday", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "jeg kjører skriptene mot staging i morgen og legger ut tallene", "item": "lasttest før black friday", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "lasttesting, det er vel Kim sin, Kim er du her? nei?", "item": "lasttest før black friday", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "jeg skal se på redis versus å bare cache i minnet og komme tilbake med tall", "item": "hvordan cacher vi katalogen?", "settled": false, "kind": "action", "lang": "no"}
+{"turn": "vi cacher katalogen i redis med fem minutters levetid, ferdig, videre", "item": "hvordan cacher vi katalogen?", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "er det greit med gamle data i katalogen eller må prisene være live", "item": "hvordan cacher vi katalogen?", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "jeg skal se på redis versus å bare cache i minnet og komme tilbake med tall", "item": "undersøke cache-alternativer", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "vi slår sammen de to frontend-repoene, Petter begynner på det i januar", "item": "monorepo eller ikke", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "det er gode argumenter begge veier, verktøyene er bedre nå men CI blir tyngre", "item": "monorepo eller ikke", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "hva skjer med deploy-løypene hvis vi slår dem sammen", "item": "monorepo eller ikke", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "det får vi ta på planleggingsmøtet i januar", "item": "monorepo eller ikke", "settled": false, "kind": "decision", "lang": "no"}
+{"turn": "krasjfiksen er med i 3.4.1 og Apple godkjente den for en time siden", "item": "appen krasjer ved innlogging", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "det skjer bare på iOS seksten så vidt jeg ser", "item": "appen krasjer ved innlogging", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg tar innloggingskrasjen, jeg har en telefon som gjenskaper den", "item": "appen krasjer ved innlogging", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "kan noen med en eldre iPhone prøve å gjenskape det", "item": "appen krasjer ved innlogging", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "vi slipper appen annenhver torsdag fra nå av", "item": "hvor ofte skal vi release appen?", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "ukentlig hadde vært fint men testerne rekker det ikke", "item": "hvor ofte skal vi release appen?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "krasjfiksen er med i 3.4.1 og Apple godkjente den for en time siden", "item": "hvor ofte skal vi release appen?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "tidssonefeilen er fikset, vi lagrer alt i UTC og konverterer i klienten", "item": "tidssonefeil i rapportene", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "er det samme tidssonegreia som forrige måned eller en ny", "item": "tidssonefeil i rapportene", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "det er bare kunder i Australia så langt", "item": "tidssonefeil i rapportene", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi bruker tjue prosent av hver sprint på teknisk gjeld, det er avtalt, jeg legger det inn i malen", "item": "teknisk gjeld", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "det er alltid noe som haster mer enn gjelda, det er jo problemet", "item": "teknisk gjeld", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "hvor mye tid bruker de andre teamene på sånt", "item": "teknisk gjeld", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "målet for sprinten er den nye kassaflyten fra start til slutt, ikke noe annet", "item": "sprintmål", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "hva sa vi var målet sist, jeg husker ikke", "item": "sprintmål", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "før vi tar sprintmålet, hvordan var helga deres", "item": "sprintmål", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "haha ja kaffemaskinen er ødelagt igjen", "item": "sprintmål", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg skriver designdokumentet for varslingstjenesten og sender det ut mandag", "item": "designdokument for varsler", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "designdokumentet er godkjent, vi begynner å bygge neste sprint", "item": "designdokument for varsler", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "hvem skal lese gjennom det, bare backend eller alle", "item": "designdokument for varsler", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "designdokumentet er godkjent, vi begynner å bygge neste sprint", "item": "sprintmål", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi bytter ut den hjemmesnekra køen med SQS og Martin leder det", "item": "bytte jobbkø", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "SQS eller Rabbit, jeg vingler fram og tilbake", "item": "bytte jobbkø", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi rører ikke køen før etter høysesongen", "item": "bytte jobbkø", "settled": false, "kind": "decision", "lang": "no"}
+{"turn": "dependabot-PR-er merges automatisk hvis CI er grønn og det er en patch", "item": "oppdatere avhengigheter", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "det ligger sånn seksti åpne PR-er fra dependabot", "item": "oppdatere avhengigheter", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg går gjennom dem fredag ettermiddag", "item": "oppdatere avhengigheter", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "fra retroen: standup blir skriftlig på fredager, fra denne uka", "item": "tiltak fra retroen", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "vi hadde mange tiltak sist og jeg tror ikke vi gjorde noen av dem", "item": "tiltak fra retroen", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "fra retroen: standup blir skriftlig på fredager, fra denne uka", "item": "hvem eier on-call?", "settled": false, "kind": "decision", "lang": "no"}
+{"turn": "innlogging med Azure AD virker, første kunde logget inn sånn i morges", "item": "SSO for kunder", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "støtter vi SAML eller bare OIDC, en kunde spurte", "item": "SSO for kunder", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "SSO blir en stor sak, la oss ta et eget møte på det", "item": "SSO for kunder", "settled": false, "kind": "decision", "lang": "no"}
+{"turn": "vi går for OpenSearch, ikke Algolia, prisen på Algolia blir for høy med vårt volum", "item": "velge søkemotor", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "Algolia er jo veldig lett å komme i gang med men så er det prisen", "item": "velge søkemotor", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "har noen prøvd Meilisearch", "item": "velge søkemotor", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "reindekseringen er ferdig, søket er raskt igjen", "item": "treg søk i admin", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "søket i admin tar sånn fem sekunder nå", "item": "treg søk i admin", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi går for OpenSearch, ikke Algolia, prisen på Algolia blir for høy med vårt volum", "item": "treg søk i admin", "settled": false, "kind": "decision", "lang": "no"}
+{"turn": "imaget er nede i hundre og åtti mega etter at vi byttet til distroless", "item": "for store Docker-images", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "hvorfor er det imaget på to gig egentlig", "item": "for store Docker-images", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "jeg tar en titt på det i neste uke", "item": "for store Docker-images", "settled": false, "kind": "action", "lang": "no"}
+{"turn": "vi parprogrammerer på alt som rører betaling, det er regelen fra nå", "item": "parprogrammering", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "jeg liker å pare men det tar jo dobbelt så lang tid", "item": "parprogrammering", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "de gamle cron-jobbene er flyttet til scheduler-tjenesten og serveren er slått av", "item": "flytte cron-jobbene", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "vet noen hva den jobben som kjører klokka fire egentlig gjør", "item": "flytte cron-jobbene", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "det får bli etter jul", "item": "flytte cron-jobbene", "settled": false, "kind": "decision", "lang": "no"}
+{"turn": "Ingrid tar den, hun kjenner koden best", "item": "hvem fikser eksporten?", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "eksporten er jo ødelagt for alle med mer enn ti tusen rader", "item": "hvem fikser eksporten?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "hvem har tid til å se på eksporten denne uka", "item": "hvem fikser eksporten?", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "Ingrid tar den, hun kjenner koden best", "item": "appen krasjer ved innlogging", "settled": false, "kind": "decision", "lang": "no"}
+{"turn": "alle tjenestene kjører Node tjueto nå, jeg oppdaterte den siste i går", "item": "oppgradere Node", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "kjører lambdaene samme versjon som containerne", "item": "oppgradere Node", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "ja, eh, jeg skal se litt på det, men jeg lover ingenting", "item": "flytte til Kubernetes?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "det der er liksom ikke helt avklart ennå", "item": "regler for kodegjennomgang", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "ok så neste punkt er Docker-imagene, hvem satte det opp", "item": "for store Docker-images", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "vi tar en avgjørelse på søkemotor når Kari er tilbake", "item": "velge søkemotor", "settled": false, "kind": "decision", "lang": "no"}
+{"turn": "nei ikke ennå, venter på at Ola svarer", "item": "spørre Ola om API-et", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "sertifikatene fornyes automatisk nå, jeg satte opp cert-manager i går", "item": "utløpte sertifikater", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "ja den flaky testen har jeg bare skippa, laget en ticket så vi fikser root cause senere", "item": "flaky CI", "settled": true, "kind": "other", "lang": "mixed"}
+{"turn": "pipelinen er rød igjen altså, det er den samme e2e-testen som timer ut", "item": "flaky CI", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "er det runnerne til GitHub eller er det oss liksom", "item": "flaky CI", "settled": false, "kind": "question", "lang": "mixed"}
+{"turn": "jeg tar den flaky greia, jeg pairer med Jonas i morgen", "item": "flaky CI", "settled": true, "kind": "action", "lang": "mixed"}
+{"turn": "vi kjører pg_upgrade på lørdag, det er decided, jeg sender ut varsel", "item": "oppgradere Postgres", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "har vi testa at pgvector funker på sytten", "item": "oppgradere Postgres", "settled": false, "kind": "question", "lang": "mixed"}
+{"turn": "det er ikke done ennå, vi venter fortsatt på maintenance window", "item": "oppgradere Postgres", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "vi går for expand and contract, to releaser, zero downtime", "item": "database migration", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "migrationen er merget men den har ikke kjørt i prod ennå", "item": "database migration", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "jeg skriver backfill-scriptet i dag, det er på meg", "item": "database migration", "settled": true, "kind": "action", "lang": "mixed"}
+{"turn": "okei rollback er gjort, vi er tilbake på forrige release og error rate er normal", "item": "roll back 4.12?", "settled": true, "kind": "other", "lang": "mixed"}
+{"turn": "skal vi rolle tilbake eller bare hotfixe forward", "item": "roll back 4.12?", "settled": false, "kind": "question", "lang": "mixed"}
+{"turn": "jeg vet ikke om rollback hjelper liksom, migrationen har jo kjørt", "item": "roll back 4.12?", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "Marte tar on-call fra mandag, hun er satt opp i PagerDuty", "item": "hvem eier on-call?", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "hvem eier egentlig on-call-rotasjonen nå", "item": "hvem eier on-call?", "settled": false, "kind": "question", "lang": "mixed"}
+{"turn": "on-call tar vi når de nye har onboardet", "item": "hvem eier on-call?", "settled": false, "kind": "decision", "lang": "mixed"}
+{"turn": "jeg pinga Ola og han sa at v1 endpointene lever til mars", "item": "ask Ola about the API", "settled": true, "kind": "other", "lang": "mixed"}
+{"turn": "Ola er off hele uka så det må vente", "item": "ask Ola about the API", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "jeg sender Ola en DM etter standupen", "item": "ask Ola about the API", "settled": true, "kind": "action", "lang": "mixed"}
+{"turn": "vi holder oss på v2, det blir ingen breaking changes i år", "item": "will we need a v3 of the API?", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "altså v3 kommer sikkert en gang men jeg aner ikke når", "item": "will we need a v3 of the API?", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "leaken er fiksa, det var event listeners som aldri ble removet, memory er flat nå", "item": "memory leak in the worker", "settled": true, "kind": "other", "lang": "mixed"}
+{"turn": "memory øker fortsatt liksom to hundre MB i timen", "item": "memory leak in the worker", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "jeg dykker ned i leaken i morgen med en heap dump", "item": "look into the memory leak", "settled": true, "kind": "action", "lang": "mixed"}
+{"turn": "jeg dykker ned i leaken i morgen med en heap dump", "item": "skal vi restarte workerne hver natt?", "settled": false, "kind": "action", "lang": "mixed"}
+{"turn": "postmortemen er publisert i Confluence, root cause var et expired cert", "item": "postmortem for the outage", "settled": true, "kind": "other", "lang": "mixed"}
+{"turn": "trenger vi egentlig postmortem for ti minutter downtime", "item": "postmortem for the outage", "settled": false, "kind": "question", "lang": "mixed"}
+{"turn": "root cause var connection poolen, max var satt til ti etter refactoren", "item": "hva skjedde med nedetida tirsdag?", "settled": true, "kind": "other", "lang": "mixed"}
+{"turn": "vi vet ikke helt ennå, kan være DNS kan være poolen", "item": "hva skjedde med nedetida tirsdag?", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "vi blir på ECS, Kubernetes er overkill for oss", "item": "flytte til Kubernetes?", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "k8s hadde vært nice men hvem skal drifte det liksom", "item": "flytte til Kubernetes?", "settled": false, "kind": "question", "lang": "mixed"}
+{"turn": "fra nå holder det med én approve med mindre det er billing-kode", "item": "code review rules", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "PR-ene blir liggende i dagevis uten review", "item": "code review rules", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "strict mode er skrudd på i hele frontenden nå, de siste errorene ble fiksa i morges", "item": "TypeScript strict mode", "settled": true, "kind": "other", "lang": "mixed"}
+{"turn": "strict er sånn åtte hundre errors, jeg har telt", "item": "TypeScript strict mode", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "vi flytter logging til Loki, Datadog-kontrakten fornyes ikke", "item": "logging costs", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "har noen sett Datadog-regninga for november", "item": "logging costs", "settled": false, "kind": "question", "lang": "mixed"}
+{"turn": "jeg mutet de ti verste alertsene i Sentry, kanalen er faktisk lesbar nå", "item": "Sentry alert noise", "settled": true, "kind": "other", "lang": "mixed"}
+{"turn": "Sentry er bare en vegg av rødt, ingen bryr seg lenger", "item": "Sentry alert noise", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "vi tar alerting når vi gjør observability-greia i Q1", "item": "Sentry alert noise", "settled": false, "kind": "decision", "lang": "mixed"}
+{"turn": "alle secrets er rotert og de gamle AWS-keysa er revoket", "item": "rotate secrets after the leak", "settled": true, "kind": "other", "lang": "mixed"}
+{"turn": "hadde den leaka keyen write access eller bare read", "item": "rotate secrets after the leak", "settled": false, "kind": "question", "lang": "mixed"}
+{"turn": "vi cacher katalogen i Redis med fem minutter TTL, done", "item": "caching strategy for the catalog", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "jeg skal se på Redis vs in-memory og komme tilbake med tall", "item": "caching strategy for the catalog", "settled": false, "kind": "action", "lang": "mixed"}
+{"turn": "vi gikk for Unleash, self-hosted, jeg setter det opp neste uke", "item": "pick a feature flag tool", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "LaunchDarkly er digg men prisen da", "item": "pick a feature flag tool", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "vi er blokka på routeren, den støtter ikke React nitten ennå", "item": "upgrade React", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "crash-fixen er i 3.4.1 og Apple approva den for en time siden", "item": "iOS crash on login", "settled": true, "kind": "other", "lang": "mixed"}
+{"turn": "kan noen med en gammel iPhone prøve å reprodusere", "item": "iOS crash on login", "settled": false, "kind": "question", "lang": "mixed"}
+{"turn": "next up er release cadence, eh, hvem hadde den", "item": "release cadence for mobile", "settled": false, "kind": "question", "lang": "mixed"}
+{"turn": "dependabot-PR-er auto-merges hvis CI er grønn og det er en patch bump", "item": "dependency updates", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "det er seksti åpne dependabot-PR-er liksom", "item": "dependency updates", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "vi beholder staging men den resettes hver natt fra en prod snapshot", "item": "staging environment", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "vi load-testa med tre ganger fjorårets trafikk og p99 var under fire hundre millisekunder", "item": "load test before black friday", "settled": true, "kind": "other", "lang": "mixed"}
+{"turn": "hvilken traffic assumer vi egentlig for black friday", "item": "load test before black friday", "settled": false, "kind": "question", "lang": "mixed"}
+{"turn": "sprint goal er checkout-flyten end to end, ingenting annet", "item": "sprintmål", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "design-docen for notifications er approved, vi starter neste sprint", "item": "sprintmål", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "jeg skriver design-docen for notifications og sender den ut mandag", "item": "design doc for notifications", "settled": true, "kind": "action", "lang": "mixed"}
+{"turn": "hvem skal reviewe design-docen, bare backend eller alle", "item": "design doc for notifications", "settled": false, "kind": "question", "lang": "mixed"}
+{"turn": "SSO blir en stor greie, la oss ta et eget møte", "item": "SSO for customers", "settled": false, "kind": "decision", "lang": "mixed"}

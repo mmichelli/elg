@@ -93,12 +93,23 @@ impl Drop for Checker {
 }
 
 /// The checker installed beside the app, if there is one.
-pub fn find() -> Option<Command> {
+pub fn find(models: &std::path::Path) -> Option<Command> {
     // Another checker, for trying the app and for tests: ELG_CHECKER=/path/to/it.
     if let Some(other) = std::env::var_os("ELG_CHECKER").filter(|p| !p.is_empty()) { return Some(Command::new(other)) }
     let exe = std::env::current_exe().ok()?;
-    let path = exe.parent()?.join(if cfg!(windows) { "elg-checker.exe" } else { "elg-checker" });
-    path.exists().then(|| Command::new(path))
+    beside(exe.parent()?, models)
+}
+
+const PROGRAM: &str = if cfg!(windows) { "elg-checker.exe" } else { "elg-checker" };
+
+/// The checker installed in `dir`, told where its model is.  None until the
+/// model has been downloaded: then nothing ticks by itself, and the rest works.
+fn beside(dir: &std::path::Path, models: &std::path::Path) -> Option<Command> {
+    let (program, model) = (dir.join(PROGRAM), models.join("checker"));
+    if !program.exists() || !model.join("judge.onnx").exists() { return None }
+    let mut c = Command::new(program);
+    c.arg("--models").arg(model);
+    Some(c)
 }
 
 #[cfg(all(test, unix))]
@@ -124,9 +135,30 @@ mod tests {
     #[test]
     fn elg_checker_names_another_checker() {
         std::env::set_var("ELG_CHECKER", "/bin/cat");
-        let found = find().map(|c| c.get_program().to_owned());
+        let found = find(std::path::Path::new("/nowhere")).map(|c| c.get_program().to_owned());
         std::env::remove_var("ELG_CHECKER");
         assert_eq!(found.as_deref(), Some(std::ffi::OsStr::new("/bin/cat")));
+    }
+
+    #[test]
+    fn the_checker_beside_the_app_is_given_its_model() {
+        let t = tempfile::tempdir().unwrap();
+        let (bin, models) = (t.path().join("bin"), t.path().join("models"));
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::create_dir_all(models.join("checker")).unwrap();
+        std::fs::write(bin.join(PROGRAM), "").unwrap();
+        std::fs::write(models.join("checker").join("judge.onnx"), "").unwrap();
+        let c = beside(&bin, &models).unwrap();
+        assert_eq!(c.get_program(), bin.join(PROGRAM));
+        let args: Vec<_> = c.get_args().collect();
+        assert_eq!(args, [std::ffi::OsStr::new("--models"), models.join("checker").as_os_str()]);
+    }
+
+    #[test]
+    fn without_its_model_the_checker_is_not_started() {
+        let t = tempfile::tempdir().unwrap();
+        std::fs::write(t.path().join(PROGRAM), "").unwrap();
+        assert!(beside(t.path(), &t.path().join("models")).is_none());
     }
 
     #[test]

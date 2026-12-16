@@ -214,7 +214,7 @@ impl App {
     fn start_engine(&mut self) {
         self.stop_engine();
         let tx = self.tx.clone();
-        self.checker = elg_core::checker::find().and_then(|c| Checker::start(c, move |a, v| { let _ = tx.send(Msg::Checked(a, v)); }).ok());
+        self.checker = elg_core::checker::find(&self.data_dir.join("models")).and_then(|c| Checker::start(c, move |a, v| { let _ = tx.send(Msg::Checked(a, v)); }).ok());
         let done = self.store.as_ref().map_or(0, |s| s.meeting.segments.len());
         let Some(mut command) = elg_core::engine::command(&self.engine_cmd, done, self.elapsed()) else { return };
         if let Ok(mut child) = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {

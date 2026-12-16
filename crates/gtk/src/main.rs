@@ -204,7 +204,7 @@ impl Ui {
     fn start_engine(self: &Rc<Self>) {
         self.stop_engine();
         if let Some(tx) = self.verdicts.borrow().clone() {
-            *self.checker.borrow_mut() = elg_core::checker::find()
+            *self.checker.borrow_mut() = elg_core::checker::find(&glib::user_data_dir().join("elg").join("models"))
                 .and_then(|c| Checker::start(c, move |a, v| { let _ = tx.send_blocking((a, v)); }).ok());
         }
         let Some(cmd) = self.config.borrow().engine.clone() else { return };

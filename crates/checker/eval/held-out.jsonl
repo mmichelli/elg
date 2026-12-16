@@ -1,0 +1,24 @@
+{"turn": "Right, we go with the cheaper hosting provider from March.", "item": "hosting provider", "settled": true, "lang": "en"}
+{"turn": "Can someone look into hosting providers before next time?", "item": "hosting provider", "settled": false, "lang": "en"}
+{"turn": "Customer survey results are in and we're publishing them on Monday.", "item": "customer survey", "settled": true, "lang": "en"}
+{"turn": "I haven't looked at the customer survey at all, sorry.", "item": "customer survey", "settled": false, "lang": "en"}
+{"turn": "Holiday party is on the 12th at the office, done.", "item": "holiday party", "settled": true, "lang": "en"}
+{"turn": "Are we even doing a holiday party this year?", "item": "holiday party", "settled": false, "lang": "en"}
+{"turn": "Let's not get into the office move right now.", "item": "office move", "settled": false, "lang": "en"}
+{"turn": "We sign the new office lease on Friday, so the move happens in April.", "item": "office move", "settled": true, "lang": "en"}
+{"turn": "Mark said the onboarding docs are finished and shared.", "item": "onboarding docs", "settled": true, "lang": "en"}
+{"turn": "Onboarding docs, hm, I'm not sure who has them.", "item": "onboarding docs", "settled": false, "lang": "en"}
+{"turn": "Fine, no price increase for existing customers this year.", "item": "price increase", "settled": true, "lang": "en"}
+{"turn": "A price increase would be risky, but who knows.", "item": "price increase", "settled": false, "lang": "en"}
+{"turn": "Vi bytter til den billigste leverandøren fra mars.", "item": "hostingleverandør", "settled": true, "lang": "no"}
+{"turn": "Kan noen se på leverandører til neste gang?", "item": "hostingleverandør", "settled": false, "lang": "no"}
+{"turn": "Julebordet blir den tolvte på kontoret, det er avgjort.", "item": "julebord", "settled": true, "lang": "no"}
+{"turn": "Blir det i det hele tatt julebord i år?", "item": "julebord", "settled": false, "lang": "no"}
+{"turn": "Kontorflyttingen tar vi ikke nå.", "item": "kontorflytting", "settled": false, "lang": "no"}
+{"turn": "Vi signerer leiekontrakten på fredag, så flyttingen blir i april.", "item": "kontorflytting", "settled": true, "lang": "no"}
+{"turn": "Ingen prisøkning for eksisterende kunder i år, da er det bestemt.", "item": "prisøkning", "settled": true, "lang": "no"}
+{"turn": "En prisøkning er risikabelt, men hvem vet.", "item": "prisøkning", "settled": false, "lang": "no"}
+{"turn": "OK, kundeundersøkelsen publiserer vi på mandag, everyone agreed.", "item": "kundeundersøkelse", "settled": true, "lang": "mixed"}
+{"turn": "The kundeundersøkelse, jeg har ikke sett på den ennå.", "item": "kundeundersøkelse", "settled": false, "lang": "mixed"}
+{"turn": "Next point: the holiday party.", "item": "holiday party", "settled": false, "lang": "en"}
+{"turn": "Neste punkt er julebordet.", "item": "julebord", "settled": false, "lang": "no"}

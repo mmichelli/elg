@@ -4,7 +4,7 @@
 #   apps/mac/make-app.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-cargo build --release -p elg-service -p elg-engine -p elg-engine-demo -p elg-mcp
+cargo build --release -p elg-service -p elg-engine -p elg-engine-demo -p elg-mcp -p elg-checker
 scripts/build-writer.sh
 swift build -c release --package-path apps/mac
 APP="target/Elg.app/Contents"
@@ -18,7 +18,7 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns "$ICONS" -o "$APP/Resources/Elg.icns"
 cp apps/mac/.build/release/Elg "$APP/MacOS/Elg"
-cp target/release/elg-service target/release/elg-engine target/release/elg-engine-demo target/release/elg-writer target/release/elg-mcp "$APP/MacOS/"
+cp target/release/elg-service target/release/elg-engine target/release/elg-engine-demo target/release/elg-writer target/release/elg-mcp target/release/elg-checker "$APP/MacOS/"
 cp target/release/*.dylib "$APP/MacOS/"
 cat > "$APP/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

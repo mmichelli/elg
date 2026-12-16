@@ -1,0 +1,44 @@
+{"turn": "OK, so we agreed the annual discount stays at 15 percent.", "item": "annual discount", "settled": true, "lang": "en"}
+{"turn": "Let's park the annual discount, we'll come back to it next week.", "item": "annual discount", "settled": false, "lang": "en"}
+{"turn": "What do you all think about the annual discount?", "item": "annual discount", "settled": false, "lang": "en"}
+{"turn": "The annual discount is one of the things on the list today.", "item": "annual discount", "settled": false, "lang": "en"}
+{"turn": "I'll draft the migration email for existing customers by Friday.", "item": "migration email", "settled": true, "lang": "en"}
+{"turn": "Who is supposed to write the migration email? Nobody knows yet.", "item": "migration email", "settled": false, "lang": "en"}
+{"turn": "We still haven't decided anything about the migration email.", "item": "migration email", "settled": false, "lang": "en"}
+{"turn": "Yes, the enterprise tier keeps the 12-month minimum, that's final.", "item": "ask about the enterprise tier", "settled": true, "lang": "en"}
+{"turn": "Does the enterprise tier keep the 12-month minimum?", "item": "ask about the enterprise tier", "settled": false, "lang": "en"}
+{"turn": "We'll ask about that later.", "item": "ask about the enterprise tier", "settled": false, "lang": "en"}
+{"turn": "Budget for Q3 is approved at two hundred thousand.", "item": "Q3 budget", "settled": true, "lang": "en"}
+{"turn": "I need more time to look at the Q3 numbers before we approve anything.", "item": "Q3 budget", "settled": false, "lang": "en"}
+{"turn": "The weather has been awful this week.", "item": "Q3 budget", "settled": false, "lang": "en"}
+{"turn": "We're hiring two backend developers in January, Anna owns it.", "item": "hiring plan", "settled": true, "lang": "en"}
+{"turn": "Hiring is a big topic, maybe for another meeting.", "item": "hiring plan", "settled": false, "lang": "en"}
+{"turn": "Release date is set: the new pricing tiers go live on the 21st of December.", "item": "launch date", "settled": true, "lang": "en"}
+{"turn": "We could launch in December or January, I'm not sure.", "item": "launch date", "settled": false, "lang": "en"}
+{"turn": "Thanks for joining. Let's see where we are with pricing.", "item": "annual discount", "settled": false, "lang": "en"}
+{"turn": "Fine, the discount for yearly plans stays as it is.", "item": "annual discount", "settled": true, "lang": "en"}
+{"turn": "Tomas will send the email to existing customers about the migration tomorrow.", "item": "migration email", "settled": true, "lang": "en"}
+{"turn": "Da er vi enige: årsrabatten blir på femten prosent.", "item": "årsrabatt", "settled": true, "lang": "no"}
+{"turn": "Vi tar årsrabatten neste uke, ikke i dag.", "item": "årsrabatt", "settled": false, "lang": "no"}
+{"turn": "Hva tenker dere om årsrabatten?", "item": "årsrabatt", "settled": false, "lang": "no"}
+{"turn": "Nei, ikke ennå.", "item": "årsrabatt", "settled": false, "lang": "no"}
+{"turn": "Jeg skriver e-posten om migreringen til kundene innen fredag.", "item": "e-post om migrering", "settled": true, "lang": "no"}
+{"turn": "Hvem skal egentlig skrive den e-posten om migreringen?", "item": "e-post om migrering", "settled": false, "lang": "no"}
+{"turn": "Budsjettet for tredje kvartal er godkjent.", "item": "budsjett Q3", "settled": true, "lang": "no"}
+{"turn": "Jeg må se mer på tallene før vi godkjenner budsjettet.", "item": "budsjett Q3", "settled": false, "lang": "no"}
+{"turn": "Vi ansetter to utviklere i januar, og Anna har ansvaret.", "item": "ansettelser", "settled": true, "lang": "no"}
+{"turn": "Ansettelser får vi ta i et annet møte.", "item": "ansettelser", "settled": false, "lang": "no"}
+{"turn": "Lanseringen er satt til 21. desember, det står vi på.", "item": "lanseringsdato", "settled": true, "lang": "no"}
+{"turn": "Kanskje desember, kanskje januar, jeg vet ikke helt.", "item": "lanseringsdato", "settled": false, "lang": "no"}
+{"turn": "Været har vært helt forferdelig denne uka.", "item": "budsjett Q3", "settled": false, "lang": "no"}
+{"turn": "OK, the årsrabatt stays at 15 prosent, det er bestemt.", "item": "årsrabatt", "settled": true, "lang": "mixed"}
+{"turn": "We agreed: budsjettet for Q3 is approved.", "item": "budsjett Q3", "settled": true, "lang": "mixed"}
+{"turn": "Vi agreed to keep the enterprise tier minimum at twelve months.", "item": "enterprise tier", "settled": true, "lang": "mixed"}
+{"turn": "Enterprise tier, det må vi diskutere senere.", "item": "enterprise tier", "settled": false, "lang": "mixed"}
+{"turn": "The annual discount stays at 15 percent.", "item": "migration email", "settled": false, "lang": "en"}
+{"turn": "Årsrabatten blir på femten prosent.", "item": "ansettelser", "settled": false, "lang": "no"}
+{"turn": "We decided to drop the free trial completely.", "item": "free trial", "settled": true, "lang": "en"}
+{"turn": "Should we drop the free trial? Let's think about it.", "item": "free trial", "settled": false, "lang": "en"}
+{"turn": "I don't think we should talk about the free trial today.", "item": "free trial", "settled": false, "lang": "en"}
+{"turn": "Prøveperioden fjerner vi helt, det er bestemt.", "item": "prøveperiode", "settled": true, "lang": "no"}
+{"turn": "Skal vi fjerne prøveperioden? La oss tenke på det.", "item": "prøveperiode", "settled": false, "lang": "no"}

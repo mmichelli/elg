@@ -1,0 +1,400 @@
+{"turn": "ok so Karen takes over the books from January, that's agreed then", "item": "new treasurer", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "fine I'll do it I'll take the treasurer job for a year but someone has to show me the accounting system", "item": "new treasurer", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "so who actually wants to handle the money side now that Tom is stepping down", "item": "new treasurer", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "um we we still don't have anyone for that, the nomination committee is asking around", "item": "new treasurer", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "next on the list is the treasurer role since Tom's leaving", "item": "new treasurer", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I mean I could maybe do it but I really need to check with my wife first how much time it takes", "item": "new treasurer", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the nomination committee got back to us and Priya said yes so she's treasurer from the AGM", "item": "new treasurer", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "did everyone get coffee there's more in the kitchen", "item": "new treasurer", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "good news actually the municipality approved it we're getting the full forty thousand", "item": "ask about the grant", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "has anybody heard anything from the council about the money we applied for", "item": "ask about the grant", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "they said the decision comes sometime in March so nothing yet", "item": "ask about the grant", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll call the culture office tomorrow and ask them where our application is", "item": "ask about the grant", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "you know the grant thing I think it's a long shot honestly", "item": "ask about the grant", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "ok minutes are approved so let's move on to the grant", "item": "ask about the grant", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the council said yes they're funding a crossing guard from January", "item": "ask about the grant", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "right so cleanup is Saturday the twenty-sixth starting at ten everyone brings their own gloves", "item": "spring cleanup day", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "what weekend works for people, April or May", "item": "spring cleanup day", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "last year hardly anyone came so I don't know", "item": "spring cleanup day", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll order the skip and put up the notice in the stairwells", "item": "spring cleanup day", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "we could do it before Easter or after, both have pros and cons", "item": "spring cleanup day", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "let's leave the date until we know when the painters are coming", "item": "spring cleanup day", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "sorry I'm late the bus was stuck behind a tractor", "item": "spring cleanup day", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "so we keep it at eight hundred kroner no change everyone agreed", "item": "membership fee for next season", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "should we raise it or keep it flat what do people think", "item": "membership fee for next season", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "the fee has to go to the annual meeting the board can't decide that alone", "item": "membership fee for next season", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "um kids fees went up in the other clubs around here just so you know", "item": "membership fee for next season", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "ok we go with a hundred kroner increase for adults and juniors stay the same", "item": "membership fee for next season", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "so we've agreed the cleanup is on the twenty-sixth", "item": "membership fee for next season", "settled": false, "kind": "decision", "lang": "en"}
+{"turn": "I can take four kids in my car and Jonas's dad said he takes the rest", "item": "who drives to the away game?", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "does anyone have room in their car on Sunday", "item": "who drives to the away game?", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "I'm not sure I can I might be working that weekend", "item": "who drives to the away game?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "it's sorted the club booked a minibus so nobody needs to drive", "item": "who drives to the away game?", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "the match is at two in Drammen and the kids need to be there by one", "item": "who drives to the away game?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll send out the kit list to the parents tonight", "item": "who drives to the away game?", "settled": false, "kind": "action", "lang": "en"}
+{"turn": "from now on no parking in the courtyard except loading max fifteen minutes we'll put up signs", "item": "parking rules in the courtyard", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "there's been a lot of complaints about cars parked by the bins", "item": "parking rules in the courtyard", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "do we even have the right to tow people does anyone know", "item": "parking rules in the courtyard", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "I think we need a lawyer's view before we decide anything about towing", "item": "parking rules in the courtyard", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "yeah the parking thing let's push it to the next board meeting", "item": "parking rules in the courtyard", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "so we go with the permit system then each flat gets one permit", "item": "parking rules in the courtyard", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "I'll get two more quotes from roofers by the end of the month", "item": "roof repair quote", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "we got the number back from Takservice it's two hundred and ten thousand and the board accepted it", "item": "roof repair quote", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "did anyone actually call the roofing guy", "item": "roof repair quote", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "not yet he hasn't answered my emails", "item": "roof repair quote", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the leak is in the corner above flat 4B it gets worse when it rains", "item": "roof repair quote", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "it seems really high we could go with them or wait and see if the other firm is cheaper", "item": "roof repair quote", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll book the hall for the AGM", "item": "roof repair quote", "settled": false, "kind": "action", "lang": "en"}
+{"turn": "I'll put together the rota for December and send it round by Friday", "item": "volunteer roster for the food bank", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "who's covering the Thursday shifts we've got gaps there", "item": "volunteer roster for the food bank", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "the rota is done it's in the shared drive everyone's got a slot", "item": "volunteer roster for the food bank", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "we've lost three volunteers since the summer you know so it's tough", "item": "volunteer roster for the food bank", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "maybe we try an app for the scheduling or just keep the spreadsheet I don't know", "item": "volunteer roster for the food bank", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "so item four the volunteer rota", "item": "volunteer roster for the food bank", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "let's say it's on parents evening the fourteenth that's settled", "item": "bake sale date", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "when's the bake sale this year", "item": "bake sale date", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "we can't pick a date until the school confirms the hall", "item": "bake sale date", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "right then the cake stall goes with the Christmas concert same evening", "item": "bake sale date", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "I'll bring brownies whatever day it ends up being", "item": "bake sale date", "settled": false, "kind": "action", "lang": "en"}
+{"turn": "Marcus has agreed to coach the twelves so that's covered", "item": "coach for the U12 team", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "any luck finding someone for the under twelves", "item": "coach for the U12 team", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "we asked a couple of the dads but nobody's committed", "item": "coach for the U12 team", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "fine I'll take the under twelves this season if Anna can assist", "item": "coach for the U12 team", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "the girls team needs a coach too actually so we've got two holes", "item": "coach for the U12 team", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll ask around at work maybe someone there played", "item": "coach for the U12 team", "settled": false, "kind": "action", "lang": "en"}
+{"turn": "it's sorted the club booked a minibus so nobody needs to drive", "item": "coach for the U12 team", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "it's renewed same terms as last year I signed it Monday", "item": "insurance renewal", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "the policy runs out on the thirty-first so we need to sort that", "item": "insurance renewal", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "are we staying with Gjensidige or should we get other offers", "item": "insurance renewal", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "ok we switch to If then they were cheapest with the same cover", "item": "insurance renewal", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "I'll look into what other insurers would charge", "item": "insurance renewal", "settled": false, "kind": "action", "lang": "en"}
+{"turn": "so we go with the permit system then each flat gets one permit", "item": "insurance renewal", "settled": false, "kind": "decision", "lang": "en"}
+{"turn": "the bylaws are from two thousand and four and honestly half of it doesn't apply anymore", "item": "bylaws update", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we put the new version to a vote at the AGM as drafted the board stands behind it", "item": "bylaws update", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "has everyone read the draft changes", "item": "bylaws update", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "I think we need more time on the statutes let's come back to it in January", "item": "bylaws update", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Henrik will write up the final version and send it to members two weeks before the meeting", "item": "bylaws update", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "ok we go with a hundred kroner increase for adults and juniors stay the same", "item": "bylaws update", "settled": false, "kind": "decision", "lang": "en"}
+{"turn": "so we buy the climbing frame from the catalogue the one for sixty thousand decided", "item": "playground equipment", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "the swings are rusty and one of the chains is broken", "item": "playground equipment", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "is it the co-op's responsibility or the municipality's the playground", "item": "playground equipment", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "there are three options here the wooden one the steel one or just repair what we have", "item": "playground equipment", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the new swings went in last week they're up and running", "item": "playground equipment", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "we agreed the parking permits start in March", "item": "playground equipment", "settled": false, "kind": "decision", "lang": "en"}
+{"turn": "no comments so the minutes are approved", "item": "approve last meeting's minutes", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "first we have the minutes from October", "item": "approve last meeting's minutes", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "did everybody get the minutes I sent them Tuesday", "item": "approve last meeting's minutes", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "there's a mistake on page two it says forty and it should be fourteen", "item": "approve last meeting's minutes", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "with that correction the October minutes are approved then", "item": "approve last meeting's minutes", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "the crossing by the school is really dangerous in the mornings", "item": "school crossing guard", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll set up a parent rota for the crossing two parents each morning starting Monday", "item": "school crossing guard", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "can we ask the municipality to pay for a proper crossing guard", "item": "school crossing guard", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "the council said yes they're funding a crossing guard from January", "item": "school crossing guard", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "let's raise it with the principal first and take it from there", "item": "school crossing guard", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll put the new training times on the site this weekend", "item": "website update", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "the website still says the old chairman", "item": "website update", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "who has the login for the website", "item": "website update", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "the site is updated new board members and the contact page are fixed", "item": "website update", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "we could move to a new platform or keep patching the old one", "item": "website update", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we sign with Brøyteservice for three years then", "item": "snow clearing contract", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "last winter they didn't come until ten some mornings", "item": "snow clearing contract", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "does the contract include the footpaths or just the driveway", "item": "snow clearing contract", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "I'm not sure we can afford the higher bid", "item": "snow clearing contract", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "snow clearing we'll handle by email after we get the last offer", "item": "snow clearing contract", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "we'll hold the annual meeting in the school canteen same as last year", "item": "AGM venue", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "where are we having the general meeting", "item": "AGM venue", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "I booked the community hall for the twentieth of March it's confirmed", "item": "AGM venue", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "the library room is too small if more than forty people show up", "item": "AGM venue", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "maybe the church hall maybe the clubhouse we'll see", "item": "AGM venue", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "the roof quote came back at two hundred and ten thousand", "item": "AGM venue", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "ok we do the raffle tickets fifty kroner prizes from local shops", "item": "fundraising raffle", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "I don't know if we need a permit for a lottery that's the thing", "item": "fundraising raffle", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "who's going to collect the prizes", "item": "fundraising raffle", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "I'll go round the shops on Main Street and get prizes for it", "item": "fundraising raffle", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "the raffle last year made about eight thousand", "item": "fundraising raffle", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "should we raise the fee or keep it flat what do people think", "item": "fundraising raffle", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "the bank said yes they're sponsoring the new kits for two seasons", "item": "kit sponsor", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "we haven't heard back from the bank yet", "item": "kit sponsor", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "has anyone talked to the car dealership about sponsoring", "item": "kit sponsor", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "I'll look into it maybe the hardware shop is interested", "item": "kit sponsor", "settled": false, "kind": "action", "lang": "en"}
+{"turn": "I'll sign with the dealership on Thursday they agreed to fifty thousand", "item": "kit sponsor", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "da sier vi dugnaden blir lørdag tjuefemte mai klokka ti", "item": "dugnad i mai", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "når passer det for folk med dugnad da før eller etter syttende mai", "item": "dugnad i mai", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "ja altså i fjor kom det jo nesten ingen", "item": "dugnad i mai", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg bestiller container og henger opp lapp i oppgangene", "item": "dugnad i mai", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "dugnaden får vi ta på neste styremøte vi må vite når malerne kommer først", "item": "dugnad i mai", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "sak fire er dugnad i mai", "item": "dugnad i mai", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "ok vi kjører på den datoen da søndag den ellevte med grilling etterpå", "item": "dugnad i mai", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "eg kan ta med kaffe uansett når det blir", "item": "dugnad i mai", "settled": false, "kind": "action", "lang": "no"}
+{"turn": "da e det bestemt dokker første lørdagen i mai", "item": "dugnad i mai", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "draktene er bestilt de kommer om tre uker", "item": "dugnad i mai", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "da vedtar vi budsjettet slik det ligger med den endringen på vedlikehold", "item": "budsjett for neste år", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "har alle fått sett på forslaget som ble sendt ut", "item": "budsjett for neste år", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "vi må nok få tallene fra forretningsfører før vi kan si noe", "item": "budsjett for neste år", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "altså vi kan enten kutte i vedlikehold eller øke felleskostnadene det er liksom de to valgene", "item": "budsjett for neste år", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Line setter opp det endelige budsjettet og sender det ut før generalforsamlingen", "item": "budsjett for neste år", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "budsjettet tar vi i januar det rekker vi ikke i kveld", "item": "budsjett for neste år", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "strømutgiftene har jo gått helt i taket i år", "item": "budsjett for neste år", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "greit da går vi for alternativ to med fem prosent økning", "item": "budsjett for neste år", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "noen som vil ha mer kaffe det er vafler på kjøkkenet", "item": "budsjett for neste år", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg kan kjøre har plass til fire unger i bilen", "item": "hvem kjører til kampen?", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "er det noen som har plass i bilen på søndag", "item": "hvem kjører til kampen?", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "jeg vet ikke om jeg kan jeg har kanskje vakt den helga", "item": "hvem kjører til kampen?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "det er ordnet klubben har leid buss så ingen trenger å kjøre", "item": "hvem kjører til kampen?", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "kampen er klokka to på Lillestrøm og de må være der ett", "item": "hvem kjører til kampen?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "æ kjøre og Kari tar resten i sin bil", "item": "hvem kjører til kampen?", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "kjøringa får vi finne ut av på spond i løpet av uka", "item": "hvem kjører til kampen?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg og Siri tar kiosken lørdag", "item": "hvem kjører til kampen?", "settled": false, "kind": "action", "lang": "no"}
+{"turn": "valgkomiteen har snakket med Ingrid og hun har sagt ja", "item": "ny kasserer", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "hvem skal ta over kassa nå som Per går ut", "item": "ny kasserer", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "vi har ikke funnet noen ennå valgkomiteen jobber med det", "item": "ny kasserer", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "ok ok jeg tar kassererjobben ett år men da må noen lære meg regnskapsprogrammet", "item": "ny kasserer", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "jeg kunne kanskje tatt det men må sjekke med jobben hvor mye tid jeg har", "item": "ny kasserer", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "neste punkt er kasserer", "item": "ny kasserer", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "da er Ola valgt som kasserer med akklamasjon", "item": "ny kasserer", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "hørte dere at Per skal flytte til Bergen", "item": "ny kasserer", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "felleskostnadene øker med fire prosent fra første april det er vedtatt", "item": "ny kasserer", "settled": false, "kind": "decision", "lang": "no"}
+{"turn": "fra nå av går vaskinga på rundgang ukevis og lista henger ved postkassene", "item": "vaskeliste oppgang B", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "det er jo ingen som vasker i B det er helt grisete i trappa", "item": "vaskeliste oppgang B", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "skal vi heller betale et vaskebyrå for oppgangene", "item": "vaskeliste oppgang B", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "vi går for vaskebyrå i alle oppgangene det tar vi fra vedlikeholdskontoen", "item": "vaskeliste oppgang B", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "vaskelista tar vi opp med beboerne på allmøtet først", "item": "vaskeliste oppgang B", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg lager ny liste for B og deler ut i postkassene i morra", "item": "vaskeliste oppgang B", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "porten er fikset montøren var her i går og bytta motoren", "item": "vaskeliste oppgang B", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "felleskostnadene øker med fire prosent fra første april det er vedtatt", "item": "felleskostnader", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "må vi øke eller holder det med det vi har", "item": "felleskostnader", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "renta har jo gått opp så lånet til borettslaget koster mer nå", "item": "felleskostnader", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg vet ikke vi må se hva forretningsfører sier om det", "item": "felleskostnader", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "da lar vi dem stå uendret i år vi har nok på bok", "item": "felleskostnader", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "det med husleia får vi ta neste møte når vi har regnskapet", "item": "felleskostnader", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "søknaden er sendt jeg fikk kvittering fra kommunen i går", "item": "søknad om tilskudd fra kommunen", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "vi har fått innvilget hele beløpet", "item": "søknad om tilskudd fra kommunen", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "fristen er femtende mars så vi har litt tid", "item": "søknad om tilskudd fra kommunen", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "er det noen som har skrevet sånne søknader før", "item": "søknad om tilskudd fra kommunen", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "Marit skriver den og jeg leser korrektur før den går", "item": "søknad om tilskudd fra kommunen", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "nei den er ikke sendt ennå vi mangler budsjettet", "item": "søknad om tilskudd fra kommunen", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg sjekker om vi i det hele tatt kan søke på den ordningen", "item": "søknad om tilskudd fra kommunen", "settled": false, "kind": "action", "lang": "no"}
+{"turn": "komiteen er på plass det blir foreldrene i fjerde trinn som har ansvaret i år", "item": "17. mai-komiteen", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "hvem sitter i komiteen i år", "item": "17. mai-komiteen", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "det er jo alltid de samme som stiller opp liksom", "item": "17. mai-komiteen", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi venter på svar fra rektor om hvilket trinn som har det", "item": "17. mai-komiteen", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg skal lede komiteen og Hassan og Silje er med", "item": "17. mai-komiteen", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "nasjonaldagen er en søndag i år", "item": "17. mai-komiteen", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi bestiller de blå fra Stadium da sånn er det", "item": "nye drakter", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "draktene er bestilt de kommer om tre uker", "item": "nye drakter", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "trenger vi egentlig nye eller holder de gamle en sesong til", "item": "nye drakter", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "jeg har fått to tilbud et fra Stadium og et fra XXL begge er greie", "item": "nye drakter", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "draktene venter vi med til vi vet om vi får sponsor", "item": "nye drakter", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "ikkje bestilt ennå nei æ har ikkje hatt tid", "item": "nye drakter", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi bygger boden ved garasjene som foreslått styret har vedtatt det", "item": "sykkelbod", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "det står jo sykler overalt i kjelleren nå", "item": "sykkelbod", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "trenger vi byggesøknad for en sånn bod", "item": "sykkelbod", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "den kan stå ved garasjene eller bak blokk C det er fordeler med begge", "item": "sykkelbod", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg tar kontakt med snekkeren og bestiller boden denne uka", "item": "sykkelbod", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "sykkelboden må uansett opp på generalforsamlingen", "item": "sykkelbod", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "hunder er tillatt men de skal i bånd på hele området", "item": "sykkelbod", "settled": false, "kind": "decision", "lang": "no"}
+{"turn": "øvelsen blir onsdag tolvte klokka seks vi varsler alle beboerne", "item": "brannøvelse", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "når hadde vi brannøvelse sist egentlig", "item": "brannøvelse", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "brannøvelsen er gjennomført forrige tirsdag og alt gikk fint", "item": "brannøvelse", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "brannvesenet sier vi bør ha øvelse en gang i året", "item": "brannøvelse", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "den tar vi etter nyttår det er for mye nå før jul", "item": "brannøvelse", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg bestiller container og henger opp lapp i oppgangene", "item": "brannøvelse", "settled": false, "kind": "action", "lang": "no"}
+{"turn": "fasaden ser helt forferdelig ut på sørsiden", "item": "maling av fasaden", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi går for Malermester Hansen og de begynner i juni", "item": "maling av fasaden", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "hva slags farge tenker vi da samme som nå", "item": "maling av fasaden", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "det står mellom å male i år eller vente til vi har bytta vinduene", "item": "maling av fasaden", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "ja malinga tar vi på neste styremøte når vi har alle tilbudene", "item": "maling av fasaden", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "malerne ble ferdig i går hele bygget er malt", "item": "maling av fasaden", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "da vedtar vi budsjettet slik det ligger med den endringen på vedlikehold", "item": "maling av fasaden", "settled": false, "kind": "decision", "lang": "no"}
+{"turn": "foreldremøtet blir tirsdag den femte klokka sju i gymsalen", "item": "foreldremøte dato", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "hvilken dag passer for dere", "item": "foreldremøte dato", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "vi må sjekke med kontaktlærer før vi setter dato", "item": "foreldremøte dato", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "altså mandag er dårlig for mange på grunn av fotballen", "item": "foreldremøte dato", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "da sier vi torsdag etter høstferien jeg sender ut innkalling", "item": "foreldremøte dato", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "sak to foreldremøte", "item": "foreldremøte dato", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi drar til Kristiansand i juni det er bestemt", "item": "foreldremøte dato", "settled": false, "kind": "decision", "lang": "no"}
+{"turn": "vi drar til Kristiansand i juni det er bestemt", "item": "klassetur 7. trinn", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "hvor mye har vi egentlig på konto til turen", "item": "klassetur 7. trinn", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "vi har snakket om Kristiansand eller hytte på fjellet men ingenting er bestemt", "item": "klassetur 7. trinn", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "ungene vil jo til Tusenfryd selvfølgelig", "item": "klassetur 7. trinn", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg booker overnatting for hele klassen i morgen", "item": "klassetur 7. trinn", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "turen må vi diskutere mer det er for tidlig å si", "item": "klassetur 7. trinn", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "dokker får ta det med ungene først så snakkes vi", "item": "klassetur 7. trinn", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "det kjører jo biler helt opp til porten om morgenen", "item": "trafikksikkerhet ved skolen", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "FAU sender brev til kommunen om fartsdumper denne uka Kristin skriver det", "item": "trafikksikkerhet ved skolen", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "hva kan vi som foreldre egentlig gjøre med det", "item": "trafikksikkerhet ved skolen", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "vi innfører hjertesone fra januar ingen bilkjøring de siste hundre meterne", "item": "trafikksikkerhet ved skolen", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "jeg tror det er kommunens ansvar ikke vårt", "item": "trafikksikkerhet ved skolen", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi får se hva rektor sier kanskje hun har en plan", "item": "trafikksikkerhet ved skolen", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "utleie blir tusen kroner per kveld for medlemmer og to tusen for andre", "item": "leie av klubbhuset", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "skal vi i det hele tatt leie ut til private fester", "item": "leie av klubbhuset", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "sist det var utleid var det knust glass overalt på parkeringa", "item": "leie av klubbhuset", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi kan ta depositum eller la være det er to måter å gjøre det på", "item": "leie av klubbhuset", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "nei vi leier ikke ut lenger det er slutt kun for lagets egne arrangementer", "item": "leie av klubbhuset", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "valgkomiteen er klar Bjørn Nina og Ahmed har sagt ja", "item": "valgkomité", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "hvem sitter i valgkomiteen nå egentlig", "item": "valgkomité", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "det er vanskelig å få folk til det", "item": "valgkomité", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "valgkomité tar vi helt til slutt", "item": "valgkomité", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg kan sitte ett år til", "item": "valgkomité", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "jeg skal høre med noen i oppgang A om de kan tenke seg det", "item": "valgkomité", "settled": false, "kind": "action", "lang": "no"}
+{"turn": "honoraret blir det samme som i fjor det er vi enige om", "item": "styrehonorar", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "hvor mye får styret i andre borettslag", "item": "styrehonorar", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "jeg synes ikke vi skal bestemme vårt eget honorar det blir feil", "item": "styrehonorar", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "det må generalforsamlingen ta stilling til ikke vi", "item": "styrehonorar", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "altså vi kan øke litt eller holde det flatt jeg har ikke noen sterk mening", "item": "styrehonorar", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi dropper honoraret helt i år alle jobber gratis", "item": "styrehonorar", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "de nye brikkene er kommet og ligger i styrerommet folk kan hente dem", "item": "nøkkelbrikker", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "jeg bestiller tjue ekstra fra låsesmeden i morgen", "item": "nøkkelbrikker", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "flere har mistet brikkene sine og må få nye", "item": "nøkkelbrikker", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "hva koster en ny brikke nå", "item": "nøkkelbrikker", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "låsesmeden har ikke svart ennå", "item": "nøkkelbrikker", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "eg veit ikkje ka det kostar me får sjå", "item": "nøkkelbrikker", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "hunder er tillatt men de skal i bånd på hele området det setter vi inn i husordensreglene", "item": "hundehold i borettslaget", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "er det lov å ha hund her i det hele tatt", "item": "hundehold i borettslaget", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "det har vært klager på bjeffing i blokk D", "item": "hundehold i borettslaget", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "husordensreglene må endres på generalforsamlingen så det får vente", "item": "hundehold i borettslaget", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "personlig er jeg allergisk så jeg er litt inhabil her", "item": "hundehold i borettslaget", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "loppemarkedet blir andre helga i september på skolen", "item": "loppemarked", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "hvor skal vi lagre loppene frem til markedet", "item": "loppemarked", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "i fjor ga det nesten åtti tusen", "item": "loppemarked", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi vet ikke om vi får låne skolen den helga", "item": "loppemarked", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "sak sju loppemarked", "item": "loppemarked", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg må gå klokka åtte bare så dere vet det", "item": "loppemarked", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg ordner henting med henger bare send meg adressene", "item": "henting av lopper", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "har noen tilgang på en henger", "item": "henting av lopper", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "det var mye mer lopper enn vi trodde i fjor", "item": "henting av lopper", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vaktene er satt opp for hele sesongen lista ligger i spond", "item": "kiosk-vakter", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "hvem tar kiosken på lørdag", "item": "kiosk-vakter", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "jeg og Siri tar kiosken lørdag", "item": "kiosk-vakter", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "det er mange foreldre som aldri tar vakt", "item": "kiosk-vakter", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi må kanskje gjøre det obligatorisk eller betale seg ut jeg vet ikke", "item": "kiosk-vakter", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg kan kjøre på søndag", "item": "kiosk-vakter", "settled": false, "kind": "action", "lang": "no"}
+{"turn": "klubben betaler kurset for alle nye trenere det er vedtatt", "item": "trenerkurs", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "når er neste kurs i kretsen", "item": "trenerkurs", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "jeg melder på Petter og Mona til kurset i mars", "item": "trenerkurs", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "det koster tre tusen per person det blir mye", "item": "trenerkurs", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "ikke ennå nei påmeldinga har ikke åpnet", "item": "trenerkurs", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "eh hvor langt har vi kommet på lista nå", "item": "trenerkurs", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "porten er fikset montøren var her i går og bytta motoren", "item": "garasjeport som ikke lukker", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "jeg ringer portfirmaet i morgen tidlig og får dem hit", "item": "garasjeport som ikke lukker", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "den står fortsatt åpen hele natta folk er bekymra for innbrudd", "item": "garasjeport som ikke lukker", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "er det garanti på den fortsatt", "item": "garasjeport som ikke lukker", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "den e ikkje fiksa ennå han har ikkje vore her", "item": "garasjeport som ikke lukker", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "referatet er godkjent uten merknader", "item": "referat fra forrige møte", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "først referatet fra forrige møte", "item": "referat fra forrige møte", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "har alle lest referatet", "item": "referat fra forrige møte", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "det står feil dato i punkt tre", "item": "referat fra forrige møte", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "med den rettelsen godkjenner vi protokollen", "item": "referat fra forrige møte", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "utvalget slutter seg til administrasjonens forslag og sender uttalelsen som den er", "item": "høringsuttalelse om reguleringsplan", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "planen åpner for seks etasjer langs veien", "item": "høringsuttalelse om reguleringsplan", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "når er høringsfristen", "item": "høringsuttalelse om reguleringsplan", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "saken utsettes til neste møte vi trenger mer informasjon om trafikken", "item": "høringsuttalelse om reguleringsplan", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "sekretariatet skriver uttalelsen og den sendes før fristen fredag", "item": "høringsuttalelse om reguleringsplan", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "partiene her er jo veldig uenige om høyden", "item": "høringsuttalelse om reguleringsplan", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "det er helt mørkt på gangveien ned mot barnehagen", "item": "gatelys i boligfeltet", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "kommunen har svart og lysene skal skiftes før jul det er bestilt", "item": "gatelys i boligfeltet", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "hvem eier egentlig de lysstolpene vel eller kommunen", "item": "gatelys i boligfeltet", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "jeg melder feilen inn til kommunen i kveld", "item": "gatelys i boligfeltet", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "det kan ta måneder før de gjør noe", "item": "gatelys i boligfeltet", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "kontingenten blir sekshundre for barn og ni hundre for voksne neste år", "item": "kontingent", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "vi har fortsatt tjue medlemmer som ikke har betalt", "item": "kontingent", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "kontingenten må opp på årsmøtet den kan ikke styret endre", "item": "kontingent", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "klubben betaler kurset for alle nye trenere det er vedtatt", "item": "kontingent", "settled": false, "kind": "decision", "lang": "no"}
+{"turn": "alle har betalt nå de siste kom inn i går", "item": "har alle betalt kontingent?", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "vi har fortsatt tjue medlemmer som ikke har betalt", "item": "har alle betalt kontingent?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "har kasserer sendt ut purring", "item": "har alle betalt kontingent?", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "nei det mangler fortsatt tjue stykker", "item": "har alle betalt kontingent?", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "vi kjøper klatrestativet fra katalogen det til seksti tusen", "item": "ny lekeplass", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "husker og sklie ser ganske slitne ut ja", "item": "ny lekeplass", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "er lekeplassen vår eller kommunens", "item": "ny lekeplass", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "det er tre alternativer tre stål eller bare reparere det vi har", "item": "ny lekeplass", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "folk i C har hatt lunkent vann i to uker nå", "item": "varmtvann i blokk C", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "rørleggeren var her i dag og byttet berederen det er i orden", "item": "varmtvann i blokk C", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "har noen ringt rørleggeren", "item": "varmtvann i blokk C", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "rørleggeren kommer kanskje neste uke han var usikker", "item": "varmtvann i blokk C", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Knut ringer rørleggeren i morgen og følger opp", "item": "varmtvann i blokk C", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "vi kjøper hjertestarter og henger den ved inngangen til hallen", "item": "hjertestarter", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "har vi egentlig hjertestarter i klubbhuset", "item": "hjertestarter", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "Gjensidigestiftelsen har en ordning for det tror jeg", "item": "hjertestarter", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "den er montert og registrert i registeret", "item": "hjertestarter", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "det er dyrt men det kan redde liv altså", "item": "hjertestarter", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "ja ja vi skal se det løser seg sikkert", "item": "hjertestarter", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "vi har fått et tilbud på solceller men det er dyrt", "item": "solcellepanel på taket", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "hvor lang tid tar det før det lønner seg", "item": "solcellepanel på taket", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "dette må utredes mer før vi kan ta det til generalforsamlingen", "item": "solcellepanel på taket", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "styret går videre med solcellene og legger det fram for generalforsamlingen i april", "item": "solcellepanel på taket", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "jeg undersøker om det finnes støtte fra Enova", "item": "solcellepanel på taket", "settled": false, "kind": "action", "lang": "no"}
+{"turn": "jeg undersøker om det finnes støtte fra Enova og gir beskjed neste møte", "item": "sjekk Enova-støtte", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "Enova har vel endret ordningene sine igjen", "item": "sjekk Enova-støtte", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "jeg kan skrive referat i dag", "item": "hvem tar referat i dag?", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "noen som kan ta referat", "item": "hvem tar referat i dag?", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "jeg tok det sist så det er noen andre sin tur", "item": "hvem tar referat i dag?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Elin skriver da er det greit", "item": "hvem tar referat i dag?", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "ja rektor sa det går fint fra seks til åtte", "item": "kan vi låne gymsalen på torsdager?", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "de har ikke svart vaktmesteren skulle sjekke", "item": "kan vi låne gymsalen på torsdager?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "har noen spurt skolen", "item": "kan vi låne gymsalen på torsdager?", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "nei det går nok ikke korpset har den da sier de", "item": "kan vi låne gymsalen på torsdager?", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "gymsalen er jo så liten da", "item": "kan vi låne gymsalen på torsdager?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "ok så vi går over til Vipps i kiosken no more cash det er decided", "item": "Vipps for kiosken", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "does anyone know hvordan vi setter opp Vipps for bedrift", "item": "Vipps for kiosken", "settled": false, "kind": "question", "lang": "mixed"}
+{"turn": "altså det er jo pros and cons med kontanter også", "item": "Vipps for kiosken", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "Vipps-nummeret er klart it's live fra i dag", "item": "Vipps for kiosken", "settled": true, "kind": "other", "lang": "mixed"}
+{"turn": "let's park det til neste møte", "item": "Vipps for kiosken", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "sorry jeg må bare ta denne telefonen two minutes", "item": "Vipps for kiosken", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "jeg setter opp gruppa i kveld og inviterer alle parents", "item": "Facebook-gruppa", "settled": true, "kind": "action", "lang": "mixed"}
+{"turn": "skal vi ha en Facebook group eller bare bruke Spond", "item": "Facebook-gruppa", "settled": false, "kind": "question", "lang": "mixed"}
+{"turn": "personally I hate Facebook men de fleste foreldrene er der", "item": "Facebook-gruppa", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "ok we drop Facebook alt går gjennom Spond fra nå", "item": "Facebook-gruppa", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "the group thing vi får se", "item": "Facebook-gruppa", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "so cupen får maks tjue tusen that's the budget", "item": "budsjett for cupen", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "how much did we spend på cupen i fjor", "item": "budsjett for cupen", "settled": false, "kind": "question", "lang": "mixed"}
+{"turn": "jeg har ikke tallene yet kasserer er syk", "item": "budsjett for cupen", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "vi kan bruke mer på mat or on the bus depends", "item": "budsjett for cupen", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "jeg fikser pizza for all the teams on Saturday", "item": "budsjett for cupen", "settled": false, "kind": "action", "lang": "mixed"}
+{"turn": "I'll meet them på tirsdag and sign de har sagt ja til femti tusen", "item": "sponsor deal med Sparebanken", "settled": true, "kind": "action", "lang": "mixed"}
+{"turn": "Sparebanken har ikke svart still waiting", "item": "sponsor deal med Sparebanken", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "har noen kontakt with someone der", "item": "sponsor deal med Sparebanken", "settled": false, "kind": "question", "lang": "mixed"}
+{"turn": "avtalen er signed logoen kommer på draktene neste sesong", "item": "sponsor deal med Sparebanken", "settled": true, "kind": "other", "lang": "mixed"}
+{"turn": "so sak fem sponsor deal", "item": "sponsor deal med Sparebanken", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "ok så første mandag i måneden every month sånn blir det", "item": "styremøteplan for våren", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "which day works best for folk mandag eller onsdag", "item": "styremøteplan for våren", "settled": false, "kind": "question", "lang": "mixed"}
+{"turn": "I'm travelling mye i mars så jeg vet ikke helt", "item": "styremøteplan for våren", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "jeg sender en doodle and we'll see", "item": "styremøteplan for våren", "settled": false, "kind": "action", "lang": "mixed"}
+{"turn": "we go with Telia then de var billigst og har fiber klar", "item": "ny internettleverandør", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "Altibox or Telia honestly begge er ok", "item": "ny internettleverandør", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "når går kontrakten med Get ut egentlig", "item": "ny internettleverandør", "settled": false, "kind": "question", "lang": "mixed"}
+{"turn": "beboerne klager på slow internet hele tida", "item": "ny internettleverandør", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "I'll look into tilbudene and come back to you", "item": "ny internettleverandør", "settled": false, "kind": "action", "lang": "mixed"}
+{"turn": "I'll look into tilbudene fra Telia og Altibox and come back next week", "item": "look into internet offers", "settled": true, "kind": "action", "lang": "mixed"}
+{"turn": "fristen er første mars I checked with kommunen today", "item": "when is the søknadsfrist?", "settled": true, "kind": "other", "lang": "mixed"}
+{"turn": "does anyone know når fristen er", "item": "when is the søknadsfrist?", "settled": false, "kind": "question", "lang": "mixed"}
+{"turn": "jeg tror det var i mars men don't quote me", "item": "when is the søknadsfrist?", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "so cupen får maks tjue tusen that's the budget", "item": "when is the søknadsfrist?", "settled": false, "kind": "decision", "lang": "mixed"}
+{"turn": "jeg fikser pizza for all the teams on Saturday already talked to Peppes", "item": "mat til cupen", "settled": true, "kind": "action", "lang": "mixed"}
+{"turn": "who's doing the food på cupen", "item": "mat til cupen", "settled": false, "kind": "question", "lang": "mixed"}
+{"turn": "maybe vi kan grille selv it's cheaper", "item": "mat til cupen", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "vi vi tar den siste helga i mai da det blir best for de fleste", "item": "dugnad i mai", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "eh ja draktene kom i går de ligger i boden", "item": "nye drakter", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "Trond tar ansvar for å få satt opp boden før sommeren", "item": "sykkelbod", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "Ingrid sa ja i går så hun blir kasserer fra årsmøtet", "item": "ny kasserer", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "ok da kjører vi øvelse første uka i februar sånn blir det", "item": "brannøvelse", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "æ ordne lista for B æ, dokker får den i postkassa", "item": "vaskeliste oppgang B", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "ja den gikk inn i går kveld rett før fristen", "item": "søknad om tilskudd fra kommunen", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "onsdag den niende da er det spikra", "item": "foreldremøte dato", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "eg skriv brevet til kommunen og sender det før helga", "item": "trafikksikkerhet ved skolen", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "så vi foreslår for generalforsamlingen at hund er lov med bånd og det står styret samlet bak", "item": "hundehold i borettslaget", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "brikkene er bestilt de kommer på fredag", "item": "nøkkelbrikker", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "fra nå er det obligatorisk to vakter per familie per sesong", "item": "kiosk-vakter", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "ok rektor sa ja så loppis blir i gymsalen niende september", "item": "loppemarked", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "ok eg kan sitte i valgkomiteen eg, det går fint", "item": "valgkomité", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "vi leier ut men med fem tusen i depositum det er vedtatt", "item": "leie av klubbhuset", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "femte trinn har fått ansvaret i år det er avklart med rektor", "item": "17. mai-komiteen", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "ja da blir det tre prosent økning liksom fra juli", "item": "felleskostnader", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "portfirmaet kommer tirsdag jeg har avtalt med dem", "item": "garasjeport som ikke lukker", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "det er fikset nå altså varmtvannet er tilbake i C", "item": "varmtvann i blokk C", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "vi maler i år samme gråfarge som før det er bestemt", "item": "maling av fasaden", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "Anne og jeg tar planlegginga av turen og booker buss", "item": "klassetur 7. trinn", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "lysene ble skiftet i går hele gangveien er lys igjen", "item": "gatelys i boligfeltet", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "budsjettet er vedtatt med de endringene vi snakket om", "item": "budsjett for neste år", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "gruppa er oppe now alle foreldrene er invitert", "item": "Facebook-gruppa", "settled": true, "kind": "other", "lang": "mixed"}
+{"turn": "let's say onsdager kl sju hele våren done", "item": "styremøteplan for våren", "settled": true, "kind": "decision", "lang": "mixed"}

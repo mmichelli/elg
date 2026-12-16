@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y cmake clang libgtk-4-dev libadwaita-1-dev libasound2-dev libpulse-dev
       - run: cargo test --workspace
-      - run: cargo build --release -p elg -p elg-service -p elg-engine -p elg-engine-demo -p elg-mcp
+      - run: cargo build --release -p elg -p elg-service -p elg-engine -p elg-engine-demo -p elg-mcp -p elg-checker
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

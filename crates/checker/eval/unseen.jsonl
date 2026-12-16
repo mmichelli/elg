@@ -1,0 +1,240 @@
+{"turn": "Okay so we're doing the flu clinics on the fourteenth and the twenty-first, both Saturdays, that's final.", "item": "Flu vaccine clinic dates", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "Right, Priya's taking over Dr. Hansen's list while she's off, she already said yes.", "item": "Who covers Dr. Hansen's patients during leave", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "I'll put in the order for the dressings and the saline this afternoon, um, before the cutoff.", "item": "Restock wound care supplies", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "Yeah so the new triage protocol went live Monday, all the nurses on the morning shift have been using it.", "item": "Roll out the new triage protocol", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "So I called the family yesterday and we sorted it out, they've withdrawn the complaint.", "item": "Patient complaint from ward 3", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "We're bringing in two agency nurses for nights through December, finance approved it this morning.", "item": "Night shift staffing in December", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "Let's just go with ACL, we're not going to make the earlier deadline anyway, so ACL it is.", "item": "Submission venue for the paper", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "The ethics committee signed off on Friday so we're cleared to start recruiting.", "item": "Ethics approval status", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "I can take Tom's chapter, I'll have comments back to him by the end of next week.", "item": "Who reviews Tom's thesis chapter", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "Okay the rota is set, it rotates weekly alphabetically starting with Ahmed, and it goes on the door.", "item": "Lab cleaning rota", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "So we agreed, each PhD student gets up to fifteen hundred for one conference this year and that's it.", "item": "Budget for conference travel", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "No, honestly, with the cluster allocation we got we don't need our own node, so we're dropping that.", "item": "Do we need a new GPU node?", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "Pour for level four is Thursday at six a.m., pump truck is booked, that's locked in.", "item": "Concrete pour on level 4", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "Scaffolding got inspected this morning and passed, the green tag is on it.", "item": "Scaffolding inspection", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "My crew will regrade the east entrance on Monday so the water runs off to the drain, I'll be there myself.", "item": "Fix the drainage issue at the east entrance", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "We're going with Nordvinduer, their lead time is four weeks shorter, done.", "item": "Which window supplier", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "All twelve of the electrical subs did the induction yesterday, so that's done.", "item": "Site safety induction for new subcontractors", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "I'll file the crane permit renewal with the council tomorrow morning, um, first thing.", "item": "Crane permit renewal", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "Okay fine, Christmas is at ours this year and your mum's next year, deal.", "item": "Christmas at whose house", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "I fixed the tap on Sunday, it was just the washer.", "item": "Fix the leaking tap", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "We booked both of them into the sailing camp for the second week of July and paid the deposit.", "item": "Kids' summer camp", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "I'll take Bella to the vet on Wednesday, I'm working from home anyway.", "item": "Who takes the dog to the vet", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "So let's say eight thousand a month for food and we actually stick to it this time, agreed.", "item": "Monthly grocery budget", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "No, we can't, not with the roof, so the car waits until next year.", "item": "Can we afford the new car this year?", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "The harbour investigation is the Saturday front, Lena's made the call.", "item": "Front page Saturday", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "Legal read the mayor piece last night and cleared it with two small changes, which I've made.", "item": "Legal review of the mayor piece", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "Ahmed, you've got the budget vote tonight, take a photographer with you.", "item": "Who covers the council budget vote", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "I'll go through the waiting time figures line by line today and flag anything that's off by four.", "item": "Fact-check the hospital waiting time numbers", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "We publish, we've verified it with two sources and the public interest is clear.", "item": "Do we publish the leaked memo?", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "The podcast goes out every Tuesday morning from now on, not Thursday.", "item": "Podcast episode schedule", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "I'll draft the opposition to their motion and circulate it to everyone by Friday.", "item": "Response to the defendant's motion", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "The client's rejected the Brennan offer, I spoke to her this morning, she wants to go to trial.", "item": "Settlement offer from Brennan", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "We're retaining Dr. Okafor for the valuation, the engagement letter goes out today.", "item": "Expert witness for the valuation", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "The appeal was filed yesterday afternoon, we have the stamped copy.", "item": "Filing deadline for the appeal", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "Sophie's taking discovery on Larsen, she knows the documents best.", "item": "Who handles discovery in the Larsen matter", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "Yep, it came back clean, no hits on either of the parent companies.", "item": "Is the conflict check cleared for the new client?", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "Junior rates stay where they are, we're not raising them this year.", "item": "Billing rate for the junior associates", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "I've updated the discharge checklist and put the new version on the shared drive.", "item": "Update the discharge checklist", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "We got all twenty for the pilot, the last two signed up yesterday.", "item": "Recruit participants for pilot", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "Handover is the fifteenth of March, the client accepted it in writing.", "item": "Handover date to client", "settled": true, "kind": "decision", "lang": "en"}
+{"turn": "Paid it, it went through this morning.", "item": "Pay the kindergarten invoice", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "The correction's been published at the bottom of the article and on the corrections page.", "item": "Correction on the school closures story", "settled": true, "kind": "other", "lang": "en"}
+{"turn": "I'll prep Mr. Dale Thursday afternoon, I've blocked two hours, we'll do a full mock cross.", "item": "Prepare witness for deposition", "settled": true, "kind": "action", "lang": "en"}
+{"turn": "So when are we actually doing the flu clinics, um, do we have dates yet?", "item": "Flu vaccine clinic dates", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "Next item is cover for Dr. Hansen's patients during her leave.", "item": "Who covers Dr. Hansen's patients during leave", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "December nights are going to be tight, I don't know yet if agency will be approved.", "item": "Night shift staffing in December", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "The new triage protocol isn't live yet, we're still waiting on IT to push the update.", "item": "Roll out the new triage protocol", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I haven't had a chance to call the family about the ward 3 complaint, so we'll have to come back to it next week.", "item": "Patient complaint from ward 3", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "We're low on dressings again, it's like the third time this month.", "item": "Restock wound care supplies", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Saturdays would probably work best for the flu clinics but I need to check with the pharmacy first.", "item": "Flu vaccine clinic dates", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Should the discharge checklist include the medication reconciliation step or is that separate?", "item": "Update the discharge checklist", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "Okay we'll do the flu clinics on the fourteenth then.", "item": "Parking for evening staff", "settled": false, "kind": "decision", "lang": "en"}
+{"turn": "We could either hire a locum physio or send the overflow to the private clinic, both have downsides.", "item": "Physio referral backlog", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'm torn between ACL and EMNLP to be honest, EMNLP fits the topic better but the deadline is brutal.", "item": "Submission venue for the paper", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Has anyone heard back from the ethics committee?", "item": "Ethics approval status", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "Tom's chapter still needs a reviewer, I can't do it this month, I'm swamped.", "item": "Who reviews Tom's thesis chapter", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Lab cleaning rota. Um. Who put this on here?", "item": "Lab cleaning rota", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "Maybe we cap it at fifteen hundred per student, but I'd like to see the numbers before we commit.", "item": "Budget for conference travel", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Do we really need our own GPU node or can we get by on the cluster?", "item": "Do we need a new GPU node?", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "The data management plan is due to the funder in March, so not urgent, we'll look at it in January.", "item": "Data management plan", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll send Tom my comments on his chapter by Friday.", "item": "Data management plan", "settled": false, "kind": "action", "lang": "en"}
+{"turn": "There's a couple of names floating around for the spring seminar, Ruiz maybe, or the woman from Edinburgh.", "item": "Seminar speaker for spring", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "The pour on four depends on the weather, if it rains Wednesday we can't do Thursday.", "item": "Concrete pour on level 4", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "When is the scaffolding inspector coming, was it today or tomorrow?", "item": "Scaffolding inspection", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "Yeah the east entrance is flooding again every time it rains, it's a mess.", "item": "Fix the drainage issue at the east entrance", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Nordvinduer is cheaper but their lead time is longer, the other one is faster but, you know, more expensive.", "item": "Which window supplier", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Crane permit renewal is next on the list.", "item": "Crane permit renewal", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "We haven't done the induction for the electrical subs yet and they start Monday.", "item": "Site safety induction for new subcontractors", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "The client keeps asking about the handover date and honestly I don't know what to tell them.", "item": "Handover date to client", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Scaffolding passed inspection this morning, the tag is on.", "item": "Handover date to client", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "We'll wait with the rebar until Thursday when the supplier rep is on the call.", "item": "Rebar delivery delay", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I think we should probably start later on Saturdays because of the neighbours, but let's see what the project manager says.", "item": "Noise complaints from neighbours", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Where are we doing Christmas this year, yours or mine?", "item": "Christmas at whose house", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "The tap's still dripping, I keep meaning to look at it.", "item": "Fix the leaking tap", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Summer camp, I mean, we should decide soon because the sailing one fills up, but I don't know if they even want to go.", "item": "Kids' summer camp", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Bella's limping again, someone needs to take her to the vet this week.", "item": "Who takes the dog to the vet", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "We spent way too much on food last month, like way too much.", "item": "Monthly grocery budget", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I really don't know if we can afford a new car, let's look at it properly after Christmas.", "item": "Can we afford the new car this year?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I'll call the plumber about the tap tomorrow.", "item": "Who takes the dog to the vet", "settled": false, "kind": "action", "lang": "en"}
+{"turn": "We could do the mountains or we could do Spain, the kids want Spain but I'd rather ski.", "item": "Holiday trip in February", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "What are we leading with Saturday?", "item": "Front page Saturday", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "The mayor piece is still with legal, they haven't come back.", "item": "Legal review of the mayor piece", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Somebody needs to be at the budget vote tonight, I can't, I've got the trial.", "item": "Who covers the council budget vote", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Did anyone actually check the waiting time numbers, they look high to me.", "item": "Fact-check the hospital waiting time numbers", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "On the memo, I'm leaning towards publishing but I want one more source before I'm comfortable.", "item": "Do we publish the leaked memo?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Podcast schedule, um, we can skip that today, Kari's not here.", "item": "Podcast episode schedule", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "The harbour investigation leads Saturday, final.", "item": "Podcast episode schedule", "settled": false, "kind": "decision", "lang": "en"}
+{"turn": "There's been some talk about updating the social media guidelines after what happened with the election coverage.", "item": "Social media guidelines for reporters", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Should we oppose their motion or is it not worth the fight?", "item": "Response to the defendant's motion", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "I haven't been able to reach the client about the Brennan offer yet, she's travelling.", "item": "Settlement offer from Brennan", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "We have three possible valuation experts, Okafor is the strongest but also the most expensive.", "item": "Expert witness for the valuation", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "When exactly is the appeal deadline, is it thirty days from judgment or from service?", "item": "Filing deadline for the appeal", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "Discovery in Larsen, we need to staff that, it's going to be a lot of documents.", "item": "Who handles discovery in the Larsen matter", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "I sent the conflict check request on Monday but nothing back so far.", "item": "Is the conflict check cleared for the new client?", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Sophie takes discovery on Larsen.", "item": "Billing rate for the junior associates", "settled": false, "kind": "decision", "lang": "en"}
+{"turn": "Mr. Dale is nervous about the deposition, he called me twice yesterday.", "item": "Prepare witness for deposition", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Should junior rates go up this year? The other firms have all raised.", "item": "Billing rate for the junior associates", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "The hand hygiene audit results aren't in yet, apparently Friday.", "item": "Hand hygiene audit results", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Honestly I think the booking system is fine, maybe, I don't know, people complain but they always complain.", "item": "New appointment booking system", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "We have twelve of the twenty pilot participants so far.", "item": "Recruit participants for pilot", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Did the facade panels get ordered or are we still waiting on the drawings?", "item": "Order the facade panels", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "Did you pay the kindergarten bill or should I?", "item": "Pay the kindergarten invoice", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "A reader wrote in saying the school closures numbers were wrong, I haven't looked into it.", "item": "Correction on the school closures story", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "So, Monday's client meeting agenda, anything people want to add?", "item": "Client meeting agenda for Monday", "settled": false, "kind": "question", "lang": "en"}
+{"turn": "Sorry I'm late, the traffic was absolutely terrible this morning.", "item": "Night shift staffing in December", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "We might be able to pour Thursday, but I wouldn't promise the client anything yet.", "item": "Concrete pour on level 4", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Let's decide on the venue next week once we see the reviews from the workshop.", "item": "Submission venue for the paper", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Front page for Saturday, we'll have to see what comes in Friday night.", "item": "Front page Saturday", "settled": false, "kind": "other", "lang": "en"}
+{"turn": "Vi kjører vaksinering for alle ansatte på tirsdag i lunsjen, det er bestemt.", "item": "Influensavaksinering ansatte", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "Jeg tar legevakta i romjula, altså tjuesjette til tjueåttende, det går fint.", "item": "Hvem dekker legevakt i romjula", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "Vi går for DIPS, ja, styret godkjente det i går.", "item": "Nytt journalsystem", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "Jeg har bestilt fire nye blodtrykksmålere, de kommer neste uke.", "item": "Bestille nye blodtrykksmålere", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "Alle sykepleierne på dagvakt har gjennomført opplæringen nå, så det er gjort.", "item": "Opplæring i ny medisinrutine", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "Klagen er besvart, jeg sendte brevet til pårørende på fredag og de var fornøyde.", "item": "Pasientklage fra avdeling 2", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "Da sier vi at alle tar tre uker i juli eller august, og ønskene må inn innen første mars.", "item": "Ferieavvikling sommer", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "Vi sender den til Nature Communications, liksom, vi har ingenting å tape.", "item": "Hvor skal vi publisere artikkelen", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "Søknaden ble sendt inn i går kveld, to minutter før fristen, men den er inne.", "item": "Søknad til Forskningsrådet", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "Kari tar de to nye masterstudentene, hun har kapasitet til våren.", "item": "Hvem veileder masterstudentene", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "Disputasen til Jonas blir tolvte februar, komiteen har bekreftet.", "item": "Disputas for Jonas", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "Nei, vi trenger ikke ny, den gamle ble reparert og fungerer helt fint.", "item": "Trenger vi ny sentrifuge?", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "Jeg rydder lagerrommet på fredag, jeg har ingenting annet den dagen uansett.", "item": "Rydde lagerrommet på labben", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "Ok, da kjører vi seminar annenhver torsdag klokka to, og Per lager lista.", "item": "Seminarserie høsten", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "Dekket på plan tre støpes onsdag klokka sju, betongbilen er bestilt.", "item": "Støping av dekke plan 3", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "Jeg ringer kommunen i dag og booker møtet, så sender jeg ut invitasjon.", "item": "Byggemøte med kommunen", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "Vi går for Natre, de er billigst og kan levere i tide.", "item": "Hvilken leverandør for vinduer", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "Ferdigattesten kom i posten i dag, så den er i boks.", "item": "Ferdigattest", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "Runden ble gjort i morges og vi fant ingen avvik.", "item": "Sikkerhetsrunde på byggeplassen", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "Overleveringen blir tjuende mai, og kjøperne har fått beskjed.", "item": "Overlevering av leilighetene", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "Saneringsfirmaet var der hele forrige uke og asbesten er fjernet, vi har rapporten.", "item": "Fjerne asbest i kjelleren", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "Jeg henter mandag og onsdag, du tar tirsdag og torsdag, og fredag tar mormor.", "item": "Hvem henter i barnehagen", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "Vi har bursdagen hjemme på lørdag, og jeg har sendt invitasjon til hele klassen.", "item": "Bursdagsfeiring for Emma", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "Jeg maler soverommet i helgen, jeg har allerede kjøpt malingen.", "item": "Male soverommet", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "Da er det bestemt, vi drar til Kroatia de to første ukene i juli.", "item": "Sommerferie", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "Jeg byttet strømavtale i går, vi har spotpris nå.", "item": "Bytte strømavtale", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "Okei, femti kroner i uka hver, og de må ta oppvasken for å få det.", "item": "Ukepenger til ungene", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "Ja altså vi tar hund, men først til våren når det er lysere ute.", "item": "Skal vi ha hund?", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "Lørdag går vi med kommunesaken på forsida, det er avgjort.", "item": "Forsidesak lørdag", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "Jeg tar kommunestyret i kveld, jeg har med fotograf.", "item": "Hvem dekker kommunestyret", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "Rettelsen er lagt ut, både i saken og på rettelsessiden.", "item": "Rettelse i saken om skolenedleggelse", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "Vi publiserer, vi har bekreftet den med to uavhengige kilder.", "item": "Publisere lekket rapport?", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "Jeg sjekker ventelistetallene mot Helsedirektoratet før lunsj i dag.", "item": "Faktasjekke tallene om ventelister", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "Jeg skriver tilsvaret og sender det til dere innen fredag.", "item": "Svar på motpartens prosesskriv", "settled": true, "kind": "action", "lang": "no"}
+{"turn": "Klienten takker nei til forliket, hun sa det rett ut på telefonen i dag.", "item": "Forlikstilbud fra Hansen", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "Anken er sendt til lagmannsretten i går, vi har fått kvittering.", "item": "Ankefrist", "settled": true, "kind": "other", "lang": "no"}
+{"turn": "Vi engasjerer Berg som sakkyndig, oppdragsbrevet går ut i dag.", "item": "Sakkyndig i skjønnssaken", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "Ingrid tar dokumentgjennomgangen i Olsen-saken, hun kjenner saken best.", "item": "Hvem tar dokumentgjennomgangen i Olsen-saken", "settled": true, "kind": "decision", "lang": "no"}
+{"turn": "Når skal vi egentlig ha vaksineringen for de ansatte?", "item": "Influensavaksinering ansatte", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "Neste punkt er legevakt i romjula.", "item": "Hvem dekker legevakt i romjula", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Altså DIPS er bedre men dyrere, og den andre er billigere men mange klager på den.", "item": "Nytt journalsystem", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Blodtrykksmålerne på rom fire viser helt feil, det har jeg merket flere ganger.", "item": "Bestille nye blodtrykksmålere", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Opplæringen er ikke ferdig ennå, nattevaktene mangler.", "item": "Opplæring i ny medisinrutine", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Klagen fra avdeling to, den må vi ta neste gang, jeg har ikke fått snakket med pårørende.", "item": "Pasientklage fra avdeling 2", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Hvordan gjør vi det med ferien i sommer, skal alle ha tre uker sammenhengende?", "item": "Ferieavvikling sommer", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "Vi kunne kanskje leid inn en vikar, men jeg vet ikke om budsjettet tåler det.", "item": "Ventetid på fysioterapi", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Da tar jeg legevakta i romjula.", "item": "Ferieavvikling sommer", "settled": false, "kind": "action", "lang": "no"}
+{"turn": "Jeg vet ikke helt hvor vi skal sende artikkelen, kanskje Nature Communications, kanskje noe tryggere.", "item": "Hvor skal vi publisere artikkelen", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Har noen begynt på søknaden til Forskningsrådet?", "item": "Søknad til Forskningsrådet", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "Vi har to nye masterstudenter som trenger veileder, og jeg har dessverre ikke kapasitet.", "item": "Hvem veileder masterstudentene", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Disputasen til Jonas, vi venter fortsatt på at komiteen skal svare på datoen.", "item": "Disputas for Jonas", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Trenger vi egentlig ny sentrifuge, eller kan den gamle repareres?", "item": "Trenger vi ny sentrifuge?", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "Lagerrommet ser helt forferdelig ut, man finner ingenting der inne.", "item": "Rydde lagerrommet på labben", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Seminarene til høsten, altså, vi bør nok ha dem på torsdager, men vi får se hva folk sier.", "item": "Seminarserie høsten", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "REK har ikke svart ennå, så vi kan ikke begynne rekrutteringen.", "item": "Etikkgodkjenning", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Vi sender artikkelen til Nature Communications.", "item": "Seminarserie høsten", "settled": false, "kind": "decision", "lang": "no"}
+{"turn": "Om vi får støpt onsdag kommer helt an på været, det er meldt minusgrader.", "item": "Støping av dekke plan 3", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Noen må booke møtet med kommunen, det haster litt.", "item": "Byggemøte med kommunen", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Hvem bruker vi på vinduene, Natre eller den andre?", "item": "Hvilken leverandør for vinduer", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "Ferdigattesten har vi ikke fått, kommunen sier det tar minst tre uker.", "item": "Ferdigattest", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Sikkerhetsrunde. Ja. Den står på agendaen.", "item": "Sikkerhetsrunde på byggeplassen", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Kjøperne lurer på overleveringen, men vi kan ikke gi noen dato før elektrikeren er ferdig.", "item": "Overlevering av leilighetene", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Det er funnet asbest i kjelleren, og vi må finne ut hvordan vi håndterer det.", "item": "Fjerne asbest i kjelleren", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Vi kan enten leie stillas i tre måneder til eller kjøpe brukt, jeg vet ikke hva som lønner seg.", "item": "Stillas på nordveggen", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Sikkerhetsrunden ble gjort i morges uten avvik.", "item": "Overlevering av leilighetene", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Hvem henter i morgen, jeg har møte til fem.", "item": "Hvem henter i barnehagen", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "Emma vil ha bursdag på Leos lekeland, men det er så dyrt, altså.", "item": "Bursdagsfeiring for Emma", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Soverommet trenger virkelig maling, det er flekker overalt.", "item": "Male soverommet", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Kroatia eller hytta i sommer, jeg klarer ikke bestemme meg.", "item": "Sommerferie", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Vi burde sikkert bytte strømavtale, men jeg har ikke orket å se på det.", "item": "Bytte strømavtale", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Hvor mye bør de få i ukepenger, hva gir andre?", "item": "Ukepenger til ungene", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "Skal vi ha hund, liksom, på ordentlig?", "item": "Skal vi ha hund?", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "Jeg henter mandag og onsdag, du tar tirsdag og torsdag.", "item": "Male soverommet", "settled": false, "kind": "decision", "lang": "no"}
+{"turn": "Juleselskapet tar vi en annen gang, vi må prate med svigers først.", "item": "Juleselskap", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Hva går vi med på forsida lørdag?", "item": "Forsidesak lørdag", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "Kommunestyret i kveld, er det noen som har mulighet?", "item": "Hvem dekker kommunestyret", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "Det har kommet en klage på tallene i skolesaken, jeg har ikke sett på den enda.", "item": "Rettelse i saken om skolenedleggelse", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Rapporten, jeg heller mot å publisere, men jeg vil ha en kilde til før jeg er trygg.", "item": "Publisere lekket rapport?", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Ventelistetallene ser veldig høye ut, har noen sjekket dem?", "item": "Faktasjekke tallene om ventelister", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "Podkasten hopper vi over i dag, Kari er syk.", "item": "Podkast-planen", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Det har vært litt prat om retningslinjene for sosiale medier etter valget.", "item": "Retningslinjer for sosiale medier", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Kommunesaken går på forsida lørdag, det er avgjort.", "item": "Podkast-planen", "settled": false, "kind": "decision", "lang": "no"}
+{"turn": "Skal vi svare på prosesskrivet i det hele tatt, eller er det bortkastet?", "item": "Svar på motpartens prosesskriv", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "Jeg har ikke fått tak i klienten om forlikstilbudet, hun er på reise.", "item": "Forlikstilbud fra Hansen", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Når går ankefristen ut, er det en måned fra forkynnelse?", "item": "Ankefrist", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "Vi har tre aktuelle sakkyndige, Berg er best, men han er også dyrest.", "item": "Sakkyndig i skjønnssaken", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Olsen-saken, dokumentgjennomgangen, det er mye papirer, vi må finne noen.", "item": "Hvem tar dokumentgjennomgangen i Olsen-saken", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Konfliktsjekken er sendt, men vi har ikke fått svar.", "item": "Interessekonflikt ny klient", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Bør vi øke timeprisen for fullmektigene i år, de andre byråene har jo gjort det?", "item": "Timepris for advokatfullmektiger", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "Vi engasjerer Berg som sakkyndig.", "item": "Ankefrist", "settled": false, "kind": "decision", "lang": "no"}
+{"turn": "Vitnet er veldig nervøs før hovedforhandlingen, hun ringte meg to ganger i går.", "item": "Forberede vitne til hovedforhandling", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Kanskje vi bør gå for DIPS, men la oss vente til vi har sett tilbudet fra den andre.", "item": "Nytt journalsystem", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Ja, god morgen alle sammen, det var glatt på veien i dag altså.", "item": "Ferieavvikling sommer", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Søknaden til Forskningsrådet, den tar vi etter jul, fristen er ikke før i februar.", "item": "Søknad til Forskningsrådet", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Vi får sikkert støpt onsdag, men jeg vil ikke love noe før jeg har sett værmeldinga.", "item": "Støping av dekke plan 3", "settled": false, "kind": "other", "lang": "no"}
+{"turn": "Har vi en dato for overleveringen eller ikke?", "item": "Overlevering av leilighetene", "settled": false, "kind": "question", "lang": "no"}
+{"turn": "Jeg sender grant reporten på fredag, den er nesten ferdig, bare budsjettdelen igjen.", "item": "Deadline for the grant report", "settled": true, "kind": "action", "lang": "mixed"}
+{"turn": "Onboardingen er done, alle fire har fått tilgang og gått gjennom sjekklista.", "item": "Onboarding nye sykepleiere", "settled": true, "kind": "other", "lang": "mixed"}
+{"turn": "Vi bruker R, ikke SPSS, that's it, alle må bare lære det.", "item": "Hvilken statistikk-software", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "Jeg har pushet pre-registreringen til OSF, så den er live nå.", "item": "Pre-registration av studien", "settled": true, "kind": "other", "lang": "mixed"}
+{"turn": "Befaringen med klienten blir onsdag klokka ti, I'll send the invite.", "item": "Site visit from the client", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "Jeg går gjennom punch lista med elektrikeren i morgen og fikser alt som står igjen.", "item": "Punch list før overlevering", "settled": true, "kind": "action", "lang": "mixed"}
+{"turn": "Okei vi kjører taco på søndag, case closed.", "item": "Middag på søndag", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "Vi sier opp HBO og beholder Netflix, deal.", "item": "Netflix eller HBO", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "Jeg tar breaking-vakta første juledag, no problem.", "item": "Breaking news-vakt i jula", "settled": true, "kind": "action", "lang": "mixed"}
+{"turn": "Lokalsakene går bak paywall fra januar, ledelsen har bestemt det.", "item": "Paywall på lokalsakene", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "Due diligence-rapporten er ferdig og ble sendt til klienten i går.", "item": "Due diligence for oppkjøpet", "settled": true, "kind": "other", "lang": "mixed"}
+{"turn": "Jeg sender litigation hold-notisen til Andersen i dag, så er det ute av verden.", "item": "Litigation hold Andersen", "settled": true, "kind": "action", "lang": "mixed"}
+{"turn": "Martin blir lead på case-et, han har mest erfaring med sånt.", "item": "Hvem skal være lead på case-et", "settled": true, "kind": "decision", "lang": "mixed"}
+{"turn": "Data sharing agreementen er signert av begge parter, så vi kan begynne.", "item": "Data sharing agreement med Oslo", "settled": true, "kind": "other", "lang": "mixed"}
+{"turn": "Turnusen for jula er låst, alle har fått den på mail.", "item": "Shift schedule for jul", "settled": true, "kind": "other", "lang": "mixed"}
+{"turn": "Når er egentlig deadline for grant reporten, er det fredag eller mandag?", "item": "Deadline for the grant report", "settled": false, "kind": "question", "lang": "mixed"}
+{"turn": "Onboardingen er ikke helt ferdig, to av dem mangler fortsatt tilgang til systemet.", "item": "Onboarding nye sykepleiere", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "Jeg liker R, men SPSS er jo det studentene kan, so I don't know.", "item": "Hvilken statistikk-software", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "Pre-registration, ja, den bør vi gjøre før vi samler inn data, men vi har ikke begynt.", "item": "Pre-registration av studien", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "Klienten vil ha en site visit, men vi har ikke funnet en dag som passer.", "item": "Site visit from the client", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "Neste på agendaen er punch list før overlevering.", "item": "Punch list før overlevering", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "Hva skal vi ha til middag på søndag, any ideas?", "item": "Middag på søndag", "settled": false, "kind": "question", "lang": "mixed"}
+{"turn": "Vi betaler for både Netflix og HBO og ser nesten ikke på noen av dem, honestly.", "item": "Netflix eller HBO", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "Vi trenger noen på breaking-vakta i jula, er det noen som kan?", "item": "Breaking news-vakt i jula", "settled": false, "kind": "question", "lang": "mixed"}
+{"turn": "Paywall på lokalsakene, I think we should, men la oss se på tallene fra pilot-testen først.", "item": "Paywall på lokalsakene", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "Due diligence er ikke ferdig ennå, vi venter på regnskapene fra target.", "item": "Due diligence for oppkjøpet", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "Har vi sendt ut litigation hold til Andersen, eller?", "item": "Litigation hold Andersen", "settled": false, "kind": "question", "lang": "mixed"}
+{"turn": "Vi må ha en lead på case-et, men vi tar det når partneren er tilbake fra ferie.", "item": "Hvem skal være lead på case-et", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "Juristene i Oslo har fortsatt ikke kommentert data sharing agreementen.", "item": "Data sharing agreement med Oslo", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "Okei, onboardingen er done, alle har fått tilgang.", "item": "Shift schedule for jul", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "Standupen, um, kanskje vi skal ha den bare tre ganger i uka, jeg vet ikke, what do you think?", "item": "Standup format", "settled": false, "kind": "question", "lang": "mixed"}
+{"turn": "Jeg sender litigation hold-notisen i dag.", "item": "Hvem skal være lead på case-et", "settled": false, "kind": "action", "lang": "mixed"}
+{"turn": "Shift schedulen for jula, vi kan ta den på mandag, jeg har ikke fått inn alle ønskene.", "item": "Shift schedule for jul", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "Budsjettet for oppussingen, altså, vi er sikkert over, men I haven't done the math yet.", "item": "Budget for the renovation", "settled": false, "kind": "other", "lang": "mixed"}
+{"turn": "Embargoen på rapporten, når løfter den seg egentlig?", "item": "Embargo på rapporten", "settled": false, "kind": "question", "lang": "mixed"}
+{"turn": "Ja hei alle, sorry jeg er sen, the bus was late again.", "item": "Weekly lab meeting time", "settled": false, "kind": "other", "lang": "mixed"}

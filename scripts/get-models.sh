@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Download the models the app needs, once: speech (about 900 MB) and the
+# Download the models the app needs, once: speech (about 900 MB), the
+# checklist judge (about 550 MB) and the
 # one that writes the notes (about 1.6 GB).  With "any" as second argument,
 # also the one that writes notes in languages other than English (2.5 GB).
 # They are stored where the app looks for them; pass a folder to override.
@@ -14,8 +15,21 @@ ASR=sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8
 mkdir -p "$DIR" && cd "$DIR"
 [ -f silero_vad.onnx ] || curl -fL -o silero_vad.onnx "$BASE/asr-models/silero_vad.onnx"
 [ -f speaker.onnx ]    || curl -fL -o speaker.onnx "$BASE/speaker-recongition-models/wespeaker_en_voxceleb_CAM++.onnx"
-# "light": a service transcribes and writes the notes, so only the two small
-# models above (finding speech, telling voices apart) are needed here.
+# The checklist judge: it ticks agenda items as the meeting settles them.  It
+# runs here whoever transcribes.  Checked against its sha256, and kept under
+# another name until it is, so a cut-off or altered download is never used.
+JUDGE=https://github.com/mmichelli/elg/releases/download/checker-1
+mkdir -p checker
+fetch() { # file sha256
+  [ -f "checker/$1" ] && return
+  curl -fL -o "checker/$1.part" "$JUDGE/$1"
+  echo "$2  checker/$1.part" | shasum -a 256 -c - >/dev/null || { rm -f "checker/$1.part"; echo "checker/$1: wrong checksum" >&2; exit 1; }
+  mv "checker/$1.part" "checker/$1"
+}
+fetch judge-tokenizer.json 084ad8ee5b669fffbb68687976f431035903b78c49e31f66fdce58282e157610
+fetch judge.onnx 554c8d6a2f879145d7c7d724b01c0f1b0c9fc0a4f4ea28a143691620a7985df4
+# "light": a service transcribes and writes the notes, so only the models
+# above (finding speech, telling voices apart, the checklist judge) are needed here.
 if [ "${2:-}" = light ]; then echo "Models are in $DIR"; exit 0; fi
 if [ ! -f "$ASR/tokens.txt" ]; then
   curl -fL -o asr.tar.bz2 "$BASE/asr-models/$ASR.tar.bz2"
