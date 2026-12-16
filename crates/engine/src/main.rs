@@ -26,6 +26,7 @@
 //!   elg-engine --devices                                         (list inputs)
 mod capture;
 mod clean;
+mod langid;
 
 use elg_core::{Channel, EngineEvent};
 use sherpa_rs::{embedding_manager::EmbeddingManager, language_id::{SpokenLanguageId, SpokenLanguageIdConfig}, silero_vad::{SileroVad, SileroVadConfig},
@@ -34,6 +35,25 @@ use sherpa_rs::{embedding_manager::EmbeddingManager, language_id::{SpokenLanguag
 use std::{collections::VecDeque, io::Write, path::{Path, PathBuf}, sync::mpsc, time::Instant};
 
 /// The languages the main speech model (Parakeet v3) transcribes.
+/// Which speech models are installed.
+#[derive(Clone, Copy)]
+struct Have { main: bool, norwegian: bool, whisper: bool }
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Route { Main, Norwegian, Whisper }
+
+/// The model that transcribes a turn in `lang` (empty: not known).  Norwegian
+/// has a model of its own (NB-Whisper, trained by the National Library of
+/// Norway); the main model takes its 25 languages; a general Whisper the rest.
+/// Without the right one, any model there is does what it can.
+fn route(lang: &str, have: Have) -> Option<Route> {
+    let wanted = if have.norwegian && matches!(lang, "no" | "nn") { Route::Norwegian }
+        else if lang.is_empty() || MAIN_MODEL_LANGUAGES.contains(&lang) { Route::Main }
+        else { Route::Whisper };
+    let there = |r: Route| match r { Route::Main => have.main, Route::Norwegian => have.norwegian, Route::Whisper => have.whisper };
+    [wanted, Route::Main, Route::Whisper].into_iter().find(|&r| there(r))
+}
+
 const MAIN_MODEL_LANGUAGES: &[&str] = &["bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt",
     "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk"];
 
@@ -127,7 +147,11 @@ struct Engine {
     asr: Option<TransducerRecognizer>,
     /// For languages the main model does not know (or when it is not installed).
     whisper: Option<WhisperRecognizer>,
+    norwegian: Option<WhisperRecognizer>,
     /// Works out which language a piece of speech is in.
+    /// Which language is spoken: the VoxLingua107 detector when installed,
+    /// else the smallest Whisper's guess.
+    lang_id: Option<langid::Detector>,
     detector: Option<SpokenLanguageId>,
     /// The meeting languages the user listed; empty means any.
     languages: Vec<String>,
@@ -163,13 +187,13 @@ impl Engine {
     fn segment(&mut self, chan: Channel, start: usize, samples: Vec<f32>, fed: usize) {
         if samples.len() < RATE as usize / 4 { return emit(&EngineEvent::Nothing { chan }) }
         let lang = self.language(chan, &samples);
-        let main_knows = lang.is_empty() || MAIN_MODEL_LANGUAGES.contains(&lang.as_str());
-        let text = match (&self.service, &mut self.asr, &mut self.whisper) {
-            (Some(service), _, _) => service.transcribe(&samples, &lang),
-            (None, Some(asr), _) if main_knows => asr.transcribe(RATE, &samples),
-            (None, _, Some(w)) => w.transcribe(RATE, &samples).text,
-            (None, Some(asr), None) => asr.transcribe(RATE, &samples),
-            (None, None, None) => return emit(&EngineEvent::Nothing { chan }),
+        let have = Have { main: self.asr.is_some(), norwegian: self.norwegian.is_some(), whisper: self.whisper.is_some() };
+        let text = match (&self.service, route(&lang, have)) {
+            (Some(service), _) => service.transcribe(&samples, &lang),
+            (None, Some(Route::Main)) => self.asr.as_mut().map(|m| m.transcribe(RATE, &samples)).unwrap_or_default(),
+            (None, Some(Route::Norwegian)) => self.norwegian.as_mut().map(|m| m.transcribe(RATE, &samples).text).unwrap_or_default(),
+            (None, Some(Route::Whisper)) => self.whisper.as_mut().map(|m| m.transcribe(RATE, &samples).text).unwrap_or_default(),
+            (None, None) => return emit(&EngineEvent::Nothing { chan }),
         }.trim().to_string();
         if text.is_empty() { return emit(&EngineEvent::Nothing { chan }) }
         let at = self.offset + start as f32 / RATE as f32;
@@ -195,9 +219,13 @@ impl Engine {
     /// last, because short utterances are easy to mistake.
     fn language(&mut self, chan: Channel, samples: &[f32]) -> String {
         if self.languages.len() == 1 { return self.languages[0].clone() }
-        let Some(detector) = &mut self.detector else { return String::new() };
+        if self.lang_id.is_none() && self.detector.is_none() { return String::new() }
         let side = if chan == Channel::Mic { 0 } else { 1 };
-        let heard = detector.compute(samples.to_vec(), RATE).unwrap_or_default().trim().to_lowercase();
+        let heard = match (&mut self.lang_id, &mut self.detector) {
+            (Some(lang_id), _) => lang_id.guess(samples, &self.languages).unwrap_or_default(),
+            (None, Some(detector)) => detector.compute(samples.to_vec(), RATE).unwrap_or_default().trim().to_lowercase(),
+            (None, None) => String::new(),
+        };
         let long_enough = samples.len() >= RATE as usize;
         let lang = if heard.is_empty() || (!self.languages.is_empty() && !self.languages.contains(&heard)) || (!long_enough && !self.last_lang[side].is_empty()) {
             if !self.last_lang[side].is_empty() { self.last_lang[side].clone() } else { self.languages.first().cloned().unwrap_or(heard) }
@@ -289,7 +317,10 @@ fn run() -> Result<(), String> {
         let prefix = std::fs::read_dir(dir).ok()?.flatten().filter_map(|e| e.file_name().to_str()?.strip_suffix("-tokens.txt").map(String::from)).next()?;
         Some((file(dir, &format!("{prefix}-encoder"))?, file(dir, &format!("{prefix}-decoder"))?, dir.join(format!("{prefix}-tokens.txt")).display().to_string()))
     };
-    let whispers: Vec<(PathBuf, (String, String, String))> = folders.iter().filter_map(|p| whisper_parts(p).map(|w| (p.clone(), w))).collect();
+    let all: Vec<(PathBuf, (String, String, String))> = folders.iter().filter_map(|p| whisper_parts(p).map(|w| (p.clone(), w))).collect();
+    // NB-Whisper only transcribes Norwegian; the others tell languages apart and take the rest.
+    let is_norwegian = |p: &PathBuf| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("nb-whisper"));
+    let (norwegian_models, whispers): (Vec<_>, Vec<_>) = all.into_iter().partition(|(p, _)| is_norwegian(p));
     let languages: Vec<String> = arg("--languages").unwrap_or_default().split(',').map(|l| l.trim().to_lowercase()).filter(|l| !l.is_empty()).collect();
     // The smallest Whisper is enough to tell languages apart; the largest transcribes.
     let size = |p: &PathBuf| std::fs::read_dir(p).map(|d| d.flatten().filter_map(|e| e.metadata().ok()).map(|m| m.len()).sum::<u64>()).unwrap_or(0);
@@ -304,8 +335,25 @@ fn run() -> Result<(), String> {
         }
         None => None,
     };
-    if service.is_none() && asr.is_none() && whisper.is_none() { return Err("no speech model found in the models directory".into()) }
-    if languages.len() > 1 && detector.is_none() { eprintln!("elg-engine: no language detector installed; lines will not be tagged with a language") }
+    let wants_norwegian = languages.is_empty() || languages.iter().any(|l| l == "no" || l == "nn");
+    let norwegian = match norwegian_models.first().filter(|_| wants_norwegian) {
+        Some((dir, (encoder, decoder, tokens))) => {
+            eprintln!("elg-engine: Norwegian: {}", dir.display());
+            Some(WhisperRecognizer::new(WhisperConfig { encoder: encoder.clone(), decoder: decoder.clone(), tokens: tokens.clone(), language: "no".into(),
+                num_threads: Some(threads), ..Default::default() }).map_err(|e| format!("Norwegian model: {e}"))?)
+        }
+        None => None,
+    };
+    if service.is_none() && asr.is_none() && whisper.is_none() && norwegian.is_none() { return Err("no speech model found in the models directory".into()) }
+    let lang_id = match models.join("lang-id") {
+        dir if languages.len() != 1 && dir.join("lang-id.onnx").exists() => {
+            let d = langid::Detector::open(&dir)?;
+            eprintln!("elg-engine: languages told apart by: {}", dir.display());
+            Some(d)
+        }
+        _ => None,
+    };
+    if languages.len() > 1 && detector.is_none() && lang_id.is_none() { eprintln!("elg-engine: no language detector installed; lines will not be tagged with a language") }
     let voices = EmbeddingExtractor::new(ExtractorConfig { model: models.join("speaker.onnx").display().to_string(), ..Default::default() })
         .map_err(|e| format!("speaker model: {e}"))?;
     let dim = voices.embedding_size as i32;
@@ -318,7 +366,7 @@ fn run() -> Result<(), String> {
             if v.len() == dim as usize { let _ = known.add(name.clone(), &mut v); }
         }
     }
-    let mut engine = Engine { service, asr, whisper, detector, languages, last_lang: [String::new(), String::new()],
+    let mut engine = Engine { service, asr, whisper, norwegian, lang_id, detector, languages, last_lang: [String::new(), String::new()],
         split_speakers: !std::env::args().any(|a| a == "--one-remote-speaker"), voices, known, speakers: 0, last_remote: None, heard: VecDeque::new(),
         offset: arg("--at").and_then(|s| s.parse().ok()).unwrap_or(0.0), started, live: live || paced };
     let mut mic = Lane::new(models)?;
@@ -386,4 +434,42 @@ fn run() -> Result<(), String> {
     }
     emit(&EngineEvent::Done);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ALL: Have = Have { main: true, norwegian: true, whisper: true };
+
+    #[test]
+    fn norwegian_goes_to_the_norwegian_model() {
+        assert_eq!(route("no", ALL), Some(Route::Norwegian));
+        assert_eq!(route("nn", ALL), Some(Route::Norwegian));
+    }
+
+    #[test]
+    fn languages_the_main_model_knows_stay_with_it() {
+        assert_eq!(route("en", ALL), Some(Route::Main));
+        assert_eq!(route("sv", ALL), Some(Route::Main));
+        assert_eq!(route("", ALL), Some(Route::Main));
+    }
+
+    #[test]
+    fn other_languages_go_to_the_general_whisper() {
+        assert_eq!(route("is", ALL), Some(Route::Whisper));
+    }
+
+    #[test]
+    fn without_the_norwegian_model_norwegian_goes_to_the_general_whisper() {
+        assert_eq!(route("no", Have { norwegian: false, ..ALL }), Some(Route::Whisper));
+    }
+
+    #[test]
+    fn with_one_model_everything_goes_to_it() {
+        let only = |h: Have| ["en", "no", "is", ""].map(|l| route(l, h));
+        assert_eq!(only(Have { main: true, norwegian: false, whisper: false }), [Some(Route::Main); 4]);
+        assert_eq!(only(Have { main: false, norwegian: false, whisper: true }), [Some(Route::Whisper); 4]);
+        assert_eq!(only(Have { main: false, norwegian: false, whisper: false }), [None; 4]);
+    }
 }

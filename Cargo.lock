@@ -871,6 +871,7 @@ version = "0.1.0"
 dependencies = [
  "cpal",
  "elg-core",
+ "ort",
  "serde_json",
  "sherpa-rs",
  "sonora",
