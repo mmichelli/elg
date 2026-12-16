@@ -1,0 +1,168 @@
+//! Markdown task lines in the notepad (`- [ ] ask about pricing`): finding
+//! them, ticking one, and telling which boxes the user changed.  Plain text
+//! functions; the rules about who may tick what live in [`crate::Store`].
+
+use std::collections::BTreeMap;
+
+/// One task line.  `line` is its index in the notes (0-based); `words` is
+/// what it says, without the box and without an automatic tick's time.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Item { pub line: usize, pub words: String, pub done: bool }
+
+/// A parsed task line: where its box character is, whether it is ticked,
+/// and the text after the box.
+struct Task<'a> { at: usize, done: bool, rest: &'a str }
+
+fn task(line: &str) -> Option<Task<'_>> {
+    let body = line.trim_start();
+    let indent = line.len() - body.len();
+    let marker = if body.starts_with(['-', '*', '+']) { 1 } else {
+        let digits = body.bytes().take_while(u8::is_ascii_digit).count();
+        if digits == 0 || body.as_bytes().get(digits) != Some(&b'.') { return None }
+        digits + 1
+    };
+    let after = &body[marker..];
+    let mark = after.strip_prefix(" [")?;
+    let done = match mark.as_bytes().first()? { b' ' => false, b'x' | b'X' => true, _ => return None };
+    let rest = mark[1..].strip_prefix("] ")?;
+    if rest.trim().is_empty() { return None }
+    Some(Task { at: indent + marker + 2, done, rest })
+}
+
+/// A ` ✓ 12:40` or ` ✓ [[...]]` the checker added at the end of a line, if any: where it starts.
+fn tick_suffix(rest: &str) -> Option<usize> {
+    let at = rest.rfind(" ✓ ")?;
+    let tail = rest[at + " ✓ ".len()..].trim_end();
+    let clock = tail.split_once(':').is_some_and(|(m, s)| !m.is_empty() && m.bytes().all(|b| b.is_ascii_digit()) && s.len() == 2 && s.bytes().all(|b| b.is_ascii_digit()));
+    let link = tail.starts_with("[[") && tail.ends_with("]]");
+    (clock || link).then_some(at)
+}
+
+fn words_of(rest: &str) -> String {
+    let end = tick_suffix(rest).unwrap_or(rest.len());
+    rest[..end].trim().to_string()
+}
+
+/// Each line without its ending, and the ending (`\n`, `\r\n` or nothing).
+fn lines(notes: &str) -> impl Iterator<Item = (&str, &str)> {
+    notes.split_inclusive('\n').map(|l| {
+        let content = l.trim_end_matches(['\n', '\r']);
+        (content, &l[content.len()..])
+    })
+}
+
+/// Every task line in the notes, in order.
+pub fn items(notes: &str) -> Vec<Item> {
+    lines(notes).enumerate()
+        .filter_map(|(line, (content, _))| task(content).map(|t| Item { line, words: words_of(t.rest), done: t.done }))
+        .collect()
+}
+
+/// The words of the boxes the user changed between two versions of the
+/// notes: ticked or unticked, or a new line typed already ticked.
+pub fn user_changes(before: &str, after: &str) -> Vec<String> {
+    let was = items(before);
+    items(after).into_iter().filter(|now| match was.iter().find(|w| w.words == now.words) {
+        Some(w) => w.done != now.done,
+        None => now.done,
+    }).map(|i| i.words).collect()
+}
+
+/// Tick the first open item that says `words`, adding ` ✓ {at}`.  Returns
+/// its line and the new notes; every other byte stays as it was.
+pub fn tick(notes: &str, words: &str, at: &str) -> Option<(usize, String)> {
+    let mut found = None;
+    let mut out = String::with_capacity(notes.len() + 12);
+    for (i, (content, end)) in lines(notes).enumerate() {
+        match task(content) {
+            Some(t) if found.is_none() && !t.done && words_of(t.rest) == words => {
+                found = Some(i);
+                out.push_str(&content[..t.at]);
+                out.push('x');
+                out.push_str(content[t.at + 1..].trim_end());
+                out.push_str(&format!(" ✓ {at}"));
+            }
+            _ => out.push_str(content),
+        }
+        out.push_str(end);
+    }
+    found.map(|i| (i, out))
+}
+
+/// For saving: a ticked item's ` ✓ 12:40` becomes ` ✓ {link}` when its words are in `links`.
+pub fn link_ticks(notes: &str, links: &BTreeMap<String, String>) -> String {
+    let mut out = String::with_capacity(notes.len());
+    for (content, end) in lines(notes) {
+        let linked = task(content).filter(|t| t.done).and_then(|t| {
+            let at = tick_suffix(t.rest)?;
+            let link = links.get(&words_of(t.rest))?;
+            if t.rest[at..].contains("[[") { return None }
+            let start = content.len() - t.rest.len() + at;
+            Some(format!("{} ✓ {link}", &content[..start]))
+        });
+        out.push_str(linked.as_deref().unwrap_or(content));
+        out.push_str(end);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(line: usize, words: &str, done: bool) -> Item { Item { line, words: words.into(), done } }
+
+    #[test]
+    fn finds_task_lines_in_every_list_style() {
+        let notes = "# Agenda\n- [ ] pricing\n* [x] roadmap\n  + [X] hiring\n3. [ ] budget\n- a plain bullet\nwe said [ ] in text\n-[ ] no space\n";
+        assert_eq!(items(notes), vec![item(1, "pricing", false), item(2, "roadmap", true), item(3, "hiring", true), item(4, "budget", false)]);
+    }
+
+    #[test]
+    fn words_leave_out_the_tick_time_and_link() {
+        let notes = "- [x] pricing ✓ 12:40\n- [x] roadmap ✓ [[2026-12-16 Sync transcript#^t-1240|12:40]]\n- [x] a ✓ mark the user typed\n";
+        let words: Vec<String> = items(notes).into_iter().map(|i| i.words).collect();
+        assert_eq!(words, ["pricing", "roadmap", "a ✓ mark the user typed"]);
+    }
+
+    #[test]
+    fn ticking_changes_only_the_box_and_adds_the_time() {
+        let notes = "Intro\r\n- [ ] pricing\r\n- [ ] roadmap";
+        assert_eq!(tick(notes, "pricing", "12:40"), Some((1, "Intro\r\n- [x] pricing ✓ 12:40\r\n- [ ] roadmap".to_string())));
+        assert_eq!(tick(notes, "roadmap", "00:05"), Some((2, "Intro\r\n- [ ] pricing\r\n- [x] roadmap ✓ 00:05".to_string())));
+        assert_eq!(tick("  1. [ ] budget\n", "budget", "01:00"), Some((0, "  1. [x] budget ✓ 01:00\n".to_string())));
+    }
+
+    #[test]
+    fn ticking_takes_the_first_open_one_of_two_alike() {
+        let notes = "- [x] pricing\n- [ ] pricing\n- [ ] pricing\n";
+        assert_eq!(tick(notes, "pricing", "02:00"), Some((1, "- [x] pricing\n- [x] pricing ✓ 02:00\n- [ ] pricing\n".to_string())));
+    }
+
+    #[test]
+    fn a_done_or_missing_item_is_not_ticked() {
+        assert_eq!(tick("- [x] pricing\n", "pricing", "01:00"), None);
+        assert_eq!(tick("- [ ] pricing\n", "roadmap", "01:00"), None);
+        assert_eq!(tick("pricing\n", "pricing", "01:00"), None);
+    }
+
+    #[test]
+    fn a_changed_box_is_the_users() {
+        // Unticked, deleting the time the checker had added.
+        assert_eq!(user_changes("- [x] pricing ✓ 00:01\n", "- [ ] pricing\n"), ["pricing"]);
+        // Ticked by hand.
+        assert_eq!(user_changes("- [ ] roadmap\n", "- [x] roadmap\n"), ["roadmap"]);
+        // A new line typed already done.
+        assert_eq!(user_changes("", "- [x] hiring\n"), ["hiring"]);
+        // Typed open, or words edited with the box left alone: nothing of the user's.
+        assert!(user_changes("", "- [ ] budget\n").is_empty());
+        assert!(user_changes("- [x] pricing ✓ 00:01\n", "- [x] pricing ✓ 00:01\nmore\n").is_empty());
+    }
+
+    #[test]
+    fn saved_ticks_link_to_the_transcript() {
+        let links = BTreeMap::from([("pricing".to_string(), "[[Sync transcript#^t-0001|00:01]]".to_string())]);
+        let notes = "- [x] pricing ✓ 00:01\n- [x] roadmap ✓ 00:02\n- [x] hiring\n";
+        assert_eq!(link_ticks(notes, &links), "- [x] pricing ✓ [[Sync transcript#^t-0001|00:01]]\n- [x] roadmap ✓ 00:02\n- [x] hiring\n");
+    }
+}
