@@ -410,11 +410,15 @@ impl Ui {
         let mut end = start;
         if !end.ends_line() { end.forward_to_line_end(); }
         let new = notetaker_core::checklist::toggle_line(&b.text(&start, &end, true));
-        // Through the buffer like typing, so the store takes it as the user's own.
+        // One change, not a delete and an insert: in between the item would not exist, and the
+        // store would not see that its box changed.  Then the store is told, as of the user's typing.
         b.begin_user_action();
+        self.loading.set(true);
         b.delete(&mut start, &mut end);
         b.insert(&mut start, &new);
+        self.loading.set(false);
         b.end_user_action();
+        self.flush_notes();
     }
 
     pub fn flush_notes(&self) {
