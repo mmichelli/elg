@@ -142,10 +142,13 @@ Free and open source (MIT), for Linux, Mac and Windows. It's a hobby project,
 made for fun in Norway. No accounts, no telemetry, no mailing
 list.
 
-Every push builds an installer for each platform (GitHub Actions, the
-"Artifacts" of each run). Pushing a `v*` tag attaches them to a release.
+Installers for each platform are on the
+[releases page](https://github.com/mmichelli/elg/releases). Every push to
+[github.com/mmichelli/elg](https://github.com/mmichelli/elg) also builds them
+([Actions](https://github.com/mmichelli/elg/actions), under "Artifacts").
 
-- **Arch Linux:** `cd packaging/arch && makepkg -si`
+- **Arch Linux:**
+  `git clone https://github.com/mmichelli/elg && cd elg/packaging/arch && makepkg -si`
 - **Other Linux:** unpack `elg-linux-x86_64.tar.gz` and run
   `./install.sh` (installs for your user, no root; needs GTK 4 and
   libadwaita). The Linux app follows your GTK, libadwaita or Omarchy theme.
