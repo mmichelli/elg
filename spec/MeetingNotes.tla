@@ -92,6 +92,9 @@
 (*   A8. What the user does reaches the app's core in the order it was     *)
 (*       done.  A crash can lose the key presses the core had not yet      *)
 (*       received (a moment's worth), and nothing else.                    *)
+(*   A9. A loaded note or an earlier meeting shows in the editor before    *)
+(*       the user types on: the window it was chosen in has the keyboard   *)
+(*       until then.                                                       *)
 (*                                                                         *)
 (* NOT MODELLED: reading the calendar.  It is a file on this device, the   *)
 (* system's own calendar, or an address the user gave that the app         *)
@@ -274,7 +277,7 @@ TypeNote(t) ==
 EdType(t) ==
     /\ On("editor")
     /\ phase # "idle"
-    /\ Len(editor) < MaxNotes /\ inflight = <<>>
+    /\ Len(editor) < MaxNotes /\ inflight = <<>> /\ editor = notes
     /\ editor' = Append(editor, [at |-> Len(audio), topic |-> t, src |-> Keyed])
     /\ inflight' = <<editor'>>
     /\ UNCHANGED <<durable, volatile, sent, dialog>>
@@ -724,6 +727,11 @@ InFlightIsTyped == inflight # <<>> => inflight[Len(inflight)] = editor
 
 \* (16) What reaches the core is exactly what was typed.
 DeliverIsTyped == [][Deliver => notes' = Head(inflight)]_vars
+
+\* (16) What reaches the core adds to the notes it holds: typing never
+\* wipes a loaded note or lines brought in from an earlier meeting.
+DeliverOnlyAdds ==
+    [][ Deliver => Len(notes') >= Len(notes) /\ SubSeq(notes', 1, Len(notes)) = notes ]_vars
 
 \* (16) During a meeting the editor only grows: the app never takes typed
 \* text away and never puts an older copy back.  (A crash is A8; saving
