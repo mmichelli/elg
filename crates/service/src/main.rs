@@ -21,7 +21,12 @@ struct Req {
     #[serde(default)] title: String, #[serde(default)] text: String, #[serde(default)] path: String,
     #[serde(default)] query: String, #[serde(default)] index: usize, #[serde(default)] name: String,
     #[serde(default)] old: String, #[serde(default)] all: bool, #[serde(default)] paths: Vec<String>,
+    #[serde(default)] events: Vec<Given>,
 }
+
+/// A meeting from the system's own calendar, as the app read it: times in seconds since 1970.
+#[derive(Deserialize)]
+struct Given { title: String, start: i64, end: i64, #[serde(default)] people: Vec<String> }
 
 enum Msg { Line(String), Engine(String), Models(bool), Written(u32, notetaker_core::writer::Progress), Calendar(Vec<notetaker_core::calendar::Event>), Tick, Eof }
 
@@ -36,6 +41,8 @@ struct App {
     job: u32,
     /// Today's meetings from the calendar, and how many ticks ago they were read.
     events: Vec<notetaker_core::calendar::Event>, events_age: u32,
+    /// Today's meetings from the calendar file, and from the system's calendar; `events` is both.
+    from_file: Vec<notetaker_core::calendar::Event>, from_system: Vec<notetaker_core::calendar::Event>,
 }
 
 fn hit(h: &Hit) -> Value {
@@ -103,6 +110,16 @@ impl App {
         Ok(())
     }
 
+    /// One list from both calendars, in order.  The same meeting in both is listed once.
+    fn join_calendars(&mut self) -> bool {
+        let mut all = self.from_file.clone();
+        for e in &self.from_system { if !all.iter().any(|x| x.title == e.title && x.start == e.start) { all.push(e.clone()) } }
+        all.sort_by_key(|e| e.start);
+        let changed = all != self.events;
+        self.events = all;
+        changed
+    }
+
     /// Read the calendar again, on a thread of its own: it may be an address to download.
     fn read_calendar(&mut self) {
         self.events_age = 0;
@@ -151,6 +168,11 @@ impl App {
         }
         if r.cmd == "write_notes" {
             if !self.write_notes(&PathBuf::from(&r.path)) { return Err("The notes cannot be written: the notes model is not installed, or nothing was transcribed".into()) }
+            return Ok(Value::Null);
+        }
+        if r.cmd == "calendar_events" {
+            self.from_system = r.events.iter().filter_map(|e| notetaker_core::calendar::given(&e.title, e.start, e.end, &e.people)).collect();
+            self.join_calendars();
             return Ok(Value::Null);
         }
         if r.cmd == "stop_writing" { self.writing = None; return Ok(Value::Null) }
@@ -212,7 +234,7 @@ fn main() {
     thread::spawn(move || { for l in std::io::stdin().lock().lines().map_while(Result::ok) { if t.send(Msg::Line(l)).is_err() { return } } let _ = t.send(Msg::Eof); });
     let t = tx.clone();
     thread::spawn(move || loop { thread::sleep(Duration::from_secs(5)); if t.send(Msg::Tick).is_err() { return } });
-    let mut app = App { store: None, index: VaultIndex::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0, data_dir: PathBuf::new(), engine_given: false, models: "missing", writing: None, job: 0, events: vec![], events_age: 0 };
+    let mut app = App { store: None, index: VaultIndex::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0, data_dir: PathBuf::new(), engine_given: false, models: "missing", writing: None, job: 0, events: vec![], events_age: 0, from_file: vec![], from_system: vec![] };
     let mut out = std::io::stdout();
     let mut send = |v: Value| { let _ = writeln!(out, "{v}"); let _ = out.flush(); };
     for msg in rx {
@@ -252,8 +274,8 @@ fn main() {
                 }
             }
             Msg::Calendar(events) => {
-                let changed = events != app.events;
-                app.events = events;
+                app.from_file = events;
+                let changed = app.join_calendars();
                 if changed { send(json!({"event": "changed", "state": app.state()})) }
             }
             Msg::Tick => {

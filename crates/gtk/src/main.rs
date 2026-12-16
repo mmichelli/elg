@@ -73,6 +73,9 @@ pub struct Ui {
     pub today: RefCell<Vec<notetaker_core::calendar::Event>>,
     pub caller: RefCell<Option<String>>,
     pub not_now: RefCell<Option<String>>,
+    /// The call the open meeting is recording, and for how many checks it has been gone.
+    pub on_call: RefCell<Option<String>>, pub call_gone: Cell<u8>,
+    pub ended: RefCell<Option<adw::Toast>>,
     /// The notes being written for a saved meeting, and where its words arrive.
     pub writing: RefCell<Option<notetaker_core::writer::Job>>,
     pub written: RefCell<Option<std::sync::mpsc::Receiver<notetaker_core::writer::Progress>>>,
@@ -227,7 +230,37 @@ impl Ui {
     /// Notice a call starting: a program other than this one has opened the
     /// microphone.  Offer to take notes, here and as a desktop notification.
     fn watch_for_calls(self: &Rc<Self>, app: &adw::Application) {
-        if self.phase() != Phase::Idle || !notetaker_core::Transcriber::load(&glib::user_data_dir().join("notetaker")).offer_on_call {
+        let offers = notetaker_core::Transcriber::load(&glib::user_data_dir().join("notetaker")).offer_on_call;
+        if self.phase() != Phase::Recording || !offers {
+            self.on_call.take();
+            if let Some(t) = self.ended.take() { t.dismiss(); app.withdraw_notification("ended"); }
+        } else {
+            // The call ends: offer to stop.  Never stop by itself, a call app can let go of
+            // the microphone for a moment.
+            match notetaker_core::calls::using_microphone() {
+                Some(name) => {
+                    *self.on_call.borrow_mut() = Some(name); self.call_gone.set(0);
+                    if let Some(t) = self.ended.take() { t.dismiss(); app.withdraw_notification("ended"); }
+                }
+                None if self.on_call.borrow().is_some() => {
+                    self.call_gone.set(self.call_gone.get() + 1);
+                    if self.call_gone.get() == 2 {
+                        let name = self.on_call.take().unwrap_or_default();
+                        let text = format!("{name} has left the microphone. Has the call ended?");
+                        let t = adw::Toast::builder().title(&text).button_label("Stop and save").action_name("win.stop").timeout(0).build();
+                        self.toasts.add_toast(t.clone());
+                        *self.ended.borrow_mut() = Some(t);
+                        let n = gio::Notification::new("Has the call ended?");
+                        n.set_body(Some("The notes are still recording."));
+                        n.set_default_action("app.stop-notes");
+                        n.add_button("Stop and save", "app.stop-notes");
+                        app.send_notification(Some("ended"), &n);
+                    }
+                }
+                None => {}
+            }
+        }
+        if self.phase() != Phase::Idle || !offers {
             if self.caller.take().is_some() { self.refresh() }
             return;
         }
@@ -463,6 +496,10 @@ fn main() -> glib::ExitCode {
         let u = ui.clone();
         start.connect_activate(move |_, _| { u.win.present(); u.new_meeting() });
         app.add_action(&start);
+        let stop = gio::SimpleAction::new("stop-notes", None);
+        let u = ui.clone();
+        stop.connect_activate(move |_, _| { u.win.present(); u.stop() });
+        app.add_action(&stop);
         add("write", &[], |u| { let p = u.saved_path.borrow().clone(); if let Some(p) = p { u.write_notes(&p, true) } });
         add("settings", &["<Ctrl>comma"], settings::open);
         add("transcript", &["<Ctrl>t"], |u| { u.transcript_rev.set_reveal_child(!u.transcript_rev.reveals_child()); pages::fill_transcript(u) });

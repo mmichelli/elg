@@ -193,6 +193,13 @@ pub fn current(events: &[Event], now: DateTime<Local>) -> Option<&Event> {
     events.iter().filter(|e| e.start - Duration::minutes(10) <= now && now < e.end).max_by_key(|e| e.start)
 }
 
+/// A meeting the system's own calendar gave, with times in seconds since 1970.
+pub fn given(title: &str, start: i64, end: i64, people: &[String]) -> Option<Event> {
+    use chrono::TimeZone;
+    let e = Event { title: title.trim().to_string(), start: Local.timestamp_opt(start, 0).single()?, end: Local.timestamp_opt(end, 0).single()?, people: people.to_vec() };
+    (!e.title.is_empty() && e.end > e.start).then_some(e)
+}
+
 /// The time it is, here.
 pub fn now() -> DateTime<Local> { Local::now() }
 

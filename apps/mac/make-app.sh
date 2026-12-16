@@ -33,6 +33,7 @@ cat > "$APP/Info.plist" <<PLIST
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSAudioCaptureUsageDescription</key><string>Note Taker listens to what the other people in your meeting say, to write the transcript. Audio is never saved or sent anywhere.</string>
+<key>NSCalendarsFullAccessUsageDescription</key><string>Note Taker reads today's meetings so a new meeting starts with its title and people. Nothing is changed in your calendar or sent anywhere.</string>
 <key>NSMicrophoneUsageDescription</key><string>Note Taker listens to your meeting to write the transcript. Audio is never saved or sent anywhere.</string>
 </dict></plist>
 PLIST

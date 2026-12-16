@@ -46,6 +46,8 @@ Reviewed 15 December 2026.
 | 8 Friction | Weak | Strong | Granola | No calendar, no meeting detection; manual start and manual people entry |
 | 9 Into my system | Strong | Adequate | — | Native Markdown into the vault with `[[person]]` links; Granola needs third-party sync |
 
+**Since this review** (the table above is as reviewed, before the changes): job 4 now has notes written by a small model on the computer, English only, with the quoting summary as the instant fallback; job 3 gets action items as `- [ ]` tasks in those written notes, still without owners or dates as fields; job 8 has a calendar (.ics file or address, and the Mac's own calendar), a "Start notes?" offer when a call app takes the microphone, and a "Has the call ended?" offer. Gaps 1, 3 and 4 below are closed in a first version; 2 is partly closed; 5 is covered only by the automatic follow-up of the last meeting with the same title.
+
 Blunt summary: Note Taker wins on privacy and Obsidian fit and loses on the two things people pay Granola for, which are finished notes and effortless start.
 
 ### 4. Gaps, ranked

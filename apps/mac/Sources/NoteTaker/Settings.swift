@@ -20,6 +20,7 @@ struct SettingsView: View {
     @EnvironmentObject var core: Core
     @Environment(\.dismiss) private var dismiss
     @State private var t = Transcriber()
+    @AppStorage("systemCalendar") private var systemCalendar = false
     @State private var languages = ""
     @State private var inputs: [String] = []
     @State private var loaded = false
@@ -55,10 +56,12 @@ struct SettingsView: View {
                     Toggle(isOn: $t.noise_removal) { Text("Remove background noise"); Text("Rarely needed: the speech model copes with noise by itself.") }
                 } header: { Text("Transcription") } footer: { Text("Used from the next time a recording starts.").foregroundStyle(.secondary) }
                 Section {
-                    TextField("Calendar", text: $t.calendar, prompt: Text("an .ics file, or its private address")).onSubmit(save)
+                    Toggle(isOn: $systemCalendar) { Text("Use this Mac's calendar"); Text("The accounts set up in the Calendar app. The Mac asks for your permission once.") }
+                        .onChange(of: systemCalendar) { _, _ in SystemCalendar.read(into: core) }
+                    TextField("Another calendar", text: $t.calendar, prompt: Text("an .ics file, or its private address")).onSubmit(save)
                     Toggle(isOn: $t.offer_on_call) { Text("Offer to take notes when a call starts"); Text("When another app starts using the microphone. Nothing is recorded until you say so.") }
                 } header: { Text("Starting a meeting") } footer: {
-                    Text("A new meeting takes its title and people from the calendar event that is on. An address is only downloaded from; nothing about your meetings is sent.").foregroundStyle(.secondary)
+                    Text("A new meeting takes its title and people from the calendar event that is on. The calendar is only read; nothing about your meetings is sent.").foregroundStyle(.secondary)
                 }
                 Section {
                     let known = core.state.known_voices ?? []

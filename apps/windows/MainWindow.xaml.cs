@@ -43,6 +43,9 @@ public sealed partial class MainWindow : Window
     // The offer on the home screen: a call that has started, or the calendar's meeting.
     private InfoBar offer = new();
     private string? caller, notNow;
+    // The call an open meeting is recording, and the offer to stop once it has let go of the microphone.
+    private string? onCall; private int callGone;
+    private readonly InfoBar ended = new() { IsOpen = false, IsClosable = true, Severity = InfoBarSeverity.Informational, IsIconVisible = false, Title = "Has the call ended?" };
     private int ticks;
     private readonly TextBlock savedWhere = new() { Opacity = 0.65, TextWrapping = TextWrapping.Wrap };
     private string shownScreen = "";
@@ -168,7 +171,7 @@ public sealed partial class MainWindow : Window
         try
         {
             // Clicking the notification brings the app forward and starts the notes.
-            Microsoft.Windows.AppNotifications.AppNotificationManager.Default.NotificationInvoked += (_, _) => DispatcherQueue.TryEnqueue(() => { Activate(); NewMeeting(); });
+            Microsoft.Windows.AppNotifications.AppNotificationManager.Default.NotificationInvoked += (_, _) => DispatcherQueue.TryEnqueue(() => { Activate(); if (core.Phase == "idle") NewMeeting(); });
             Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Register();
             canNotify = true;
         }
@@ -213,7 +216,27 @@ public sealed partial class MainWindow : Window
     /// Notice a call starting and offer to take notes, in the window and as a notification.
     private void WatchForCalls()
     {
-        var found = core.Phase == "idle" && core.State["offer_on_call"]?.GetValue<bool>() != false ? MicrophoneUser() : null;
+        var offers = core.State["offer_on_call"]?.GetValue<bool>() != false;
+        if (core.Phase != "recording" || !offers) { onCall = null; ended.IsOpen = false; }
+        else if (MicrophoneUser() is { } talking) { onCall = talking; callGone = 0; ended.IsOpen = false; }
+        else if (onCall is not null && ++callGone == 2)
+        {
+            // Never stop by itself: a call app can let go of the microphone for a moment.
+            ended.Message = $"{onCall} has left the microphone. The notes are still recording.";
+            ended.ActionButton = new Button { Content = "Stop and save", Style = (Style)Application.Current.Resources["AccentButtonStyle"] }.OnClick(Stop);
+            ended.IsOpen = true;
+            onCall = null;
+            if (canNotify)
+            {
+                try
+                {
+                    Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Show(
+                        new Microsoft.Windows.AppNotifications.Builder.AppNotificationBuilder().AddText("Has the call ended?").AddText("The notes are still recording.").BuildNotification());
+                }
+                catch (Exception) { canNotify = false; }
+            }
+        }
+        var found = core.Phase == "idle" && offers ? MicrophoneUser() : null;
         if (found == caller) return;
         if (found is null) notNow = null;
         else if (canNotify)
@@ -510,6 +533,8 @@ public sealed partial class MainWindow : Window
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         g.RowDefinitions.Add(new RowDefinition());
+        g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Detach(ended); Grid.SetRow(ended, 4); g.Children.Add(ended); held[ended] = g;
         Detach(title); g.Children.Add(title); held[title] = g;
         var top = new Grid();
         top.ColumnDefinitions.Add(new ColumnDefinition());

@@ -140,6 +140,7 @@ struct ContentView: View {
                 .textFieldStyle(.plain).font(.system(size: 28, weight: .bold))
                 .onSubmit { core.send("set_title", ["title": title]) }
             PeopleRow()
+            CallEndedBanner { core.send("set_notes", ["text": notes]); core.send("stop") }
             if let from = core.state.loaded_from, !from.isEmpty {
                 Text("Started from \(from.joined(separator: ", ")) (a copy; the original is not changed)").font(.caption).foregroundStyle(.secondary)
             }

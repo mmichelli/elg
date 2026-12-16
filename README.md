@@ -115,6 +115,15 @@ program opening the microphone: Zoom, Teams, a browser tab in a call. Only
 the list of programs using the microphone is read; nothing is listened to
 until you start. On Linux this needs `pactl` (PulseAudio or PipeWire).
 
+When a meeting is recording and the call app lets go of the microphone, the
+app asks *Has the call ended?* with a **Stop and save** button, in the window
+and as a notification. It never stops by itself, and a stop can be undone for
+a few seconds as always.
+
+On the Mac, *Use this Mac's calendar* in Settings reads today's meetings from
+the accounts set up in the Calendar app instead of (or as well as) an `.ics`
+address. The Mac asks for permission once; the calendar is only read.
+
 ### Transcriber settings and multilingual meetings
 
 **Settings** on the home screen (Ctrl , or ⌘ ,) has the vault folder, the
