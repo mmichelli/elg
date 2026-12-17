@@ -16,6 +16,9 @@ struct MarkdownEditor: NSViewRepresentable {
         let scroll = NSTextView.scrollableTextView()
         scroll.drawsBackground = false
         scroll.hasHorizontalScroller = false
+        // The older style's track is a white strip on Elg's ground.
+        scroll.scrollerStyle = .overlay
+        scroll.autohidesScrollers = true
         guard let view = scroll.documentView as? NSTextView else { return scroll }
         view.delegate = context.coordinator
         view.drawsBackground = false
