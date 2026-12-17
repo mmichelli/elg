@@ -15,7 +15,7 @@
 <link rel="icon" href="/img/favicon.png?v=2" sizes="32x32">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
 <link rel="preload" href="/fonts/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=13">
+<link rel="stylesheet" href="/style.css?v=14">
 </head>
 <body>
 
@@ -36,7 +36,10 @@
       <p class="lede">Write down what you need to get through. Elg listens along, and when something gets decided you see it ticked off, with who said it and when.</p>
       <p class="get"><a class="button get-here" href="/download/">Download Elg</a><span class="fine">Free. Runs on your own computer.</span></p>
     </div>
-    <img class="hero-moose" src="/img/elg-desk.webp" alt="Elg the moose, in headphones, on a video call with an agenda on a clipboard" width="616" height="588">
+    <picture class="hero-scene">
+      <source srcset="/img/cabin-evening.webp" media="(prefers-color-scheme: dark)">
+      <img src="/img/cabin-day.webp" alt="Elg the moose at a desk in a log cabin, on a video call, ticking off a paper agenda" width="1200" height="896">
+    </picture>
   </div>
 </section>
 
@@ -61,7 +64,7 @@
 
 <section class="entry navy">
   <div class="entry-text">
-    <img class="pose" src="/img/elg-languages.webp" alt="" loading="lazy">
+    <img class="pose" src="/img/elg-languages.webp?v=2" alt="" loading="lazy">
     <h2>Half the meeting is in Norwegian.</h2>
     <p>So is the transcript. Each line is written in the language it was said in, and a quick "ok" won't confuse it.</p>
     <p class="more-link"><a href="/languages/">Languages and voices</a></p>
@@ -74,7 +77,7 @@
 
 <section class="entry flip">
   <div class="entry-text">
-    <img class="pose" src="/img/elg-notes.webp" alt="" loading="lazy">
+    <img class="pose" src="/img/elg-notes.webp?v=2" alt="" loading="lazy">
     <h2>I want the notes where the rest of my notes are.</h2>
     <p>Every meeting is a note in your Obsidian vault, with the people linked and each tick pointing to the moment it was said.</p>
     <p class="more-link"><a href="/notes/">What the notes look like</a></p>
@@ -87,7 +90,7 @@
 
 <section class="entry antler">
   <div class="entry-text">
-    <img class="pose" src="/img/elg-private.webp" alt="" loading="lazy">
+    <img class="pose" src="/img/elg-private.webp?v=2" alt="" loading="lazy">
     <h2>My company won't let a note&#8209;taker bot into our calls.</h2>
     <p>Elg doesn't join the call. Everything happens on your laptop, and the audio isn't kept.</p>
     <p class="more-link"><a href="/private/">What stays on your computer</a></p>
@@ -134,6 +137,6 @@
   <p class="fine">Elg is free and open source under the MIT licence. This site sets no cookies and runs no analytics.</p>
 </footer>
 
-<script src="/demo.js?v=13"></script>
+<script src="/demo.js?v=14"></script>
 </body>
 </html>

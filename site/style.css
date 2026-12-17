@@ -20,7 +20,6 @@
   /* Backgrounds: one landscape per mood, the scenery kept to the edges so
      text sits on plain sky.  Snow for light, night for navy, birch for
      antler, fjord for the closing call to action. */
-  --bg-snow: url(img/bg-snow.webp?v=2); --sky-snow: #F5F5F0;
   --bg-night: url(img/bg-night.webp?v=2); --sky-night: #1A3256;
   --bg-birch: url(img/bg-birch.webp?v=2); --sky-birch: #EBD4AC;
   --bg-fjord: url(img/bg-fjord.webp?v=2); --sky-fjord: #163460;
@@ -37,8 +36,7 @@
     --tick: #8FB1EA; --tick-wash: #22314D;
     --antler: #2A2219; --antler-ink: #F1E3CB; --brown: #D9A27A;
     --line: #2B3446;
-    --bg-snow: url(img/bg-snow-night.webp?v=2); --sky-snow: #141B2B;
-    --bg-birch: url(img/bg-birch-dusk.webp?v=2); --sky-birch: #271D15; --birch-room: clamp(12rem, 24vw, 20rem);
+      --bg-birch: url(img/bg-birch-dusk.webp?v=2); --sky-birch: #271D15; --birch-room: clamp(12rem, 24vw, 20rem);
   }
 }
 
@@ -73,18 +71,19 @@ code { font-size: .9em; background: var(--frost); padding: .05em .3em; border-ra
 .button:hover { background: var(--navy); color: var(--on-navy); }
 
 /* The opening: headline and moose side by side, then the product playing. */
-.hero { padding-block: clamp(1.5rem, 4vw, 3.5rem) clamp(5rem, 11vw, 9rem); background: var(--sky-snow) var(--bg-snow) center bottom / var(--scenery) no-repeat; margin-top: -1px; }
-.hero-text { display: grid; grid-template-columns: 1.15fr .85fr; gap: 2rem 3rem; align-items: center; }
+.hero { padding-block: clamp(1rem, 2.5vw, 2rem) clamp(2rem, 4vw, 3.5rem); }
+.hero-text { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); gap: 2.5rem clamp(2rem, 4vw, 4rem); align-items: center; }
 h1 { font-size: clamp(2.6rem, 5.4vw, 4.6rem); line-height: 1; letter-spacing: -.04em; text-wrap: balance; }
 .lede { font-size: 1.2rem; line-height: 1.55; color: var(--muted); max-width: 32rem; margin-top: 1.5rem; }
 .get { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.2rem; margin: 2rem 0 0; }
-.hero-moose { width: 100%; max-width: 30rem; height: auto; justify-self: center; }
+/* The hero is one finished scene: the moose sits in a room, so nothing is cut out or layered. */
+.hero-scene img { display: block; width: 100%; height: auto; border-radius: 28px; }
 .stage { position: relative; }
 .pose { display: block; width: auto; height: clamp(8rem, 13vw, 11rem); margin-bottom: 1.5rem; }
 .head-pose { height: clamp(12rem, 20vw, 17rem); margin: 0; justify-self: end; }
 .download-head { display: flex; align-items: end; justify-content: space-between; gap: 2rem; }
 .download-head .pose { margin: 0 0 1rem; }
-@media (prefers-color-scheme: dark) { .hero-moose, .pose { filter: brightness(.94); } }
+@media (prefers-color-scheme: dark) { .pose { filter: brightness(.94); } }
 
 /* An app window: the notepad and the transcript side by side. */
 .window { position: relative; display: grid; grid-template-columns: 1fr 1.3fr; background: var(--paper); border-radius: 22px;
@@ -135,7 +134,7 @@ h1 { font-size: clamp(2.6rem, 5.4vw, 4.6rem); line-height: 1; letter-spacing: -.
 .entry.first .entry-text { display: grid; grid-template-columns: auto 1fr 1fr; gap: 0 3rem; align-items: center; }
 .entry.first .entry-text .pose { grid-row: span 2; margin: 0; }
 .entry.first .entry-text h2 { grid-row: span 2; margin: 0; }
-.bleed, .hero, .entry.navy, .entry.antler, .get-it { width: auto; margin-inline: calc(50% - 50vw); padding-inline: calc(50vw - 50%); }
+.bleed, .entry.navy, .entry.antler, .get-it { width: auto; margin-inline: calc(50% - 50vw); padding-inline: calc(50vw - 50%); }
 .entry.navy { background: var(--sky-night) var(--bg-night) center bottom / var(--scenery) no-repeat; color: var(--on-navy); padding-block: clamp(4.5rem, 8vw, 7rem) clamp(7rem, 13vw, 11rem); }
 .entry.navy .entry-text p { color: var(--navy-muted); }
 .entry.navy .more-link a, .entry.navy .item .box { color: var(--on-navy); }
@@ -251,7 +250,6 @@ footer { border-top: 1px solid var(--line); padding-block: 2.5rem 3.5rem; }
 
 @media (max-width: 60rem) {
   .hero-text, .entry, .entry.first .entry-text, .desk, .platforms, .page-head { grid-template-columns: 1fr; }
-  .hero-moose { max-width: 20rem; }
   .head-pose { justify-self: start; height: 10rem; }
   .entry.first .entry-text h2 { grid-row: auto; }
   .entry.flip .entry-text { order: 0; }

@@ -9,7 +9,7 @@ two never drift apart.  Edit here, not in site/*.html.
 import os
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site")
-V = "13"  # bump when style.css or demo.js changes, so browsers fetch them again
+V = "14"  # bump when style.css or demo.js changes, so browsers fetch them again
 REL = "https://github.com/mmichelli/elg/releases/latest/download/"
 
 SLUG = {
@@ -182,7 +182,7 @@ def platforms(lang):
 
 def pose(name, alt, cls="pose"):
     sizes = {}
-    return f'<img class="{cls}" src="/img/elg-{name}.webp" alt="{alt}" loading="lazy">'
+    return f'<img class="{cls}" src="/img/elg-{name}.webp?v=2" alt="{alt}" loading="lazy">'
 
 
 def facts(items):
@@ -213,7 +213,10 @@ def home(lang):
       <p class="lede">{t("Write down what you need to get through. Elg listens along, and when something gets decided you see it ticked off, with who said it and when.", "Skriv ned det dere skal gjennom. Elg lytter med, og når noe blir bestemt, ser du det krysset av, med hvem som sa det og når.")}</p>
       <p class="get"><a class="button get-here" href="{url(lang, 'download')}">{t("Download Elg", "Last ned Elg")}</a><span class="fine">{t("Free. Runs on your own computer.", "Gratis. Kjører på din egen maskin.")}</span></p>
     </div>
-    <img class="hero-moose" src="/img/elg-desk.webp" alt="{t('Elg the moose, in headphones, on a video call with an agenda on a clipboard', 'Elgen med hodetelefoner i en videosamtale, med agendaen på et skriveark')}" width="616" height="588">
+    <picture class="hero-scene">
+      <source srcset="/img/cabin-evening.webp" media="(prefers-color-scheme: dark)">
+      <img src="/img/cabin-day.webp" alt="{t('Elg the moose at a desk in a log cabin, on a video call, ticking off a paper agenda', 'Elgen ved et skrivebord i en tømmerhytte, i en videosamtale, mens den krysser av på en agenda på papir')}" width="1200" height="896">
+    </picture>
   </div>
 </section>
 

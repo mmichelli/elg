@@ -22,13 +22,21 @@ a friendly moose, and plenty of plain space for words. The tokens live in
 Space Grotesk 500/700 for headings, Inter 400/600 for everything else.
 Headings in sentence case, tight tracking (`-.035em`), balanced wrapping.
 
+## The hero
+
+One finished scene: the moose at a desk in a log cabin, on a call, ticking
+off the agenda. `cabin-day` in light mode, `cabin-evening` in dark mode. The
+words sit beside it on the plain page ground, never on top of it.
+
+The moose belongs to the room: feet on the floor, a shadow under the desk.
+Never put a cut-out moose on top of a landscape in the hero; it floats.
+
 ## Backgrounds
 
-Four landscapes drawn in the mascot's flat style, one per mood:
+Three landscapes drawn in the mascot's flat style, for bands further down:
 
 | Background | Sky colour | Band |
 |---|---|---|
-| `bg-snow` (dark mode: `bg-snow-night`) | `#F5F5F0` / `#141B2B` | the hero |
 | `bg-night` | `#1A3256` | navy bands (two languages) |
 | `bg-birch` (dark mode: `bg-birch-dusk`) | `#EBD4AC` / `#271D15` | warm bands (privacy) |
 | `bg-fjord` | `#163460` | the closing call to action |
@@ -37,21 +45,22 @@ The rule every background follows, so it works at any size:
 
 - **Scenery only along the bottom edge.** The top four fifths are plain sky,
   so text sits on a flat colour.
-- **The band's colour is the image's own sky colour** (`--sky-*`), and the top of every image is faded into exactly that colour, so the
-  image meets the band without a seam however tall the band grows.
+- **The band's colour is the image's own sky colour** (`--sky-*`), and
+  the top of every image is faded into exactly that colour, so the image
+  meets the band without a seam however tall the band grows.
 - **Anchored at the bottom, never narrower than `56rem`** (`--scenery`), so
   the trees still read on a phone; the band leaves room at its bottom
   for them.
-- No animals, people or text in a background: the moose stands in front.
+- No animals, people or text in a background.
 
 A new background is drawn to the same brief: the mascot's style, Norwegian
 nature, a plain flat sky in the band colour, scenery in the bottom fifth.
 
 ## The moose
 
-One character, many poses (`site/img/elg-*.webp`): at a desk on a call, with
-the agenda, with two flags, reading notes, at a laptop with a padlock,
-listening, downloading, thanking. Cut out on transparency, never boxed.
+One character, many poses (`site/img/elg-*.webp`): with the agenda, with two flags, reading notes, at a laptop with a padlock,
+listening, downloading, thanking. Cut out on transparency, never boxed,
+with no colour left over at the edges from the cut-out.
 A pose leads a section; one per section at most.
 
 ## The mark
