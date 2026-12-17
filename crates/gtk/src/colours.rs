@@ -35,7 +35,8 @@ impl Palette {
         let on_accent = if contrast(&ground, &accent)? > contrast(&ink, &accent)? { &ground } else { &ink }.clone();
         Some(Palette { dark, page: ground.clone(), ground, raised, ink, accent, on_accent })
     }
-    fn css(&self) -> String {
+    /// With `variables`, also for a GTK that knows CSS variables.
+    fn css(&self, variables: bool) -> String {
         let Palette { ground, page, raised, ink, accent, on_accent, .. } = self;
         let named = [
             ("window-bg", ground), ("window-fg", ink), ("view-bg", page), ("view-fg", ink),
@@ -46,9 +47,9 @@ impl Palette {
         ];
         // libadwaita reads the variables from 1.6 on.  Before that, as on
         // Ubuntu 24.04, it reads the named ones, and GTK would complain of the others.
-        let variables: String = named.iter().map(|(name, c)| format!("--{name}-color: {c}; ")).collect();
+        let newer: String = named.iter().map(|(name, c)| format!("--{name}-color: {c}; ")).collect();
         let older: String = named.iter().map(|(name, c)| format!("@define-color {}_color {c};\n", name.replace('-', "_"))).collect();
-        if variables_known() { format!("{older}:root {{ {variables}}}\n") } else { older }
+        if variables { format!("{older}:root {{ {newer}}}\n") } else { older }
     }
 }
 
@@ -93,7 +94,7 @@ pub fn wear() {
         None => adw::ColorScheme::Default,
     });
     let palette = theme.or_else(|| (!of_the_computer).then(|| Palette::elg(manager.is_dark())));
-    WORN.with(|w| w.load_from_string(&palette.map(|p| p.css()).unwrap_or_default()));
+    WORN.with(|w| w.load_from_string(&palette.map(|p| p.css(variables_known())).unwrap_or_default()));
 }
 
 /// Wear the colours from the start, and change when the computer does.
@@ -119,7 +120,13 @@ mod tests {
     fn an_omarchy_theme_gives_its_own_colours() {
         let p = Palette::omarchy(NORD).unwrap();
         assert_eq!((p.dark, p.ground.as_str(), p.ink.as_str(), p.accent.as_str(), p.raised.as_str()), (true, "#2e3440", "#d8dee9", "#81a1c1", "#3b4252"));
-        assert!(p.css().contains("@define-color accent_bg_color #81a1c1;") && p.css().contains("--window-bg-color: #2e3440;"));
+        assert!(p.css(true).contains("@define-color accent_bg_color #81a1c1;") && p.css(true).contains("--window-bg-color: #2e3440;"));
+    }
+
+    #[test]
+    fn an_older_gtk_is_given_only_the_named_colours() {
+        let css = Palette::elg(false).css(false);
+        assert!(css.contains("@define-color window_bg_color #F5F6F3;") && !css.contains("--"), "{css}");
     }
 
     #[test]
