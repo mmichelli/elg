@@ -1079,10 +1079,11 @@ BringInIsACopy ==
                           l.keep /\ l.kind # Other /\ l.topic = notes'[i].topic ]_vars
 
 \* (13) Opening or closing the transcript panel changes nothing else.  It
-\* closes by itself only when the meeting is saved or the app restarts.
+\* closes by itself only when the meeting is saved or closed, or the app
+\* restarts.
 PanelIsAView ==
     [][ panel' # panel =>
-          \/ Crash \/ Save
+          \/ Crash \/ Save \/ Discard
           \/ UNCHANGED <<durable, facts, pending, shown, ask, summary, sent, editor, inflight, dialog>> ]_vars
 
 \* (6) The live checklist.

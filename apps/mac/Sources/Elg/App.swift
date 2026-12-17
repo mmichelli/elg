@@ -339,7 +339,7 @@ struct PeopleRow: View {
 extension View {
     func floatBar<Controls: View>(@ViewBuilder _ controls: () -> Controls) -> some View {
         overlay(alignment: .bottom) {
-            HStack(spacing: 4) { controls() }
+            HStack(spacing: 12) { controls() }
                 .buttonStyle(.borderless).buttonBorderShape(.capsule).controlSize(.large)
                 .padding(.horizontal, 14).padding(.vertical, 8)
                 .background(.regularMaterial, in: Capsule())
