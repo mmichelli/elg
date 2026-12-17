@@ -54,7 +54,7 @@ def shell(lang, page, title, desc, body):
 <link rel="canonical" href="https://elg.michelli.no{url(lang, page)}">
 <link rel="alternate" hreflang="en" href="https://elg.michelli.no{url('en', page)}">
 <link rel="alternate" hreflang="no" href="https://elg.michelli.no{url('no', page)}">
-<link rel="icon" href="/img/favicon.png" sizes="32x32">
+<link rel="icon" href="/img/favicon.png?v=2" sizes="32x32">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
 <link rel="preload" href="/fonts/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css?v={V}">
@@ -62,7 +62,7 @@ def shell(lang, page, title, desc, body):
 <body>
 
 <header class="bar">
-  <a class="brand" href="{url(lang, 'home')}"><img src="/img/elg-logo.png" alt="" width="36" height="36"><span>Elg</span></a>
+  <a class="brand" href="{url(lang, 'home')}"><img src="/img/elg-mark.png" alt="" width="36" height="36"><span>Elg</span></a>
   <nav>
     {nav}
     <a class="nav-get" href="{url(lang, 'download')}">{t("Download", "Last ned")}</a>

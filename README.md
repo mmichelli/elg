@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/img/elg-icon.png" width="96" alt="Elg's icon: a ticked box with moose antlers and headphones"></p>
+<p align="center"><img src="docs/img/elg-icon.png" width="96" alt="Elg, a moose with headphones, peeking over a ticked box"></p>
 
 <h1 align="center">Elg</h1>
 
