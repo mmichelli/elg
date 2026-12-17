@@ -654,6 +654,7 @@ public sealed partial class MainWindow : Window
         offer.CloseButtonClick += (_, _) => { notNow = caller; Render(); };
         FillOffer();
         p.Children.Add(offer);
+        p.Children.Add(new ScrollViewer { Content = everyone, Margin = new Thickness(0, 6, 0, 10), HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Auto });
         // Questions nobody could answer, until somebody has.
         var open = core.State["open_questions"]?.AsArray() ?? new JsonArray();
         if (open.Count > 0) p.Children.Add(Heading("Questions without an answer"));
@@ -666,7 +667,6 @@ public sealed partial class MainWindow : Window
             p.Children.Add(b);
         }
         if (open.Count > 3) p.Children.Add(Quiet($"and {open.Count - 3} more"));
-        p.Children.Add(new ScrollViewer { Content = everyone, Margin = new Thickness(0, 6, 0, 10), HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Auto });
         foreach (var m in core.State["library"]?.AsArray() ?? new JsonArray())
         {
             var path = m!["path"]!.GetValue<string>();
