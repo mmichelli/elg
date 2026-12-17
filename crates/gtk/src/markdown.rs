@@ -1,9 +1,15 @@
 //! Markdown shown formatted while you type.  The text in the editor stays
 //! plain Markdown; this only changes how it looks.  The markers (`##`, `**`)
-//! are hidden except on the line the cursor is on.
-use gtk::prelude::*;
+//! are hidden except on the line the cursor is on.  `- [ ] ` is always hidden:
+//! a real checkbox stands in its place.
+use elg_core::checklist::{box_mark, toggle_line, BoxMark};
+use gtk::{glib, prelude::*};
 use regex::Regex;
-use std::{cell::Cell, rc::Rc, sync::OnceLock};
+use std::{cell::{Cell, RefCell}, rc::Rc, sync::OnceLock};
+
+/// Room for a checkbox to the left of its words, and for each step of indent.
+const BOX_ROOM: i32 = 30;
+const STEP: i32 = 12;
 
 fn patterns() -> &'static [(Regex, &'static str, usize); 5] {
     static P: OnceLock<[(Regex, &'static str, usize); 5]> = OnceLock::new();
@@ -16,7 +22,10 @@ fn patterns() -> &'static [(Regex, &'static str, usize); 5] {
     ])
 }
 
-pub fn attach(view: &gtk::TextView) {
+/// Show a text view's Markdown formatted.  `toggle` is told the line when the
+/// user ticks or unticks a box, by a click or Ctrl+Enter; it changes the text
+/// with [`toggle()`], and the box follows the text.
+pub fn attach(view: &gtk::TextView, toggle: impl Fn(i32) + 'static) {
     let b = view.buffer();
     let grey = gtk::gdk::RGBA::new(0.5, 0.5, 0.5, 1.0);
     b.create_tag(Some("h1"), &[("weight", &800), ("scale", &1.55)]);
@@ -31,17 +40,169 @@ pub fn attach(view: &gtk::TextView) {
     b.create_tag(Some("hide"), &[("invisible", &true)]);
     let line = Rc::new(Cell::new(-1));
     let l = line.clone();
-    b.connect_changed(move |b| { l.set(cursor_line(b)); restyle(b) });
+    let base = view.left_margin();
+    b.connect_changed(move |b| { l.set(cursor_line(b)); restyle(b, base) });
     b.connect_cursor_position_notify(move |b| {
+        leave_the_marker(b);
         let now = cursor_line(b);
-        if now != line.get() { line.set(now); restyle(b) }
+        if now != line.get() { line.set(now); restyle(b, base) }
     });
-    restyle(&b);
+    restyle(&b, base);
+    attach_boxes(view, Rc::new(toggle));
+}
+
+/// Where a line starts and ends, without its line break.
+fn line_bounds(b: &gtk::TextBuffer, line: i32) -> Option<(gtk::TextIter, gtk::TextIter)> {
+    let start = b.iter_at_line(line)?;
+    let mut end = start;
+    if !end.ends_line() { end.forward_to_line_end(); }
+    Some((start, end))
+}
+
+fn line_text(b: &gtk::TextBuffer, line: i32) -> Option<String> {
+    let (start, end) = line_bounds(b, line)?;
+    Some(b.text(&start, &end, true).to_string())
+}
+
+/// The cursor can't stand inside the hidden `- [ ] `: what is typed there would break the box.
+fn leave_the_marker(b: &gtk::TextBuffer) {
+    if b.has_selection() { return }
+    let at = b.iter_at_mark(&b.get_insert());
+    let Some(text) = line_text(b, at.line()) else { return };
+    let Some(mark) = box_mark(&text) else { return };
+    if (hidden_from(mark, &text)..mark.to).contains(&(at.line_index() as usize)) {
+        if let Some(to) = b.iter_at_line_index(at.line(), mark.to as i32) { b.place_cursor(&to) }
+    }
+}
+
+/// Backspace right after a box takes the whole box away and leaves the words.
+/// False when the cursor is anywhere else.
+fn remove_box(b: &gtk::TextBuffer) -> bool {
+    if b.has_selection() { return false }
+    let mut at = b.iter_at_mark(&b.get_insert());
+    let Some(mark) = line_text(b, at.line()).and_then(|l| box_mark(&l)) else { return false };
+    if at.line_index() as usize != mark.to { return false }
+    let Some(mut from) = b.iter_at_line_index(at.line(), mark.from as i32) else { return false };
+    b.begin_user_action();
+    b.delete(&mut from, &mut at);
+    b.end_user_action();
+    true
+}
+
+/// Where the hidden part of a line with a box starts: its indent goes too, as the box is moved in instead.
+fn hidden_from(mark: BoxMark, line: &str) -> usize {
+    if line[..mark.from].trim().is_empty() { 0 } else { mark.from }
+}
+
+/// Tick or untick a line, or make it an item.  The cursor stays by the same words.
+pub fn toggle(b: &gtk::TextBuffer, line: i32) {
+    let Some((mut start, mut end)) = line_bounds(b, line) else { return };
+    let old = b.text(&start, &end, true);
+    let new = toggle_line(&old);
+    let at = b.iter_at_mark(&b.get_insert());
+    let column = (at.line() == line).then(|| at.line_offset());
+    let grown = if box_mark(&old).is_some() { 0 } else { new.chars().count() as i32 - old.chars().count() as i32 };
+    b.begin_user_action();
+    b.delete(&mut start, &mut end);
+    b.insert(&mut start, &new);
+    if let Some(column) = column {
+        let column = (column + grown).min(new.chars().count() as i32);
+        if let Some(to) = b.iter_at_line_offset(line, column) { b.place_cursor(&to) }
+    }
+    b.end_user_action();
+}
+
+/// The checkboxes over a text view, reused as lines come and go.
+struct Boxes { view: gtk::TextView, made: RefCell<Vec<(gtk::CheckButton, Rc<Cell<i32>>)>>, placing: Cell<bool>, due: Cell<bool>, toggle: Rc<dyn Fn(i32)> }
+
+fn attach_boxes(view: &gtk::TextView, toggle: Rc<dyn Fn(i32)>) {
+    let boxes = Rc::new(Boxes { view: view.clone(), made: RefCell::default(), placing: Cell::new(false), due: Cell::new(false), toggle: toggle.clone() });
+    let x = boxes.clone();
+    view.buffer().connect_changed(move |_| x.place_soon());
+    // Lines move when the width changes and as GTK measures a long note.
+    for bar in [view.hadjustment(), view.vadjustment()].into_iter().flatten() {
+        let x = boxes.clone();
+        bar.connect_changed(move |_| x.place_soon());
+        let x = boxes.clone();
+        bar.connect_value_changed(move |_| x.place_soon());
+    }
+    boxes.place_soon();
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let b = view.buffer();
+    keys.connect_key_pressed(move |_, key, _, mods| {
+        use gtk::gdk::{Key, ModifierType};
+        // Ctrl+Enter ticks or unticks the line, as in Obsidian.
+        if matches!(key, Key::Return | Key::KP_Enter) && mods == ModifierType::CONTROL_MASK {
+            toggle(cursor_line(&b));
+            return glib::Propagation::Stop;
+        }
+        if key == Key::BackSpace && mods.is_empty() && remove_box(&b) { return glib::Propagation::Stop }
+        glib::Propagation::Proceed
+    });
+    view.add_controller(keys);
+}
+
+impl Boxes {
+    /// Place the boxes once GTK has measured the changed lines: at idle, after its own work.
+    fn place_soon(self: &Rc<Self>) {
+        if self.due.replace(true) { return }
+        let x = self.clone();
+        glib::idle_add_local_once(move || { x.due.set(false); x.place() });
+    }
+
+    fn place(self: &Rc<Self>) {
+        let b = self.view.buffer();
+        let text = b.text(&b.start_iter(), &b.end_iter(), true);
+        let marks: Vec<(i32, BoxMark, &str)> = text.split('\n').enumerate().filter_map(|(n, l)| Some((n as i32, box_mark(l)?, l))).collect();
+        while self.made.borrow().len() < marks.len() { self.make() }
+        self.placing.set(true);
+        for (k, (check, line)) in self.made.borrow().iter().enumerate() {
+            let Some((n, mark, words)) = marks.get(k) else { check.set_visible(false); continue };
+            let Some(at) = b.iter_at_line_index(*n, mark.to as i32) else { continue };
+            // Where the cursor would be: an empty item has no letter to measure.
+            let place = self.view.cursor_locations(Some(&at)).0;
+            check.set_visible(true);
+            check.set_active(mark.done);
+            check.update_property(&[gtk::accessible::Property::Label(words[mark.to..].trim())]);
+            line.set(*n);
+            let size = check.measure(gtk::Orientation::Vertical, -1).1;
+            self.view.move_overlay(check, self.view.left_margin() + indent(words), place.y() + (place.height() - size) / 2);
+        }
+        self.placing.set(false);
+    }
+
+    fn make(self: &Rc<Self>) {
+        // Typing goes on in the text after a click: the box never takes the keyboard.
+        let check = gtk::CheckButton::builder().focusable(false).focus_on_click(false).cursor(&gtk::gdk::Cursor::from_name("pointer", None).unwrap()).build();
+        let line = Rc::new(Cell::new(0));
+        let (x, n) = (Rc::downgrade(self), line.clone());
+        check.connect_toggled(move |_| {
+            let Some(x) = x.upgrade() else { return };
+            if x.placing.get() { return }
+            if line_text(&x.view.buffer(), n.get()).is_some_and(|l| box_mark(&l).is_some()) { (x.toggle)(n.get()) }
+            x.place_soon();
+        });
+        // The press stays with the box: in the text view it would move the cursor here.
+        let press = gtk::GestureClick::new();
+        press.connect_pressed(|g, _, _, _| { g.set_state(gtk::EventSequenceState::Claimed); });
+        let own = check.observe_controllers().iter::<glib::Object>().flatten().find_map(|c| c.downcast::<gtk::GestureClick>().ok());
+        check.add_controller(press.clone());
+        // Grouped, so that claiming the press doesn't cancel the box's own click.
+        if let Some(own) = own { press.group_with(&own) }
+        self.view.add_overlay(&check, 0, 0);
+        self.made.borrow_mut().push((check, line));
+    }
+}
+
+/// How far in a line starts, from the spaces and tabs before it.
+fn indent(line: &str) -> i32 {
+    line.chars().take_while(|c| c.is_whitespace()).map(|c| if c == '\t' { 2 * STEP } else { STEP }).sum()
 }
 
 fn cursor_line(b: &gtk::TextBuffer) -> i32 { b.iter_at_mark(&b.get_insert()).line() }
 
-fn restyle(b: &gtk::TextBuffer) {
+fn restyle(b: &gtk::TextBuffer, base: i32) {
     let (start, end) = b.bounds();
     b.remove_all_tags(&start, &end);
     let here = cursor_line(b);
@@ -53,6 +214,14 @@ fn restyle(b: &gtk::TextBuffer) {
         };
         // A marker: greyed on the cursor's line, hidden everywhere else.
         let marker = |from: usize, to: usize| tag(if n == here { "mark" } else { "hide" }, from, to);
+        let boxed = box_mark(line);
+        if let Some(mark) = boxed {
+            tag("hide", hidden_from(mark, line), mark.to);
+            let margin = base + indent(line) + BOX_ROOM;
+            let name = format!("box-{margin}");
+            if b.tag_table().lookup(&name).is_none() { b.create_tag(Some(&name), &[("left-margin", &margin), ("pixels-above-lines", &3), ("pixels-below-lines", &3)]); }
+            tag(&name, 0, line.len());
+        }
         let hashes = line.bytes().take_while(|c| *c == b'#').count();
         if (1..=3).contains(&hashes) && line[hashes..].starts_with(' ') {
             tag(["h1", "h2", "h3"][hashes - 1], 0, line.len());
@@ -60,7 +229,7 @@ fn restyle(b: &gtk::TextBuffer) {
         } else if line.starts_with("> ") {
             tag("quote", 0, line.len());
             marker(0, 2);
-        } else {
+        } else if boxed.is_none() {
             let indent = line.len() - line.trim_start().len();
             if line[indent..].starts_with("- ") || line[indent..].starts_with("* ") { tag("mark", indent, indent + 1) }
         }

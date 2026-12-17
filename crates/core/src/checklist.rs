@@ -9,11 +9,12 @@ use std::collections::BTreeMap;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Item { pub line: usize, pub words: String, pub done: bool }
 
-/// A parsed task line: where its box character is, whether it is ticked,
-/// and the text after the box.
-struct Task<'a> { at: usize, done: bool, rest: &'a str }
+/// A line with a box: where the list marker starts and the box character is,
+/// whether it is ticked, and the text after the box.
+struct Task<'a> { marker: usize, at: usize, done: bool, rest: &'a str }
 
-fn task(line: &str) -> Option<Task<'_>> {
+/// A line that starts with a box, also one with nothing after it yet.
+fn boxed(line: &str) -> Option<Task<'_>> {
     let body = line.trim_start();
     let indent = line.len() - body.len();
     let marker = if body.starts_with(['-', '*', '+']) { 1 } else {
@@ -25,8 +26,21 @@ fn task(line: &str) -> Option<Task<'_>> {
     let mark = after.strip_prefix(" [")?;
     let done = match mark.as_bytes().first()? { b' ' => false, b'x' | b'X' => true, _ => return None };
     let rest = mark[1..].strip_prefix("] ")?;
-    if rest.trim().is_empty() { return None }
-    Some(Task { at: indent + marker + 2, done, rest })
+    Some(Task { marker: indent, at: indent + marker + 2, done, rest })
+}
+
+/// A task line: a box with words after it.
+fn task(line: &str) -> Option<Task<'_>> { boxed(line).filter(|t| !t.rest.trim().is_empty()) }
+
+/// The part of a line an editor shows as a checkbox: the bytes `from..to`
+/// (`- [ ] `, or only `[ ] ` after a number).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BoxMark { pub from: usize, pub to: usize, pub done: bool }
+
+pub fn box_mark(line: &str) -> Option<BoxMark> {
+    let t = boxed(line)?;
+    let numbered = line.as_bytes()[t.marker].is_ascii_digit();
+    Some(BoxMark { from: if numbered { t.at - 1 } else { t.marker }, to: line.len() - t.rest.len(), done: t.done })
 }
 
 /// A ` ✓ 12:40` or ` ✓ [[...]]` the checker added at the end of a line, if any: where it starts.
@@ -107,7 +121,7 @@ pub fn tick(notes: &str, words: &str, at: &str) -> Option<(usize, String)> {
 /// The user ticks or unticks a line by hand (a key or a click).  Unticking
 /// takes away the time the checker added; a line with no box gets one.
 pub fn toggle_line(line: &str) -> String {
-    if let Some(t) = task(line) {
+    if let Some(t) = boxed(line) {
         let head = &line[..t.at];
         return if t.done {
             let end = tick_suffix(t.rest).unwrap_or(t.rest.len());
@@ -122,11 +136,6 @@ pub fn toggle_line(line: &str) -> String {
         Some(rest) => format!("{indent}{} [ ] {rest}", &body[..1]),
         None => format!("{indent}- [ ] {body}"),
     }
-}
-
-/// Where a line's box character is, counted in characters (as editors count columns).
-pub fn box_column(line: &str) -> Option<usize> {
-    task(line).map(|t| line[..t.at].chars().count())
 }
 
 /// For saving: a ticked item's ` ✓ 12:40` becomes ` ✓ {link}` when its words are in `links`.
@@ -215,11 +224,22 @@ mod tests {
     }
 
     #[test]
-    fn the_box_is_found_by_its_column_in_characters() {
-        assert_eq!(box_column("- [ ] pricing"), Some(3));
-        assert_eq!(box_column("ø 1. [x] x"), None);
-        assert_eq!(box_column("  ø"), None);
-        assert_eq!(box_column("\t10. [x] budget"), Some(6));
+    fn an_empty_item_has_a_box_to_tick_but_is_no_item_yet() {
+        assert_eq!(toggle_line("- [ ] "), "- [x] ");
+        assert_eq!(toggle_line("- [x] "), "- [ ] ");
+        assert!(items("- [ ] \n").is_empty());
+    }
+
+    #[test]
+    fn an_editor_knows_which_bytes_the_box_stands_for() {
+        let mark = |from, to, done| Some(BoxMark { from, to, done });
+        assert_eq!(box_mark("- [ ] pricing"), mark(0, 6, false));
+        assert_eq!(box_mark("  * [X] roadmap"), mark(2, 8, true));
+        // A number says something, so only its box is replaced.
+        assert_eq!(box_mark("10. [x] budget"), mark(4, 8, true));
+        // The box is there as soon as it is typed.
+        assert_eq!(box_mark("- [ ] "), mark(0, 6, false));
+        for plain in ["", "- [ ]", "- pricing", "-[ ] pricing", "we said [ ] in text", "- [?] pricing"] { assert_eq!(box_mark(plain), None, "{plain}") }
     }
 
     #[test]

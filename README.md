@@ -36,7 +36,7 @@ A few rules keep you in charge:
 - A box you tick or untick yourself is yours. Elg leaves it alone after that.
 - A tick never lands on the line you're typing on. It waits until you move.
 - Ticking by hand is one key: **Ctrl+Enter** (⌘Return on a Mac), or a click on
-  the box on Linux. Typing `[x]` works too.
+  the box on Linux, where the boxes are real checkboxes. Typing `[x]` works too.
 - Elg only changes the box. It never touches your words or moves your cursor.
 
 When the meeting ends, the notes get written for you: decisions, action items

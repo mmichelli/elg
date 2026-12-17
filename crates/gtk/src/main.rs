@@ -443,22 +443,22 @@ impl Ui {
         self.show_ticks(ticked);
     }
 
-    /// The user ticks or unticks the line the cursor is on (Ctrl+Enter, or a click on the box).
+    /// The user ticks or unticks a line of the notepad (Ctrl+Enter, or a click on the box).
     pub fn toggle_box(&self, line: i32) {
-        let b = self.notes.buffer();
-        let Some(mut start) = b.iter_at_line(line) else { return };
-        let mut end = start;
-        if !end.ends_line() { end.forward_to_line_end(); }
-        let new = elg_core::checklist::toggle_line(&b.text(&start, &end, true));
         // One change, not a delete and an insert: in between the item would not exist, and the
         // store would not see that its box changed.  Then the store is told, as of the user's typing.
-        b.begin_user_action();
         self.loading.set(true);
-        b.delete(&mut start, &mut end);
-        b.insert(&mut start, &new);
+        markdown::toggle(&self.notes.buffer(), line);
         self.loading.set(false);
-        b.end_user_action();
         self.flush_notes();
+    }
+
+    /// The saved note on screen goes back to its file.
+    pub fn save_saved(&self) {
+        let b = self.saved_text.buffer();
+        if let Some(p) = self.saved_path.borrow().as_ref() {
+            if let Err(e) = elg_core::write_atomic(p, b.text(&b.start_iter(), &b.end_iter(), true).as_bytes()) { self.toast(&format!("Could not save: {e}")) }
+        }
     }
 
     pub fn flush_notes(&self) {

@@ -198,8 +198,6 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
     win.add_breakpoint(narrow);
 
-    crate::markdown::attach(&notes);
-    crate::markdown::attach(&saved_text);
     let ui = Rc::new(Ui {
         win, toasts, split, stack, title, status, sidebar, vault_label, notes, loaded_from, footer, stopped_text, people, people_text, add_label, people_key: RefCell::new(String::new()),
         summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, home_people, saved_people, home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), asked_ended: Cell::new(false), just_recorded: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None),
@@ -225,35 +223,8 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let u = ui.clone();
     focus.connect_leave(move |_| u.cursor_moved(None));
     ui.notes.add_controller(focus);
-    // Ctrl+Enter ticks or unticks the line, as in Obsidian.
-    let keys = gtk::EventControllerKey::new();
-    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     let u = ui.clone();
-    keys.connect_key_pressed(move |_, key, _, mods| {
-        if (key == gtk::gdk::Key::Return || key == gtk::gdk::Key::KP_Enter) && mods == gtk::gdk::ModifierType::CONTROL_MASK {
-            let b = u.notes.buffer();
-            u.toggle_box(b.iter_at_mark(&b.get_insert()).line());
-            return gtk::glib::Propagation::Stop;
-        }
-        gtk::glib::Propagation::Proceed
-    });
-    ui.notes.add_controller(keys);
-    // A click on a box ticks or unticks it.
-    let click = gtk::GestureClick::new();
-    let u = ui.clone();
-    click.connect_released(move |_, _, x, y| {
-        let (bx, by) = u.notes.window_to_buffer_coords(gtk::TextWindowType::Widget, x as i32, y as i32);
-        let Some(at) = u.notes.iter_at_location(bx, by) else { return };
-        let b = u.notes.buffer();
-        let Some(start) = b.iter_at_line(at.line()) else { return };
-        let mut end = start;
-        if !end.ends_line() { end.forward_to_line_end(); }
-        let text = b.text(&start, &end, true);
-        if let Some(col) = elg_core::checklist::box_column(&text) {
-            if (col as i32 - 1..=col as i32 + 1).contains(&at.line_offset()) { u.toggle_box(at.line()) }
-        }
-    });
-    ui.notes.add_controller(click);
+    crate::markdown::attach(&ui.notes, move |line| u.toggle_box(line));
     // Tab in the title goes to the notes, like Enter: what is typed next must land there.
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -308,11 +279,14 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
 
     // Saved meeting: every edit is written straight back to the file.
     let u = ui.clone();
-    ui.saved_text.buffer().connect_changed(move |b| {
-        if u.loading.get() { return }
-        if let Some(p) = u.saved_path.borrow().as_ref() {
-            if let Err(e) = elg_core::write_atomic(p, b.text(&b.start_iter(), &b.end_iter(), true).as_bytes()) { u.toast(&format!("Could not save: {e}")) }
-        }
+    ui.saved_text.buffer().connect_changed(move |_| if !u.loading.get() { u.save_saved() });
+    let u = ui.clone();
+    crate::markdown::attach(&ui.saved_text, move |line| {
+        // Written once, when the line is whole again.
+        u.loading.set(true);
+        crate::markdown::toggle(&u.saved_text.buffer(), line);
+        u.loading.set(false);
+        u.save_saved();
     });
     let u = ui.clone();
     obsidian.connect_clicked(move |_| if let Some(p) = u.saved_path.borrow().as_ref() { lookup::open_in_obsidian(&u, p) });
