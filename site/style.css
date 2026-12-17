@@ -56,8 +56,17 @@ code { font-size: .9em; background: var(--side); padding: .05em .3em; border-rad
 h1 { font-size: clamp(2.4rem, 5.2vw, 4.1rem); line-height: 1.04; max-width: 13ch; margin-bottom: 1.5rem; }
 .lede { font-size: 1.2rem; max-width: var(--measure); }
 .get { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; margin-top: 1.75rem; }
-.moose { width: 100%; height: auto; border-radius: 18px; mix-blend-mode: multiply; }
-@media (prefers-color-scheme: dark) { .moose { mix-blend-mode: normal; filter: brightness(.86); } }
+.hero-art { position: relative; }
+.moose { display: block; width: 100%; max-width: 30rem; height: auto; margin-left: auto; }
+.mini { position: absolute; left: 0; bottom: 4%; width: min(17rem, 62%); background: var(--surface); border-radius: 14px; padding: .9rem 1.1rem .7rem;
+  box-shadow: 0 0 0 1px var(--line), 0 20px 40px -24px rgb(43 30 22 / .5); font-size: .88rem; }
+.mini-title { font: 700 .95rem var(--display); margin-bottom: .45rem; }
+.mini ul { list-style: none; margin: 0; padding: 0; }
+.mini li { display: grid; grid-template-columns: 1.3rem 1fr; column-gap: .5rem; padding: .25rem 0; line-height: 1.35; }
+.mini .box { width: 1.05rem; height: 1.05rem; margin-top: .1rem; }
+.mini .box svg { width: .75rem; height: .75rem; }
+.mini .when { font-size: .75rem; opacity: 1; }
+@media (prefers-color-scheme: dark) { .moose { filter: brightness(.9); } }
 
 .button {
   display: inline-block; background: var(--accent); color: var(--on-accent);
@@ -103,13 +112,79 @@ h1 { font-size: clamp(2.4rem, 5.2vw, 4.1rem); line-height: 1.04; max-width: 13ch
 .demo-foot p { margin: 0; max-width: 46rem; }
 .replay { font: 600 .95rem var(--body); color: var(--accent); background: none; border: 2px solid var(--accent); border-radius: 9px; padding: .5rem 1rem; cursor: pointer; flex: none; }
 
-/* The three jobs, each opened by the moment it is for. */
-.jobs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 3rem 4rem; padding-block: 4.5rem 4rem; }
-.job { max-width: var(--measure); }
-.job h2 { font-size: 1.5rem; line-height: 1.2; color: var(--brown); margin-bottom: 1rem; text-wrap: balance; }
+/* The four moments people come to Elg, each shown working. */
+.entry { display: grid; grid-template-columns: .9fr 1.1fr; gap: 2.5rem 4rem; align-items: center; padding-block: 4.5rem; border-top: 1px solid var(--line); }
+.entry.flip .entry-text { order: 2; }
+.entry.wide { grid-template-columns: 1fr; border-top: 0; padding-top: 3rem; }
+.entry.wide .entry-text { display: grid; grid-template-columns: .9fr 1.1fr; gap: 0 4rem; }
+.entry.wide .entry-text { align-items: end; }
+.entry h2 { font-size: clamp(1.6rem, 2.6vw, 2.1rem); color: var(--brown); margin-bottom: 1.1rem; text-wrap: balance; }
+.entry-text p { max-width: var(--measure); }
+.entry-text p:last-child { margin-bottom: 0; }
+.panel { margin: 0; background: var(--surface); border-radius: 16px; box-shadow: 0 0 0 1px var(--line), 0 18px 40px -28px rgb(43 30 22 / .45); }
+.panel-title { font: 700 1.1rem var(--display); padding: 1.2rem 1.4rem .4rem; margin: 0; display: flex; justify-content: space-between; align-items: baseline; }
 
-.local { max-width: var(--measure); padding-block: 2rem 3rem; }
-.local h2, .download h2 { font-size: 2rem; margin-bottom: 1rem; }
+/* Two languages, one transcript. */
+.lines { list-style: none; margin: 0; padding: .4rem .8rem 1rem; }
+.lines li { display: grid; grid-template-columns: 3.6rem 1.6rem 1fr; gap: .2rem .5rem; padding: .45rem .6rem; border-radius: 9px; align-items: baseline; }
+.lines .who { font-weight: 600; font-size: .9rem; }
+.lines .aside { background: var(--ground); }
+.lines .note { color: var(--muted); font-size: .8rem; font-style: italic; margin-left: .6rem; }
+.lang .lines li { opacity: 0; transform: translateY(.3rem); transition: opacity .4s, transform .4s; }
+.lang.shown .lines li { opacity: 1; transform: none; }
+
+.flag { width: 1.375rem; height: 1rem; border-radius: 2px; box-shadow: 0 0 0 1px rgb(0 0 0 / .12); align-self: center; }
+.flags { display: flex; gap: .35rem; }
+.lang-switch { display: inline-flex; align-items: center; gap: .45rem; }
+.lang-switch img { width: 1.25rem; height: auto; border-radius: 2px; box-shadow: 0 0 0 1px rgb(0 0 0 / .12); }
+
+/* The finished meeting, as Obsidian shows it. */
+.vault { overflow: hidden; }
+.vault-bar { margin: 0; display: flex; align-items: center; gap: 1rem; padding: .7rem 1rem; background: var(--side); font-size: .82rem; color: var(--muted); }
+.dots { display: flex; gap: .35rem; }
+.dots i { width: .65rem; height: .65rem; border-radius: 50%; background: var(--line); }
+.note { padding: 1.3rem 1.6rem 1.5rem; font-size: .95rem; max-height: 27rem; overflow: hidden;
+  -webkit-mask-image: linear-gradient(#000 80%, transparent); mask-image: linear-gradient(#000 80%, transparent); }
+.note h3 { font: 700 1.5rem var(--display); margin: 0 0 .3rem; }
+.note h4 { font: 700 1.05rem var(--display); margin: 1.1rem 0 .4rem; color: var(--ink); }
+.note p { margin: 0 0 .25rem; }
+.note .meta { color: var(--muted); font-size: .85rem; }
+.note .wl { color: #7A4FB8; text-decoration: none; }
+@media (prefers-color-scheme: dark) { .note .wl { color: #C3A6F0; } }
+.note ul { list-style: none; margin: 0; padding: 0; }
+.note li { padding: .15rem 0; display: flex; gap: .55rem; align-items: baseline; }
+.note .cb { flex: none; width: .95rem; height: .95rem; border: 1.5px solid var(--muted); border-radius: 4px; position: relative; top: .12rem; }
+.note .cb.on { background: #7A4FB8; border-color: #7A4FB8; }
+.note .cb.on::after { content: ""; position: absolute; left: .26rem; top: .06rem; width: .25rem; height: .5rem; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.note .k { font-weight: 600; }
+.note .src { color: var(--muted); font-size: .85rem; }
+
+/* A call, and Elg beside it. */
+.desk { display: grid; grid-template-columns: 1.4fr 1fr; gap: 1rem; padding: 1rem; background: var(--side); box-shadow: none; }
+.call { background: #23262D; border-radius: 12px; padding: .7rem; display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; align-content: start; }
+.tile { aspect-ratio: 4 / 3; border-radius: 8px; display: grid; place-items: center; font: 600 1rem var(--body); color: #E9E4DA; background: #3A3F4A; }
+.tile:nth-child(2) { background: #4A3F3A; } .tile:nth-child(3) { background: #3A4A44; }
+.tile.me { background: #2E4A7D; }
+.call-bar { grid-column: 1 / -1; display: flex; justify-content: center; gap: .5rem; margin: .3rem 0 0; }
+.call-bar i { width: 1.6rem; height: 1.6rem; border-radius: 50%; background: #4A4F5A; }
+.call-bar .hang { background: #C2453B; }
+.side { background: var(--surface); border-radius: 12px; padding: 1rem 1.1rem; font-size: .88rem; display: flex; flex-direction: column; }
+.rec { font: 600 .95rem var(--body); display: flex; align-items: center; gap: .5rem; margin-bottom: .8rem; }
+.dot { width: .6rem; height: .6rem; border-radius: 50%; background: #C2453B; animation: pulse 2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+.side dl { margin: 0; }
+.side dl div { display: flex; justify-content: space-between; gap: .5rem; padding: .45rem 0; border-top: 1px solid var(--line); }
+.side dt { color: var(--muted); }
+.side dd { margin: 0; font-weight: 600; text-align: right; }
+.side dd.off { color: var(--muted); }
+.bot { margin: auto 0 0; padding-top: .8rem; color: var(--muted); font-size: .82rem; }
+
+/* The small things. */
+.more { padding-block: 4.5rem 1rem; border-top: 1px solid var(--line); }
+.more h2, .download h2 { font-size: 2rem; margin-bottom: 1.5rem; }
+.more-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2rem; }
+.more h3 { font: 700 1.1rem var(--display); margin: 0 0 .5rem; line-height: 1.25; }
+.more p { color: var(--muted); font-size: .95rem; margin: 0; }
 
 .download { padding-block: 4.5rem 4rem; }
 .platforms { list-style: none; margin: 0 0 1.5rem; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; }
@@ -124,9 +199,12 @@ footer { border-top: 1px solid var(--line); padding-block: 2rem 3rem; }
 
 @media (max-width: 60rem) {
   .hero { grid-template-columns: 1fr; gap: 2rem; padding-top: 1.5rem; }
-  .moose { max-width: 34rem; }
-  .demo, .jobs, .platforms { grid-template-columns: 1fr; }
-  .jobs { gap: 2.5rem; padding-top: 3.5rem; }
+  .demo, .platforms, .entry, .entry.wide .entry-text, .desk { grid-template-columns: 1fr; }
+  .entry.flip .entry-text { order: 0; }
+  .entry.wide .entry-text h2 { grid-row: auto; }
+  .entry { padding-block: 3rem; }
+  .more-grid { grid-template-columns: 1fr 1fr; }
+  .moose { margin-inline: auto; }
   .notes { height: auto; }
   .talk { height: 20rem; }
   .demo-foot { flex-direction: column; align-items: flex-start; }

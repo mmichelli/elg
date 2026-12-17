@@ -7,7 +7,9 @@
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const SPEED = 3;           // the meeting plays three times faster than it was spoken
   let meeting;
-  try { meeting = await (await fetch("demo/demo.json")).json(); } catch { return; }
+  const src = document.querySelector(".demo").dataset.src || "demo/demo.json";
+  try { meeting = await (await fetch(src)).json(); } catch { return; }
+  note(meeting);
   document.getElementById("demo-title").textContent = meeting.title;
 
   const clock = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
@@ -50,6 +52,44 @@
     if (entries.some(e => e.isIntersecting)) { seen.disconnect(); play(); }
   }, { threshold: 0.35 }).observe(document.querySelector(".demo"));
   reset();
+})();
+
+// The same meeting, as the note Elg writes into the vault (crates/core/src/meeting.rs, render).
+function note(m) {
+  const el = document.getElementById("note");
+  if (!el) return;
+  const t = (document.documentElement.lang === "no")
+    ? { notes: "Notater", dec: "Beslutninger og oppgaver", ppl: "Deltakere", tr: "Transkripsjon", kinds: { decision: "Beslutning", action: "Oppgave", question: "Spørsmål" }, min: "min", transcript: "transkripsjon" }
+    : { notes: "Notes", dec: "Decisions and action items", ppl: "People", tr: "Transcript", kinds: { decision: "Decision", action: "Action", question: "Question" }, min: "min", transcript: "transcript" };
+  const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+  const clock = s => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+  const people = [...new Set(m.turns.map(x => x.who))];
+  const ticked = {};
+  m.turns.forEach(x => x.ticks.forEach(i => { if (!(i in ticked)) ticked[i] = x; }));
+  const last = m.turns[m.turns.length - 1].at;
+  const wl = s => `<a class="wl" href="#" tabindex="-1">${esc(s)}</a>`;
+  let h = `<h3>${esc(m.title)}</h3><p class="meta">2026-12-03 · ${Math.ceil(last / 60)} ${t.min}</p>`;
+  h += `<p class="meta">${t.ppl}: ${people.map(wl).join(", ")}</p><p class="meta">${t.tr}: ${wl(m.title + " " + t.transcript)}</p>`;
+  h += `<h4>${t.notes}</h4><ul>` + m.agenda.map((a, i) => {
+    const x = ticked[i];
+    return `<li><span class="cb${x ? " on" : ""}"></span><span>${esc(a)}${x ? ` ✓ ${wl(clock(x.at))}` : ""}</span></li>`;
+  }).join("") + "</ul>";
+  const picked = m.turns.filter(x => t.kinds[x.kind]);
+  if (picked.length) h += `<h4>${t.dec}</h4><ul>` + picked.map(x =>
+    `<li><span>- <span class="k">${t.kinds[x.kind]}:</span> ${esc(x.said)} <span class="src">(<b>${esc(x.who)}</b>, ${clock(x.at)})</span></span></li>`).join("") + "</ul>";
+  el.innerHTML = h;
+}
+
+// The two-language transcript shows its lines one by one, once, when seen.
+(function () {
+  const lang = document.querySelector(".lang");
+  if (!lang) return;
+  const lines = [...lang.querySelectorAll(".lines li")];
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { lang.classList.add("shown"); return; }
+  lines.forEach((li, i) => li.style.transitionDelay = `${i * 0.55}s`);
+  new IntersectionObserver((e, seen) => {
+    if (e.some(x => x.isIntersecting)) { seen.disconnect(); lang.classList.add("shown"); }
+  }, { threshold: 0.4 }).observe(lang);
 })();
 
 // The download for this computer is the one filled in.
