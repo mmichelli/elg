@@ -77,6 +77,7 @@ they hire it for then. The jobs come from `docs/competitors.md`.
 | 1 | **An agenda** | "I have five things to cover." | Outcomes, being present | The agenda ticks itself off as you talk, each tick linked to when it was said. |
 | 2 | **A Norwegian or mixed meeting** | "These tools are bad at Norwegian." | A trustworthy record | Norwegian-trained transcription, English and Norwegian in one meeting. |
 | 3 | **Obsidian** | "I want my meetings in my vault." | Into my system | The meeting *is* a note in the vault. Search the vault mid-meeting. |
+| – | **The same questions every time** | "Let me get back to you on that." | An answer while they are still asking | A folder of questions and answers in the vault. The answer comes up when the question is asked, and new ones are added after the meeting. |
 | – | AI assistant (MCP) | "What did we decide with Anna?" | Recall | Supporting: mentioned in step 3. |
 | – | A call starts | Zoom opens the mic | Zero friction | Supporting: shown in every demo. |
 | – | A sensitive meeting | HR, legal, a client | Confidentiality | Supporting proof line: on your machine, no bot, no audio kept. |

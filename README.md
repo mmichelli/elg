@@ -105,6 +105,19 @@ provider.
 
 [Connect it over MCP](https://elg.michelli.no/assistant/)
 
+## "Let me get back to you on that"
+
+Some questions come up again and again: the price, the notice period, whether
+you can host it yourself. Keep them in a folder in your vault, with their
+answers. When someone asks one in a meeting, the answer comes up in Elg, where
+only you see it. Open it, put a link in your notes, or keep talking and it goes
+away.
+
+When the meeting is over, Elg lists the questions that were asked and what was
+said in reply. You pick the ones worth keeping.
+
+[How the answers work](https://elg.michelli.no/answers/)
+
 ## It also helps with the small things
 
 When a call app opens the microphone, Elg offers to take notes. Connect your

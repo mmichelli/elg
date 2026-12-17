@@ -229,13 +229,40 @@ MUTANTS = [
   'IF phase = "recording" THEN "stopped" ELSE phase', 'IF phase = "recording" THEN "stopped" ELSE IF phase = "ready" THEN "recording" ELSE phase', {"OnlyYouStart"}),
  ("closing a meeting that never started throws its notes away", "Meeting",
   '/\\ phase = "ready" /\\ Latest = <<>> /\\ notes = <<>>\n', '/\\ phase = "ready"\n', {"OnlyYouStart", "IdleIsClean"}),
+ ("an unanswered question comes up as if it had an answer", "Questions",
+  "         /\\ Answered(l.topic)\n", "         /\\ qa[l.topic] # Missing\n", {"HintIsAnAnswer"}),
+ ("any remark brings up an answer, not only a question", "Questions",
+  "         /\\ l.kind = Question\n         /\\ Answered", "         /\\ Answered", {"HintIsAnAnswer", "HintIsTimely"}),
+ ("an answer comes up for a question asked a while ago", "Questions",
+  "    /\\ LET l == transcript[Len(transcript)] IN\n", "    /\\ \\E n \\in 1..Len(transcript) : LET l == transcript[n] IN\n", {"HintIsTimely"}),
+ ("the same answer comes up again and again", "Questions",
+  "         /\\ l.topic \\notin offered\n", "", {"HintOnce"}),
+ ("a crash makes the app offer the same answers again", "Questions",
+  """IF phase' = "idle" THEN {} ELSE offered""", """IF phase' # phase THEN {} ELSE offered""", {"OfferedIsKept"}),
+ ("an answer stays up after the recording stopped", "Questions",
+  "hint' = IF phase' = phase THEN hint ELSE NoQuery", "hint' = hint", {"HintIsAnAnswer"}),
+ ("an answer that came up opens a dialog", "Questions",
+  "         /\\ offered' = offered \\cup {l.topic}\n    /\\ UNCHANGED <<vars, qa>>",
+  "         /\\ offered' = offered \\cup {l.topic}\n    /\\ dialog' = TRUE /\\ UNCHANGED <<durable, volatile, sent, editor, inflight, qa>>", {"HintIsQuiet", "StillTheSameApp"}),
+ ("a removed answer stays on screen", "Questions",
+  "hint' = IF hint = t /\\ e \\notin {Written, Quoted} THEN NoQuery ELSE hint", "hint' = hint", {"HintIsAnAnswer"}),
+ ("saving a meeting adds its questions by itself", "Questions",
+  "    /\\ UNCHANGED qa\n", "    /\\ qa' = IF Len(library') > Len(library) THEN [t \\in Topics |-> Open] ELSE qa\n", {"QaIsUsers"}),
+ ("adding from a meeting replaces an answer the user wrote", "Questions",
+  "    /\\ SaidIn(m, t) /\\ ~Answered(t)\n", "    /\\ SaidIn(m, t) /\\ qa[t] # Quoted\n", {"QuotesOnlyFill"}),
+ ("an answer is suggested that nobody gave", "Questions",
+  "    /\\ SaidIn(m, t) /\\ ~Answered(t)\n", "    /\\ AskedIn(m, t) /\\ ~Answered(t)\n", {"QuotesOnlyFill"}),
 ]
+
+def module_of(cfg):
+    return "Questions" if cfg == "Questions" else "MeetingNotes"
+
 
 
 def run(jar, workdir, cfg):
     out = subprocess.run(
         ["java", "-XX:+UseParallelGC", "-cp", jar, "tlc2.TLC", "-workers", "auto",
-         "-metadir", os.path.join(workdir, "states"), "-config", cfg + ".cfg", "MeetingNotes"],
+         "-metadir", os.path.join(workdir, "states"), "-config", cfg + ".cfg", module_of(cfg)],
         cwd=workdir, capture_output=True, text=True).stdout
     hit = set(re.findall(r"Invariant (\w+) is violated", out))
     hit |= set(re.findall(r"Action property (\w+) is violated", out))
@@ -246,16 +273,18 @@ def run(jar, workdir, cfg):
 
 def main():
     jar = os.path.abspath(sys.argv[1])
-    spec = open(os.path.join(HERE, "MeetingNotes.tla")).read()
     only = sys.argv[2:]
     survived = 0
     for what, cfg, old, new, expect in MUTANTS:
         if only and not any(o in what for o in only):
             continue
+        module = module_of(cfg) + ".tla"
+        spec = open(os.path.join(HERE, module)).read()
         if spec.count(old) != 1:
             print(f"BROKEN   {what}: pattern found {spec.count(old)} times"); survived += 1; continue
         with tempfile.TemporaryDirectory() as d:
-            open(os.path.join(d, "MeetingNotes.tla"), "w").write(spec.replace(old, new))
+            shutil.copy(os.path.join(HERE, "MeetingNotes.tla"), d)
+            open(os.path.join(d, module), "w").write(spec.replace(old, new))
             shutil.copy(os.path.join(HERE, cfg + ".cfg"), d)
             hit = run(jar, d, cfg)
         ok = bool(hit & expect)

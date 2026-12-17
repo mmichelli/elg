@@ -9,19 +9,19 @@ two never drift apart.  Edit here, not in site/*.html.
 import os
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site")
-V = "23"  # bump when style.css or demo.js changes, so browsers fetch them again
+V = "24"  # bump when style.css or demo.js changes, so browsers fetch them again
 REL = "https://github.com/mmichelli/elg/releases/latest/download/"
 
 SLUG = {
     "en": {"home": "", "agenda": "agenda/", "languages": "languages/", "notes": "notes/", "private": "private/", "download": "download/",
-           "uses": "use-cases/", "how": "how-it-works/", "why": "why/", "faq": "faq/", "credits": "credits/", "terms": "terms/", "ethics": "ethics/", "assistant": "assistant/", "guide": "guide/"},
+           "uses": "use-cases/", "how": "how-it-works/", "why": "why/", "faq": "faq/", "credits": "credits/", "terms": "terms/", "ethics": "ethics/", "assistant": "assistant/", "answers": "answers/", "guide": "guide/"},
     "no": {"home": "no/", "agenda": "no/agenda/", "languages": "no/sprak/", "notes": "no/notater/", "private": "no/personvern/", "download": "no/last-ned/",
-           "uses": "no/bruk/", "how": "no/slik-virker-det/", "why": "no/hvorfor/", "faq": "no/sporsmal/", "credits": "no/takk/", "terms": "no/vilkar/", "ethics": "no/etikk/", "assistant": "no/assistent/", "guide": "no/veiledning/"},
+           "uses": "no/bruk/", "how": "no/slik-virker-det/", "why": "no/hvorfor/", "faq": "no/sporsmal/", "credits": "no/takk/", "terms": "no/vilkar/", "ethics": "no/etikk/", "assistant": "no/assistent/", "answers": "no/svar/", "guide": "no/veiledning/"},
 }
 NAV = {"en": [("uses", "Use cases"), ("guide", "Guide"), ("assistant", "MCP"), ("private", "Privacy"), ("faq", "Questions")],
        "no": [("uses", "Bruk"), ("guide", "Veiledning"), ("assistant", "MCP"), ("private", "Personvern"), ("faq", "Spørsmål")]}
-JOBS = {"en": [("agenda", "Get through the agenda"), ("languages", "Meet in two languages"), ("notes", "Notes with your notes"), ("private", "No bot in the call"), ("assistant", "Ask Claude about your meetings")],
-        "no": [("agenda", "Rekk gjennom agendaen"), ("languages", "Møt på to språk"), ("notes", "Notater med notatene dine"), ("private", "Ingen robot i møtet"), ("assistant", "Spør Claude om møtene")]}
+JOBS = {"en": [("agenda", "Get through the agenda"), ("languages", "Meet in two languages"), ("notes", "Notes with your notes"), ("private", "No bot in the call"), ("answers", "Have the answer ready"), ("assistant", "Ask Claude about your meetings")],
+        "no": [("agenda", "Rekk gjennom agendaen"), ("languages", "Møt på to språk"), ("notes", "Notater med notatene dine"), ("private", "Ingen robot i møtet"), ("answers", "Ha svaret klart"), ("assistant", "Spør Claude om møtene")]}
 CHECK = '<svg viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 5"/></svg>'
 
 
@@ -36,6 +36,7 @@ META = {
         "notes": ("Meeting notes straight into Obsidian | Elg", "Every meeting becomes a plain Markdown note in your Obsidian vault, with the people linked and each tick pointing to the line where it was said.", "Your meetings, already in Obsidian"),
         "private": ("Meeting notes without a bot in the call | Elg", "Elg listens on your own laptop. No bot joins the call, the audio isn't kept, and nothing is sent anywhere unless you turn on a cloud service yourself.", "No bot in the call. Nothing in the cloud."),
         "assistant": ("Ask Claude about your meetings, over MCP | Elg", "Elg comes with an MCP server. Connect Claude or a local model and ask what you decided, find a meeting, or start the next one.", "Ask your assistant what you decided"),
+        "answers": ("Answers that come up when someone asks | Elg", "Keep the questions you get asked in a folder, with their answers. When one comes up in a meeting, Elg shows you the answer.", "The answer, while they're still asking"),
         "uses": ("Use cases: team meetings, client calls, boards | Elg", "What brings people to Elg, and the meetings they use it for: weekly team meetings, one-to-ones, client calls, boards, interviews. And where it's the wrong tool.", "Where people use Elg"),
         "how": ("How Elg works: before, during and after a meeting", "Start from your calendar, talk while the transcript and the ticks keep up, and find the notes in your vault afterwards. A meeting with Elg, step by step.", "How a meeting goes with Elg"),
         "guide": ("How to use Elg: a guide with screenshots", "Set up Elg, run a meeting with a checklist, read the notes afterwards and find them again. Step by step, with pictures of the app and every shortcut.", "How to use Elg, step by step"),
@@ -52,6 +53,7 @@ META = {
         "notes": ("Møtenotater rett i Obsidian | Elg", "Hvert møte blir et vanlig Markdown-notat i Obsidian-hvelvet ditt, med personene lenket og hvert kryss pekende til linjen der det ble sagt.", "Møtene dine, allerede i Obsidian"),
         "private": ("Møtenotater uten robot i møtet | Elg", "Elg lytter på din egen maskin. Ingen robot blir med i møtet, lyden lagres ikke, og ingenting sendes noe sted med mindre du selv slår på en skytjeneste.", "Ingen robot i møtet. Ingenting i skyen."),
         "assistant": ("Spør Claude om møtene dine, med MCP | Elg", "Elg har en egen MCP-server. Koble til Claude eller en lokal modell, og spør hva dere bestemte, finn et møte eller start det neste.", "Spør assistenten hva dere bestemte"),
+        "answers": ("Svar som dukker opp når noen spør | Elg", "Samle spørsmålene du får i en mappe, sammen med svarene. Når ett av dem kommer opp i et møte, viser Elg deg svaret.", "Svaret, mens de ennå spør"),
         "uses": ("Bruk: teammøter, kundemøter og styremøter | Elg", "Hva som får folk til å prøve Elg, og møtene de bruker den i: teammøter, medarbeidersamtaler, kundemøter, styremøter og intervjuer. Og når den ikke passer.", "Hvor folk bruker Elg"),
         "how": ("Slik virker Elg: før, under og etter møtet", "Start fra kalenderen, snakk mens transkripsjonen og kryssene henger med, og finn notatene i hvelvet etterpå. Et møte med Elg, steg for steg.", "Slik går et møte med Elg"),
         "guide": ("Slik bruker du Elg: veiledning med skjermbilder", "Sett opp Elg, kjør et møte med sjekkliste, les notatene etterpå og finn dem igjen. Steg for steg, med bilder av appen og alle hurtigtastene.", "Slik bruker du Elg, steg for steg"),
@@ -241,6 +243,49 @@ def chat_panel(lang):
   </figure>"""
 
 
+def answer_panel(lang):
+    """A question is asked on the call, and the answer comes up."""
+    t = (lambda en, no: en if lang == "en" else no)
+    return f"""<figure class="panel answer" role="img" aria-label="{t('Kari asks about running it themselves, and the answer from the Q&amp;A folder comes up in Elg', 'Kari spør om de kan kjøre det selv, og svaret fra spørsmålsmappen dukker opp i Elg')}">
+    <ul class="heard">
+      <li><b>Sam</b><span>{t("The price looks fine to us.", "Prisen ser grei ut for oss.")}</span></li>
+      <li><b>Kari</b><span>{t("Could we run it on our own servers, though?", "Men kan vi kjøre det på våre egne servere?")}</span></li>
+    </ul>
+    <div class="came-up">
+      <p class="q">{t("Can we host it ourselves?", "Kan vi drifte det selv?")}</p>
+      <p>{t("Yes, from the Team plan and up. Setting it up takes about a day, and we help with the first one.", "Ja, fra Team-planen og oppover. Det tar omtrent en dag å sette opp, og vi hjelper til første gang.")}</p>
+      <p class="do"><span>{t("Open", "Åpne")}</span><span>{t("Link in my notes", "Lenke i notatene")}</span></p>
+    </div>
+  </figure>"""
+
+
+def qa_file(lang):
+    """One question and its answer, as a file in the vault."""
+    t = (lambda en, no: en if lang == "en" else no)
+    return f"""<figure class="panel qa-file" role="img" aria-label="{t('A file in the Q&amp;A folder, with the question in three wordings and the answer below', 'En fil i spørsmålsmappen, med spørsmålet på tre måter og svaret under')}">
+    <p class="vault-bar"><span class="dots"><i></i><i></i><i></i></span><span class="path">Q&amp;A / <b>{t("Self-hosting", "Egen drift")}</b>.md</span></p>
+    <div class="qa-body">
+      <dl><dt>questions</dt><dd>{t("Can we host it ourselves?", "Kan vi drifte det selv?")}</dd><dd>{t("Is there an on-premises version?", "Finnes det en versjon for egne servere?")}</dd><dd>{t('<span lang="no">Kan vi drifte det selv?</span>', '<span lang="en">Can we host it ourselves?</span>')}</dd></dl>
+      <p>{t("Yes, from the Team plan and up. Setting it up takes about a day, and we help with the first one.", "Ja, fra Team-planen og oppover. Det tar omtrent en dag å sette opp, og vi hjelper til første gang.")}</p>
+    </div>
+  </figure>"""
+
+
+def afterwards_panel(lang):
+    """The questions from a meeting, when it is over."""
+    t = (lambda en, no: en if lang == "en" else no)
+    rows = [
+        (t("How long is the notice period?", "Hvor lang er oppsigelsestiden?"), t("Lina said: three months, from the first of the next month.", "Lina sa: tre måneder, fra den første i neste måned."), t("Add", "Legg til")),
+        (t("Do you support single sign-on?", "Støtter dere felles pålogging?"), t("Nobody answered. Write the answer, or add it as an open question.", "Ingen svarte. Skriv svaret, eller legg det til som et åpent spørsmål."), t("Answer", "Svar")),
+        (t("Can we host it ourselves?", "Kan vi drifte det selv?"), t("Already in your Q&amp;A.", "Ligger allerede i mappen."), t("Open", "Åpne")),
+    ]
+    lis = "".join(f"<li><div><b>{q}</b><p>{p}</p></div><span class=\"do-one\">{b}</span></li>" for q, p, b in rows)
+    return f"""<figure class="panel after">
+    <p class="panel-title">{t("Questions from this meeting", "Spørsmål fra dette møtet")}</p>
+    <ul>{lis}</ul>
+  </figure>"""
+
+
 def platforms(lang):
     t = (lambda en, no: en if lang == "en" else no)
     return f"""<ul class="platforms">
@@ -371,6 +416,15 @@ def home(lang):
     {more(lang, 'assistant', t('Connect it over MCP', 'Koble til med MCP'))}
   </div>
   {chat_panel(lang)}
+</section>
+
+<section class="entry flip">
+  <div class="entry-text">
+    <h2>{t("They always ask me that, and I never have the answer handy.", "De spør alltid om det, og jeg har aldri svaret for hånden.")}</h2>
+    <p>{t("Keep questions and answers in a folder. When someone asks one of them in a meeting, the answer comes up.", "Samle spørsmål og svar i en mappe. Når noen stiller ett av dem i et møte, dukker svaret opp.")}</p>
+    {more(lang, 'answers', t('How the answers work', 'Slik virker svarene'))}
+  </div>
+  {answer_panel(lang)}
 </section>
 
 <section class="more wide">
@@ -567,6 +621,46 @@ def download(lang):
     return body
 
 
+def answers(lang):
+    t = (lambda en, no: en if lang == "en" else no)
+    body = page_head(t("The answer, while they're still asking", "Svaret, mens de ennå spør"),
+                     t("Keep the questions you get asked in a folder, with their answers. When one comes up in a meeting, so does the answer.",
+                       "Samle spørsmålene du får i en mappe, sammen med svarene. Når ett av dem kommer opp i et møte, gjør svaret det også."), "faq", t("Elg behind a shop counter, listening to a hedgehog with a question", "Elgen bak en disk, mens et pinnsvin spør om noe")) + job(t("When someone asks me something I've answered before, I want the answer in front of me, so I don't have to say I'll get back to them.", "Når noen spør om noe jeg har svart på før, vil jeg ha svaret foran meg, så jeg slipper å si at jeg må komme tilbake til det.")) + f"""
+<section class="entry">
+  <div class="entry-text">
+    <h2>{t("In the meeting", "I møtet")}</h2>
+    <p>{t("Kari asks a question you have an answer to. The answer comes up above the bar in Elg, and only you see it. Open the whole file, put a link in your notes, or carry on talking and it goes away.", "Kari spør om noe du har et svar på. Svaret dukker opp over linjen nederst i Elg, og bare du ser det. Åpne hele filen, legg en lenke i notatene, eller snakk videre, så forsvinner det.")}</p>
+  </div>
+  {answer_panel(lang)}
+</section>
+<section class="entry flip">
+  <div class="entry-text">
+    <h2>{t("When it's over", "Når møtet er ferdig")}</h2>
+    <p>{t("Elg lists the questions that were asked, with what was said in reply. Fix the wording and add the good ones, so they're ready next time. You choose what goes in.", "Elg viser spørsmålene som ble stilt, med det som ble svart. Rett på ordene og legg til de gode, så er de klare til neste gang. Du velger hva som skal med.")}</p>
+  </div>
+  {afterwards_panel(lang)}
+</section>
+<section class="entry">
+  <div class="entry-text">
+    <h2>{t("A folder of ordinary files", "En mappe med vanlige filer")}</h2>
+    <p>{t("Each answer is a Markdown file in your vault, as long or short as it needs to be. Write the question the way different people ask it, in any language. Short ones can share a file, with each question as a heading.", "Hvert svar er en Markdown-fil i hvelvet ditt, så lang eller kort den trenger å være. Skriv spørsmålet slik ulike folk stiller det, på hvilket språk du vil. Korte svar kan dele en fil, med hvert spørsmål som overskrift.")}</p>
+  </div>
+  {qa_file(lang)}
+</section>
+<section class="more">
+  <h2>{t("Good to know", "Greit å vite")}</h2>
+  {facts([
+    (t("It stays quiet", "Den holder seg i bakgrunnen"), t("One answer at a time, and each at most once in a meeting. If Elg isn't sure it's the same question, nothing comes up.", "Ett svar om gangen, og hvert svar høyst én gang i et møte. Er Elg usikker på om det er samme spørsmål, kommer det ikke opp noe.")),
+    (t("Only from this folder", "Bare fra denne mappen"), t("Nothing else in your vault comes up by itself. You can still look anything up with a key.", "Ingenting annet i hvelvet dukker opp av seg selv. Du kan fortsatt slå opp hva du vil med en tast.")),
+    (t("Use a folder you have", "Bruk en mappe du har"), t("Choose your own questions folder, or let Elg make one called Q&amp;A.", "Velg din egen mappe med spørsmål, eller la Elg lage en som heter Q&amp;A.")),
+    (t("Questions without an answer", "Spørsmål uten svar"), t("Add a question nobody could answer, and it waits on the home screen until you've found out.", "Legg til et spørsmål ingen kunne svare på, så venter det på startskjermen til du har funnet det ut.")),
+    (t("How old is this answer?", "Hvor gammelt er svaret?"), t("Elg shows when an answer was last changed, so you notice last year's price before you say it out loud.", "Elg viser når svaret sist ble endret, så du oppdager fjorårets pris før du sier den høyt.")),
+    (t("On your computer", "På maskinen din"), t("Matching questions to answers happens on your laptop, like everything else.", "Å finne svaret som passer til spørsmålet skjer på maskinen din, som alt annet.")),
+  ])}
+</section>""" + closing(lang)
+    return body
+
+
 def cards(items, cls="cards"):
     """Short blocks: a heading, a line or two, and optional small print."""
     out = []
@@ -629,6 +723,8 @@ def uses(lang):
          t("You work with clients, or somewhere careful. Nothing joins the call and nothing leaves your laptop.", "Du jobber med kunder, eller et sted som er nøye på det. Ingenting blir med i møtet, og ingenting forlater maskinen."), "private", t("Privacy", "Personvern")),
         (t("“What did we decide with Anna?”", "«Hva bestemte vi med Anna?»"),
          t("You already ask an assistant about everything else. Let it look in your meetings too.", "Du spør allerede en assistent om alt annet. La den slå opp i møtene også."), "assistant", t("Your assistant", "Assistenten")),
+        (t("“Let me get back to you on that.”", "«Det må jeg komme tilbake til.»"),
+         t("You sell, support or onboard, and get the same questions every week. Keep the answers in a folder and they come up when someone asks.", "Du selger, gir støtte eller lærer opp folk, og får de samme spørsmålene hver uke. Samle svarene i en mappe, så dukker de opp når noen spør."), "answers", t("Questions and answers", "Spørsmål og svar")),
         (t("“Is there one made for Linux?”", "«Finnes det en laget for Linux?»"),
          t("A native GTK app that follows your desktop's theme, alongside the Mac and Windows ones.", "En ekte GTK-app som følger temaet på skrivebordet ditt, ved siden av Mac- og Windows-versjonene."), "download", t("Download", "Last ned")),
     ]
@@ -936,7 +1032,7 @@ def guide(lang):
     return body
 
 
-PAGES = {"home": home, "agenda": agenda, "languages": languages, "notes": notes, "private": private, "download": download,
+PAGES = {"home": home, "agenda": agenda, "languages": languages, "notes": notes, "private": private, "download": download, "answers": answers,
          "uses": uses, "how": how, "assistant": assistant, "guide": guide, "faq": faq, "credits": credits, "terms": terms, "ethics": ethics}
 
 def forward(lang, page, to):

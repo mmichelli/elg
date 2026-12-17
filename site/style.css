@@ -354,3 +354,22 @@ kbd { font: 600 .84em/1 var(--body, inherit); padding: .22em .5em; border: 1px s
 .scene img::after, .shot img::after, .tile img::after { content: attr(alt); content: attr(alt) / ""; position: absolute; inset: 0; display: grid; place-items: center; align-content: center;
   padding: 1.5rem clamp(1.5rem, 12%, 5rem); border-radius: inherit; background: var(--alt); text-wrap: balance; }
 .tile img, .tile img::after { background: #3A3F4A; }
+
+/* Questions and answers: one comes up, and the list when the meeting is over. */
+.heard { list-style: none; margin: 0; padding: 1.4rem 1.5rem .6rem; display: grid; gap: .9rem; }
+.heard li { display: grid; grid-template-columns: 3.4rem 1fr; gap: .8rem; }
+.heard li:first-child { color: var(--muted); }
+.came-up { margin: .8rem; padding: 1.1rem 1.2rem; border-radius: 14px; background: var(--tick-wash); }
+.came-up p { margin: 0 0 .5rem; }
+.came-up .q { font: 700 1.15rem/1.3 var(--display); }
+.came-up .do { display: flex; flex-wrap: wrap; gap: .4rem 1.4rem; margin: .9rem 0 0; color: var(--tick); font-weight: 600; font-size: .95rem; }
+.qa-body { padding: 1.4rem 1.7rem; }
+.qa-body dl { margin: 0 0 1.3rem; display: grid; grid-template-columns: auto 1fr; gap: .4rem 1.2rem; font-size: .95rem; }
+.qa-body dt { color: var(--muted); }
+.qa-body dd { margin: 0; grid-column: 2; }
+.qa-body p { margin: 0; }
+.after ul { list-style: none; margin: 0; padding: .4rem 1.5rem 1rem; }
+.after li { display: flex; justify-content: space-between; align-items: start; gap: 1.5rem; padding-block: 1rem; border-top: 1px solid var(--line); }
+.after li:first-child { border-top: 0; }
+.after li p { margin: .2rem 0 0; color: var(--muted); font-size: .95rem; }
+.do-one { flex: none; padding: .3rem .9rem; border-radius: 10px; background: var(--frost); font-weight: 600; font-size: .92rem; }

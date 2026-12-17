@@ -110,6 +110,9 @@ What changes:
 
 - **Ask your assistant** (`/assistant/`, `/no/assistent/`) is a fifth entry
   point: what the MCP server can do, what to think about, how to connect it.
+- **Questions and answers** (`/answers/`, `/no/svar/`) is a sixth entry point,
+  for people who get the same questions in every meeting: sales, support,
+  onboarding.
 - **Use cases** opens with what brings people here, one line per audience,
   each linking to its page: people who run meetings, Norwegian and mixed
   teams, Obsidian users, people whose calls don't allow bots, people who
