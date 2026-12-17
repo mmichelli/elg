@@ -9,10 +9,31 @@ use std::{cell::RefCell, path::Path, rc::Rc};
 #[derive(Clone, Copy, PartialEq)]
 pub enum Mode { Lookup, Load }
 
-pub fn open_in_obsidian(ui: &Rc<Ui>, path: &Path) {
-    let uri = format!("obsidian://open?path={}", glib::Uri::escape_string(path.to_string_lossy().as_ref(), None::<&str>, true));
+/// Open a note in Obsidian, or in the usual text editor on a computer without it.
+pub fn open_note(ui: &Rc<Ui>, path: &Path) {
     let u = ui.clone();
+    if gio::AppInfo::default_for_uri_scheme("obsidian").is_none() {
+        gtk::FileLauncher::new(Some(&gio::File::for_path(path))).launch(Some(&ui.win), gio::Cancellable::NONE, move |r| if r.is_err() { u.toast("Could not open the note") });
+        return;
+    }
+    let uri = format!("obsidian://open?path={}", glib::Uri::escape_string(path.to_string_lossy().as_ref(), None::<&str>, true));
     gtk::UriLauncher::new(&uri).launch(Some(&ui.win), gio::Cancellable::NONE, move |r| if r.is_err() { u.toast("Could not open Obsidian") });
+}
+
+/// A note's line as it reads: bold words, and a checkbox before a task.
+fn line_shown(line: &str) -> gtk::Box {
+    let shown = elg_core::shown::shown(line);
+    let markup: String = shown.runs.iter().map(|r| {
+        let text = glib::markup_escape_text(&r.text);
+        if r.bold { format!("<b>{text}</b>") } else { text.to_string() }
+    }).collect();
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    if let Some(done) = shown.done {
+        // It is ticked in the note, not here.
+        row.append(&gtk::CheckButton::builder().active(done).can_target(false).focusable(false).valign(gtk::Align::Start).build());
+    }
+    row.append(&gtk::Label::builder().label(markup).use_markup(true).xalign(0.0).hexpand(true).wrap(true).lines(3).ellipsize(pango::EllipsizeMode::End).build());
+    row
 }
 
 pub fn open(ui: &Rc<Ui>, mode: Mode) {
@@ -22,7 +43,7 @@ pub fn open(ui: &Rc<Ui>, mode: Mode) {
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Browse).build();
     let count = gtk::Label::builder().xalign(0.0).css_classes(["caption", "dim-label"]).margin_start(12).build();
     let hint = gtk::Label::builder().xalign(0.0).css_classes(["caption", "dim-label"]).margin_start(12).margin_bottom(8).margin_top(4)
-        .label(if mode == Mode::Lookup { "Enter inserts the line into your notes  \u{00b7}  Ctrl O opens it in Obsidian" }
+        .label(if mode == Mode::Lookup { "Enter inserts the line into your notes  \u{00b7}  Ctrl O opens it" }
                else { "Enter copies the note into your notes" }).build();
     let body = gtk::Box::new(gtk::Orientation::Vertical, 6);
     let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -31,9 +52,8 @@ pub fn open(ui: &Rc<Ui>, mode: Mode) {
     body.append(&top); body.append(&count);
     body.append(&gtk::ScrolledWindow::builder().child(&list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     body.append(&hint);
-    let win = gtk::Window::builder().transient_for(&ui.win).modal(true).default_width(680).default_height(440)
-        .title(if mode == Mode::Lookup { "Look up in vault" } else { "Load a note from your vault" }).child(&body).build();
-    win.set_decorated(false);
+    let win = adw::Dialog::builder().content_width(680).content_height(440)
+        .title(if mode == Mode::Lookup { "Look up in vault" } else { "Load a note from your vault" }).child(&body).focus_widget(&entry).build();
     win.add_css_class("spot");
 
     let hits: Rc<RefCell<Vec<Hit>>> = Rc::default();
@@ -54,7 +74,7 @@ pub fn open(ui: &Rc<Ui>, mode: Mode) {
                 let row = gtk::Box::new(gtk::Orientation::Vertical, 4);
                 row.set_margin_top(8); row.set_margin_bottom(8); row.set_margin_start(6); row.set_margin_end(6);
                 row.append(&head);
-                row.append(&gtk::Label::builder().label(&h.excerpt).xalign(0.0).wrap(true).lines(3).ellipsize(pango::EllipsizeMode::End).build());
+                row.append(&line_shown(&h.excerpt));
                 list.append(&row);
             }
             if let Some(first) = list.row_at_index(0) { list.select_row(Some(&first)) }
@@ -73,9 +93,9 @@ pub fn open(ui: &Rc<Ui>, mode: Mode) {
             let Some(hit) = list.selected_row().and_then(|r| hits.borrow().get(r.index() as usize).cloned()) else { return };
             match mode {
                 Mode::Lookup if ui.phase() != Phase::Idle && ui.stack.visible_child_name().as_deref() == Some("meeting") => {
-                    ui.notes.buffer().insert_at_cursor(&format!("{} ([[{}]])", hit.excerpt, hit.title));
+                    ui.notes.buffer().insert_at_cursor(&format!("{} ([[{}]])", elg_core::shown::words(&hit.excerpt), hit.title));
                 }
-                Mode::Lookup => { ui.win.clipboard().set_text(&hit.excerpt); ui.toast("Line copied") }
+                Mode::Lookup => { ui.win.clipboard().set_text(elg_core::shown::words(&hit.excerpt)); ui.toast("Line copied") }
                 Mode::Load => {
                     ui.flush_notes();
                     if ui.with(|s| s.load_note(&hit.path)).is_some() { ui.show_meeting() }
@@ -98,16 +118,16 @@ pub fn open(ui: &Rc<Ui>, mode: Mode) {
             if let Some(r) = list2.row_at_index((at + d).max(0)) { list2.select_row(Some(&r)); }
         };
         match key {
-            gdk::Key::Escape => win2.close(),
+            gdk::Key::Escape => { win2.close(); }
             gdk::Key::Down => step(1),
             gdk::Key::Up => step(-1),
             gdk::Key::o if mods.contains(gdk::ModifierType::CONTROL_MASK) && mode == Mode::Lookup => {
-                if let Some(h) = list2.selected_row().and_then(|r| hits2.borrow().get(r.index() as usize).cloned()) { open_in_obsidian(&ui2, &h.path) }
+                if let Some(h) = list2.selected_row().and_then(|r| hits2.borrow().get(r.index() as usize).cloned()) { open_note(&ui2, &h.path) }
             }
             _ => return glib::Propagation::Proceed,
         }
         glib::Propagation::Stop
     });
     win.add_controller(keys);
-    win.present();
+    win.present(Some(&ui.win));
 }

@@ -32,7 +32,13 @@ struct LookupView: View {
                             Text(h.title).font(.headline)
                             Text(h.folder).font(.caption).foregroundStyle(.secondary)
                         }
-                        Text(h.excerpt).lineLimit(3)
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            if let done = h.done {
+                                Image(systemName: done ? "checkmark.square.fill" : "square").foregroundStyle(done ? Color.accentColor : Color.secondary)
+                                    .accessibilityLabel(done ? "Done" : "Not done")
+                            }
+                            h.shown.reduce(Text("")) { $0 + Text($1.text).fontWeight($1.bold ? .semibold : .regular) }.lineLimit(3)
+                        }
                     }
                     .padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     .listRowBackground(i == selected ? Color.accentColor.opacity(0.18) : Color.clear)
@@ -46,7 +52,7 @@ struct LookupView: View {
             HStack(spacing: 18) {
                 Text("↑ ↓ move")
                 Text(mode == .lookup ? "Return insert the line into your notes" : "Return copy the note into your notes")
-                if mode == .lookup { Button("Open in Obsidian") { if hits.indices.contains(selected) { openInObsidian(hits[selected].path) } }.keyboardShortcut("o").buttonStyle(.link) }
+                if mode == .lookup { Button("Open") { if hits.indices.contains(selected) { openNote(hits[selected].path) } }.keyboardShortcut("o").buttonStyle(.link) }
             }.font(.caption).padding(.horizontal, 14).padding(.vertical, 8)
         }
         .frame(width: 680, height: 440)
@@ -65,15 +71,17 @@ struct LookupView: View {
     func pick() {
         guard hits.indices.contains(selected) else { return }
         let h = hits[selected]
-        if mode == .lookup { insert("\(h.excerpt) ([[\(h.title)]])") } else { core.send("load_note", ["path": h.path]) }
+        if mode == .lookup { insert("\(h.words) ([[\(h.title)]])") } else { core.send("load_note", ["path": h.path]) }
         dismiss()
     }
 }
 
-func openInObsidian(_ path: String) {
+/// Open a note in Obsidian, or in the usual text editor on a Mac without it.
+func openNote(_ path: String) {
     var c = URLComponents()
     c.scheme = "obsidian"; c.host = "open"; c.queryItems = [URLQueryItem(name: "path", value: path)]
-    if let url = c.url { NSWorkspace.shared.open(url) }
+    if let url = c.url, NSWorkspace.shared.urlForApplication(toOpen: url) != nil { NSWorkspace.shared.open(url) }
+    else { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
 }
 
 /// A view of the transcript: what was said up to the moment of asking.
@@ -187,7 +195,7 @@ struct SavedView: View {
                 Button("Write notes") { if said { said = false; load() }; core.send("write_notes", ["path": path]) }.disabled(writingWords != nil)
                     .help("Have the notes written again from your notes and the transcript")
             }
-            Button("Open in Obsidian") { openInObsidian(shown) }
+            Button("Open") { openNote(shown) }.help("In Obsidian, or in your text editor if you don't have it")
             Button("Download", action: download).help("Save a copy as a .md file")
             Button("Follow-up", action: followUp).buttonStyle(.borderedProminent).help("Start a meeting with the same people, from what was decided here")
         }

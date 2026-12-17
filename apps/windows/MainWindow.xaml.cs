@@ -579,7 +579,7 @@ public sealed partial class MainWindow : Window
                 said,
                 Plain("Rename speaker", "Give a speaker their name everywhere in this meeting", () => _ = RenameSpeaker(shown)),
                 write,
-                Plain("Open in Obsidian", "", () => _ = Launcher.LaunchUriAsync(new Uri("obsidian://open?path=" + Uri.EscapeDataString(shown)))),
+                Plain("Open", "In Obsidian, or in your text editor if you don't have it", () => _ = OpenNote(shown)),
                 Plain("Download", "Save a copy as a .md file", () => _ = Download(shown)),
                 Plain("Follow-up", "Start a meeting with the same people, from what was decided here", () =>
                     core.Send("follow_up", new JsonObject { ["path"] = saved }, _ => { savedPath = null; screen = "meeting"; shownScreen = ""; Render(); }), accent: true));
@@ -811,8 +811,16 @@ public sealed partial class MainWindow : Window
     {
         ("Settings", "\uE713"), ("New meeting", "\uE710"), ("Get speech", "\uE896"), ("Downloading", "\uE896"), ("Download", "\uE896"), ("Choose vault", "\uE8B7"),
         ("Look up", "\uE721"), ("Transcript", "\uE8BD"), ("Summary", "\uE8FD"), ("Stop", "\uE71A"), ("Resume", "\uE768"), ("Save now", "\uE74E"),
-        ("Back to notes", "\uE72B"), ("Copy", "\uE8C8"), ("Add what", "\uE72C"), ("All meetings", "\uE72B"), ("Rename", "\uE8AC"), ("Open in", "\uE8A7"), ("Follow-up", "\uE72A"), ("Write notes", "\uE70F"), ("Get the", "\uE896"),
+        ("Back to notes", "\uE72B"), ("Copy", "\uE8C8"), ("Add what", "\uE72C"), ("All meetings", "\uE72B"), ("Rename", "\uE8AC"), ("Open", "\uE8A7"), ("Follow-up", "\uE72A"), ("Write notes", "\uE70F"), ("Get the", "\uE896"),
     };
+
+    /// <summary>Open a note in Obsidian, or in the usual text editor on a computer without it.</summary>
+    private static async Task OpenNote(string path)
+    {
+        var uri = new Uri("obsidian://open?path=" + Uri.EscapeDataString(path));
+        if (await Launcher.QueryUriSupportAsync(uri, LaunchQuerySupportType.Uri) == LaunchQuerySupportStatus.Available) { await Launcher.LaunchUriAsync(uri); return; }
+        await Launcher.LaunchFileAsync(await Windows.Storage.StorageFile.GetFileFromPathAsync(path));
+    }
 
     private static Button Plain(string text, string tip, Action run, bool accent = false)
     {
@@ -1090,7 +1098,13 @@ public sealed partial class MainWindow : Window
                 head.Children.Add(new TextBlock { Text = h["title"]!.GetValue<string>(), FontWeight = FontWeights.SemiBold });
                 head.Children.Add(new TextBlock { Text = h["folder"]!.GetValue<string>(), FontSize = 12, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
                 row.Children.Add(head);
-                row.Children.Add(new TextBlock { Text = h["excerpt"]!.GetValue<string>(), TextWrapping = TextWrapping.Wrap, MaxLines = 3 });
+                var line = new TextBlock { TextWrapping = TextWrapping.Wrap, MaxLines = 3 };
+                foreach (var run in h["shown"]!.AsArray())
+                    line.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = run!["text"]!.GetValue<string>(), FontWeight = run["bold"]!.GetValue<bool>() ? FontWeights.SemiBold : FontWeights.Normal });
+                // A task shows its box; it is ticked in the note, not here.
+                row.Children.Add(h["done"] is { } done
+                    ? new CheckBox { IsChecked = done.GetValue<bool>(), Content = line, IsHitTestVisible = false, IsTabStop = false }
+                    : line);
                 list.Items.Add(row);
             }
             if (hits.Count > 0) list.SelectedIndex = 0;
@@ -1104,7 +1118,7 @@ public sealed partial class MainWindow : Window
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot, Title = load ? "Load a note from your vault" : "Look up in vault", Content = panel,
-            PrimaryButtonText = load ? "Load" : "Insert", SecondaryButtonText = load ? "" : "Open in Obsidian", CloseButtonText = "Close", DefaultButton = ContentDialogButton.Primary,
+            PrimaryButtonText = load ? "Load" : "Insert", SecondaryButtonText = load ? "" : "Open", CloseButtonText = "Close", DefaultButton = ContentDialogButton.Primary,
         };
         box.KeyDown += (_, e) =>
         {
@@ -1117,10 +1131,10 @@ public sealed partial class MainWindow : Window
         var i = list.SelectedIndex;
         if (i < 0 || i >= hits.Count) return;
         var hit = hits[i];
-        if (result == ContentDialogResult.Secondary) { _ = Launcher.LaunchUriAsync(new Uri("obsidian://open?path=" + Uri.EscapeDataString(hit["path"]!.GetValue<string>()))); return; }
+        if (result == ContentDialogResult.Secondary) { _ = OpenNote(hit["path"]!.GetValue<string>()); return; }
         if (result != ContentDialogResult.Primary) return;
         if (load) { PushNotes(); core.Send("load_note", new JsonObject { ["path"] = hit["path"]!.GetValue<string>() }); return; }
-        var line = $"{hit["excerpt"]!.GetValue<string>()} ([[{hit["title"]!.GetValue<string>()}]])";
+        var line = $"{hit["words"]!.GetValue<string>()} ([[{hit["title"]!.GetValue<string>()}]])";
         if (IsOpen && screen == "meeting") { var at = notes.SelectionStart; notes.Text = notes.Text.Insert(at, line); notes.SelectionStart = at + line.Length; notes.Focus(FocusState.Programmatic); PushNotes(); }
     }
 

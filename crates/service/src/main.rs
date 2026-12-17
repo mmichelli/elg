@@ -63,7 +63,9 @@ struct App {
 }
 
 fn hit(h: &Hit) -> Value {
-    json!({"path": h.path, "title": h.title, "folder": h.folder, "excerpt": h.excerpt,
+    let line = elg_core::shown::shown(&h.excerpt);
+    let shown: Vec<Value> = line.runs.iter().map(|r| json!({"text": r.text, "bold": r.bold})).collect();
+    json!({"path": h.path, "title": h.title, "folder": h.folder, "excerpt": h.excerpt, "words": elg_core::shown::words(&h.excerpt), "shown": shown, "done": line.done,
            "modified": h.modified.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())})
 }
 

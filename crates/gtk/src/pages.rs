@@ -167,7 +167,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let saved_where = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).css_classes(["dim-label"]).build();
     let new_btn = pill("Follow-up", "Start a meeting with the same people, from what was decided here"); new_btn.remove_css_class("flat"); new_btn.add_css_class("suggested-action");
     let rename = pill("Rename speaker", "Give a speaker their name everywhere in this meeting");
-    let obsidian = pill("Open in Obsidian", "");
+    let open = pill("Open", "In Obsidian, or in your text editor if you don't have it");
     let export = pill("Download", "Save a copy as a .md file");
     let said = pill("Transcript", "What was said, line by line");
     let saved_page = gtk::Box::new(gtk::Orientation::Vertical, 10);
@@ -178,7 +178,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let all = pill("All meetings", "");
     let write = pill("Write notes", "Have the notes written again from your notes and the transcript");
     write.set_action_name(Some("win.write"));
-    let saved = floating(&column(&saved_page, 720), &[&all, &said, &rename, &write, &obsidian, &export, &new_btn]);
+    let saved = floating(&column(&saved_page, 720), &[&all, &said, &rename, &write, &open, &export, &new_btn]);
 
     let stack = gtk::Stack::new();
     stack.add_named(&home, Some("home"));
@@ -289,7 +289,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         u.save_saved();
     });
     let u = ui.clone();
-    obsidian.connect_clicked(move |_| if let Some(p) = u.saved_path.borrow().as_ref() { lookup::open_in_obsidian(&u, p) });
+    open.connect_clicked(move |_| if let Some(p) = u.saved_path.borrow().as_ref() { lookup::open_note(&u, p) });
     let u = ui.clone();
     export.connect_clicked(move |_| {
         let Some(p) = u.saved_path.borrow().clone() else { return };

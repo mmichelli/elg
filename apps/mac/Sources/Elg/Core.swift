@@ -51,8 +51,10 @@ struct AppState: Decodable {
     var library: [SavedMeeting]?
     var vault: String?
 }
+/// A piece of a note's line as it is shown: without the Markdown marks.
+struct Run: Decodable { let text: String; let bold: Bool }
 struct Hit: Decodable, Identifiable {
-    let path: String; let title: String; let folder: String; let excerpt: String; let modified: Double
+    let path: String; let title: String; let folder: String; let words: String; let shown: [Run]; let done: Bool?; let modified: Double
     var id: String { path }
 }
 struct ReplyResult: Decodable { var hits: [Hit]?; var text: String?; var saved: String?; var renamed: Int?; var writer: WrittenBy?; var has_key: Bool?; var has_speech_key: Bool?; var speakers: [String]?; var transcript: String?; var transcriber: Transcriber?; var inputs: [String]? }
