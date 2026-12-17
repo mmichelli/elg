@@ -104,13 +104,14 @@ h1 { font-size: clamp(2.4rem, 5.2vw, 4.1rem); line-height: 1.04; max-width: 13ch
 .replay { font: 600 .95rem var(--body); color: var(--accent); background: none; border: 2px solid var(--accent); border-radius: 9px; padding: .5rem 1rem; cursor: pointer; flex: none; }
 
 /* The three jobs, each opened by the moment it is for. */
-.jobs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3rem; padding-block: 5rem 3rem; }
+.jobs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 3rem 4rem; padding-block: 4.5rem 4rem; }
+.job { max-width: var(--measure); }
 .job h2 { font-size: 1.5rem; line-height: 1.2; color: var(--brown); margin-bottom: 1rem; text-wrap: balance; }
 
 .local { max-width: var(--measure); padding-block: 2rem 3rem; }
 .local h2, .download h2 { font-size: 2rem; margin-bottom: 1rem; }
 
-.download { padding-block: 2rem 4rem; }
+.download { padding-block: 4.5rem 4rem; }
 .platforms { list-style: none; margin: 0 0 1.5rem; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; }
 .platforms li { display: flex; flex-direction: column; gap: .75rem; align-items: flex-start; }
 .platforms .button { min-width: 9rem; text-align: center; }

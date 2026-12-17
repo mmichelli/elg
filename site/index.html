@@ -28,10 +28,35 @@
 <section class="hero">
   <div class="hero-text">
     <h1>Your agenda ticks itself off while you&nbsp;talk.</h1>
-    <p class="lede">Write down what the meeting has to settle. Elg listens to the call, and when an item is decided, taken on or answered, its box ticks, with the time it was said.</p>
-    <p class="get"><a class="button" id="get" href="#download">Download Elg</a><span class="fine">Free and open source. Runs on your computer.</span></p>
+    <p class="lede">Write down what you need to get through. Elg listens along, and when something gets decided you see it ticked off, with who said it and when.</p>
+    <p class="get"><a class="button" id="get" href="#download">Download Elg</a><span class="fine">Free. Runs on your own computer.</span></p>
   </div>
   <img class="moose" src="img/elg-hero.jpg" alt="Elg the moose, in headphones, on a video call with an agenda on a clipboard" width="1376" height="768">
+</section>
+
+
+
+<section class="jobs">
+  <article class="job">
+    <h2>I've got five things to get through in half an hour.</h2>
+    <p>Put the agenda in before the call, then just talk. You can see at a glance what's done and what's still open, so the last item doesn't get squeezed into the final two minutes.</p>
+    <p>Tick or untick anything yourself and Elg won't argue. If it isn't sure something was settled, it leaves the box alone. Afterwards, click a tick to jump to the moment it happened.</p>
+  </article>
+  <article class="job">
+    <h2>Half the meeting is in Norwegian.</h2>
+    <p>So is the transcript. English is written as English and Norwegian as Norwegian, even when people switch halfway through a sentence about the budget. For Norwegian, Elg uses the National Library's speech model, trained on Norwegians actually talking.</p>
+    <p>Someone saying "ok" or laughing won't throw it into the wrong language.</p>
+  </article>
+  <article class="job">
+    <h2>I want the notes where the rest of my notes are.</h2>
+    <p>Each meeting lands in your Obsidian vault as an ordinary note, with the people linked and the full transcript underneath. There's nothing to sync or export.</p>
+    <p>Next week, when someone asks what you agreed with Anna, it's in the note with her name on it.</p>
+  </article>
+  <article class="job">
+    <h2>My company won't let a note&#8209;taker bot into our calls.</h2>
+    <p>Elg doesn't join the call. It listens on your own laptop, makes the transcript and the notes there, and doesn't keep the audio. It runs comfortably next to Zoom or Teams on an ordinary laptop.</p>
+    <p>If you'd rather have a cloud service do the transcribing or the notes, you can switch one on. Until you do, nothing is sent anywhere.</p>
+  </article>
 </section>
 
 <section class="demo" aria-label="A meeting, replayed">
@@ -43,34 +68,12 @@
     <ol class="transcript" id="transcript" aria-live="polite"></ol>
   </div>
   <div class="demo-foot">
-    <p class="fine" id="demo-note">A short meeting replayed. Every tick was made by Elg's own checklist model, run on each line as it would be in the app; none was placed by hand. <a href="https://github.com/mmichelli/elg/tree/main/site/demo">See how</a></p>
+    <p class="fine" id="demo-note">A short pricing meeting, played back. Elg did the ticking. <a href="https://github.com/mmichelli/elg/tree/main/site/demo">How we made this</a></p>
     <button class="replay" id="replay" type="button">Replay</button>
   </div>
 </section>
 
-<section class="jobs">
-  <article class="job">
-    <h2>“I have five things to cover.”</h2>
-    <p>Type the agenda as a checklist before the call, or bring it in from a note. During the meeting you can stay in the conversation: Elg keeps track of what has been settled and what hasn't.</p>
-    <p>A box you tick or untick yourself is yours, and Elg leaves it alone. When it isn't sure, it leaves the box for you. In the saved meeting, each tick links to the line of the transcript where it was said, so you can always see why.</p>
-  </article>
-  <article class="job">
-    <h2>“The meeting is half in Norwegian.”</h2>
-    <p>List the languages your meetings use. Each stretch of speech is recognised as it comes and written down in the language it was spoken in. English goes to one model, Norwegian to NB-Whisper, the National Library of Norway's model trained on Norwegian speech.</p>
-    <p>A laugh or a quick “ok” doesn't flip the language: a speaker changes language only when Elg is sure.</p>
-  </article>
-  <article class="job">
-    <h2>“I want my meetings in my vault.”</h2>
-    <p>Every meeting is a Markdown note in your Obsidian vault from the moment it starts, with the people as links and the transcript beside it. No sync plugin, no export step.</p>
-    <p>If an AI assistant runs your day, Elg comes with an MCP server, so you can ask “what did we decide with Anna?”.</p>
-  </article>
-</section>
 
-<section class="local">
-  <h2>It stays on your computer</h2>
-  <p>No bot joins the call and no audio is kept. Speech becomes text on your machine, and the notes are written there too. In our tests, transcribing a meeting live took about a seventh of one processor core, and the text was under two seconds behind the speaker.</p>
-  <p>You can choose a service to transcribe or write the notes instead. Nothing leaves your computer until you switch one on, and the home screen says so for as long as it's on.</p>
-</section>
 
 <section class="download" id="download">
   <h2>Download</h2>
@@ -79,7 +82,7 @@
     <li data-os="windows"><a class="button" href="https://github.com/mmichelli/elg/releases/latest/download/Elg-Setup.exe">Windows</a><span class="fine">Installs for you alone, no administrator needed. It isn't code-signed yet, so Windows asks you to confirm.</span></li>
     <li data-os="linux"><a class="button" href="https://github.com/mmichelli/elg/releases/latest/download/elg-linux-x86_64.tar.gz">Linux</a><span class="fine">x86-64. Unpack and run <code>install.sh</code>; needs GTK 4 and libadwaita. Follows your theme, Omarchy included. On Arch, build the package from <code>packaging/arch</code>.</span></li>
   </ul>
-  <p>The first start asks where your Obsidian vault is. Then press <b>Get the models</b> on the home screen: about 3 GB, once, for speech, the checklist and writing the notes.</p>
+  <p>The first time you open Elg, it asks where your Obsidian vault is. Then click <b>Get the models</b>. It's a one-time download of about 3 GB, so maybe not on hotel wifi.</p>
 </section>
 </main>
 
