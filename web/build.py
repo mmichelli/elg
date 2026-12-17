@@ -443,7 +443,7 @@ def private(lang):
   <h2>{t("The details", "Detaljene")}</h2>
   {facts([
     (t("Audio stays in memory", "Lyden blir i minnet"), t("Sound is held only until it's turned into text. It's never written to disk.", "Lyden holdes bare til den er gjort om til tekst. Den skrives aldri til disk.")),
-    (t("The network, once", "Nettet, én gang"), t("Elg goes online to download its models the first time, and sends nothing. After that it works offline.", "Elg går på nett for å laste ned modellene første gang, og sender ingenting. Etter det virker den uten nett.")),
+    (t("The network, once", "Nettet, én gang"), t("Elg goes online once, to download its models. After that it works offline.", "Elg går på nett én gang, for å laste ned modellene. Etter det virker den uten nett.")),
     (t("Cloud is your choice", "Skyen er ditt valg"), t("You can have a service do the transcribing or the notes. It's off until you switch it on, and the home screen says so while it's on.", "Du kan la en tjeneste ta transkriberingen eller notatene. Det er av til du slår det på, og hjemskjermen sier fra så lenge det er på.")),
     (t("Runs next to your call", "Går ved siden av samtalen"), t("It's built to run beside Zoom, Teams or Google Meet on an ordinary laptop without slowing the call down.", "Den er laget for å gå ved siden av Zoom, Teams eller Google Meet på en vanlig bærbar uten å gjøre samtalen treg.")),
     (t("Open source", "Åpen kildekode"), t("Every line of Elg is on GitHub, so anyone can check what it does.", "Hver linje i Elg ligger på GitHub, så hvem som helst kan sjekke hva den gjør.")),
@@ -496,7 +496,7 @@ def assistant(lang):
 <section class="more">
   <h2>{t("What to think about", "Verdt å tenke på")}</h2>
   {facts([
-    (t("It reads what you let it read", "Den leser det du lar den lese"), t("Elg sends nothing by itself here. But a cloud assistant like Claude gets the notes it looks up, sent to its provider. For meetings that must stay home, use a model on your own computer.", "Elg sender ingenting selv her. Men en assistent i skyen, som Claude, får notatene den slår opp, sendt til leverandøren. For møter som må bli hjemme, bruk en modell på din egen maskin.")),
+    (t("It reads what you let it read", "Den leser det du lar den lese"), t("When a cloud assistant like Claude looks something up, the notes it reads go to its provider. For meetings that must stay home, use a model on your own computer.", "Når en assistent i skyen, som Claude, slår opp noe, går notatene den leser til leverandøren. For møter som må bli hjemme, bruk en modell på din egen maskin.")),
     (t("Four things only you can set", "Fire ting bare du kan sette"), t("An API key, a service's address, the calendar, and a command to run. A transcript is whatever somebody said, and nobody should be able to talk your assistant into sending meetings to a new address.", "En API-nøkkel, adressen til en tjeneste, kalenderen og en kommando som skal kjøres. En transkripsjon er det noen sa, og ingen skal kunne snakke assistenten din til å sende møtene til en ny adresse.")),
     (t("A service you've set up", "En tjeneste du har satt opp"), t("If you've already set up a cloud service in Settings, the assistant can switch to it. If you never did, there's nothing to switch to.", "Har du satt opp en skytjeneste i innstillingene, kan assistenten bytte til den. Har du ikke det, finnes det ingenting å bytte til.")),
   ])}
@@ -733,7 +733,7 @@ def ethics(lang):
         (t("Share notes only with the room's say-so", "Del notater bare når rommet sier ja"),
          t("The people in the meeting decide who else reads what they said. Send to the people who were there, and ask before you send further.",
            "De som var i møtet bestemmer hvem andre som får lese det de sa. Send til dem som var der, og spør før du sender videre."),
-         t("In Elg: notes are a file on your computer. Elg sends them nowhere.", "I Elg: notatene er en fil på maskinen din. Elg sender dem ingen steder.")),
+         t("In Elg: notes are a file on your computer, and they stay there until you share them.", "I Elg: notatene er en fil på maskinen din, og de blir der til du deler dem.")),
         (t("Keep the transcript to yourself", "Behold transkripsjonen selv"),
          t("A word-for-word transcript holds half-sentences and asides nobody meant to put on record. Share the summary and the decisions instead.",
            "En ordrett transkripsjon har halve setninger og sidebemerkninger ingen mente skulle stå skrevet. Del sammendraget og beslutningene i stedet."),
