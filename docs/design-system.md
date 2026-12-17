@@ -65,5 +65,7 @@ A pose leads a section; one per section at most.
 
 ## The mark
 
-The app icon, favicon and site logo are being redrawn as one simple vector
-mark; see the directions board for the options.
+The mascot's face, headphones on, in a circle of snow on navy, with the
+antlers breaking out over the circle. It is a vector, `packaging/icons/elg.svg`,
+and every other icon is made from it. At 40 pixels and below the moose is
+drawn larger in the frame (`site/img/favicon.svg`). Don't add a checkbox.
