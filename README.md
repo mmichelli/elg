@@ -165,12 +165,15 @@ Installers for each platform are on the
   It is not code-signed, so SmartScreen asks you to confirm.
 
 The first start asks for your Obsidian vault folder. Then press
-**Get the models** on the home screen (about 2.5 GB, once: 900 MB for speech
-and 1.6 GB for writing the notes). Until they're there, a meeting is your
+**Get the models** on the home screen (about 3 GB, once: 900 MB for speech,
+550 MB for the checklist, 86 MB for telling languages apart and 1.6 GB for
+writing the notes). Until they're there, a meeting is your
 typed notes only.
 
 ## More
 
+- [The website](https://elg.michelli.no/), with a meeting
+  replayed through the real checklist model.
 - [The guide](docs/guide.md): transcription and languages, written notes,
   providers and services, the assistant, the calendar, speakers, the summary.
 - [For developers](DEVELOPERS.md): building, the code, the specification.

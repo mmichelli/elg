@@ -1,0 +1,23 @@
+{
+  "title": "Pricing sync",
+  "agenda": [
+    "Annual discount for the Team plan",
+    "Who writes the migration email",
+    "Free trial length",
+    "Date for the next review"
+  ],
+  "turns": [
+    {"at": 4,   "who": "Lena",  "said": "Okay, let's start with the annual discount. Last time we were stuck between fifteen and twenty percent."},
+    {"at": 11,  "who": "Tomas", "said": "Sales says twenty closes more deals, but finance would rather not go above fifteen."},
+    {"at": 19,  "who": "Lena",  "said": "Then let's settle it: fifteen percent off for annual Team plans, starting in January."},
+    {"at": 27,  "who": "Tomas", "said": "Agreed. I'll update the pricing page."},
+    {"at": 34,  "who": "Lena",  "said": "Next, the migration email. Somebody has to write it before the switch."},
+    {"at": 41,  "who": "Anna",  "said": "I can do it. I'll have a draft for you both by Thursday."},
+    {"at": 49,  "who": "Lena",  "said": "Great. And the free trial, should it stay at fourteen days or go to thirty?"},
+    {"at": 57,  "who": "Tomas", "said": "I'd lean towards thirty, but I want to see the conversion numbers first."},
+    {"at": 65,  "who": "Anna",  "said": "Let's take the trial question next week, when we have the numbers."},
+    {"at": 72,  "who": "Lena",  "said": "Fine. Last thing, when do we meet again to review all of this?"},
+    {"at": 79,  "who": "Tomas", "said": "How about Tuesday the 20th at ten?"},
+    {"at": 84,  "who": "Lena",  "said": "Tuesday the 20th at ten it is. I'll send the invite."}
+  ]
+}

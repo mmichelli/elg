@@ -1,0 +1,136 @@
+/* Elg's site.  Colours from the mascot (docs/superpowers/specs/
+   2026-12-16-elg-brand-and-go-to-market-design.md); every text pair 4.5:1. */
+
+@font-face { font-family: "Space Grotesk"; font-weight: 500; font-display: swap; src: url(fonts/space-grotesk-500.woff2) format("woff2"); }
+@font-face { font-family: "Space Grotesk"; font-weight: 700; font-display: swap; src: url(fonts/space-grotesk-700.woff2) format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 400; font-display: swap; src: url(fonts/inter-400.woff2) format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 600; font-display: swap; src: url(fonts/inter-600.woff2) format("woff2"); }
+
+:root {
+  --ground: #F7F4EC; --side: #EFE7D8; --surface: #FFFFFF;
+  --ink: #2B1E16; --muted: #6B5646;
+  --accent: #2E4A7D; --on-accent: #FFFFFF;
+  --tick: #2F63B0; --tick-wash: #E3ECF8;
+  --brown: #8A4F2E;
+  --line: #E2D8C6;
+  --display: "Space Grotesk", system-ui, sans-serif;
+  --body: "Inter", system-ui, sans-serif;
+  --measure: 34rem;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #1C1815; --side: #221D19; --surface: #2A241F;
+    --ink: #F3EBDD; --muted: #B5A493;
+    --accent: #9DB8E8; --on-accent: #14213A;
+    --tick: #9DB8E8; --tick-wash: #26324A;
+    --brown: #D9A27A;
+    --line: #3A322B;
+  }
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--ground); color: var(--ink);
+  font: 400 1.0625rem/1.6 var(--body);
+}
+main, .bar, footer { width: min(70rem, 100% - 2.5rem); margin-inline: auto; }
+a { color: var(--accent); text-underline-offset: .18em; }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--tick); outline-offset: 3px; border-radius: 4px; }
+h1, h2 { font-family: var(--display); font-weight: 700; letter-spacing: -.02em; line-height: 1.15; margin: 0; }
+p { margin: 0 0 1em; }
+.fine { color: var(--muted); font-size: .9rem; line-height: 1.5; }
+code { font-size: .9em; background: var(--side); padding: .05em .3em; border-radius: 4px; }
+
+/* The bar */
+.bar { display: flex; align-items: center; justify-content: space-between; padding-block: 1.25rem; }
+.brand { display: flex; align-items: center; gap: .6rem; color: var(--ink); text-decoration: none; font: 700 1.35rem var(--display); }
+.brand img { border-radius: 9px; }
+.bar nav { display: flex; gap: 1.5rem; }
+.bar nav a { color: var(--ink); text-decoration: none; font-weight: 600; font-size: .95rem; }
+.bar nav a:hover { color: var(--accent); }
+
+/* The opening: what it does, said once, with the moose on the call. */
+.hero { display: grid; grid-template-columns: 1.15fr .85fr; gap: 3rem; align-items: center; padding-block: 3rem 2.5rem; }
+h1 { font-size: clamp(2.4rem, 5.2vw, 4.1rem); line-height: 1.04; max-width: 13ch; margin-bottom: 1.5rem; }
+.lede { font-size: 1.2rem; max-width: var(--measure); }
+.get { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; margin-top: 1.75rem; }
+.moose { width: 100%; height: auto; border-radius: 18px; mix-blend-mode: multiply; }
+@media (prefers-color-scheme: dark) { .moose { mix-blend-mode: normal; filter: brightness(.86); } }
+
+.button {
+  display: inline-block; background: var(--accent); color: var(--on-accent);
+  font: 600 1rem var(--body); text-decoration: none; padding: .8rem 1.35rem; border-radius: 10px;
+}
+.button:hover { filter: brightness(1.12); }
+
+/* The demo: the notepad and the transcript side by side.  The one moment
+   on the page that moves: a box ticking, and the line that ticked it. */
+.demo {
+  display: grid; grid-template-columns: 1fr 1.25fr; gap: 1.25rem;
+  background: var(--side); border-radius: 22px; padding: 1.25rem;
+}
+/* A fixed height, so the page below never moves while the meeting plays. */
+.sheet { background: var(--surface); border-radius: 14px; padding: 1.5rem 1.6rem; height: 24rem; }
+.talk { display: flex; flex-direction: column; padding-right: .8rem; }
+.sheet-title { font: 700 1.3rem var(--display); margin-bottom: 1rem; }
+
+.agenda { list-style: none; margin: 0; padding: 0; }
+.agenda li { display: grid; grid-template-columns: 1.6rem 1fr; gap: .2rem .7rem; padding: .55rem 0; align-items: start; }
+.box {
+  width: 1.3rem; height: 1.3rem; margin-top: .18rem; border: 2px solid var(--muted); border-radius: 5px;
+  display: grid; place-items: center; transition: background-color .25s, border-color .25s;
+}
+.box svg { width: .95rem; height: .95rem; stroke: var(--on-accent); stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 20; stroke-dashoffset: 20; }
+.done .box { background: var(--tick); border-color: var(--tick); }
+.done .box svg { stroke-dashoffset: 0; transition: stroke-dashoffset .45s .1s ease-out; }
+@media (prefers-color-scheme: dark) { .box svg { stroke: #14213A; } }
+.when { grid-column: 2; color: var(--tick); font-size: .85rem; font-weight: 600; opacity: 0; transition: opacity .3s .35s; }
+.done .when { opacity: 1; }
+
+.transcript { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; scroll-behavior: smooth; scrollbar-width: thin; }
+.transcript li { display: grid; grid-template-columns: 4.5rem 1fr; gap: .1rem .8rem; padding: .5rem .6rem; border-radius: 9px; margin-bottom: .15rem;
+  transition: background-color .4s; }
+.transcript .who { font-weight: 600; font-size: .9rem; }
+.transcript .at { grid-column: 1; grid-row: 2; color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
+.transcript .said { grid-column: 2; grid-row: 1 / span 2; }
+.transcript .settled { background: var(--tick-wash); }
+.transcript .settled .said::after { content: " ✓"; color: var(--tick); font-weight: 600; }
+
+.demo-foot { grid-column: 1 / -1; display: flex; gap: 1.5rem; align-items: center; justify-content: space-between; padding: .25rem .4rem 0; }
+.demo-foot p { margin: 0; max-width: 46rem; }
+.replay { font: 600 .95rem var(--body); color: var(--accent); background: none; border: 2px solid var(--accent); border-radius: 9px; padding: .5rem 1rem; cursor: pointer; flex: none; }
+
+/* The three jobs, each opened by the moment it is for. */
+.jobs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3rem; padding-block: 5rem 3rem; }
+.job h2 { font-size: 1.5rem; line-height: 1.2; color: var(--brown); margin-bottom: 1rem; text-wrap: balance; }
+
+.local { max-width: var(--measure); padding-block: 2rem 3rem; }
+.local h2, .download h2 { font-size: 2rem; margin-bottom: 1rem; }
+
+.download { padding-block: 2rem 4rem; }
+.platforms { list-style: none; margin: 0 0 1.5rem; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; }
+.platforms li { display: flex; flex-direction: column; gap: .75rem; align-items: flex-start; }
+.platforms .button { min-width: 9rem; text-align: center; }
+.platforms li:not(.yours) .button { background: none; color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+.download > p { max-width: var(--measure); }
+
+footer { border-top: 1px solid var(--line); padding-block: 2rem 3rem; }
+.motto { font: 500 1.15rem var(--display); }
+.motto span { color: var(--muted); margin-left: .5rem; }
+
+@media (max-width: 60rem) {
+  .hero { grid-template-columns: 1fr; gap: 2rem; padding-top: 1.5rem; }
+  .moose { max-width: 34rem; }
+  .demo, .jobs, .platforms { grid-template-columns: 1fr; }
+  .jobs { gap: 2.5rem; padding-top: 3.5rem; }
+  .notes { height: auto; }
+  .talk { height: 20rem; }
+  .demo-foot { flex-direction: column; align-items: flex-start; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; }
+}

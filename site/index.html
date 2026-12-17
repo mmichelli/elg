@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elg: your agenda ticks itself off while you talk</title>
+<meta name="description" content="A free meeting notepad that runs on your computer. You bring the agenda; Elg listens and ticks each item when the meeting settles it. English, Norwegian, or both. Saved to your Obsidian vault.">
+<meta property="og:title" content="Elg: your agenda ticks itself off while you talk">
+<meta property="og:description" content="A free meeting notepad that runs on your computer. All ears. Nothing missed.">
+<meta property="og:image" content="https://elg.michelli.no/img/elg-hero.jpg">
+<meta property="og:url" content="https://elg.michelli.no/">
+<link rel="canonical" href="https://elg.michelli.no/">
+<link rel="icon" href="img/favicon.png">
+<link rel="preload" href="fonts/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="bar">
+  <a class="brand" href="./"><img src="img/elg-icon.png" alt="" width="36" height="36"><span>Elg</span></a>
+  <nav>
+    <a href="#download">Download</a>
+    <a href="https://github.com/mmichelli/elg">Source</a>
+  </nav>
+</header>
+
+<main>
+<section class="hero">
+  <div class="hero-text">
+    <h1>Your agenda ticks itself off while you&nbsp;talk.</h1>
+    <p class="lede">Write down what the meeting has to settle. Elg listens to the call, and when an item is decided, taken on or answered, its box ticks, with the time it was said.</p>
+    <p class="get"><a class="button" id="get" href="#download">Download Elg</a><span class="fine">Free and open source. Runs on your computer.</span></p>
+  </div>
+  <img class="moose" src="img/elg-hero.jpg" alt="Elg the moose, in headphones, on a video call with an agenda on a clipboard" width="1376" height="768">
+</section>
+
+<section class="demo" aria-label="A meeting, replayed">
+  <div class="sheet notes">
+    <p class="sheet-title" id="demo-title">Pricing sync</p>
+    <ul class="agenda" id="agenda"></ul>
+  </div>
+  <div class="sheet talk">
+    <ol class="transcript" id="transcript" aria-live="polite"></ol>
+  </div>
+  <div class="demo-foot">
+    <p class="fine" id="demo-note">A short meeting replayed. Every tick was made by Elg's own checklist model, run on each line as it would be in the app; none was placed by hand. <a href="https://github.com/mmichelli/elg/tree/main/site/demo">See how</a></p>
+    <button class="replay" id="replay" type="button">Replay</button>
+  </div>
+</section>
+
+<section class="jobs">
+  <article class="job">
+    <h2>“I have five things to cover.”</h2>
+    <p>Type the agenda as a checklist before the call, or bring it in from a note. During the meeting you can stay in the conversation: Elg keeps track of what has been settled and what hasn't.</p>
+    <p>A box you tick or untick yourself is yours, and Elg leaves it alone. When it isn't sure, it leaves the box for you. In the saved meeting, each tick links to the line of the transcript where it was said, so you can always see why.</p>
+  </article>
+  <article class="job">
+    <h2>“The meeting is half in Norwegian.”</h2>
+    <p>List the languages your meetings use. Each stretch of speech is recognised as it comes and written down in the language it was spoken in. English goes to one model, Norwegian to NB-Whisper, the National Library of Norway's model trained on Norwegian speech.</p>
+    <p>A laugh or a quick “ok” doesn't flip the language: a speaker changes language only when Elg is sure.</p>
+  </article>
+  <article class="job">
+    <h2>“I want my meetings in my vault.”</h2>
+    <p>Every meeting is a Markdown note in your Obsidian vault from the moment it starts, with the people as links and the transcript beside it. No sync plugin, no export step.</p>
+    <p>If an AI assistant runs your day, Elg comes with an MCP server, so you can ask “what did we decide with Anna?”.</p>
+  </article>
+</section>
+
+<section class="local">
+  <h2>It stays on your computer</h2>
+  <p>No bot joins the call and no audio is kept. Speech becomes text on your machine, and the notes are written there too. In our tests, transcribing a meeting live took about a seventh of one processor core, and the text was under two seconds behind the speaker.</p>
+  <p>You can choose a service to transcribe or write the notes instead. Nothing leaves your computer until you switch one on, and the home screen says so for as long as it's on.</p>
+</section>
+
+<section class="download" id="download">
+  <h2>Download</h2>
+  <ul class="platforms">
+    <li data-os="mac"><a class="button" href="https://github.com/mmichelli/elg/releases/latest/download/Elg.dmg">Mac</a><span class="fine">macOS 14.6 or later, Apple silicon. Drag Elg to Applications. It isn't signed by Apple yet, so the first time, right-click it and choose Open.</span></li>
+    <li data-os="windows"><a class="button" href="https://github.com/mmichelli/elg/releases/latest/download/Elg-Setup.exe">Windows</a><span class="fine">Installs for you alone, no administrator needed. It isn't code-signed yet, so Windows asks you to confirm.</span></li>
+    <li data-os="linux"><a class="button" href="https://github.com/mmichelli/elg/releases/latest/download/elg-linux-x86_64.tar.gz">Linux</a><span class="fine">x86-64. Unpack and run <code>install.sh</code>; needs GTK 4 and libadwaita. Follows your theme, Omarchy included. On Arch, build the package from <code>packaging/arch</code>.</span></li>
+  </ul>
+  <p>The first start asks where your Obsidian vault is. Then press <b>Get the models</b> on the home screen: about 3 GB, once, for speech, the checklist and writing the notes.</p>
+</section>
+</main>
+
+<footer>
+  <p class="motto">All ears. Nothing missed. <span lang="no">Alle ører. Ingenting går tapt.</span></p>
+  <p class="fine">Elg is free and open source under the MIT licence. <a href="https://github.com/mmichelli/elg">Source, guide and issues on GitHub.</a></p>
+</footer>
+
+<script src="demo.js"></script>
+</body>
+</html>
