@@ -13,8 +13,8 @@ cp scripts/get-models.sh "$APP/Resources/"
 # The icon, in the sizes macOS wants.
 ICONS=target/Elg.iconset; rm -rf "$ICONS"; mkdir -p "$ICONS"
 for s in 16 32 128 256 512; do
-  sips -z $s $s packaging/icons/elg-1024.png --out "$ICONS/icon_${s}x${s}.png" >/dev/null
-  sips -z $((s*2)) $((s*2)) packaging/icons/elg-1024.png --out "$ICONS/icon_${s}x${s}@2x.png" >/dev/null
+  sips -z $s $s packaging/icons/elg-mac-1024.png --out "$ICONS/icon_${s}x${s}.png" >/dev/null
+  sips -z $((s*2)) $((s*2)) packaging/icons/elg-mac-1024.png --out "$ICONS/icon_${s}x${s}@2x.png" >/dev/null
 done
 iconutil -c icns "$ICONS" -o "$APP/Resources/Elg.icns"
 cp apps/mac/.build/release/Elg "$APP/MacOS/Elg"
