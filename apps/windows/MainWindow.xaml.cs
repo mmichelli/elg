@@ -955,6 +955,7 @@ public sealed partial class MainWindow : Window
         panel.Children.Add(microphone);
         var listen = Switch("Transcribe the other people", "Listens to what the computer plays", Str("system_audio") != "off");
         var apart = Switch("Tell the other speakers apart", "By voice; turn off for one-to-one calls", Flag("tell_speakers_apart", true));
+        var room = Switch("Everyone is in the room", "Tells apart the voices around this computer, not only those on the call. Name your own voice once.", Flag("in_room", false));
         var echo = Switch("Cancel echo", "Keeps the others' voices out of your own lines on loudspeakers", Flag("echo_cancelling", true));
         var noise = Switch("Remove background noise", "Rarely needed", Flag("noise_removal", false));
         // Who turns speech into text: the models on this PC unless the user says otherwise.
@@ -1039,7 +1040,7 @@ public sealed partial class MainWindow : Window
             ["languages"] = langs, ["model"] = Str("model"),
             ["microphone"] = microphone.SelectedIndex <= 0 ? "" : names[microphone.SelectedIndex],
             ["system_audio"] = listen.IsOn ? keptSystem : "off",
-            ["tell_speakers_apart"] = apart.IsOn, ["echo_cancelling"] = echo.IsOn, ["noise_removal"] = noise.IsOn,
+            ["tell_speakers_apart"] = apart.IsOn, ["in_room"] = room.IsOn, ["echo_cancelling"] = echo.IsOn, ["noise_removal"] = noise.IsOn,
             ["calendar"] = calendar.Text.Trim(), ["offer_on_call"] = offerOn.IsOn,
             ["service"] = byService.SelectedIndex == 1 ? "openai" : "", ["service_model"] = serviceModel.Text.Trim(), ["service_address"] = serviceAddress.Text.Trim(),
         };

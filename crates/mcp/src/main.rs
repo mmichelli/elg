@@ -48,7 +48,7 @@ fn tools() -> Value {
         tool("change_settings", "Change settings; anything left out stays as it is. Used from the next recording. The calendar, a provider's address, its API key and a command to run can only be set in the app itself.",
             json!({"languages": {"type": "array", "items": {"type": "string"}, "description": "Two-letter codes of the languages spoken in meetings; empty for any"},
                    "microphone": {"type": "string", "description": "Part of the microphone's name; empty for the system default"},
-                   "transcribe_others": {"type": "boolean"}, "tell_speakers_apart": {"type": "boolean"}, "echo_cancelling": {"type": "boolean"},
+                   "transcribe_others": {"type": "boolean"}, "tell_speakers_apart": {"type": "boolean"}, "in_room": {"type": "boolean"}, "echo_cancelling": {"type": "boolean"},
                    "noise_removal": {"type": "boolean"}, "offer_on_call": {"type": "boolean"},
                    "speech_transcribed_by": {"type": "string", "enum": ["computer", "service"], "description": "Who turns speech into text. \"service\" sends what is said to the transcription service, which must already be set up in the app's Settings."},
                    "notes_written_by": {"type": "string", "enum": ["computer", "anthropic", "openai", "command"], "description": "Who writes the notes. Anything but \"computer\" must already be set up in the app's Settings."},
@@ -98,7 +98,7 @@ impl Server {
         let (t, by) = (Transcriber::load(&self.data), writer::By::load(&self.data));
         json!({
             "languages": t.languages, "microphone": t.microphone, "transcribe_others": t.system_audio != "off",
-            "tell_speakers_apart": t.tell_speakers_apart, "echo_cancelling": t.echo_cancelling, "noise_removal": t.noise_removal,
+            "tell_speakers_apart": t.tell_speakers_apart, "in_room": t.in_room, "echo_cancelling": t.echo_cancelling, "noise_removal": t.noise_removal,
             "offer_on_call": t.offer_on_call, "calendar_set": !t.calendar.is_empty(),
             "speech_transcribed_by": if t.local() { "computer" } else { "service" }, "transcription_model": t.service_model,
             "notes_written_by": if by.local() { "computer" } else { by.by.as_str() }, "notes_model": by.model,
@@ -175,6 +175,7 @@ impl Server {
                 if let Some(m) = a["microphone"].as_str() { t.microphone = m.trim().to_string() }
                 if let Some(on) = a["transcribe_others"].as_bool() { if !on { t.system_audio = "off".into() } else if t.system_audio == "off" { t.system_audio.clear() } }
                 if let Some(on) = a["tell_speakers_apart"].as_bool() { t.tell_speakers_apart = on }
+                if let Some(on) = a["in_room"].as_bool() { t.in_room = on }
                 if let Some(on) = a["echo_cancelling"].as_bool() { t.echo_cancelling = on }
                 if let Some(on) = a["noise_removal"].as_bool() { t.noise_removal = on }
                 if let Some(on) = a["offer_on_call"].as_bool() { t.offer_on_call = on }

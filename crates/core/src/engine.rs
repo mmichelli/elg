@@ -170,11 +170,14 @@ pub struct Transcriber {
     pub service_address: String,
     /// Offer to take notes when a call app starts using the microphone.
     pub offer_on_call: bool,
+    /// Everyone is in one room around this computer: tell the voices on the
+    /// microphone apart too, instead of writing them all as you.
+    pub in_room: bool,
 }
 
 impl Default for Transcriber {
     fn default() -> Self {
-        Transcriber { languages: vec![], model: String::new(), microphone: String::new(), system_audio: String::new(), tell_speakers_apart: true, echo_cancelling: true, noise_removal: false, calendar: String::new(), service: String::new(), service_model: String::new(), service_address: String::new(), offer_on_call: true }
+        Transcriber { languages: vec![], model: String::new(), microphone: String::new(), system_audio: String::new(), tell_speakers_apart: true, echo_cancelling: true, noise_removal: false, calendar: String::new(), service: String::new(), service_model: String::new(), service_address: String::new(), offer_on_call: true, in_room: false }
     }
 }
 
@@ -244,6 +247,7 @@ impl Transcriber {
         if !self.tell_speakers_apart { a.push("--one-remote-speaker".into()) }
         if !self.echo_cancelling { a.push("--no-echo-cancelling".into()) }
         if self.noise_removal { a.push("--noise-removal".into()) }
+        if self.in_room { a.push("--in-room".into()) }
         a
     }
 }
@@ -260,6 +264,8 @@ mod tests {
         let s = Transcriber::load(t.path());
         assert_eq!(s.languages, vec!["en", "no"]);
         assert_eq!(s.args(), vec!["--languages", "en,no", "--system", "off", "--one-remote-speaker"]);
+        std::fs::write(t.path().join("transcriber.json"), r#"{"in_room":true}"#).unwrap();
+        assert_eq!(Transcriber::load(t.path()).args(), vec!["--in-room"]);
         let old = r#"{"event":"segment","at":1.0,"chan":"mic","text":"hi"}"#;
         assert_eq!(EngineEvent::parse(old), Some(EngineEvent::Segment { at: 1.0, chan: Channel::Mic, speaker: String::new(), text: "hi".into(), lang: String::new() }));
     }

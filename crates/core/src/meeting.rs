@@ -82,6 +82,11 @@ pub struct Meeting {
     /// yet: at the stop, that speech is captured audio.  Not kept: after a crash nobody is.
     #[serde(skip)]
     pub unheard: Vec<Channel>,
+    /// Everyone is in the room: the microphone hears several people, told
+    /// apart by voice like the people on a call.  Taken from the settings
+    /// when the meeting starts, so changing them mid-meeting changes nothing.
+    #[serde(default)]
+    pub in_room: bool,
 }
 
 /// A notepad line the checker ticked: its index and its new text, so an
@@ -94,7 +99,7 @@ impl Meeting {
         Meeting { phase: Phase::Idle, title: String::new(), date: String::new(), notes: String::new(),
                   loaded_from: vec![], segments: vec![], elapsed: 0.0, voices: BTreeMap::new(), names: BTreeMap::new(), people: vec![],
                   user_boxes: vec![], ticks: BTreeMap::new(), waiting: vec![],
-                  captured: 0, answered: 0, flushing: vec![], unheard: vec![] }
+                  captured: 0, answered: 0, flushing: vec![], unheard: vec![], in_room: false }
     }
     /// Indexes of the first `upto` segments that belong in a summary.
     pub fn summary(&self, upto: usize) -> Vec<usize> {
@@ -202,7 +207,8 @@ impl Store {
         self.doing("start");
         if self.meeting.phase != Phase::Idle { return Err(Error::WrongPhase("A meeting is already open")) }
         self.meeting = Meeting { phase: Phase::Recording, title: title.trim().into(),
-            date: chrono::Local::now().format("%Y-%m-%d").to_string(), ..Meeting::idle() };
+            date: chrono::Local::now().format("%Y-%m-%d").to_string(),
+            in_room: crate::engine::Transcriber::load(&self.data_dir).in_room, ..Meeting::idle() };
         self.persist()
     }
     /// Start the meeting the calendar says is on: its title and its people.
@@ -434,14 +440,17 @@ impl Store {
                     Channel::System if speaker.trim().is_empty() || speaker == ME => "Speaker 1".to_string(),
                     Channel::System => speaker,
                 };
+                // In the room the microphone is everyone there, me when not told apart.
+                let room = self.meeting.in_room;
                 // A voice the user named earlier in this meeting keeps that name.
+                    Channel::Mic if room && !speaker.trim().is_empty() => speaker,
                 let (speaker, fixed) = match self.meeting.names.get(&speaker) { Some(n) => (n.clone(), true), None => (speaker, false) };
                 let kind = tag(&text);
                 self.meeting.elapsed = self.meeting.elapsed.max(at);
-                if chan == Channel::System && !anonymous(&speaker) && !self.meeting.people.contains(&speaker) { self.meeting.people.push(speaker.clone()) }
+                if (chan == Channel::System || room) && speaker != ME && !anonymous(&speaker) && !self.meeting.people.contains(&speaker) { self.meeting.people.push(speaker.clone()) }
                 self.meeting.segments.push(Segment { at, chan, speaker, fixed, text, kind, keep: true, lang });
                 // The user clicked a name while this was being said.
-                if chan == Channel::System {
+                if chan == Channel::System || room {
                     if let Some((name, since)) = self.pending.take() {
                         if at >= since - 2.0 && at <= since + 1.0 { self.relabel(self.meeting.segments.len() - 1, &name, true)?; }
                         else if at < since - 2.0 { self.pending = Some((name, since)) }   // an older line still catching up
@@ -449,9 +458,11 @@ impl Store {
                 }
             }
             EngineEvent::Speaker { index, speaker } => {
-                // The diarizer never wins against the user, and never touches the mic channel.
+                // The diarizer never wins against the user, and never touches the mic channel
+                // unless everyone is in the room.
+                let room = self.meeting.in_room;
                 match self.meeting.segments.get_mut(index) {
-                    Some(s) if !s.fixed && s.chan == Channel::System && speaker != ME && !speaker.trim().is_empty() => s.speaker = speaker,
+                    Some(s) if !s.fixed && (s.chan == Channel::System || room) && speaker != ME && !speaker.trim().is_empty() => s.speaker = speaker,
                     _ => return Ok(()),
                 }
             }
@@ -499,7 +510,7 @@ impl Store {
     pub fn relabel(&mut self, index: usize, name: &str, all: bool) -> Result<usize> {
         let name = name.trim();
         let old = self.meeting.segments.get(index).ok_or(Error::NoSuchLine)?.speaker.clone();
-        let remote = self.meeting.segments[index].chan == Channel::System;
+        let remote = self.meeting.segments[index].chan == Channel::System || (self.meeting.in_room && old != ME);
         if all && remote && !name.is_empty() && name != old {
             // Keep the name for the rest of this meeting, and the voice for the next ones.
             for n in self.meeting.names.values_mut() { if *n == old { *n = name.into() } }
@@ -1180,6 +1191,28 @@ mod tests {
         let (_t, d, v) = dirs();
         let mut s = Store::open(&d, &v).unwrap();
         s.start("x").unwrap();
+    #[test]
+    fn in_the_room_the_microphone_is_everyone_there() {
+        let (_t, d, v) = dirs();
+        fs::create_dir_all(&d).unwrap();
+        fs::write(d.join("transcriber.json"), r#"{"in_room": true}"#).unwrap();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("x").unwrap();
+        assert!(s.meeting.in_room);
+        s.engine_event(seg(Channel::Mic, "Speaker 2", "Shall we start?")).unwrap();
+        s.engine_event(seg(Channel::Mic, "", "Yes.")).unwrap();
+        s.engine_event(seg(Channel::System, "Me", "hi")).unwrap();
+        assert_eq!(s.meeting.segments[0].speaker, "Speaker 2");
+        assert_eq!(s.meeting.segments[1].speaker, "Me", "a voice not told apart is still the person at this computer");
+        assert_eq!(s.meeting.segments[2].speaker, "Speaker 1", "system audio is never me");
+        // The diarizer may relabel room voices, as it does call voices.
+        s.engine_event(EngineEvent::Speaker { index: 0, speaker: "Speaker 3".into() }).unwrap();
+        assert_eq!(s.meeting.segments[0].speaker, "Speaker 3");
+        // Naming a voice in the room names it everywhere, like on a call.
+        assert_eq!(s.relabel(0, "Kari", true).unwrap(), 1);
+        assert!(s.meeting.people.contains(&"Kari".to_string()));
+    }
+
         s.engine_event(seg(Channel::Mic, "Speaker 9", "hello")).unwrap();
         s.engine_event(seg(Channel::System, "Me", "hi")).unwrap();
         s.engine_event(seg(Channel::System, "Speaker 1", "again")).unwrap();

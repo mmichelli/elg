@@ -20,7 +20,7 @@
 //!
 //! Usage:
 //!   elg-engine --models DIR [--at SECONDS] [--mic NAME] [--system NAME|off]
-//!                    [--languages en,de] [--model NAME] [--voices FILE] [--one-remote-speaker]
+//!                    [--languages en,de] [--model NAME] [--voices FILE] [--one-remote-speaker] [--in-room]
 //!                    [--no-echo-cancelling] [--noise-removal]
 //!   elg-engine --models DIR --mic-wav a.wav --system-wav b.wav   (testing)
 //!   elg-engine --devices                                         (list inputs)
@@ -153,10 +153,13 @@ struct Engine {
     languages: Vec<String>,
     last_lang: [String; 2],
     split_speakers: bool,
+    /// Everyone is in the room: the microphone's voices are told apart too.
+    in_room: bool,
     voices: Voices,
     known: Known,
     speakers: usize,
-    last_remote: Option<String>,
+    /// Who spoke last on each side (microphone, system), for pieces too short to tell.
+    last: [Option<String>; 2],
     /// Recent system-audio lines, to spot the far side echoing into the microphone.
     heard: VecDeque<(f32, String)>,
     offset: f32,
@@ -196,12 +199,13 @@ impl Engine {
         let speaker = match chan {
             Channel::Mic => {
                 if is_echo(&text, at, &self.heard) { return emit(&EngineEvent::Nothing { chan }) }
-                String::new()
+                // An empty name is the person at this computer.
+                if self.in_room { self.who(chan, samples.clone()) } else { String::new() }
             }
             Channel::System => {
                 self.heard.push_back((at, text.clone()));
                 if self.heard.len() > 12 { self.heard.pop_front(); }
-                self.who(samples.clone())
+                self.who(chan, samples.clone())
             }
         };
         let end = (start + samples.len()) as f32 / RATE as f32;
@@ -237,8 +241,11 @@ impl Engine {
     /// Match the voice against the people already known and the voices heard
     /// so far in this meeting.  A new voice gets a number, and its signature
     /// is reported so the app can keep it once the user gives it a name.
-    fn who(&mut self, samples: Vec<f32>) -> String {
-        if !self.split_speakers { return "Speaker 1".to_string() }
+    fn who(&mut self, chan: Channel, samples: Vec<f32>) -> String {
+        let side = if chan == Channel::Mic { 0 } else { 1 };
+        // Before anyone else is told apart, the microphone is the user; the call is Speaker 1.
+        let nobody = if side == 0 { String::new() } else { "Speaker 1".to_string() };
+        if !self.split_speakers { return nobody }
         let long_enough = samples.len() >= RATE as usize * 3 / 2;
         let found = self.voices.signature(RATE, &samples).and_then(|emb| {
             if let Some(name) = self.known.search(&emb, 0.45) { return Some(name) }
@@ -250,8 +257,8 @@ impl Engine {
                 name
             })
         });
-        let name = found.or_else(|| self.last_remote.clone()).unwrap_or_else(|| "Speaker 1".to_string());
-        self.last_remote = Some(name.clone());
+        let name = found.or_else(|| self.last[side].clone()).unwrap_or(nobody);
+        self.last[side] = Some(name.clone());
         name
     }
 }
@@ -353,7 +360,7 @@ fn run() -> Result<(), String> {
         }
     }
     let mut engine = Engine { service, asr, whisper, norwegian, lang_id, languages, last_lang: [String::new(), String::new()],
-        split_speakers: !std::env::args().any(|a| a == "--one-remote-speaker"), voices, known, speakers: 0, last_remote: None, heard: VecDeque::new(),
+        split_speakers: !std::env::args().any(|a| a == "--one-remote-speaker"), in_room: std::env::args().any(|a| a == "--in-room"), voices, known, speakers: 0, last: [None, None], heard: VecDeque::new(),
         offset: arg("--at").and_then(|s| s.parse().ok()).unwrap_or(0.0), started, live: live || paced };
     let mut mic = Lane::new(models)?;
     let mut system = Lane::new(models)?;
@@ -390,7 +397,7 @@ fn run() -> Result<(), String> {
             lane.tries = 0;
             emit(&EngineEvent::Talking { chan, on: now, at, speaker: String::new() });
         }
-        if now && chan == Channel::System && lane.said.is_empty() {
+        if now && (chan == Channel::System || engine.in_room) && lane.said.is_empty() {
             lane.speech.extend_from_slice(&samples);
             // Try at 1.5 s of speech, then at 2.5 and 3.5 s; after that it is a new voice.
             let tries = lane.tries as usize;

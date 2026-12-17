@@ -7,6 +7,7 @@ struct Transcriber: Codable {
     var microphone = ""
     var system_audio = ""
     var tell_speakers_apart = true
+    var in_room = false
     var echo_cancelling = true
     var noise_removal = false
     var calendar = ""
@@ -117,6 +118,7 @@ struct SettingsView: View {
                         Text("Listens to what the computer plays. Off: only your microphone.")
                     }
                     Toggle(isOn: $t.tell_speakers_apart) { Text("Tell the other speakers apart"); Text("By voice. Turn off for one-to-one calls.") }
+                    Toggle(isOn: $t.in_room) { Text("Everyone is in the room"); Text("Tells apart the voices around this computer, not only those on the call. Name your own voice once.") }
                     Toggle(isOn: $t.echo_cancelling) { Text("Cancel echo"); Text("On loudspeakers, keeps the others' voices out of your own lines. Does nothing with headphones.") }
                     Toggle(isOn: $t.noise_removal) { Text("Remove background noise"); Text("Rarely needed: the speech model copes with noise by itself.") }
                     Picker("Speech is turned into text by", selection: $t.service) {
@@ -168,6 +170,7 @@ struct SettingsView: View {
         .onChange(of: t.microphone) { _, _ in save() }
         .onChange(of: t.system_audio) { _, _ in save() }
         .onChange(of: t.tell_speakers_apart) { _, _ in save() }
+        .onChange(of: t.in_room) { _, _ in save() }
         .onChange(of: t.echo_cancelling) { _, _ in save() }
         .onChange(of: t.noise_removal) { _, _ in save() }
         .onChange(of: t.offer_on_call) { _, _ in save() }
