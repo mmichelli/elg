@@ -9,7 +9,7 @@ two never drift apart.  Edit here, not in site/*.html.
 import os
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site")
-V = "5"  # bump when style.css or demo.js changes, so browsers fetch them again
+V = "6"  # bump when style.css or demo.js changes, so browsers fetch them again
 REL = "https://github.com/mmichelli/elg/releases/latest/download/"
 
 SLUG = {
@@ -86,7 +86,8 @@ def shell(lang, page, title, desc, body):
 def replay(lang):
     t = (lambda en, no: en if lang == "en" else no)
     src = "/demo/demo.json" if lang == "en" else "/demo/demo-no.json"
-    return f"""<section class="demo" data-src="{src}" aria-label="{t('A meeting, replayed', 'Et møte, spilt av')}">
+    return f"""<section class="demo window" data-src="{src}" aria-label="{t('A meeting, replayed', 'Et møte, spilt av')}">
+  <p class="chrome"><span class="dots"><i></i><i></i><i></i></span><span class="rec"><span class="dot"></span>{t('Listening', 'Lytter')}</span></p>
   <div class="sheet notes">
     <p class="sheet-title" id="demo-title"></p>
     <ul class="agenda" id="agenda"></ul>
@@ -189,25 +190,26 @@ def home(lang):
     body = f"""<section class="hero">
   <div class="hero-text">
     <h1>{t("Your agenda ticks itself off while you&nbsp;talk.", "Agendaen krysser seg av mens dere&nbsp;snakker.")}</h1>
-    <p class="lede">{t("Write down what you need to get through. Elg listens along, and when something gets decided you see it ticked off, with who said it and when.", "Skriv ned det dere skal gjennom. Elg lytter med, og når noe blir bestemt, ser du det krysset av, med hvem som sa det og når.")}</p>
-    <p class="get"><a class="button" id="get" href="{url(lang, 'download')}">{t("Download Elg", "Last ned Elg")}</a><span class="fine">{t("Free. Runs on your own computer.", "Gratis. Kjører på din egen maskin.")}</span></p>
+    <div class="hero-side">
+      <p class="lede">{t("Write down what you need to get through. Elg listens along, and when something gets decided you see it ticked off, with who said it and when.", "Skriv ned det dere skal gjennom. Elg lytter med, og når noe blir bestemt, ser du det krysset av, med hvem som sa det og når.")}</p>
+      <p class="get"><a class="button" id="get" href="{url(lang, 'download')}">{t("Download Elg", "Last ned Elg")}</a><span class="fine">{t("Free. Runs on your own computer.", "Gratis. Kjører på din egen maskin.")}</span></p>
+    </div>
   </div>
-  <div class="hero-art">
-    <img class="moose" src="/img/elg-hero.webp" alt="{t('Elg the moose, in headphones, on a video call with an agenda on a clipboard', 'Elgen med hodetelefoner i en videosamtale, med agendaen på et skriveark')}" width="634" height="612">
-    {mini(lang)}
+  <div class="stage">
+    <img class="moose" src="/img/elg-hero.webp" alt="{t('Elg the moose, in headphones, on a video call with an agenda on a clipboard', 'Elgen med hodetelefoner i en videosamtale, med agendaen på et skriveark')}" width="616" height="588">
+    {replay(lang)}
   </div>
 </section>
 
-<section class="entry wide">
+<section class="entry first">
   <div class="entry-text">
     <h2>{t("I've got five things to get through in half an hour.", "Vi har fem ting å rekke på en halvtime.")}</h2>
-    <div><p>{t("Put the agenda in, then just talk. Elg ticks off what gets settled, so nothing gets squeezed into the last two minutes.", "Skriv inn agendaen og bare snakk. Elg krysser av det som blir avgjort, så ingenting blir klemt inn de siste to minuttene.")}</p>
-    {more(lang, 'agenda', t('How the ticking works', 'Slik fungerer avkryssingen'))}</div>
+    <p>{t("Put the agenda in, then just talk. Elg ticks off what gets settled, so nothing gets squeezed into the last two minutes.", "Skriv inn agendaen og bare snakk. Elg krysser av det som blir avgjort, så ingenting blir klemt inn de siste to minuttene.")}</p>
+    {more(lang, 'agenda', t('How the ticking works', 'Slik fungerer avkryssingen'))}
   </div>
-  {replay(lang)}
 </section>
 
-<section class="entry">
+<section class="entry navy">
   <div class="entry-text">
     <h2>{t("Half the meeting is in Norwegian.", "Halve møtet er på engelsk.")}</h2>
     <p>{t('So is the transcript. Each line is written in the language it was said in, and a quick "ok" won\'t confuse it.', 'Det blir transkripsjonen også. Hver linje skrives på språket den ble sagt på, og et kjapt «ok» bringer den ikke ut av kurs.')}</p>
@@ -225,7 +227,7 @@ def home(lang):
   {vault_panel(lang)}
 </section>
 
-<section class="entry">
+<section class="entry antler">
   <div class="entry-text">
     <h2>{t("My company won't let a note&#8209;taker bot into our calls.", "Jobben slipper ikke inn notatroboter i møtene.")}</h2>
     <p>{t("Elg doesn't join the call. Everything happens on your laptop, and the audio isn't kept.", "Elg blir ikke med i samtalen. Alt skjer på din egen maskin, og lyden lagres ikke.")}</p>
@@ -259,7 +261,7 @@ def agenda(lang):
     body = page_head(t("The agenda that keeps up with you", "Agendaen som henger med"),
                      t("Write the agenda as a checklist. Talk as you normally would. Each item ticks when the meeting settles it.",
                        "Skriv agendaen som en sjekkliste. Snakk som dere pleier. Hvert punkt krysses av når møtet avgjør det.")) + f"""
-<section class="wide-demo">{replay(lang)}</section>
+<section class="wide-demo stage">{replay(lang)}</section>
 <section class="steps">
   <h2>{t("How it goes", "Slik går det for seg")}</h2>
   <ol>
@@ -289,7 +291,7 @@ def languages(lang):
     body = page_head(t("Norwegian, English, or both at once", "Norsk, engelsk eller begge deler"),
                      t("Each line is written in the language it was said in, even when people switch mid-meeting.",
                        "Hver linje skrives på språket den ble sagt på, også når folk bytter midt i møtet.")) + f"""
-<section class="entry">
+<section class="entry navy">
   <div class="entry-text">
     <h2>{t("Switching is fine", "Det går fint å bytte")}</h2>
     <p>{t("You tell Elg which languages your meetings use. It checks each stretch of speech and only picks from those, so a mixed meeting doesn't come out in the wrong language.", "Du forteller Elg hvilke språk møtene dine bruker. Den sjekker hver bit tale og velger bare blant dem, så et blandet møte ikke havner på feil språk.")}</p>
@@ -353,7 +355,7 @@ def private(lang):
     body = page_head(t("No bot in the call. Nothing in the cloud.", "Ingen robot i møtet. Ingenting i skyen."),
                      t("Elg listens on your own laptop, writes everything there, and doesn't keep the audio.",
                        "Elg lytter på din egen maskin, skriver alt der, og lagrer ikke lyden.")) + f"""
-<section class="entry">
+<section class="entry antler">
   <div class="entry-text">
     <h2>{t("Nobody else sees it", "Ingen andre ser det")}</h2>
     <p>{t("It hears your microphone and what your computer plays, the same as you do. No one gets an invite from a bot, and there's no account to sign up for.", "Den hører mikrofonen din og det maskinen spiller av, akkurat som du. Ingen får invitasjon fra en robot, og det finnes ingen konto å registrere seg for.")}</p>

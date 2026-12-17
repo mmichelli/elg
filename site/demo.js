@@ -99,3 +99,24 @@ document.querySelectorAll(".lang").forEach(lang => {
   get.textContent = NO ? { mac: "Last ned for Mac", windows: "Last ned for Windows", linux: "Last ned for Linux" }[os]
                        : { mac: "Download for Mac", windows: "Download for Windows", linux: "Download for Linux" }[os];
 })();
+
+// The page is an agenda too: each section heading ticks as you read past it,
+// with the time since the page opened.
+(function () {
+  const heads = document.querySelectorAll(".entry h2, .more h2, .steps h2, .download h2");
+  if (!heads.length) return;
+  const opened = performance.now();
+  const you = NO ? "deg" : "you";
+  const svg = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 5"/></svg>';
+  heads.forEach(h => {
+    h.classList.add("item");
+    h.innerHTML = `<span class="box">${svg}</span><span>${h.innerHTML}</span><span class="when"></span>`;
+  });
+  const seen = new IntersectionObserver(entries => entries.forEach(e => {
+    if (!e.isIntersecting) return;
+    seen.unobserve(e.target);
+    e.target.classList.add("done");
+    e.target.querySelector(".when").textContent = `✓ ${clock((performance.now() - opened) / 1000)}, ${you}`;
+  }), { rootMargin: "0px 0px -45% 0px" });
+  heads.forEach(h => seen.observe(h));
+})();
