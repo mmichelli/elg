@@ -37,7 +37,7 @@
     --tick: #8FB1EA; --tick-wash: #22314D;
     --antler: #2A2219; --antler-ink: #F1E3CB; --brown: #D9A27A;
     --line: #2B3446;
-    --bg-snow: var(--bg-night); --sky-snow: var(--sky-night);
+    --bg-snow: url(img/bg-snow-night.webp); --sky-snow: #141B2B;
     --bg-birch: url(img/bg-birch-dusk.webp); --sky-birch: #271D15; --birch-room: clamp(12rem, 24vw, 20rem);
   }
 }

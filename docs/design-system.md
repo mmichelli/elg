@@ -28,7 +28,7 @@ Four landscapes drawn in the mascot's flat style, one per mood:
 
 | Background | Sky colour | Band |
 |---|---|---|
-| `bg-snow` (dark mode: `bg-night`) | `#F5F5F0` | the hero |
+| `bg-snow` (dark mode: `bg-snow-night`) | `#F5F5F0` / `#141B2B` | the hero |
 | `bg-night` | `#1A3256` | navy bands (two languages) |
 | `bg-birch` (dark mode: `bg-birch-dusk`) | `#EBD4AC` / `#271D15` | warm bands (privacy) |
 | `bg-fjord` | `#163460` | the closing call to action |
@@ -37,7 +37,7 @@ The rule every background follows, so it works at any size:
 
 - **Scenery only along the bottom edge.** The top four fifths are plain sky,
   so text sits on a flat colour.
-- **The band's colour is the image's own sky colour** (`--sky-*`), so the
+- **The band's colour is the image's own sky colour** (`--sky-*`), and the top of every image is faded into exactly that colour, so the
   image meets the band without a seam however tall the band grows.
 - **Anchored at the bottom, never narrower than `56rem`** (`--scenery`), so
   the trees still read on a phone; the band leaves room at its bottom
