@@ -81,7 +81,7 @@ its sha256.
 - `crates/checker/train/data`: the 15,500 labelled turns it was trained on
   (English, Norwegian, mixed; `SOURCES.md` says where they come from),
   including contrast groups where a decision and its deferral, hedge or progress report differ by a few words, and
-  `context-*.jsonl`, where a turn settles an item only with the turn before).
+  `context-*.jsonl`, where a turn settles an item only with the turn before.
 - `crates/checker/eval`: turns it was never trained on. `unseen.jsonl` is
   from kinds of meetings absent from training (clinics, research, building
   sites, families, newsrooms, law firms); `context.jsonl` is turns that need
