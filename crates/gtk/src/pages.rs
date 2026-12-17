@@ -120,7 +120,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     home_page.append(&gtk::ScrolledWindow::builder().child(&home_list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     let start = with_key(pill("New meeting", ""), "Ctrl N"); start.set_action_name(Some("win.new")); start.remove_css_class("flat"); start.add_css_class("suggested-action");
     let vault_btn = pill("Vault folder…", "Choose your Obsidian vault"); vault_btn.set_action_name(Some("win.vault"));
-    let models_btn = pill("Get the models", "Download the models that write the transcript and the notes (about 2.5 GB, once). Without them a meeting is your typed notes only.");
+    let models_btn = pill("Get the models", "Download the models that write the transcript, tick the agenda and write the notes (about 3 GB, once). Without them a meeting is your typed notes only.");
     models_btn.set_action_name(Some("win.models"));
     let settings_btn = with_key(pill("Settings", "Vault, languages, microphone, remembered voices"), "Ctrl ,"); settings_btn.set_action_name(Some("win.settings"));
     let home = floating(&column(&home_page, 720), &[&vault_btn, &settings_btn, &models_btn, &start]);
@@ -423,10 +423,12 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     if unanswered.len() > 3 { ui.home_open.append(&gtk::Label::builder().label(format!("and {} more", unanswered.len() - 3)).xalign(0.0).css_classes(["caption", "dim-label"]).build()) }
     ui.offer_start.set_visible(can_start);
     ui.offer_no.set_visible(caller.is_some());
-    // Offer the speech models when the app has its engine but not the models.
+    // Offer the models when the app has its engine but not the models, or not this release's checklist model.
     let downloading = ui.models_job.borrow().is_some();
-    let models = glib::user_data_dir().join("elg").join("models");
-    let missing = (ui.config.borrow().engine.is_none() || elg_core::writer::By::load(&glib::user_data_dir().join("elg")).local() && elg_core::writer::missing(&models, &elg_core::Transcriber::load(&glib::user_data_dir().join("elg")).languages)) && elg_core::engine::fetch_models(&models).is_some();
+    let data = glib::user_data_dir().join("elg");
+    let models = data.join("models");
+    let no_writer = || elg_core::writer::By::load(&data).local() && elg_core::writer::missing(&models, &elg_core::Transcriber::load(&data).languages);
+    let missing = (ui.config.borrow().engine.is_none() || elg_core::checker::missing(&models) || no_writer()) && elg_core::engine::fetch_models(&models).is_some();
     ui.models_btn.set_visible(missing || downloading);
     ui.vault_btn.set_visible(ui.store.borrow().is_none());
     ui.models_btn.set_sensitive(!downloading);

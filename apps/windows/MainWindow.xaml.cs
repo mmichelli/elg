@@ -627,7 +627,7 @@ public sealed partial class MainWindow : Window
         else if (view == "home" && (core.State["missing_models"]?.GetValue<bool>() == true || core.Text("models") == "downloading"))
         {
             var busy = core.Text("models") == "downloading";
-            var get = Plain(busy ? "Downloading the models…" : "Get the models", "Download the models that write the transcript and the notes (about 2.5 GB, once). Without them a meeting is your typed notes only.", () => core.Send("get_models"));
+            var get = Plain(busy ? "Downloading the models…" : "Get the models", "Download the models that write the transcript, tick the agenda and write the notes (about 3 GB, once). Without them a meeting is your typed notes only.", () => core.Send("get_models"));
             get.IsEnabled = !busy;
             footer.Content = FloatBar(Plain("Settings", "Vault, languages, microphone, remembered voices", () => Settings(), key: "Ctrl ,"), get, Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "", () => NewMeeting(), accent: true, key: "Ctrl N"));
         }

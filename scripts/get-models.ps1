@@ -25,9 +25,9 @@ function Fetch($Release, $Folder, $File, $Sha) {
 }
 # The checklist judge: it ticks agenda items as the meeting settles them.  It
 # runs here whoever transcribes.
-Fetch "checker-1" "checker" "judge-tokenizer.json" "084ad8ee5b669fffbb68687976f431035903b78c49e31f66fdce58282e157610"
-Fetch "checker-1" "checker" "judge.onnx.data" "d85d2fa091213899caaf5d9183034c74cf087f97b43f0b94673533d3c9e2b94e"
-Fetch "checker-1" "checker" "judge.onnx" "587d1f83e2bb6edf44cb2c41c1ea43e8c5859616dca1eca9cfc28c017b98607c"
+Fetch "checker-2" "checker-2" "judge-tokenizer.json" "084ad8ee5b669fffbb68687976f431035903b78c49e31f66fdce58282e157610"
+Fetch "checker-2" "checker-2" "judge.onnx.data" "9c11ea97eebdf177c1e9eb9698adfa59e15f01ba7d8a1c40ed745f9597b48b99"
+Fetch "checker-2" "checker-2" "judge.onnx" "422aa8351fe025c827963d91ee69b797403aef1e61479cdc3f74e4763bab7751"
 # Telling languages apart, so each turn goes to the model for its language.
 Fetch "languages-1" "lang-id" "lang-id-labels.txt" "ce47fc9a94ffb272516546e879f9c132cc95863a1d26864fbed05ef95980773a"
 Fetch "languages-1" "lang-id" "lang-id.onnx" "bb1cc555e03058bdfee5a5273c3719fd567ca5517a397db8977716abb53cc18c"

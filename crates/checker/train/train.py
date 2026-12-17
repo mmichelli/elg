@@ -8,7 +8,9 @@
 BASE is a multilingual NLI cross-encoder on Hugging Face (its NLI training is
 a good start for "does the turn settle the item"). DATA_DIR holds the
 training files (*.jsonl), one example per line:
-{"turn", "item", "settled", "kind", "lang"}. The kind of each turn is
+{"before", "turn", "item", "settled", "kind", "lang"}, where "before" (may
+be missing) is what was said just before the turn: "I'll do it" settles an
+item only after "who writes the email?". The kind of each turn is
 learnt by the same model, as pairs with KINDS' phrases. OUT_DIR gets
 judge.onnx with its weights in judge.onnx.data (the vocabulary table in 8
 bits), and judge-tokenizer.json, ready for elg-checker.
@@ -23,8 +25,14 @@ from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KINDS = {"decision": "a decision was made", "action": "someone took on a task", "question": "an open question was asked"}
-THRESHOLD = 0.8   # the checker ticks above this: a wrong tick costs more than a missed one
+THRESHOLD = 0.9   # the checker ticks above this: a wrong tick costs more than a missed one
 random.seed(7); torch.manual_seed(7)
+
+def premise(before, turn):
+    """What the judge reads; elg-checker's premise() builds the same text."""
+    before = (before or "").strip()
+    if not before: return turn
+    return f"Before: {before[-300:]}\nNow: {turn}"
 
 def load(paths):
     return [json.loads(l) for p in paths for l in open(p, encoding="utf-8") if l.strip()]
@@ -36,15 +44,16 @@ def pairs(examples):
     out = []
     items = sorted({e["item"] for e in examples})
     for e in examples:
-        out.append((e["turn"], e["item"], int(bool(e["settled"]))))
+        text = premise(e.get("before"), e["turn"])
+        out.append((text, e["item"], int(bool(e["settled"]))))
         # A conclusion about one thing settles nothing else: each settled turn
         # is also shown with an item from elsewhere in the data.
-        if e["settled"]: out.append((e["turn"], random.choice([i for i in items if i != e["item"]]), 0))
+        if e["settled"]: out.append((text, random.choice([i for i in items if i != e["item"]]), 0))
         if os.environ.get("KINDS", "1") == "0": continue
         k = e.get("kind")
-        if k in KINDS: out.append((e["turn"], KINDS[k], 1))
+        if k in KINDS: out.append((text, KINDS[k], 1))
         other = random.choice([x for x in KINDS if x != k])
-        out.append((e["turn"], KINDS[other], 0))
+        out.append((text, KINDS[other], 0))
     return out
 
 def main(base, data, out):
@@ -53,7 +62,9 @@ def main(base, data, out):
     random.shuffle(examples)
     print(f"training on {len(examples)} turns from {len(train_files)} files")
     tok = AutoTokenizer.from_pretrained(base)
-    model = AutoModelForSequenceClassification.from_pretrained(base, num_labels=2, ignore_mismatched_sizes=True)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model = AutoModelForSequenceClassification.from_pretrained(base, num_labels=2, ignore_mismatched_sizes=True).float().to(device)
+    print("training on the", "graphics card" if device == "cuda" else "processor", flush=True)
     data_pairs = pairs(examples)
     opt = torch.optim.AdamW(model.parameters(), lr=float(os.environ.get("LR", 3e-5)), weight_decay=0.01)
     epochs, batch = int(os.environ.get("EPOCHS", 3)), 16
@@ -64,12 +75,12 @@ def main(base, data, out):
         random.shuffle(data_pairs); total = 0.0
         for i in range(0, len(data_pairs), batch):
             b = data_pairs[i:i + batch]
-            enc = tok([x[0] for x in b], [x[1] for x in b], truncation=True, max_length=128, padding=True, return_tensors="pt")
+            enc = tok([x[0] for x in b], [x[1] for x in b], truncation=True, max_length=192, padding=True, return_tensors="pt").to(device)
             logits = model(**enc).logits
-            loss = torch.nn.functional.cross_entropy(logits, torch.tensor([x[2] for x in b]))
+            loss = torch.nn.functional.cross_entropy(logits, torch.tensor([x[2] for x in b], device=device))
             loss.backward(); opt.step(); sched.step(); opt.zero_grad(); total += loss.item()
         print(f"epoch {ep + 1}: loss {total / (len(data_pairs) / batch):.3f}", flush=True)
-    model.eval()
+    model.cpu().eval()
     os.makedirs(out, exist_ok=True)
     model.save_pretrained(os.path.join(out, "hf")); tok.save_pretrained(os.path.join(out, "hf"))
     export(model, tok, out)
@@ -111,13 +122,13 @@ def report(out, data):
         lg = s.run(None, {"input_ids": ids, "attention_mask": mask})[0]
         e = np.exp(lg - lg.max(1, keepdims=True)); return (e / e.sum(1, keepdims=True))[:, 1]
     for path in sorted(glob.glob(os.path.join(HERE, "..", "eval", "*.jsonl"))):
-        cs = load([path]); p = prob([(c["turn"], c["item"]) for c in cs])
+        cs = load([path]); p = prob([(premise(c.get("before"), c["turn"]), c["item"]) for c in cs])
         pos = [c["settled"] for c in cs]
         tp = sum(1 for c, v in zip(pos, p) if c and v > THRESHOLD); fp = sum(1 for c, v in zip(pos, p) if not c and v > THRESHOLD)
         kinds = [c for c in cs if c.get("kind")]
         right = 0
         for c in kinds:
-            ks = prob([(c["turn"], ph) for ph in KINDS.values()])
+            ks = prob([(premise(c.get("before"), c["turn"]), ph) for ph in KINDS.values()])
             guess = list(KINDS)[int(ks.argmax())] if ks.max() > 0.5 else "other"
             right += guess == c["kind"]
         print(f"{os.path.basename(path):24} ticked {tp}/{sum(pos)} settled, {fp} wrong of {len(cs) - sum(pos)}"
@@ -125,7 +136,8 @@ def report(out, data):
         for th in (0.5, 0.7, 0.9, 0.95, 0.98):
             print(f"    above {th}: ticked {sum(1 for c, v in zip(pos, p) if c and v > th)}/{sum(pos)}, wrong {sum(1 for c, v in zip(pos, p) if not c and v > th)}")
         for c, v in zip(cs, p):
-            if (v > THRESHOLD) and not c["settled"]: print(f"    WRONG {v:.2f} {c['item']} | {c['turn']}")
+            if (v > THRESHOLD) and not c["settled"]: print(f"    WRONG {v:.2f} {c['item']} | {c.get('before', '')} || {c['turn']}")
+            if (v <= THRESHOLD) and c["settled"]: print(f"    missed {v:.2f} {c['item']} | {c.get('before', '')} || {c['turn']}")
 
 if __name__ == "__main__":
     if len(sys.argv) != 4: sys.exit(__doc__)

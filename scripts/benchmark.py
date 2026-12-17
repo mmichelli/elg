@@ -88,7 +88,7 @@ def engine_run(engine, models, wav, seconds):
 
 def checker_run(checker, models, segments):
     agenda = ["budget", "the remote control design", "who does the user interface", "next meeting", "project timeline"]
-    p = subprocess.Popen([checker, "--models", os.path.join(models, "checker")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    p = subprocess.Popen([checker, "--models", os.path.join(models, "checker-2")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     watch, times = Watch(p.pid), []
     for i, turn in enumerate(segments):
         t = time.time()

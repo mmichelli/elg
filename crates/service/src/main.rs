@@ -106,7 +106,10 @@ impl App {
         if s.meeting.phase == Phase::Idle { return false }
         let (turn, lang) = match &ev { EngineEvent::Segment { text, lang, .. } => (Some(text.clone()), lang.clone()), _ => (None, String::new()) };
         let _ = s.engine_event(ev);
-        if let (Some(turn), Some(c)) = (turn, self.checker.as_mut()) { c.ask(s.meeting.segments.len() - 1, &turn, &lang, s.open_items()) }
+        if let (Some(turn), Some(c)) = (turn, self.checker.as_mut()) {
+            let seg = s.meeting.segments.len() - 1;
+            c.ask(seg, &s.said_before(seg), &turn, &lang, s.open_items());
+        }
         true
     }
 
@@ -133,9 +136,10 @@ impl App {
             "has_engine": !self.engine_cmd.is_empty(),
             "models": if self.models == "downloading" { "downloading" } else if !self.engine_cmd.is_empty() { "ready" } else { self.models },
             "can_get_models": elg_core::engine::fetch_models(&self.data_dir.join("models")).is_some(),
-            // True when a download would bring something: speech models, or the one that writes the notes.
+            // True when a download would bring something: speech models, the checklist's, or the one that writes the notes.
             "missing_models": elg_core::engine::fetch_models(&self.data_dir.join("models")).is_some() && self.models != "downloading"
-                && (self.engine_cmd.is_empty() || (elg_core::writer::By::load(&self.data_dir).local() && elg_core::writer::missing(&self.data_dir.join("models"), &settings.languages))),
+                && (self.engine_cmd.is_empty() || elg_core::checker::missing(&self.data_dir.join("models"))
+                    || (elg_core::writer::By::load(&self.data_dir).local() && elg_core::writer::missing(&self.data_dir.join("models"), &settings.languages))),
             "last_remote": s.last_remote().map(|(index, speaker, unnamed)| json!({"index": index, "speaker": speaker, "unnamed": unnamed, "text": s.meeting.segments[index].text})),
             "known_voices": s.known_voices(),
             "people": s.meeting.people,

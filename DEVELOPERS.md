@@ -60,37 +60,41 @@ Every push builds all three apps in GitHub Actions and uploads them as artifacts
 
 ## The checklist checker
 
-`elg-checker`, beside the app, is told each finished turn and the open
-checklist items, one JSON line each way, and answers which items the turn
+`elg-checker`, beside the app, is told each finished turn, the turn said
+just before it, and the open checklist items, one JSON line each way, and answers which items the turn
 settled (see `crates/core/src/checker.rs`). It only judges: the core decides
 what may be ticked. Any program that speaks the protocol works, which is how
 the spec runs use `elg-checker-demo`:
 
-    {"id": 7, "turn": "Pricing stays as it is.", "lang": "en", "items": ["pricing"]}
+    {"id": 7, "before": "So what do we do about pricing?", "turn": "It stays as it is.", "lang": "en", "items": ["pricing"]}
     {"id": 7, "settled": [0], "kind": "decision"}
 
 The real one (`crates/checker`) is a cross-encoder: mDeBERTa-v3 (multilingual
 NLI, MIT) fine-tuned to answer "does this turn settle this item?" and "is
-this turn a decision / someone taking on a task / a question?". It ticks
-above 0.8. The app starts it only when `models/checker/judge.onnx` is there;
-`scripts/get-models.sh` fetches it from the `checker-1` release and checks
+this turn a decision / someone taking on a task / a question?". It reads
+the turn as "Before: (the last 300 characters of the turn before)\nNow:
+(the turn)", so "I'll take it" can settle the item the line before raised.
+It ticks above 0.9. The app starts it only when `models/checker-2/judge.onnx` is there (one folder per release of the model, so a model trained for another question is never used);
+`scripts/get-models.sh` fetches it from the `checker-2` release and checks
 its sha256.
 
-- `crates/checker/train/data`: the 2,600 labelled turns it was trained on
-  (English, Norwegian, mixed; including contrast groups where a decision and
-  its deferral, hedge or progress report differ by a few words).
+- `crates/checker/train/data`: the 15,500 labelled turns it was trained on
+  (English, Norwegian, mixed; `SOURCES.md` says where they come from),
+  including contrast groups where a decision and its deferral, hedge or progress report differ by a few words, and
+  `context-*.jsonl`, where a turn settles an item only with the turn before).
 - `crates/checker/eval`: turns it was never trained on. `unseen.jsonl` is
   from kinds of meetings absent from training (clinics, research, building
-  sites, families, newsrooms, law firms).
+  sites, families, newsrooms, law firms); `context.jsonl` is turns that need
+  the turn before, from meetings unlike the training ones.
 - `crates/checker/train/train.py`: trains, exports to ONNX and reports every
   eval set. Only the vocabulary table is quantised: quantising the layers
   too costs a third of the ticks.
 
-With the model downloaded, the tests run every eval turn through the shipped
-program and fail on a single wrong tick, or if fewer than 90% of settled
-turns tick:
+With the model downloaded, the tests run four of the eval sets (`cases`,
+`held-out`, `unseen`, `context`) through the shipped program and fail on any wrong tick but two known ones, named in the test, or
+if fewer than 90% of settled turns tick:
 
-    ELG_ONNX_RUNTIME=target/release/libonnxruntime.so ELG_CHECKER_MODELS=~/.local/share/elg/models/checker cargo test --release -p elg-checker
+    ELG_ONNX_RUNTIME=target/release/libonnxruntime.so ELG_CHECKER_MODELS=~/.local/share/elg/models/checker-2 cargo test --release -p elg-checker
 
 (The judge runs on the ONNX Runtime the speech engine ships, found beside
 the program when installed; `ELG_ONNX_RUNTIME` names it in development.)
@@ -98,7 +102,7 @@ the program when installed; `ELG_ONNX_RUNTIME` names it in development.)
 and a whole meeting runs through the service with the checker installed as
 an app installs it, then checked against the spec:
 
-    spec/drive_service.py target/release/elg-service target/release/elg-engine-demo installed=~/.local/share/elg/models/checker run.jsonl
+    spec/drive_service.py target/release/elg-service target/release/elg-engine-demo installed=~/.local/share/elg/models/checker-2 run.jsonl
 
 ## Checking real runs against the spec
 
@@ -134,3 +138,17 @@ once every piece is answered.
     cargo test --workspace --exclude elg-engine
     spec/check.sh /path/to/tla2tools.jar && spec/mutants.py /path/to/tla2tools.jar
     spec/trace.py /path/to/tla2tools.jar --selftest
+
+## The website
+
+`site/` is the page at https://elg.michelli.no/, plain HTML, CSS
+and a little JavaScript, published by `.github/workflows/site.yml` whenever
+it changes on main. Preview it with `python3 -m http.server -d site`.
+
+The meeting it replays is `site/demo/meeting.json`. Its ticks are not
+written by hand: `site/demo/make.py` sends every turn through the real
+checker, as the app does, and writes `site/demo/demo.json`:
+
+    site/demo/make.py target/release/elg-checker ~/.local/share/elg/models/checker-2
+
+Run it again whenever the model changes.

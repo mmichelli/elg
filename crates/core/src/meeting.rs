@@ -378,6 +378,11 @@ impl Store {
     /// How many ticks the checker has made so far; an app passes back what it has shown.
     pub fn ticks_made(&self) -> u64 { self.made }
 
+    /// What was said just before line `seg` of the transcript ("" for the first).
+    pub fn said_before(&self, seg: usize) -> String {
+        seg.checked_sub(1).and_then(|i| self.meeting.segments.get(i)).map(|s| s.text.clone()).unwrap_or_default()
+    }
+
     /// The open checklist items the checker may still tick, each once.
     pub fn open_items(&self) -> Vec<String> {
         let mut v: Vec<String> = vec![];

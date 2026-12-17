@@ -712,7 +712,8 @@ fn main() -> glib::ExitCode {
                         let _ = s.engine_event(ev);
                         // Each finished turn goes to the checker with the open checklist items.
                         if let (Some((text, lang)), Some(c)) = (turn, u.checker.borrow_mut().as_mut()) {
-                            c.ask(s.meeting.segments.len() - 1, &text, &lang, s.open_items());
+                            let seg = s.meeting.segments.len() - 1;
+                            c.ask(seg, &s.said_before(seg), &text, &lang, s.open_items());
                         }
                     }
                     if show { pages::fill_people(&u); pages::fill_transcript(&u) }

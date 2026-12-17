@@ -7,7 +7,7 @@ core does, and check the record against the spec.
 SERVICE is elg-service, DEMO_ENGINE elg-engine-demo and
 DEMO_CHECKER elg-checker-demo (all built by cargo).  DEMO_CHECKER may be
 installed=MODELS_DIR instead: the real elg-checker beside SERVICE, with the
-judge downloaded to MODELS_DIR (scripts/get-models.sh puts it in checker/).  The scenario types an
+judge downloaded to MODELS_DIR (scripts/get-models.sh puts it in checker-2/).  The scenario types an
 agenda, lets the checker tick it, unticks an item by hand, holds the cursor on
 a line while its tick arrives, stops while somebody is in the middle of a
 sentence and asks to save at once.  It fails if the app misbehaves in a way
@@ -25,7 +25,7 @@ env = dict(os.environ, ELG_TRACE=os.path.abspath(trace), ELG_CHECKER=checker)
 # it: elg-checker beside the service, its model in the data folder.
 if checker.startswith("installed="):
     os.makedirs(os.path.join(data, "models"))
-    os.symlink(os.path.abspath(checker.split("=", 1)[1]), os.path.join(data, "models", "checker"))
+    os.symlink(os.path.abspath(checker.split("=", 1)[1]), os.path.join(data, "models", "checker-2"))
     env.pop("ELG_CHECKER")
 if os.path.exists(trace): os.remove(trace)
 p = subprocess.Popen([service], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8", env=env)

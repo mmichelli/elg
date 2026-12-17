@@ -48,8 +48,10 @@
    "at": 41,
    "who": "Anna",
    "said": "I can do it. I'll have a draft for you both by Thursday.",
-   "ticks": [],
-   "kind": "other"
+   "ticks": [
+    1
+   ],
+   "kind": "action"
   },
   {
    "at": 49,
@@ -63,7 +65,7 @@
    "who": "Tomas",
    "said": "I'd lean towards thirty, but I want to see the conversion numbers first.",
    "ticks": [],
-   "kind": "question"
+   "kind": "other"
   },
   {
    "at": 65,
@@ -77,7 +79,7 @@
    "who": "Lena",
    "said": "Fine. Last thing, when do we meet again to review all of this?",
    "ticks": [],
-   "kind": "decision"
+   "kind": "question"
   },
   {
    "at": 79,
@@ -91,7 +93,7 @@
    "who": "Lena",
    "said": "Tuesday the 20th at ten it is. I'll send the invite.",
    "ticks": [],
-   "kind": "question"
+   "kind": "decision"
   }
  ]
 }
