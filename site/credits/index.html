@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elg: credits</title>
+<meta name="description" content="The models, libraries and data Elg is built on, and their licences.">
+<meta property="og:title" content="Elg: credits">
+<meta property="og:description" content="The models, libraries and data Elg is built on, and their licences.">
+<meta property="og:image" content="https://elg.michelli.no/img/elg-hero.jpg">
+<meta property="og:url" content="https://elg.michelli.no/credits/">
+<link rel="canonical" href="https://elg.michelli.no/credits/">
+<link rel="alternate" hreflang="en" href="https://elg.michelli.no/credits/">
+<link rel="alternate" hreflang="no" href="https://elg.michelli.no/no/takk/">
+<link rel="icon" href="/img/favicon.png">
+<link rel="preload" href="/fonts/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css?v=7">
+</head>
+<body>
+
+<header class="bar">
+  <a class="brand" href="/"><img src="/img/elg-icon.png" alt="" width="36" height="36"><span>Elg</span></a>
+  <nav>
+    <a href="/agenda/">Agenda</a><a href="/languages/">Languages</a><a href="/notes/">Notes</a><a href="/private/">Privacy</a>
+    <a class="nav-get" href="/download/">Download</a>
+    <a class="lang-switch" href="/no/takk/" hreflang="no" lang="no"><img class="flag" src="/img/flag-no.svg" alt="" width="22" height="16">Norsk</a>
+  </nav>
+</header>
+
+<main>
+<section class="page-head"><div><h1>Credits</h1><p class="lede">Elg stands on other people's work. Here's whose, and under which licence.</p></div><img class="pose head-pose" src="/img/elg-thanks.webp" alt="" loading="lazy"></section>
+<section class="more"><h2>Models</h2><div class="table-wrap"><table><thead><tr><th>Model</th><th>From</th><th>Used for</th><th>Licence</th></tr></thead><tbody><tr><td><a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3">Parakeet TDT 0.6B v3</a></td><td>NVIDIA</td><td>Speech to text, 25 languages</td><td>CC BY 4.0</td></tr><tr><td><a href="https://huggingface.co/NbAiLab/nb-whisper-small">NB-Whisper small</a></td><td>National Library of Norway</td><td>Norwegian speech to text</td><td>Apache 2.0</td></tr><tr><td><a href="https://huggingface.co/openai/whisper-tiny">Whisper tiny</a></td><td>OpenAI</td><td>Other languages</td><td>MIT</td></tr><tr><td><a href="https://huggingface.co/speechbrain/lang-id-voxlingua107-ecapa">VoxLingua107 ECAPA</a></td><td>SpeechBrain</td><td>Telling languages apart</td><td>Apache 2.0</td></tr><tr><td><a href="https://github.com/snakers4/silero-vad">Silero VAD</a></td><td>Silero</td><td>Finding speech</td><td>MIT</td></tr><tr><td><a href="https://github.com/wenet-e2e/wespeaker">CAM++ (VoxCeleb)</a></td><td>WeSpeaker</td><td>Telling voices apart</td><td>Apache 2.0</td></tr><tr><td><a href="https://huggingface.co/MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7">mDeBERTa-v3 base NLI</a></td><td>Moritz Laurer, Microsoft</td><td>The checklist judge, fine-tuned by us</td><td>MIT</td></tr><tr><td><a href="https://huggingface.co/LiquidAI/LFM2-2.6B-Transcript">LFM2 2.6B Transcript</a></td><td>Liquid AI</td><td>Writing English notes</td><td>LFM Open License 1.0</td></tr><tr><td><a href="https://huggingface.co/Qwen/Qwen3-4B">Qwen3 4B</a></td><td>Alibaba Qwen</td><td>Writing notes in other languages</td><td>Apache 2.0</td></tr></tbody></table></div></section>
+<section class="more"><h2>Libraries</h2><div class="table-wrap"><table><thead><tr><th>Library</th><th>Used for</th><th>Licence</th></tr></thead><tbody><tr><td><a href="https://github.com/k2-fsa/sherpa-onnx">sherpa-onnx</a></td><td>Runs the speech models</td><td>Apache 2.0</td></tr><tr><td><a href="https://onnxruntime.ai">ONNX Runtime</a></td><td>Runs the checklist judge and language detector</td><td>MIT</td></tr><tr><td><a href="https://github.com/ggml-org/llama.cpp">llama.cpp</a></td><td>Runs the notes model</td><td>MIT</td></tr><tr><td><a href="https://github.com/huggingface/tokenizers">tokenizers</a></td><td>Splits text for the judge</td><td>Apache 2.0</td></tr><tr><td><a href="https://github.com/dignifiedquire/sonora">sonora</a></td><td>Echo cancelling</td><td>BSD 3-Clause</td></tr><tr><td><a href="https://github.com/RustAudio/cpal">cpal</a></td><td>Audio in</td><td>Apache 2.0</td></tr><tr><td><a href="https://gtk.org">GTK 4</a>, <a href="https://gnome.pages.gitlab.gnome.org/libadwaita/">libadwaita</a></td><td>The Linux app</td><td>LGPL 2.1+</td></tr><tr><td><a href="https://github.com/microsoft/WindowsAppSDK">Windows App SDK</a></td><td>The Windows app</td><td>MIT</td></tr><tr><td><a href="https://github.com/pykeio/ort">ort</a>, serde, chrono, regex, ndarray</td><td>The Rust building blocks</td><td>MIT / Apache 2.0</td></tr></tbody></table></div></section>
+<section class="more"><h2>Data and type</h2><div class="table-wrap"><table><thead><tr><th>Source</th><th>Used for</th><th>Licence</th></tr></thead><tbody><tr><td><a href="https://groups.inf.ed.ac.uk/ami/corpus/">AMI Meeting Corpus</a></td><td>Real meetings, labelled for what was settled</td><td>CC BY 4.0</td></tr><tr><td><a href="https://github.com/Yale-LILY/QMSum">QMSum</a></td><td>Meeting questions and summaries</td><td>MIT</td></tr><tr><td><a href="https://rsms.me/inter/">Inter</a>, <a href="https://github.com/floriankarsten/space-grotesk">Space Grotesk</a></td><td>The typefaces on this site</td><td>SIL OFL 1.1</td></tr></tbody></table></div>
+<p class="fine table-note">The full list of libraries, with versions, is in the <a href="https://github.com/mmichelli/elg">source</a>.</p></section>
+</main>
+
+<footer>
+  <p class="motto">All ears. Nothing missed. <span lang="no">Alle ører. Ingenting går tapt.</span></p>
+  <p class="footer-nav"><a href="/agenda/">Agenda</a><a href="/languages/">Languages</a><a href="/notes/">Notes</a><a href="/private/">Privacy</a><a href="/download/">Download</a><a href="https://github.com/mmichelli/elg">Source</a><a href="https://github.com/mmichelli/elg/blob/main/docs/guide.md">User guide</a></p>
+  <p class="footer-nav footer-more"><a href="/use-cases/">Use cases</a><a href="/why/">Why Elg</a><a href="/faq/">Questions</a><a href="/credits/">Credits</a><a href="/terms/">Terms</a></p>
+  <p class="fine">Elg is free and open source under the MIT licence. This site sets no cookies and runs no analytics.</p>
+</footer>
+
+<script src="/demo.js?v=7"></script>
+</body>
+</html>
