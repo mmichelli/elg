@@ -24,10 +24,12 @@ public static class Theme
         colours.ThemeDictionaries["Light"] = Page(ground: 0xF5F6F3, page: 0xFFFFFF);
         colours.ThemeDictionaries["Default"] = Page(ground: 0x12161E, page: 0x1A2030);
         app.Resources.MergedDictionaries.Add(colours);
+        worn = true;
     }
 
     /// What is behind the page; null leaves the window's own Mica.
-    public static Brush? Ground => Application.Current.Resources.TryGetValue("ElgGroundBrush", out var brush) ? (Brush)brush : null;
+    public static Brush? Ground => worn ? (Brush)Application.Current.Resources["ElgGroundBrush"] : null;
+    private static bool worn;
 
     private static ResourceDictionary Page(int ground, int page) => new()
     {

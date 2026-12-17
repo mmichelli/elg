@@ -9,13 +9,14 @@ public partial class App : Application
     {
         MoveFromOldName();
         InitializeComponent();
-        Theme.Wear(this);
         UnhandledException += (_, e) => Note(e.Exception);
     }
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         try
         {
+            // Not before: WinUI's resources cannot be changed while the app itself is being made.
+            Theme.Wear(this);
             window = new MainWindow();
             window.Activate();
         }
