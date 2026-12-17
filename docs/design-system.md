@@ -31,7 +31,8 @@ page ground, never on top of it. Credits and terms open with words only.
 
 What gives them their charm, so a new one belongs:
 
-- **Simple shapes.** Flat and clean, dot eyes, hardly any texture. A nearly
+- **Simple shapes.** Flat and clean, dot eyes, hardly any texture. No outlines:
+  one area of colour meets the next. A nearly
   empty room: a plain cream wall, a pale floor, one window, three props.
 - **No humans.** Everyone else is a small Norwegian animal: fox, hare,
   hedgehog, squirrel, puffin, magpie, owl. Nobody looks at the viewer.
