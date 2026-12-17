@@ -193,13 +193,7 @@ public sealed partial class MainWindow : Window
         savedText.Edited += () => { if (!loading && savedPath is not null && writingPath != savedPath) core.Send("write_saved", new JsonObject { ["path"] = savedPath, ["text"] = savedText.Text }); };
 
         // Shortcuts work wherever the focus is.
-        Accelerator(VirtualKey.N, VirtualKeyModifiers.Control, () => NewMeeting());
-        Accelerator((VirtualKey)188, VirtualKeyModifiers.Control, Settings);   // Ctrl ,
-        Accelerator(VirtualKey.M, VirtualKeyModifiers.Control, ShowSummary);
-        Accelerator(VirtualKey.T, VirtualKeyModifiers.Control, () => { if (screen == "meeting") ToggleTranscript(); });
-        Accelerator(VirtualKey.L, VirtualKeyModifiers.Control, () => _ = Lookup(load: true));
-        Accelerator(VirtualKey.Space, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => _ = Lookup(load: false));
-        Accelerator(VirtualKey.S, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => { if (core.Phase == "ready") Begin(); else Stop(); });
+        ListenForKeys();
         // Ctrl+1..9: the person at that place in the row is the one talking.
         for (var n = 0; n < 9; n++)
         {
@@ -362,6 +356,7 @@ public sealed partial class MainWindow : Window
         {
             if (reply["ok"]?.GetValue<bool>() != true) return;
             WriteConfig("vault", vault);
+            LoadKeys();
             if (core.Phase == "stopped") countdown = 30;   // a meeting cut off by a crash is saved like any other, with time to press Resume
         });
     }
@@ -460,16 +455,6 @@ public sealed partial class MainWindow : Window
 
     // ---------- drawing ----------
     private static TextBlock Heading(string text) => new() { Text = text, FontWeight = FontWeights.SemiBold, Opacity = 0.7, FontSize = 13 };
-
-    /// A button that shows its shortcut, so the keys can be learned by looking.
-    private static Button KeyButton(string label, string keys, Action run, bool accent = false)
-    {
-        // The shortcut shows when the pointer rests on the button.
-        var b = new Button { Content = label, MinHeight = 36, CornerRadius = new CornerRadius(18), Padding = new Thickness(16, 6, 16, 7) }.OnClick(run);
-        if (keys.Length > 0) ToolTipService.SetToolTip(b, keys);
-        if (accent) b.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
-        return b;
-    }
 
     private static FrameworkElement Column(FrameworkElement child, double width) =>
         new Grid { MaxWidth = width, Padding = new Thickness(20, 20, 20, 0), Children = { child } };
@@ -630,9 +615,9 @@ public sealed partial class MainWindow : Window
             var busy = core.Text("models") == "downloading";
             var get = Plain(busy ? "Downloading the models…" : "Get the models", "Download the models that write the transcript, tick the agenda and write the notes (about 3 GB, once). Without them a meeting is your typed notes only.", () => core.Send("get_models"));
             get.IsEnabled = !busy;
-            footer.Content = FloatBar(Plain("Settings", "Vault, languages, microphone, remembered voices", () => Settings(), key: "Ctrl ,"), get, Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "", () => NewMeeting(), accent: true, key: "Ctrl N"));
+            footer.Content = FloatBar(Plain("Settings", "Vault, languages, microphone, remembered voices", () => Settings(), key: KeyOf("settings")), get, Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "", () => NewMeeting(), accent: true, key: KeyOf("new")));
         }
-        else if (view == "home") footer.Content = FloatBar(Plain("Settings", "Vault, languages, microphone, remembered voices", () => Settings(), key: "Ctrl ,"), Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "", () => NewMeeting(), accent: true, key: "Ctrl N"));
+        else if (view == "home") footer.Content = FloatBar(Plain("Settings", "Vault, languages, microphone, remembered voices", () => Settings(), key: KeyOf("settings")), Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "", () => NewMeeting(), accent: true, key: KeyOf("new")));
         else footer.Content = FloatBar(Plain("Choose folder…", "", ChooseVault, accent: true));
     }
 
@@ -740,7 +725,7 @@ public sealed partial class MainWindow : Window
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Detach(peopleScroll); top.Children.Add(peopleScroll); held[peopleScroll] = top;
         var load = Pill("Start from a note", () => _ = Lookup(load: true));
-        ToolTipService.SetToolTip(load, "Copy a note from your vault into these notes (Ctrl L)");
+        ToolTipService.SetToolTip(load, $"Copy a note from your vault into these notes {KeyOf("load")}");
         Grid.SetColumn(load, 1); top.Children.Add(load);
         Grid.SetRow(top, 1); g.Children.Add(top);
         Detach(loadedFrom); Grid.SetRow(loadedFrom, 2); g.Children.Add(loadedFrom); held[loadedFrom] = g;
@@ -916,20 +901,20 @@ public sealed partial class MainWindow : Window
 
     private FrameworkElement RecordingBar()
     {
-        var stop = Plain("Stop", "Stop recording", Stop, key: "Ctrl Shift S");
+        var stop = Plain("Stop", "Stop recording", Stop, key: KeyOf("start-stop"));
         stop.Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
         return FloatBar(
-            Plain("Look up", "Find something in your vault", () => _ = Lookup(load: false), key: "Ctrl Shift Space"),
-            Plain("Transcript", "Show or hide what is being said", ToggleTranscript, key: "Ctrl T"),
-            Plain("Summary", "Summary so far", ShowSummary, key: "Ctrl M"),
+            Plain("Look up", "Find something in your vault", () => _ = Lookup(load: false), key: KeyOf("lookup")),
+            Plain("Transcript", "Show or hide what is being said", ToggleTranscript, key: KeyOf("transcript")),
+            Plain("Summary", "Summary so far", ShowSummary, key: KeyOf("summary")),
             stop);
     }
 
     private FrameworkElement ReadyBar() => FloatBar(
         new TextBlock { Text = "Not listening yet", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, Margin = new Thickness(14, 0, 8, 0) },
-        Plain("Look up", "Find something in your vault", () => _ = Lookup(load: false), key: "Ctrl Shift Space"),
+        Plain("Look up", "Find something in your vault", () => _ = Lookup(load: false), key: KeyOf("lookup")),
         Plain("Close", "Close without recording. What you wrote is kept as a note.", CloseMeeting),
-        Plain("Start", "Start listening", Begin, accent: true, key: "Ctrl Shift S"));
+        Plain("Start", "Start listening", Begin, accent: true, key: KeyOf("start-stop")));
 
     private FrameworkElement StoppedBar() => FloatBar(
         new TextBlock { Text = countdown > 0 ? $"Stopped · saving in {countdown} s" : "Stopped · not saved yet", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, Margin = new Thickness(14, 0, 8, 0) },

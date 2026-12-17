@@ -21,7 +21,7 @@ struct ElgApp: App {
     }
     var body: some Scene {
         WindowGroup("Elg") {
-            ContentView().environmentObject(core).frame(minWidth: 560, minHeight: 420)
+            ContentView().environmentObject(core).environmentObject(core.keys).frame(minWidth: 560, minHeight: 420)
         }
         .defaultSize(width: 1100, height: 760)
         .commands { CommandGroup(replacing: .newItem) {} }
@@ -30,6 +30,9 @@ struct ElgApp: App {
 
 struct ContentView: View {
     @EnvironmentObject var core: Core
+    @EnvironmentObject var keys: Keys
+    @State private var palette = false
+    @State private var chosen: String?   // in the palette, run once it has closed
     @State private var screen: Screen = .meeting
     @State private var columns: NavigationSplitViewVisibility = .detailOnly   // sidebar closed until asked for
     @State private var notes = ""
@@ -66,7 +69,7 @@ struct ContentView: View {
                     ToolbarItem(placement: .primaryAction) {
                         if open, screen == .meeting {
                             Button { lookup = .load } label: { Image(systemName: "doc.badge.plus") }
-                                .keyboardShortcut("l").help("Start from a note in your vault (⌘L)")
+                                .help("Start from a note in your vault \(keys.shown["load"] ?? "")")
                         }
                     }
                 }
@@ -75,6 +78,8 @@ struct ContentView: View {
             LookupView(mode: mode, typing: open && screen == .meeting, show: { screen = .saved($0) }) { text in notes += (notes.isEmpty || notes.hasSuffix("\n") ? "" : "\n") + text }
         }
         .sheet(isPresented: $settings) { SettingsView() }
+        .sheet(isPresented: $palette, onDismiss: { if let id = chosen { chosen = nil; run(id) } }) { PaletteView { chosen = $0 } }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in core.loadKeys() }
         // Never a dialog over an open meeting: it would take the keyboard from the notes.
         .alert("Elg", isPresented: Binding(get: { core.message != nil && !open }, set: { if !$0 { core.message = nil } })) {
             Button("OK") { core.message = nil }
@@ -103,6 +108,7 @@ struct ContentView: View {
         }
         .onAppear {
             CallWatch.shared.start(core)
+            keys.listen(run)
             GlobalHotKey.action = {
                 NSApp.activate(ignoringOtherApps: true)
                 if core.state.phase != "none" && lookup == nil { lookup = .lookup }
@@ -134,15 +140,47 @@ struct ContentView: View {
         }
     }
 
+    /// Do what a key or the palette asks for, if it can be done now.
+    func run(_ command: String) {
+        switch command {
+        case "palette": palette = true
+        case "new": if !open && phase != "none" { newFromHome() }
+        case "start-stop": if phase == "ready" { begin() } else if phase == "recording" { stop() }
+        case "resume": if phase == "stopped" { resume() }
+        case "save": if phase == "stopped" { save() }
+        case "close-meeting": if phase == "ready" { close() }
+        case "lookup": if phase != "none" { lookup = .lookup }
+        case "load": if open { screen = .meeting; lookup = .load }
+        case "summary": if open { summarize() }
+        case "transcript": if open { screen = .meeting; showTranscript.toggle() }
+        case "write": if case .saved(let path) = screen, core.state.can_write == true { core.send("write_notes", ["path": path]) }
+        case "settings": settings = true
+        case "keymap": core.send("keymap_file") { reply in if let path = reply.result?.path { NSWorkspace.shared.open(URL(fileURLWithPath: path)) } }
+        case "sidebar": columns = columns == .detailOnly ? .all : .detailOnly
+        case "vault": core.chooseVault()
+        case "models": if core.state.missing_models == true { core.send("get_models") }
+        default: break
+        }
+    }
+
+    func begin() { push(); core.send("begin") }
+    func stop() { push(); core.send("stop") }
+    func resume() { countdown = 0; core.send("resume") }
+    func summarize() { core.send("summarize"); screen = .summary }
+    /// A new meeting, following the earlier ones ticked on the home screen.
+    func newFromHome() {
+        if core.picked.isEmpty { start() } else { follow(core.picked); core.picked = [] }
+    }
+
     @ViewBuilder var detail: some View {
         if phase == "none" {
-            Home(person: $person, newMeeting: start, follow: follow, settings: { settings = true }) { screen = .saved($0) }
+            Home(person: $person, newMeeting: newFromHome, settings: { settings = true }) { screen = .saved($0) }
         } else if case .saved(let path) = screen {
             SavedView(path: path,
                       followUp: { core.send("follow_up", ["path": path]) { r in if r.ok == true { screen = .meeting } } },
                       showPerson: { person = $0; screen = .meeting }).id(path)
         } else if !open {
-            Home(person: $person, newMeeting: start, follow: follow, settings: { settings = true }) { screen = .saved($0) }
+            Home(person: $person, newMeeting: newFromHome, settings: { settings = true }) { screen = .saved($0) }
         } else if screen == .summary {
             SummaryView(back: { screen = .meeting })
         } else {
@@ -224,20 +262,20 @@ struct ContentView: View {
         .floatBar {
             if phase == "stopped" {
                 Text(countdown > 0 ? "Stopped · saving in \(countdown) s" : "Stopped · not saved yet").padding(.horizontal, 10)
-                Button { countdown = 0; core.send("resume") } label: { WithKey("Resume", "⌘Z") }.keyboardShortcut("z").help("Keep recording")
+                Button(action: resume) { WithKey("Resume", "⌘Z") }.keyboardShortcut("z").help("Keep recording")
                 Button("Save now", action: save).buttonStyle(.borderedProminent)
             } else if phase == "ready" {
                 Text("Not listening yet").padding(.horizontal, 10)
-                Button { lookup = .lookup } label: { WithKey("Look up", "⇧⌘Space") }.keyboardShortcut(.space, modifiers: [.command, .shift]).help("Find something in your vault")
+                Button { lookup = .lookup } label: { WithKey("Look up", keys.shown["lookup"]) }.help("Find something in your vault")
                 Button("Close", action: close).help("Close without recording. What you wrote is kept as a note.")
-                Button { push(); core.send("begin") } label: { WithKey("Start", "⇧⌘S") }
-                    .keyboardShortcut("s", modifiers: [.command, .shift]).buttonStyle(.borderedProminent).help("Start listening")
+                Button(action: begin) { WithKey("Start", keys.shown["start-stop"]) }
+                    .buttonStyle(.borderedProminent).help("Start listening")
             } else {
-                Button { lookup = .lookup } label: { WithKey("Look up", "⇧⌘Space") }.keyboardShortcut(.space, modifiers: [.command, .shift]).help("Find something in your vault")
-                Button { showTranscript.toggle() } label: { WithKey("Transcript", "⌘T") }.keyboardShortcut("t").help("Show or hide what is being said")
-                Button { core.send("summarize"); screen = .summary } label: { WithKey("Summary", "⌘M") }.keyboardShortcut("m").help("Summary so far")
-                Button { push(); core.send("stop") } label: { WithKey("Stop", "⇧⌘S") }
-                    .keyboardShortcut("s", modifiers: [.command, .shift]).foregroundStyle(.red).help("Stop recording")
+                Button { lookup = .lookup } label: { WithKey("Look up", keys.shown["lookup"]) }.help("Find something in your vault")
+                Button { showTranscript.toggle() } label: { WithKey("Transcript", keys.shown["transcript"]) }.help("Show or hide what is being said")
+                Button(action: summarize) { WithKey("Summary", keys.shown["summary"]) }.help("Summary so far")
+                Button(action: stop) { WithKey("Stop", keys.shown["start-stop"]) }
+                    .foregroundStyle(.red).help("Stop recording")
             }
         }
     }
@@ -356,7 +394,7 @@ extension View {
 /// A button's name with its shortcut beside it.
 struct WithKey: View {
     let name: String, key: String
-    init(_ name: String, _ key: String) { self.name = name; self.key = key }
+    init(_ name: String, _ key: String?) { self.name = name; self.key = key ?? "" }
     var body: some View {
         HStack(spacing: 6) { Text(name); Text(key).font(.caption).opacity(0.6).accessibilityHidden(true) }
     }
@@ -391,13 +429,12 @@ struct TranscriptPanel: View {
 /// The meetings, newest first.
 struct Home: View {
     @EnvironmentObject var core: Core
+    @EnvironmentObject var keys: Keys
     @Binding var person: String?
     let newMeeting: () -> Void
-    let follow: ([String]) -> Void
     let settings: () -> Void
     let open: (String) -> Void
     /// Earlier meetings ticked for the next one to follow.
-    @State private var picked: [String] = []
     var body: some View {
         let hasVault = core.state.phase != "none"
         VStack(alignment: .leading, spacing: 10) {
@@ -442,8 +479,8 @@ struct Home: View {
                                 .padding(.leading, 12).padding(.vertical, 10).contentShape(Rectangle())
                             }.buttonStyle(.plain)
                             // Tick earlier meetings for the next one to follow.
-                            let on = picked.contains(m.path)
-                            Button { if on { picked.removeAll { $0 == m.path } } else { picked.append(m.path) } } label: {
+                            let on = core.picked.contains(m.path)
+                            Button { if on { core.picked.removeAll { $0 == m.path } } else { core.picked.append(m.path) } } label: {
                                 Text(on ? "✓" : "+").frame(width: 26, height: 22)
                                     .foregroundStyle(on ? Color.white : Color.primary)
                                     .background(on ? Theme.fill : Color.primary.opacity(0.07), in: Capsule())
@@ -458,32 +495,18 @@ struct Home: View {
         .frame(maxWidth: .infinity)
         .floatBar {
             if !hasVault { Button("Vault folder…") { core.chooseVault() }.help("Choose your Obsidian vault") }
-            Button(action: settings) { WithKey("Settings", "⌘,") }.keyboardShortcut(",").help("Vault, languages, microphone, remembered voices")
+            Button(action: settings) { WithKey("Settings", keys.shown["settings"]) }.help("Vault, languages, microphone, remembered voices")
             if hasVault && (core.state.missing_models == true || core.state.models == "downloading") {
                 let busy = core.state.models == "downloading"
                 Button(busy ? "Downloading the models…" : "Get the models") { core.send("get_models") }.disabled(busy)
                     .help("Download the models that write the transcript, tick the agenda and write the notes (about 3 GB, once). Without them a meeting is your typed notes only.")
             }
             if hasVault {
-                Button {
-                    if picked.isEmpty { newMeeting() } else { follow(picked); picked = [] }
-                } label: { WithKey(picked.isEmpty ? "New meeting" : "New meeting · follows \(picked.count)", "⌘N") }
-                    .buttonStyle(.borderedProminent).keyboardShortcut("n")
+                Button(action: newMeeting) {
+                    WithKey(core.picked.isEmpty ? "New meeting" : "New meeting · follows \(core.picked.count)", keys.shown["new"])
+                }.buttonStyle(.borderedProminent)
             }
         }
-    }
-}
-
-struct KeyButton: View {
-    let label: String; let keys: String; var prominent = false; let action: () -> Void
-    init(_ label: String, keys: String, prominent: Bool = false, action: @escaping () -> Void) {
-        self.label = label; self.keys = keys; self.prominent = prominent; self.action = action
-    }
-    var body: some View {
-        // The shortcut shows when the pointer rests on the button.
-        let content = Text(label).help(keys)
-        if prominent { Button(action: action) { content }.buttonStyle(.borderedProminent) }
-        else { Button(action: action) { content } }
     }
 }
 

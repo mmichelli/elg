@@ -64,7 +64,7 @@ struct Hit: Decodable, Identifiable {
     /// One file may answer several questions, each with a link of its own.
     var id: String { path + link }
 }
-struct ReplyResult: Decodable { var hits: [Hit]?; var questions: [AskedQuestion]?; var text: String?; var saved: String?; var renamed: Int?; var writer: WrittenBy?; var has_key: Bool?; var has_speech_key: Bool?; var speakers: [String]?; var transcript: String?; var transcriber: Transcriber?; var inputs: [String]? }
+struct ReplyResult: Decodable { var hits: [Hit]?; var questions: [AskedQuestion]?; var text: String?; var saved: String?; var renamed: Int?; var writer: WrittenBy?; var has_key: Bool?; var has_speech_key: Bool?; var speakers: [String]?; var transcript: String?; var transcriber: Transcriber?; var inputs: [String]?; var keys: [KeyBinding]?; var shown: [String: String]?; var wrong: [String]?; var commands: [Command]?; var path: String? }
 struct Reply: Decodable {
     var id: Int?; var ok: Bool?; var error: String?; var event: String?; var state: AppState?; var result: ReplyResult?
 }
@@ -75,6 +75,9 @@ final class Core: ObservableObject {
     /// True once the core has stopped by itself: from then on the notes typed are kept in `rescue`.
     @Published var stopped = false
     static let rescue = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Elg/unsaved-notes.md")
+    /// Earlier meetings ticked on the home screen, for the next one to follow.
+    @Published var picked: [String] = []
+    let keys = Keys()
     private var quitting = false
 
     private var process: Process?
@@ -113,7 +116,7 @@ final class Core: ObservableObject {
         } catch {
             message = "The app's core could not be started: \(error.localizedDescription)"
         }
-        if let vault = UserDefaults.standard.string(forKey: "vault") { open(vault: vault) }
+        if let vault = UserDefaults.standard.string(forKey: "vault") { open(vault: vault) } else { loadKeys() }
     }
 
     deinit { quitting = true; process?.terminate() }
@@ -170,7 +173,19 @@ final class Core: ObservableObject {
         send("open", ["data_dir": support.path, "vault": vault, "engine": engine]) { reply in
             if reply.ok == true { UserDefaults.standard.set(vault, forKey: "vault") }
         }
+        loadKeys()
     }
+
+    /// The keys from the user's keymap file; also read when the app comes forward, as it may have been changed.
+    func loadKeys() {
+        send("keymap") { [weak self] reply in
+            guard let self, let result = reply.result else { return }
+            self.keys.take(result)
+            if let first = result.wrong?.first, first != self.wrongKey { self.message = "Keys: \(first)" }
+            self.wrongKey = result.wrong?.first
+        }
+    }
+    private var wrongKey: String?
 
     func chooseVault() {
         let panel = NSOpenPanel()

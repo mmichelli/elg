@@ -8,7 +8,7 @@
 //!   -> {"id":1,"cmd":"open","data_dir":"...","vault":"...","engine":"path --flag"}
 //!   <- {"id":1,"ok":true,"state":{...}}
 //!   <- {"event":"changed","state":{...}}            (unasked, after engine output)
-use elg_core::{clock, write_atomic, Asked, Checker, EngineEvent, Hit, Kind, Phase, Store, Verdict, VaultIndex};
+use elg_core::{clock, keys, write_atomic, Asked, Checker, EngineEvent, Hit, Kind, Phase, Store, Verdict, VaultIndex};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{io::{BufRead, BufReader, Write}, path::PathBuf, process::{Child, Stdio}, sync::mpsc, thread, time::{Duration, Instant, UNIX_EPOCH}};
@@ -265,6 +265,14 @@ impl App {
         }
     }
 
+    /// The keys, and what is wrong in the user's keymap file.
+    fn keymap(&self) -> (keys::Keymap, Vec<String>) {
+        let mac = cfg!(target_os = "macos");
+        // Before a vault is opened there is no data folder to look in.
+        if self.store.is_none() { return keys::Keymap::read("", mac) }
+        keys::Keymap::load(&self.data_dir.join(keys::FILE), mac)
+    }
+
     /// The folder with questions and answers.
     fn questions_dir(&self) -> Result<PathBuf, String> {
         let s = self.store.as_ref().ok_or("Choose your vault folder first")?;
@@ -318,6 +326,24 @@ impl App {
             let added = elg_core::questions::add(&self.questions_dir()?, &r.name, &r.text.replace("\r\n", "\n").replace('\r', "\n"), &meeting).map_err(io)?;
             if let Some(s) = &self.store { self.index = index_of(&self.data_dir, s.vault()) }
             return Ok(json!({"added": added}));
+        }
+        if r.cmd == "keymap" {
+            let (map, wrong) = self.keymap();
+            let keys: Vec<Value> = map.all().map(|(keys, id)| json!({"keys": keys.split(' ').collect::<Vec<_>>(), "command": id})).collect();
+            let shown: serde_json::Map<String, Value> = keys::ACTIONS.iter().map(|a| (a.id.into(), map.shown(a.id).into())).collect();
+            return Ok(json!({"keys": keys, "shown": shown, "wrong": wrong}));
+        }
+        if r.cmd == "commands" {
+            let map = self.keymap().0;
+            let phase = self.store.as_ref().map_or(Phase::Idle, |s| s.meeting.phase);
+            let found = keys::find(&r.query).into_iter().filter(|a| keys::can(a.id, phase, false));
+            return Ok(json!({"commands": found.map(|a| json!({"id": a.id, "title": a.title, "key": map.shown(a.id)})).collect::<Vec<_>>()}));
+        }
+        if r.cmd == "keymap_file" {
+            if self.store.is_none() { return Err("Choose your vault folder first".into()) }
+            let path = self.data_dir.join(keys::FILE);
+            keys::make_file(&path).map_err(io)?;
+            return Ok(json!({"path": path}));
         }
         if r.cmd == "stop_writing" { self.writing = None; return Ok(Value::Null) }
         if r.cmd == "get_models" { self.get_models()?; return Ok(Value::Null) }
@@ -574,6 +600,35 @@ mod tests {
         let mut app = App::new(tx);
         app.handle(req(json!({"id": 1, "cmd": "open", "data_dir": data, "vault": vault}))).unwrap();
         app
+    }
+
+    #[test]
+    fn the_apps_get_the_keys_and_the_commands_that_can_be_used_now() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        std::fs::write(t.path().join("data").join(elg_core::keys::FILE), r#"[{"key": "f2 f3", "command": "transcript"}, {"key": "x", "command": "new"}]"#).unwrap();
+        let keys = app.handle(req(json!({"cmd": "keymap"}))).unwrap();
+        assert!(keys["keys"].as_array().unwrap().contains(&json!({"keys": ["f2", "f3"], "command": "transcript"})));
+        assert_eq!(keys["shown"]["transcript"], "F2 F3");
+        assert_eq!(keys["wrong"].as_array().unwrap().len(), 1);
+
+        let ids = |v: Value| v["commands"].as_array().unwrap().iter().map(|c| c["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        let idle = ids(app.handle(req(json!({"cmd": "commands"}))).unwrap());
+        assert!(idle.contains(&"new".into()) && !idle.contains(&"transcript".into()));
+        app.handle(req(json!({"cmd": "start", "title": "Sync"}))).unwrap();
+        let found = app.handle(req(json!({"cmd": "commands", "query": "transcript"}))).unwrap();
+        assert_eq!(found["commands"], json!([{"id": "transcript", "title": "Show or hide the transcript", "key": "F2 F3"}]));
+    }
+
+    #[test]
+    fn the_keymap_file_is_made_once_and_never_replaced() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        let path = app.handle(req(json!({"cmd": "keymap_file"}))).unwrap()["path"].as_str().unwrap().to_string();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), elg_core::keys::EXAMPLE);
+        std::fs::write(&path, "[]").unwrap();
+        app.handle(req(json!({"cmd": "keymap_file"}))).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "[]");
     }
 
     #[test]

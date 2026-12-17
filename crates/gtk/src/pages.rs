@@ -1,4 +1,4 @@
-use crate::{load_config, lookup, Ui};
+use crate::{commands, load_config, lookup, Ui};
 use adw::prelude::*;
 use gtk::{glib, pango};
 use elg_core::{clock, Kind, Phase, VaultIndex};
@@ -37,14 +37,26 @@ fn pill(label: &str, tip: &str) -> gtk::Button {
     if !tip.is_empty() { b.set_tooltip_text(Some(tip)) }
     b
 }
-/// A button that shows its shortcut beside its name.
-fn with_key(b: gtk::Button, key: &str) -> gtk::Button {
+/// A button that shows a key beside its name; returns where the key stands.
+fn key_beside(b: &gtk::Button) -> gtk::Label {
     let name = b.label().unwrap_or_default();
     let both = gtk::Box::new(gtk::Orientation::Horizontal, 7);
+    let key = gtk::Label::builder().css_classes(["key"]).build();
     both.append(&gtk::Label::new(Some(&name)));
-    both.append(&gtk::Label::builder().label(key).css_classes(["key"]).build());
+    both.append(&key);
     b.set_child(Some(&both));
-    b.update_property(&[gtk::accessible::Property::Label(&name), gtk::accessible::Property::KeyShortcuts(key)]);
+    b.update_property(&[gtk::accessible::Property::Label(&name)]);
+    key
+}
+/// A button with a key that is always the same.
+fn with_key(b: gtk::Button, key: &str) -> gtk::Button {
+    key_beside(&b).set_label(key);
+    b.update_property(&[gtk::accessible::Property::KeyShortcuts(key)]);
+    b
+}
+/// A button that shows whichever key the keymap has for an action.
+fn with_key_of(b: gtk::Button, action: &'static str) -> gtk::Button {
+    commands::show_key(action, &b, Some(key_beside(&b)));
     b
 }
 /// Change the name of a button made by [`with_key`].
@@ -90,12 +102,14 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
 
     // --- header ---
     let header = adw::HeaderBar::new();
-    let toggle = gtk::Button::builder().icon_name("sidebar-show-symbolic").tooltip_text("Show or hide meetings (F9)").action_name("win.sidebar").build();
+    let toggle = gtk::Button::builder().icon_name("sidebar-show-symbolic").tooltip_text("Show or hide meetings").action_name("win.sidebar").build();
+    commands::show_key("sidebar", &toggle, None);
     header.pack_start(&toggle);
     let title = gtk::EditableLabel::builder().text("").tooltip_text("Rename meeting").build();
     header.set_title_widget(Some(&gtk::Label::new(None)));
     header.add_css_class("flat");
-    let load = gtk::Button::builder().icon_name("document-open-symbolic").tooltip_text("Start from a note in your vault (Ctrl L)").action_name("win.load").build();
+    let load = gtk::Button::builder().icon_name("document-open-symbolic").tooltip_text("Start from a note in your vault").action_name("win.load").build();
+    commands::show_key("load", &load, None);
     let status = gtk::Label::builder().css_classes(["caption"]).margin_end(6).build();
     header.pack_end(&load);
     header.pack_end(&status);
@@ -113,18 +127,18 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let offer = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(8).css_classes(["offer"]).visible(false).build();
     let offer_text = gtk::Label::builder().xalign(0.0).hexpand(true).wrap(true).build();
     let offer_no = pill("Not now", ""); offer_no.set_action_name(Some("win.not-now"));
-    let offer_start = pill("Start notes", "Ctrl N"); offer_start.set_action_name(Some("win.new")); offer_start.remove_css_class("flat"); offer_start.add_css_class("suggested-action");
+    let offer_start = pill("Start notes", "Start taking notes"); offer_start.set_action_name(Some("win.new")); commands::show_key("new", &offer_start, None); offer_start.remove_css_class("flat"); offer_start.add_css_class("suggested-action");
     offer.append(&offer_text); offer.append(&offer_no); offer.append(&offer_start);
     home_page.append(&offer);
     // Questions nobody could answer, until somebody has.
     let home_open = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).margin_top(12).build();
     home_page.append(&home_open);
     home_page.append(&gtk::ScrolledWindow::builder().child(&home_list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
-    let start = with_key(pill("New meeting", ""), "Ctrl N"); start.set_action_name(Some("win.new")); start.remove_css_class("flat"); start.add_css_class("suggested-action");
+    let start = with_key_of(pill("New meeting", ""), "new"); start.set_action_name(Some("win.new")); start.remove_css_class("flat"); start.add_css_class("suggested-action");
     let vault_btn = pill("Vault folder…", "Choose your Obsidian vault"); vault_btn.set_action_name(Some("win.vault"));
     let models_btn = pill("Get the models", "Download the models that write the transcript, tick the agenda and write the notes (about 3 GB, once). Without them a meeting is your typed notes only.");
     models_btn.set_action_name(Some("win.models"));
-    let settings_btn = with_key(pill("Settings", "Vault, languages, microphone, remembered voices"), "Ctrl ,"); settings_btn.set_action_name(Some("win.settings"));
+    let settings_btn = with_key_of(pill("Settings", "Vault, languages, microphone, remembered voices"), "settings"); settings_btn.set_action_name(Some("win.settings"));
     let home = floating(&column(&home_page, 720), &[&vault_btn, &settings_btn, &models_btn, &start]);
 
     // --- meeting: title, people, notepad; one small floating bar for the controls ---
@@ -147,16 +161,16 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
 
     let plain = |label: &str, tip: &str, action: &str| gtk::Button::builder().label(label).tooltip_text(tip).action_name(action).css_classes(["flat", "pill"]).build();
     let rec_bar = gtk::Box::new(gtk::Orientation::Horizontal, 2);
-    rec_bar.append(&with_key(plain("Look up", "Find something in your vault", "win.lookup"), "Ctrl ⇧ Space"));
-    rec_bar.append(&with_key(plain("Transcript", "Show or hide what is being said", "win.transcript"), "Ctrl T"));
-    rec_bar.append(&with_key(plain("Summary", "Summary so far", "win.summary"), "Ctrl M"));
-    let stop = with_key(plain("Stop", "Stop recording", "win.stop"), "Ctrl ⇧ S"); stop.add_css_class("stop");
+    rec_bar.append(&with_key_of(plain("Look up", "Find something in your vault", "win.lookup"), "lookup"));
+    rec_bar.append(&with_key_of(plain("Transcript", "Show or hide what is being said", "win.transcript"), "transcript"));
+    rec_bar.append(&with_key_of(plain("Summary", "Summary so far", "win.summary"), "summary"));
+    let stop = with_key_of(plain("Stop", "Stop recording", "win.stop"), "start-stop"); stop.add_css_class("stop");
     rec_bar.append(&stop);
     let ready_bar = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     ready_bar.append(&gtk::Label::builder().label("Not listening yet").margin_start(14).margin_end(8).build());
-    ready_bar.append(&with_key(plain("Look up", "Find something in your vault", "win.lookup"), "Ctrl ⇧ Space"));
+    ready_bar.append(&with_key_of(plain("Look up", "Find something in your vault", "win.lookup"), "lookup"));
     ready_bar.append(&plain("Close", "Close without recording. What you wrote is kept as a note.", "win.close-meeting"));
-    let begin = with_key(plain("Start", "Start listening", "win.begin"), "Ctrl ⇧ S"); begin.remove_css_class("flat"); begin.add_css_class("suggested-action");
+    let begin = with_key_of(plain("Start", "Start listening", "win.begin"), "start-stop"); begin.remove_css_class("flat"); begin.add_css_class("suggested-action");
     ready_bar.append(&begin);
     let stopped_bar = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     let stopped_text = gtk::Label::builder().margin_start(14).margin_end(8).build();

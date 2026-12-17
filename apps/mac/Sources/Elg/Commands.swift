@@ -1,0 +1,111 @@
+// The keys and the command palette.  Which key does what is the core's to
+// say: it reads the keymap file the user can change.
+import AppKit
+import SwiftUI
+
+/// One or two keys after each other, and the command they run.
+struct KeyBinding: Decodable { let keys: [String]; let command: String }
+/// A command that can be used now, with its key as a button shows it.
+struct Command: Decodable, Identifiable { let id: String; let title: String; let key: String }
+
+/// Turns key presses into commands, before any field or button sees them.
+final class Keys: ObservableObject {
+    @Published private(set) var shown: [String: String] = [:]
+    private var bindings: [KeyBinding] = []
+    private var first: String?
+    private var monitor: Any?
+
+    func take(_ result: ReplyResult) {
+        bindings = result.keys ?? []
+        shown = result.shown ?? [:]
+        first = nil
+    }
+
+    func listen(_ run: @escaping (String) -> Void) {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            // A sheet or a panel over the window has keys of its own.
+            guard let self, let window = event.window, window.attachedSheet == nil, window.sheetParent == nil, !(window is NSPanel),
+                  let key = Keys.name(event) else { return event }
+            return self.press(key, run) ? nil : event
+        }
+    }
+
+    /// True if the key was a command's, or on its way to one.
+    private func press(_ key: String, _ run: (String) -> Void) -> Bool {
+        let keys = (first.map { [$0] } ?? []) + [key]
+        let wasWaiting = first != nil
+        first = nil
+        if let whole = bindings.first(where: { $0.keys == keys }) { run(whole.command); return true }
+        if !wasWaiting, bindings.contains(where: { $0.keys.count > 1 && $0.keys[0] == key }) { first = key; return true }
+        return wasWaiting
+    }
+
+    private static let named: [UInt16: String] = [
+        36: "enter", 76: "enter", 49: "space", 48: "tab", 53: "escape", 51: "backspace", 117: "delete",
+        126: "up", 125: "down", 123: "left", 124: "right", 115: "home", 119: "end", 116: "pageup", 121: "pagedown",
+        122: "f1", 120: "f2", 99: "f3", 118: "f4", 96: "f5", 97: "f6", 98: "f7", 100: "f8", 101: "f9", 109: "f10", 103: "f11", 111: "f12",
+    ]
+
+    /// The key as the keymap file has it: "ctrl+alt+shift+cmd+p", in that order.
+    private static func name(_ event: NSEvent) -> String? {
+        guard let key = named[event.keyCode] ?? event.characters(byApplyingModifiers: [])?.lowercased(), !key.isEmpty else { return nil }
+        let held: [(NSEvent.ModifierFlags, String)] = [(.control, "ctrl+"), (.option, "alt+"), (.shift, "shift+"), (.command, "cmd+")]
+        return held.filter { event.modifierFlags.contains($0.0) }.map(\.1).joined() + key
+    }
+}
+
+/// Everything that can be done now, found by typing.
+struct PaletteView: View {
+    @EnvironmentObject var core: Core
+    @Environment(\.dismiss) var dismiss
+    let pick: (String) -> Void
+    @State private var query = ""
+    @State private var found: [Command] = []
+    @State private var selected = 0
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("What do you want to do?", text: $query).textFieldStyle(.plain).font(.title3).focused($focused).onSubmit(run)
+                Button("Esc") { dismiss() }.keyboardShortcut(.cancelAction)
+            }.padding(14)
+            Divider()
+            ScrollViewReader { proxy in
+                List(Array(found.enumerated()), id: \.element.id) { i, c in
+                    HStack {
+                        Text(c.title)
+                        Spacer()
+                        Text(c.key).font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 4).contentShape(Rectangle())
+                    .listRowBackground(i == selected ? Theme.accent.opacity(0.18) : Color.clear)
+                    .onTapGesture { selected = i; run() }
+                    .id(i)
+                }
+                .listStyle(.plain)
+                .onChange(of: selected) { _, new in proxy.scrollTo(new) }
+            }
+        }
+        .frame(width: 520, height: 420)
+        .onAppear { focused = true; search() }
+        .onChange(of: query) { _, _ in search() }
+        .onKeyPress(.downArrow) { selected = min(selected + 1, max(found.count - 1, 0)); return .handled }
+        .onKeyPress(.upArrow) { selected = max(selected - 1, 0); return .handled }
+    }
+
+    private func search() {
+        core.send("commands", ["query": query]) { reply in
+            found = reply.result?.commands ?? []
+            selected = 0
+        }
+    }
+
+    private func run() {
+        guard found.indices.contains(selected) else { return }
+        pick(found[selected].id)
+        dismiss()
+    }
+}

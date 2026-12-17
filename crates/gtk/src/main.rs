@@ -1,6 +1,7 @@
 //! The Linux app: GTK 4 and libadwaita, so it looks and behaves like any
 //! other GNOME application and follows the system's light or dark style.
 mod colours;
+mod commands;
 mod markdown;
 mod lookup;
 mod pages;
@@ -633,24 +634,25 @@ fn main() -> glib::ExitCode {
         if let Some(w) = app.active_window() { w.present(); return }
         let (tx, rx) = async_channel::unbounded::<String>();
         let ui = pages::build(app, tx);
-        let add = |name: &str, accel: &[&str], f: fn(&Rc<Ui>)| {
+        let add = |name: &str, f: fn(&Rc<Ui>)| {
             let a = gio::SimpleAction::new(name, None);
             let u = ui.clone();
             a.connect_activate(move |_, _| f(&u));
             ui.win.add_action(&a);
-            app.set_accels_for_action(&format!("win.{name}"), accel);
         };
-        add("new", &["<Ctrl>n"], |u| u.new_meeting(auto_start()));
-        add("stop", &[], |u| u.stop());
-        add("begin", &[], |u| u.begin());
+        add("palette", commands::palette);
+        add("keymap", commands::edit_keymap);
+        add("new", |u| u.new_meeting(auto_start()));
+        add("stop", |u| u.stop());
+        add("begin", |u| u.begin());
         // One key starts the meeting that is waiting and stops the one being recorded.
-        add("start-stop", &["<Ctrl><Shift>s"], |u| if u.phase() == Phase::Ready { u.begin() } else { u.stop() });
-        add("close-meeting", &[], |u| u.close_meeting());
-        add("resume", &[], |u| u.resume());
-        add("save", &[], |u| u.save_now());
-        add("summary", &["<Ctrl>m"], |u| pages::show_summary(u, true));
-        add("lookup", &["<Ctrl><Shift>space"], |u| lookup::open(u, lookup::Mode::Lookup));
-        add("load", &["<Ctrl>l"], |u| { if u.phase() == Phase::Idle { u.toast("Start a meeting first") } else { lookup::open(u, lookup::Mode::Load) } });
+        add("start-stop", |u| if u.phase() == Phase::Ready { u.begin() } else { u.stop() });
+        add("close-meeting", |u| u.close_meeting());
+        add("resume", |u| u.resume());
+        add("save", |u| u.save_now());
+        add("summary", |u| pages::show_summary(u, true));
+        add("lookup", |u| lookup::open(u, lookup::Mode::Lookup));
+        add("load", |u| { if u.phase() == Phase::Idle { u.toast("Start a meeting first") } else { lookup::open(u, lookup::Mode::Load) } });
         // Ctrl+1..9: the person at that place in the row is the one talking.
         for n in 1..=9usize {
             let a = gio::SimpleAction::new(&format!("person{n}"), None);
@@ -663,9 +665,9 @@ fn main() -> glib::ExitCode {
             app.set_accels_for_action(&format!("win.person{n}"), &[&format!("<Ctrl>{n}")]);
         }
         gtk::Window::set_default_icon_name("com.github.mmichelli.Elg");
-        add("vault", &[], |u| u.choose_vault());
-        add("models", &[], |u| u.get_models());
-        add("not-now", &[], |u| { let c = u.caller.borrow().clone(); *u.not_now.borrow_mut() = c; u.refresh() });
+        add("vault", |u| u.choose_vault());
+        add("models", |u| u.get_models());
+        add("not-now", |u| { let c = u.caller.borrow().clone(); *u.not_now.borrow_mut() = c; u.refresh() });
         // From the notification: come forward and start.
         let start = gio::SimpleAction::new("start-notes", None);
         let u = ui.clone();
@@ -675,14 +677,16 @@ fn main() -> glib::ExitCode {
         let u = ui.clone();
         stop.connect_activate(move |_, _| { u.win.present(); u.stop() });
         app.add_action(&stop);
-        add("write", &[], |u| if let Some(p) = u.saved_note() {
+        add("write", |u| if let Some(p) = u.saved_note() {
             // Written notes go into the note, so that is what is shown while they are written.
             if u.saved_path.borrow().as_ref() != Some(&p) { u.open_saved(p.clone()) }
             u.write_notes(&p, true)
         });
-        add("settings", &["<Ctrl>comma"], settings::open);
-        add("transcript", &["<Ctrl>t"], |u| { u.transcript_rev.set_reveal_child(!u.transcript_rev.reveals_child()); pages::fill_transcript(u) });
-        add("sidebar", &["F9"], |u| u.split.set_show_sidebar(!u.split.shows_sidebar()));
+        add("settings", settings::open);
+        add("transcript", |u| { u.transcript_rev.set_reveal_child(!u.transcript_rev.reveals_child()); pages::fill_transcript(u) });
+        add("sidebar", |u| u.split.set_show_sidebar(!u.split.shows_sidebar()));
+
+        commands::listen(&ui);
 
         // Ctrl+Z undoes the stop; while recording it stays the notepad's own undo.
         let keys = gtk::EventControllerKey::new();
