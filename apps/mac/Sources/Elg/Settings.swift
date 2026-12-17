@@ -13,6 +13,8 @@ struct Transcriber: Codable {
     var calendar = ""
     var offer_on_call = true
     var auto_start = false
+    /// The folder with questions and answers, inside the vault; "" is "Q&A".
+    var questions_folder = ""
     /// "" for the models on this Mac, "openai" for OpenAI or a service like it.
     var service = ""
     var service_model = ""
@@ -107,6 +109,7 @@ struct SettingsView: View {
                             Button("Change…") { dismiss(); core.chooseVault() }
                         }
                     }
+                    TextField("Questions and answers", text: $t.questions_folder, prompt: Text("a folder in the vault; empty for Q&A")).onSubmit(save)
                 }
                 Section {
                     TextField("Languages spoken", text: $languages, prompt: Text("e.g. en, no (empty for any)")).onSubmit(save)

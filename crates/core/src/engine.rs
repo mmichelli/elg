@@ -176,11 +176,13 @@ pub struct Transcriber {
     /// Listen as soon as a new meeting is opened.  Off, it waits for Start: time to
     /// write the agenda, talk, and let everyone arrive.
     pub auto_start: bool,
+    /// The folder with your questions and answers, inside the vault; empty is "Q&A".
+    pub questions_folder: String,
 }
 
 impl Default for Transcriber {
     fn default() -> Self {
-        Transcriber { languages: vec![], model: String::new(), microphone: String::new(), system_audio: String::new(), tell_speakers_apart: true, echo_cancelling: true, noise_removal: false, calendar: String::new(), service: String::new(), service_model: String::new(), service_address: String::new(), offer_on_call: true, in_room: false, auto_start: false }
+        Transcriber { languages: vec![], model: String::new(), microphone: String::new(), system_audio: String::new(), tell_speakers_apart: true, echo_cancelling: true, noise_removal: false, calendar: String::new(), service: String::new(), service_model: String::new(), service_address: String::new(), offer_on_call: true, in_room: false, auto_start: false, questions_folder: String::new() }
     }
 }
 
@@ -210,6 +212,15 @@ impl Transcriber {
         self.languages.dedup();
         self
     }
+    /// Where the questions and answers are.  Always inside the vault: a
+    /// folder elsewhere, or one that climbs out of it, counts as not chosen.
+    pub fn questions_dir(&self, vault: &std::path::Path) -> std::path::PathBuf {
+        let chosen = std::path::Path::new(self.questions_folder.trim());
+        let inside = chosen.strip_prefix(vault).unwrap_or(chosen);
+        let plain = inside.components().all(|c| matches!(c, std::path::Component::Normal(_)));
+        vault.join(if plain && inside.components().next().is_some() { inside } else { std::path::Path::new(crate::questions::QUESTIONS_DIR) })
+    }
+
     /// True when speech is transcribed on this computer.
     pub fn local(&self) -> bool { self.service != "openai" }
 
@@ -258,6 +269,18 @@ impl Transcriber {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_questions_folder_is_always_inside_the_vault() {
+        let vault = std::env::temp_dir().join("vault");
+        let dir = |chosen: &str| Transcriber { questions_folder: chosen.into(), ..Default::default() }.questions_dir(&vault);
+        assert_eq!(dir(""), vault.join("Q&A"));
+        assert_eq!(dir("Work/Answers "), vault.join("Work").join("Answers"));
+        assert_eq!(dir(vault.join("FAQ").to_str().unwrap()), vault.join("FAQ"));
+        assert_eq!(dir("../elsewhere"), vault.join("Q&A"));
+        assert_eq!(dir(std::env::temp_dir().to_str().unwrap()), vault.join("Q&A"));
+        assert_eq!(dir(vault.to_str().unwrap()), vault.join("Q&A"));
+    }
+
     #[test]
     fn settings_file_is_created_read_and_turned_into_arguments() {
         let t = tempfile::tempdir().unwrap();

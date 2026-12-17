@@ -75,7 +75,7 @@ struct LookupView: View {
         guard hits.indices.contains(selected) else { return }
         let h = hits[selected]
         if mode == .load { core.send("load_note", ["path": h.path]) }
-        else if typing { insert("\(h.words) ([[\(h.title)]])") }
+        else if typing { insert("\(h.words) ([[\(h.link)]])") }
         // A meeting opens here; any other note where notes are edited.
         else if h.folder == "Meetings" { show(h.path) } else { openNote(h.path) }
         dismiss()

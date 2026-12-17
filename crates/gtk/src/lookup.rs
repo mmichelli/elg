@@ -96,7 +96,7 @@ pub fn open(ui: &Rc<Ui>, mode: Mode) {
             let Some(hit) = list.selected_row().and_then(|r| hits.borrow().get(r.index() as usize).cloned()) else { return };
             match mode {
                 Mode::Lookup if typing => {
-                    ui.notes.buffer().insert_at_cursor(&format!("{} ([[{}]])", elg_core::shown::words(&hit.excerpt), hit.title));
+                    ui.notes.buffer().insert_at_cursor(&format!("{} ([[{}]])", elg_core::shown::words(&hit.excerpt), hit.link));
                 }
                 // A meeting opens here; any other note where notes are edited.
                 Mode::Lookup if hit.folder == elg_core::meeting::MEETINGS_DIR => ui.open_saved(hit.path.clone()),

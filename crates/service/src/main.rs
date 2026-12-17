@@ -67,8 +67,13 @@ struct App {
 fn hit(h: &Hit) -> Value {
     let line = elg_core::shown::shown(&h.excerpt);
     let shown: Vec<Value> = line.runs.iter().map(|r| json!({"text": r.text, "bold": r.bold})).collect();
-    json!({"path": h.path, "title": h.title, "folder": h.folder, "excerpt": h.excerpt, "words": elg_core::shown::words(&h.excerpt), "shown": shown, "done": line.done,
+    json!({"path": h.path, "title": h.title, "link": h.link, "folder": h.folder, "excerpt": h.excerpt, "words": elg_core::shown::words(&h.excerpt), "shown": shown, "done": line.done,
            "modified": h.modified.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())})
+}
+
+/// The vault's index, with the questions and answers from the folder the user chose.
+fn index_of(data_dir: &std::path::Path, vault: &std::path::Path) -> VaultIndex {
+    VaultIndex::build(vault, &elg_core::Transcriber::load(data_dir).questions_dir(vault))
 }
 
 fn event(e: &elg_core::calendar::Event) -> Value {
@@ -248,7 +253,7 @@ impl App {
         let io = |x: std::io::Error| x.to_string();
         if r.cmd == "open" {
             let store = Store::open(&PathBuf::from(&r.data_dir), &PathBuf::from(&r.vault)).map_err(e)?;
-            self.index = VaultIndex::build(store.vault());
+            self.index = index_of(&PathBuf::from(&r.data_dir), store.vault());
             self.base = store.meeting.elapsed;
             self.store = Some(store);
             self.notes_rev += 1;   // a meeting found again shows its notes
@@ -290,6 +295,8 @@ impl App {
             if let Some(key) = &r.key { elg_core::engine::set_speech_key(&self.data_dir, key).map_err(io)? }
             self.find_engine();
             self.read_calendar();
+            // The questions may be in another folder now.
+            if let Some(s) = &self.store { self.index = index_of(&self.data_dir, s.vault()) }
             return Ok(Value::Null);
         }
         let elapsed = self.elapsed();
@@ -310,10 +317,10 @@ impl App {
                 self.opened(now)
             }
             "begin" => { s.begin().map_err(e)?; self.opened(true) }
-            "close" => { if let Some(p) = s.close().map_err(e)? { self.index = VaultIndex::build(s.vault()); extra = json!({"saved": p}) } }
+            "close" => { if let Some(p) = s.close().map_err(e)? { self.index = index_of(&self.data_dir, s.vault()); extra = json!({"saved": p}) } }
             "stop" => { s.set_elapsed(elapsed); s.stop().map_err(e)?; self.base = elapsed; self.since = None; self.finish_engine() }
             "resume" => { s.resume().map_err(e)?; self.since = Some(Instant::now()); self.start_engine() }
-            "save" => { let p = s.save().map_err(e)?; self.index = VaultIndex::build(s.vault()); extra = json!({"saved": p}); write = Some(p) }
+            "save" => { let p = s.save().map_err(e)?; self.index = index_of(&self.data_dir, s.vault()); extra = json!({"saved": p}); write = Some(p) }
             "set_notes" => {
                 // Counted even when it changes nothing, so the app knows this one has been seen.  A key
                 // pressed just as the meeting was saved has nowhere to go and is no error.
@@ -436,7 +443,7 @@ fn main() {
                 if let Some(j) = app.writing.take() {
                     let path = j.path.clone();
                     let done = j.finish();
-                    if let Some(s) = app.store.as_ref() { app.index = VaultIndex::build(s.vault()) }
+                    if let Some(s) = app.store.as_ref() { app.index = index_of(&app.data_dir, s.vault()) }
                     send(json!({"event": "written", "path": path, "ok": done.is_ok(), "error": done.err().map(|e| e.to_string()), "state": app.state()}));
                 }
             }
@@ -456,7 +463,7 @@ fn main() {
                 let e = app.elapsed();
                 if let Some(s) = app.store.as_mut() { if s.meeting.phase == Phase::Recording { s.set_elapsed(e) } }
                 if app.store.is_some() && app.index.is_stale() {
-                    app.index = VaultIndex::build(app.store.as_ref().unwrap().vault());
+                    app.index = index_of(&app.data_dir, app.store.as_ref().unwrap().vault());
                     send(json!({"event": "changed", "state": app.state()}));
                 }
             }

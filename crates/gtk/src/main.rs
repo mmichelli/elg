@@ -560,7 +560,8 @@ impl Ui {
     pub fn reindex(&self) {
         let Some(root) = self.store.borrow().as_ref().map(|s| s.vault().to_path_buf()) else { return };
         let index = self.index.clone();
-        std::thread::spawn(move || { let fresh = VaultIndex::build(&root); *index.write().unwrap() = fresh; });
+        let questions = elg_core::Transcriber::load(&glib::user_data_dir().join("elg")).questions_dir(&root);
+        std::thread::spawn(move || { let fresh = VaultIndex::build(&root, &questions); *index.write().unwrap() = fresh; });
     }
 
     pub fn set_vault(self: &Rc<Self>, vault: PathBuf) {

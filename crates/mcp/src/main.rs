@@ -148,7 +148,8 @@ impl Server {
                 }
             }
             "search_vault" => {
-                let hits = VaultIndex::build(self.vault()?).search(&text("query"), a["limit"].as_u64().unwrap_or(8) as usize);
+                let vault = self.vault()?;
+                let hits = VaultIndex::build(vault, &Transcriber::load(&self.data).questions_dir(vault)).search(&text("query"), a["limit"].as_u64().unwrap_or(8) as usize);
                 Ok(pretty(json!(hits.iter().map(|h| json!({"title": h.title, "folder": h.folder, "path": h.path, "excerpt": h.excerpt})).collect::<Vec<_>>())))
             }
             "write_notes" => {

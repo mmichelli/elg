@@ -1022,6 +1022,10 @@ public sealed partial class MainWindow : Window
         byService.SelectionChanged += (_, _) => ShowService();
         ShowService();
 
+        panel.Children.Add(Head("Questions and answers"));
+        var questions = new TextBox { Header = "A folder in your vault", PlaceholderText = "Q&A", Text = Str("questions_folder") };
+        panel.Children.Add(questions);
+
         panel.Children.Add(Head("Starting a meeting"));
         var calendar = new TextBox { Header = "Calendar", PlaceholderText = "an .ics file, or its private address", Text = Str("calendar") };
         panel.Children.Add(calendar);
@@ -1090,7 +1094,7 @@ public sealed partial class MainWindow : Window
             ["microphone"] = microphone.SelectedIndex <= 0 ? "" : names[microphone.SelectedIndex],
             ["system_audio"] = listen.IsOn ? keptSystem : "off",
             ["tell_speakers_apart"] = apart.IsOn, ["in_room"] = room.IsOn, ["echo_cancelling"] = echo.IsOn, ["noise_removal"] = noise.IsOn,
-            ["calendar"] = calendar.Text.Trim(), ["offer_on_call"] = offerOn.IsOn, ["auto_start"] = atOnce.IsOn,
+            ["calendar"] = calendar.Text.Trim(), ["offer_on_call"] = offerOn.IsOn, ["auto_start"] = atOnce.IsOn, ["questions_folder"] = questions.Text.Trim(),
             ["service"] = byService.SelectedIndex == 1 ? "openai" : "", ["service_model"] = serviceModel.Text.Trim(), ["service_address"] = serviceAddress.Text.Trim(),
         };
         var keep = new JsonObject { ["text"] = settings.ToJsonString() };
@@ -1184,7 +1188,7 @@ public sealed partial class MainWindow : Window
             if (hit["folder"]!.GetValue<string>() == "Meetings") OpenSaved(path); else _ = OpenNote(path);
             return;
         }
-        var line = $"{hit["words"]!.GetValue<string>()} ([[{hit["title"]!.GetValue<string>()}]])";
+        var line = $"{hit["words"]!.GetValue<string>()} ([[{hit["link"]!.GetValue<string>()}]])";
         var at = notes.SelectionStart;
         notes.Text = notes.Text.Insert(at, line);
         notes.SelectionStart = at + line.Length;
