@@ -1,18 +1,29 @@
-<p align="center"><img src="docs/img/elg-icon.png" width="96" alt="Elg, a moose with headphones"></p>
-
 <h1 align="center">Elg</h1>
 
-<p align="center"><b>All ears. Nothing missed.</b><br><i>Alle ører. Ingenting går tapt.</i></p>
+<p align="center"><b>Talk through your agenda. Elg ticks it off.</b></p>
 
-<p align="center">A free, open-source meeting notepad that runs on your own computer.
-It listens, keeps track of the agenda, and saves the meeting to your Obsidian
-vault as plain Markdown.</p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="site/img/cabin-evening.webp">
+    <img src="site/img/cabin-day.webp" width="640" alt="Elg, a moose with headphones, on a video call with a fox, a hare and an owl, ticking off a paper agenda">
+  </picture>
+</p>
 
-<p align="center"><img src="docs/img/elg-hero.jpg" width="720" alt="Elg in a video call, ticking off the agenda"></p>
+<p align="center">
+  <a href="https://elg.michelli.no/download/"><b>Download</b></a> ·
+  <a href="https://elg.michelli.no/guide/">Guide</a> ·
+  <a href="https://elg.michelli.no/use-cases/">Use cases</a> ·
+  <a href="https://elg.michelli.no/private/">Privacy</a> ·
+  <a href="https://elg.michelli.no/no/">Norsk</a>
+</p>
 
-## You bring the agenda, Elg keeps track of it
+Elg is a free meeting notepad for Mac, Windows and Linux. It listens along on
+your own computer, writes down who said what, and saves the meeting as a note
+in your Obsidian vault. Elg is Norwegian for moose.
 
-Before the call, type what you want to cover, one checkbox per line:
+## "I've got five things to get through in half an hour"
+
+Write the agenda as a checklist, then talk as you normally would:
 
 ```markdown
 - [ ] pricing for the enterprise tier
@@ -20,162 +31,131 @@ Before the call, type what you want to cover, one checkbox per line:
 - [ ] date for the next review
 ```
 
-While you talk, Elg records your microphone and the call, writes down who
-said what, and keeps the transcript next to your notes. When the meeting
-settles an item, Elg ticks the box and the line gets the time:
+When the meeting settles an item, Elg ticks it and adds the time. You can see
+what's left while there's still time to get to it.
 
-```markdown
-- [x] pricing for the enterprise tier ✓ 12:40
-```
+<p align="center"><img src="site/img/guide/ticked.webp" width="640" alt="A meeting in Elg, with the first item on the agenda ticked off"></p>
 
-In the saved note, that time links to the line in the transcript where it was
-said, so you can check why it ticked.
+<p align="center"><sub>The pictures show the newest Linux app. The checkboxes come with the next release.</sub></p>
 
-A few rules keep you in charge:
+Elg doesn't catch everything, and if it's unsure it leaves the box open. Tick
+or untick a line yourself with **Ctrl+Enter** (**⌘Return** on a Mac), and Elg
+leaves that box alone from then on.
 
-- A box you tick or untick yourself is yours. Elg leaves it alone after that.
-- A tick never lands on the line you're typing on. It waits until you move.
-- Ticking by hand is one key: **Ctrl+Enter** (⌘Return on a Mac), or a click on
-  the box on Linux, where the boxes are real checkboxes. Typing `[x]` works too.
-- Elg only changes the box. It never touches your words or moves your cursor.
+[How the ticking works](https://elg.michelli.no/agenda/)
 
-When the meeting ends, the notes get written for you: decisions, action items
-with names, and the topics you covered.
+## "Half the meeting is in Norwegian"
 
-What decides that an item is settled is a small model trained for this one
-job, on English, Norwegian and mixed meetings. It is not a chatbot: it only
-scores, on your computer, in a fraction of a second per turn. On meetings it
-never saw, including kinds it was not trained on, it ticked 122 of 125 turns
-that settled their item and none of the 183 that didn't (a question, "let's
-take that next week", "I'd lean towards B, but"). When it is unsure, it
-leaves the box for you.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="site/img/scene-languages-evening.webp">
+    <img src="site/img/scene-languages-day.webp" width="480" alt="Elg taking notes between a puffin with a Norwegian flag and a robin with a British one, both talking at once">
+  </picture>
+</p>
 
-## When the meeting is half Norwegian
+So is the transcript. Tell Elg which languages your meetings use, and each line
+is written in the language it was said in, even when people switch mid-meeting.
+A quick "ok" won't confuse it.
 
-Most transcription tools pick one language per meeting. Then someone switches
-to English for the technical bit and the transcript falls apart.
+Norwegian goes to NB-Whisper, the speech model from the National Library of
+Norway. English and 24 other European languages go to Parakeet, from NVIDIA.
+Notes from a Norwegian meeting are written in Norwegian.
 
-In Elg you list the languages your meetings use (say, Norwegian and English).
-Each stretch of speech is checked and transcribed in the language it was
-spoken in, choosing only among the ones you listed, and the saved transcript
-marks the language of each line. Short replies like "ja" or "ok" keep the
-language of the speaker's previous line, and a laugh or a cough never
-switches it: Elg changes a speaker's language only when it is sure.
+[Languages and voices](https://elg.michelli.no/languages/)
 
-English and 24 other European languages go to the main speech model (Parakeet
-v3). Norwegian goes to NB-Whisper, the National Library of Norway's Whisper,
-trained on Norwegian. It is downloaded when you list a language other than
-English, and loaded only once somebody actually speaks Norwegian, so an
-English meeting never carries it.
+## "I want the notes where the rest of my notes are"
 
-The written notes can be in Norwegian too. With a second notes model (2.5 GB
-more), a Norwegian meeting gets Norwegian notes, and the headings *Decisions*
-and *Action items* stay in English. Without it, a Norwegian meeting keeps the
-lines Elg picked out of the transcript, and you never get notes in the wrong
-language.
+When you stop, the meeting is saved as a Markdown note in your vault. It has
+your agenda with its ticks, the people as links, and the decisions and action
+items. The transcript is in a file beside it, and the time on each tick links
+to the line where it was said.
 
-## When you already live in Obsidian
+<p align="center"><img src="site/img/guide/saved.webp" width="640" alt="A saved meeting in Elg, with the written notes and the people who were there"></p>
 
-Elg doesn't need a sync plugin. Every meeting is a Markdown note in your vault
-from the moment it starts:
+The notes are written by a small language model, so read them through. It can
+get a detail wrong, and the transcript is there to check against.
 
-- the note lists who was there as links (`People: [[Tomas]], [[Lena]]`), so
-  each person's page shows their meetings
-- the transcript is saved beside it, in `Meetings/Transcripts/`, linked from
-  the note
-- checklist ticks link to the transcript line they came from
-- during a meeting, one key searches your vault and pulls a note into your
-  notepad, as a copy (the original is never changed)
-- **Follow-up** starts the next meeting with the same people and the earlier
-  decisions and action items already in the notes
+**Follow-up** starts the next meeting with the same people and the last one's
+decisions and action items already in it. If you don't use Obsidian, any folder
+works.
 
-It's all plain files, so Obsidian search, links and your other plugins work on
-meetings like on any other note.
+[What the notes look like](https://elg.michelli.no/notes/)
 
-## When your assistant runs your day
+## "My company won't let a note-taker bot into our calls"
 
-`elg-mcp` is a Model Context Protocol server that comes with the app.
-Hook it up to Claude, or any assistant that speaks MCP, and you can ask it to
-start or stop a meeting, find meetings by person or title, read the notes and
-transcript, search the vault, or name a speaker.
+Elg doesn't join the call. It hears your microphone and what your computer
+plays, so it works with Zoom, Teams, Google Meet and other call apps. The
+transcript and the notes are made on your computer, and the audio isn't kept.
 
-It can't set an API key, a provider's address, the calendar or a command to
-run. A transcript is whatever somebody said in a meeting, and those four could
-send your meetings somewhere, so only you set them in Settings. Setup is in
-[the guide](docs/guide.md#letting-an-assistant-look-after-the-app).
+You can choose a cloud service to transcribe or write the notes. That's off
+until you switch it on, and the home screen says so while it's on.
 
-## Also handy
+Nobody else can see that Elg is listening, so tell them. We wrote down some
+advice on [taking notes fairly](https://elg.michelli.no/ethics/), with what the
+law says.
 
-- **It notices the call.** When Zoom, Teams or a browser tab opens the
-  microphone, Elg offers to take notes. When the call lets go of the mic, it
-  asks if the meeting is over. It never stops by itself.
-- **It knows your calendar.** Connect an `.ics` address (or the Mac's own
-  calendar) and the meeting starts with its title and people.
-- **It remembers voices.** Name a speaker once and Elg recognises them next
-  time.
-- **It doesn't lose your typing.** Every key press is saved to disk. If the app
-  or the computer stops, your notes are there when you open it again.
+[What stays on your computer](https://elg.michelli.no/private/)
 
-## On your computer, unless you choose otherwise
+## "What did we decide about that again?"
 
-No bot joins the call, and no audio is kept. Speech is turned into text on
-your machine, and the notes are written on your machine.
+Ask your assistant. Elg comes with an MCP server, so Claude, or a model on your
+own computer, can find a meeting, read it and answer. It can also start and
+stop a meeting for you. With a cloud assistant, the notes it reads go to its
+provider.
 
-You can choose a provider (Claude, OpenAI, or a local server like Ollama) to
-write the notes, or a service to transcribe. Nothing goes anywhere until you
-switch one on, and the home screen says so for as long as it is on.
-[The guide](docs/guide.md#having-a-provider-write-the-notes) lists exactly
-what is sent and when.
+[Connect it over MCP](https://elg.michelli.no/assistant/)
 
-The app's promises are written as a formal specification in TLA+ and checked
-with a model checker. Among them: only you change your words, the checker
-only ticks a box and never one you've set, nothing leaves the computer unless
-you chose it, and stopping waits for the sentence someone was in the middle of.
-Every CI build also runs a meeting through the app on Linux, Mac and Windows,
-records what it does, and checks that record against the same specification.
-Details are in [DEVELOPERS.md](DEVELOPERS.md).
+## It also helps with the small things
 
-## On a Mac
-
-Elg is a native SwiftUI app on the Mac. The model that writes the notes runs
-on the graphics chip through Metal rather than on the processor. The app can
-also read today's meetings straight from the Calendar app.
+When a call app opens the microphone, Elg offers to take notes. Connect your
+calendar, and the meeting starts with its title and people filled in. Name a
+voice on the call once, and Elg recognises it next time. Everything you type is
+saved as you go, so if the computer crashes, the meeting is there when you open
+Elg again.
 
 ## Get it
 
-Free and open source (MIT), for Linux, Mac and Windows. It's a hobby project,
-made for fun in Norway. No accounts, no telemetry, no mailing
-list.
+Download it from [the website](https://elg.michelli.no/download/) or the
+[releases page](https://github.com/mmichelli/elg/releases/latest). It's free,
+with no account.
 
-Installers for each platform are on the
-[releases page](https://github.com/mmichelli/elg/releases). Every push to
-[github.com/mmichelli/elg](https://github.com/mmichelli/elg) also builds them
-([Actions](https://github.com/mmichelli/elg/actions), under "Artifacts").
+**Mac** (Apple silicon, macOS 14.6 or later). Open `Elg.dmg` and drag Elg to
+Applications. It isn't signed by Apple, so macOS stops it the first time. Go to
+System Settings, Privacy & Security, and choose Open Anyway. On macOS 14 you
+can also right-click the app and choose Open.
 
-- **Arch Linux:**
-  `git clone https://github.com/mmichelli/elg && cd elg/packaging/arch && makepkg -si`
-- **Other Linux:** unpack `elg-linux-x86_64.tar.gz` and run
-  `./install.sh` (installs for your user, no root; needs GTK 4 and
-  libadwaita). The Linux app follows your GTK, libadwaita or Omarchy theme.
-- **Mac:** open `Elg.dmg` and drag the app to Applications. The app is
-  not signed with an Apple developer certificate, so the first time,
-  right-click it and choose Open. macOS 14.6 or later. It asks once for the
-  microphone and once to record what the computer plays.
-- **Windows:** run `Elg-Setup.exe` (per user, no administrator rights).
-  It is not code-signed, so SmartScreen asks you to confirm.
+**Windows** (10 or 11, 64-bit). Run `Elg-Setup.exe`. It installs for you alone,
+no administrator needed. It isn't code-signed, so Windows asks you to confirm.
 
-The first start asks for your Obsidian vault folder. Then press
-**Get the models** on the home screen (about 3 GB, once: 900 MB for speech,
-550 MB for the checklist, 86 MB for telling languages apart and 1.6 GB for
-writing the notes). Until they're there, a meeting is your
-typed notes only.
+**Linux** (x86-64, with GTK 4.12 and libadwaita 1.5 or later, such as Ubuntu
+24.04). Unpack `elg-linux-x86_64.tar.gz` and run `./install.sh`. No root needed.
 
-## More
+**Arch Linux.** This builds the newest code, which can be ahead of the release:
 
-- [The website](https://elg.michelli.no/), with a meeting
-  replayed through the real checklist model.
-- [The guide](docs/guide.md): transcription and languages, written notes,
-  providers and services, the assistant, the calendar, speakers, the summary.
-- [For developers](DEVELOPERS.md): building, the code, the specification.
-- [How Elg compares](docs/competitors.md) with Granola and the open-source
-  note-takers.
+```sh
+git clone https://github.com/mmichelli/elg && cd elg/packaging/arch && makepkg -si
+```
+
+### The first time
+
+1. Choose your Obsidian vault, or any folder.
+2. In **Settings**, list the languages your meetings use, such as `en, no`.
+3. Press **Get the models** on the home screen. It downloads about 3 GB, once.
+   With Norwegian or another language besides English, it's about 6 GB.
+
+Until the models are there, a meeting is only the notes you type. The
+[guide](https://elg.michelli.no/guide/) takes you through a meeting with
+pictures, and lists the
+[shortcuts](https://elg.michelli.no/guide/#shortcuts). [Every setting](docs/guide.md) is described
+here on GitHub.
+
+## Who makes it
+
+Elg is a hobby project from Norway. Bugs and ideas are welcome in
+[issues](https://github.com/mmichelli/elg/issues). If you want to build it or
+see how it works, start with [DEVELOPERS.md](DEVELOPERS.md).
+
+The app is open source under the [MIT licence](LICENSE). The models have their
+own licences, listed in the [credits](https://elg.michelli.no/credits/). One to
+know about: the model that writes English notes is free for personal use and
+for companies under 10 million USD in yearly revenue.

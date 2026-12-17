@@ -9,7 +9,7 @@ two never drift apart.  Edit here, not in site/*.html.
 import os
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site")
-V = "22"  # bump when style.css or demo.js changes, so browsers fetch them again
+V = "23"  # bump when style.css or demo.js changes, so browsers fetch them again
 REL = "https://github.com/mmichelli/elg/releases/latest/download/"
 
 SLUG = {
@@ -244,7 +244,7 @@ def chat_panel(lang):
 def platforms(lang):
     t = (lambda en, no: en if lang == "en" else no)
     return f"""<ul class="platforms">
-    <li data-os="mac"><a class="button" href="{REL}Elg.dmg">Mac</a><span class="fine">{t("macOS 14.6 or later, Apple silicon. Drag Elg to Applications. It isn't signed by Apple yet, so the first time, right-click it and choose Open.", "macOS 14.6 eller nyere, Apple silicon. Dra Elg til Programmer. Den er ikke signert av Apple ennå, så første gang høyreklikker du og velger Åpne.")}</span></li>
+    <li data-os="mac"><a class="button" href="{REL}Elg.dmg">Mac</a><span class="fine">{t("macOS 14.6 or later, Apple silicon. Drag Elg to Applications. It isn't signed by Apple yet, so macOS stops it the first time: go to System Settings, Privacy &amp; Security, and choose Open Anyway.", "macOS 14.6 eller nyere, Apple silicon. Dra Elg til Programmer. Den er ikke signert av Apple ennå, så macOS stopper den første gang: gå til Systeminnstillinger, Personvern og sikkerhet, og velg Åpne likevel.")}</span></li>
     <li data-os="windows"><a class="button" href="{REL}Elg-Setup.exe">Windows</a><span class="fine">{t("Installs for you alone, no administrator needed. It isn't code-signed yet, so Windows asks you to confirm.", "Installeres bare for deg, uten administrator. Den er ikke kodesignert ennå, så Windows ber deg bekrefte.")}</span></li>
     <li data-os="linux"><a class="button" href="{REL}elg-linux-x86_64.tar.gz">Linux</a><span class="fine">{t("x86-64. Unpack and run <code>install.sh</code>. Needs GTK 4 and libadwaita, and follows your theme.", "x86-64. Pakk ut og kjør <code>install.sh</code>. Trenger GTK 4 og libadwaita, og følger temaet ditt.")}</span></li>
   </ul>"""
@@ -756,7 +756,7 @@ def ethics(lang):
         (t("Stop when it isn't right", "Stopp når det ikke passer"),
          t("A personal matter, a health question, something said off the record: stop, and start again when you're back on the agenda.",
            "En personlig sak, et helsespørsmål, noe som sies uoffisielt: stopp, og start igjen når dere er tilbake på agendaen."),
-         t("In Elg: Stop, then Resume. Nothing in between is heard. × takes a line out of the notes.", "I Elg: Stopp, så Fortsett. Ingenting i mellom blir hørt. × tar en linje ut av notatene.")),
+         t("In Elg, press Stop. Nothing after that is heard. You have a few seconds to Resume before the meeting is saved; for a longer break, start a new one after. × takes a line out of the notes.", "I Elg trykker du Stop. Ingenting etter det blir hørt. Du har noen sekunder på å trykke Resume før møtet lagres. Trenger dere lengre pause, starter du et nytt møte etterpå. × tar en linje ut av notatene.")),
         (t("Share notes only with the room's say-so", "Del notater bare når rommet sier ja"),
          t("The people in the meeting decide who else reads what they said. Send to the people who were there, and ask before you send further.",
            "De som var i møtet bestemmer hvem andre som får lese det de sa. Send til dem som var der, og spør før du sender videre."),
@@ -798,7 +798,7 @@ def ethics(lang):
         (t("United States", "USA"), t("Some states, such as California, need everyone's consent to record a private conversation. Illinois treats voiceprints as biometric data. Follow the strictest rule of anyone on the call.", "Noen delstater, som California, krever samtykke fra alle for å ta opp en privat samtale. Illinois regner stemmeavtrykk som biometriske opplysninger. Følg den strengeste regelen blant dem som er med.")),
     ])
     design = facts([
-        (t("No sound is kept", "Ingen lyd blir lagret"), t("Audio exists only while Elg turns it into text, and is deleted when the meeting is saved.", "Lyden finnes bare mens Elg gjør den om til tekst, og slettes når møtet lagres.")),
+        (t("No sound is kept", "Ingen lyd blir lagret"), t("Audio exists only while Elg turns it into text. It's never saved as a file.", "Lyden finnes bare mens Elg gjør den om til tekst. Den lagres aldri som fil.")),
         (t("No bot joins", "Ingen robot blir med"), t("Nobody is surprised by an extra guest in the call. That makes telling people your job, so do it.", "Ingen blir overrasket av en ekstra gjest i møtet. Da er det din jobb å si fra, så gjør det.")),
         (t("Nothing trains a model", "Ingenting trener en modell"), t("What's said in your meetings never leaves your computer to train anything.", "Det som sies i møtene dine forlater aldri maskinen din for å trene noe.")),
         (t("Voices only by your hand", "Stemmer bare når du gir navn"), t("Elg tells voices apart within a meeting. It keeps a voice for next time only when you name it.", "Elg skiller stemmer innenfor et møte. Den tar vare på en stemme til neste gang bare når du gir den et navn.")),
@@ -854,7 +854,7 @@ def guide(lang):
     def step(n, name, title, text, shot, alt):
         paragraphs = "".join(f"<p>{x}</p>" for x in text)
         return (f'<li id="{name}"><div class="guide-text"><h2><span>{n}</span>{title}</h2>{paragraphs}</div>'
-                f'<figure class="shot"><a href="/img/guide/{shot}.webp"><img src="/img/guide/{shot}.webp" alt="{alt}" width="1470" height="1020" loading="lazy"></a></figure></li>')
+                f'<figure class="shot"><a href="/img/guide/{shot}.webp?v=2"><img src="/img/guide/{shot}.webp?v=2" alt="{alt}" width="1470" height="1020" loading="lazy"></a></figure></li>')
 
     steps = [
         (t("set-up", "oppsett"), t("Set it up once", "Sett den opp én gang"), [
@@ -870,11 +870,15 @@ def guide(lang):
             t("Start each line with <code>- [ ]</code>, or write the line and press <kbd>Ctrl</kbd> <kbd>Enter</kbd>.", "Start hver linje med <code>- [ ]</code>, eller skriv linjen og trykk <kbd>Ctrl</kbd> <kbd>Enter</kbd>."),
             t("Add the people with <b>+</b>, several at a time with commas. Your own microphone is always Me.", "Legg til personene med <b>+</b>, gjerne flere med komma mellom. Din egen mikrofon er alltid Me."),
         ], "agenda", t("A meeting with Tomas and Anna and four agenda items", "Et møte med Tomas og Anna og fire punkter på agendaen")),
+        (t("notes", "notater"), t("Keep your own notes", "Ta dine egne notater"), [
+            t("It's a notepad, so type whatever you'd write down anyway: a line under an item, a heading, a to-do of your own.", "Det er en notatblokk, så skriv det du ellers ville notert: en linje under et punkt, en overskrift, en egen oppgave."),
+            t("<code>##</code> makes a heading, <code>-</code> a bullet and <code>**</code> bold. The signs disappear when you move to the next line.", "<code>##</code> gir en overskrift, <code>-</code> et kulepunkt og <code>**</code> fet skrift. Tegnene forsvinner når du går til neste linje."),
+        ], "notes", t("The agenda with a note under the first item, and two to-dos under the heading For me", "Agendaen med et notat under det første punktet, og to oppgaver under overskriften For me")),
         (t("talk", "snakk"), t("Talk as usual", "Snakk som vanlig"), [
             t("When something is settled, Elg ticks it and adds the time. Here it was the discount, at 00:19.", "Når noe er avgjort, krysser Elg av og skriver tidspunktet. Her var det rabatten, 00:19."),
-            t("It doesn't catch everything. Tick or untick with <kbd>Ctrl</kbd> <kbd>Enter</kbd>, and Elg leaves that box alone from then on.", "Den får ikke med seg alt. Kryss av eller fjern krysset med <kbd>Ctrl</kbd> <kbd>Enter</kbd>, så lar Elg den boksen være etterpå."),
+            t("It doesn't catch everything. Click a box to tick or untick it, or press <kbd>Ctrl</kbd> <kbd>Enter</kbd>, and Elg leaves that box alone from then on.", "Den får ikke med seg alt. Klikk på en boks for å krysse av eller fjerne krysset, eller trykk <kbd>Ctrl</kbd> <kbd>Enter</kbd>, så lar Elg den boksen være etterpå."),
             t("A name lights up while that person talks. If it's a new voice, click the right name once, and Elg knows them next time.", "Navnet lyser mens personen snakker. Er stemmen ny, klikker du på riktig navn én gang, så kjenner Elg den igjen neste gang."),
-        ], "ticked", t("The first agenda item ticked at 00:19, while Anna's name is lit", "Det første punktet krysset av 00:19, mens navnet til Anna lyser")),
+        ], "ticked", t("The first agenda item ticked at 00:19, and a to-do ticked by hand", "Det første punktet krysset av 00:19, og en oppgave krysset av for hånd")),
         (t("transcript", "transkripsjon"), t("See what was just said", "Se hva som nettopp ble sagt"), [
             t("<b>Transcript</b> opens beside your notes, a couple of seconds behind the conversation.", "<b>Transcript</b> åpner seg ved siden av notatene, et par sekunder etter samtalen."),
         ], "transcript", t("The transcript beside the notes, with who said what and when", "Transkripsjonen ved siden av notatene, med hvem som sa hva og når")),
@@ -884,23 +888,27 @@ def guide(lang):
         ], "summary", t("The summary with key points, decisions and action items", "Sammendraget med hovedpunkter, beslutninger og oppgaver")),
         (t("stop", "stopp"), t("Stop", "Stopp"), [
             t("Press <b>Stop</b>. You have a few seconds to change your mind with <b>Resume</b>, and then the meeting is saved.", "Trykk <b>Stop</b>. Du har noen sekunder på å ombestemme deg med <b>Resume</b>, og så lagres møtet."),
-        ], "stopped", t("A stopped meeting, saving in four seconds, with Resume and Save now", "Et stoppet møte som lagres om fire sekunder, med Resume og Save now")),
+        ], "stopped", t("A stopped meeting, not saved yet, with Resume and Save now", "Et stoppet møte som ikke er lagret ennå, med Resume og Save now")),
         (t("read", "les"), t("Read the notes, and check them", "Les notatene, og sjekk dem"), [
             t("A small language model writes them on your computer, in about a minute. They're in your vault, in the <b>Meetings</b> folder, with your own notes and a link to the transcript.", "En liten språkmodell skriver dem på maskinen din, på rundt et minutt. De ligger i hvelvet, i mappen <b>Meetings</b>, med dine egne notater og en lenke til transkripsjonen."),
-            t("It can get things wrong. In this picture it says the free trial will be thirty days. They agreed to decide that next week. The transcript is one click away.", "Den kan ta feil. På dette bildet står det at prøveperioden blir tretti dager. De ble enige om å avgjøre det neste uke. Transkripsjonen er ett klikk unna."),
+            t("It can get things wrong. In this picture it left a stray <code>[t-0019]</code> behind. Read it through, with the transcript one click away.", "Den kan ta feil. På dette bildet har den lagt igjen en løs <code>[t-0019]</code>. Les gjennom, med transkripsjonen ett klikk unna."),
             t("<b>Rename speaker</b> fixes a name through the whole meeting. <b>Follow-up</b> starts the next one.", "<b>Rename speaker</b> retter et navn gjennom hele møtet. <b>Follow-up</b> starter det neste."),
         ], "saved", t("The saved meeting with written notes and links to the people and the transcript", "Det lagrede møtet med skrevne notater og lenker til personene og transkripsjonen")),
+        (t("work", "arbeid"), t("Work with your notes", "Arbeid videre med notatene"), [
+            t("What you typed is further down, under <b>My notes</b>. Tick what Elg missed, fix a line or add one. It's saved to the file as you go.", "Det du skrev, står lenger ned, under <b>My notes</b>. Kryss av det Elg ikke fikk med seg, rett en linje eller legg til en. Alt lagres i filen underveis."),
+            t("The time beside a tick points to the moment in the transcript. <b>Open</b> takes you to the same note in Obsidian, or in your text editor.", "Tidspunktet ved et kryss peker til øyeblikket i transkripsjonen. <b>Open</b> tar deg til det samme notatet i Obsidian, eller i tekstredigereren din."),
+        ], "mine", t("My notes in the saved meeting, with another item ticked and a new line at the end", "Mine notater i det lagrede møtet, med enda et punkt krysset av og en ny linje til slutt")),
         (t("find", "finn"), t("Find it again", "Finn det igjen"), [
             t("<b>Look up</b> searches your whole vault, also in the middle of a meeting. <kbd>Enter</kbd> puts the line into your notes.", "<b>Look up</b> søker i hele hvelvet, også midt i et møte. <kbd>Enter</kbd> setter linjen inn i notatene dine."),
             t("On the home screen, click a person to see the meetings you've had with them.", "På startsiden klikker du på en person for å se møtene dere har hatt."),
-        ], "lookup", t("Searching for discount finds four notes", "Et søk på discount finner fire notater")),
+        ], "lookup", t("Searching for discount in the middle of a meeting finds two notes", "Et søk på discount midt i et møte finner to notater")),
     ]
     index = "".join(f'<li><a href="#{name}">{title}</a></li>' for name, title, *_ in steps)
     body = page_head(t("How to use Elg", "Slik bruker du Elg"),
                      t("One meeting from start to finish, with pictures of the app.", "Ett møte fra start til slutt, med bilder av appen."),
                      "guide", t("Elg showing a fox and a hedgehog a page in a big book", "Elgen viser en rev og et pinnsvin en side i en stor bok")) + f"""
 <nav class="guide-index" aria-label="{t('In this guide', 'I denne veiledningen')}"><ol>{index}</ol></nav>
-<p class="fine guide-note">{t("The pictures are from the Linux app, in a made-up meeting. The Mac and Windows apps have the same buttons.", "Bildene er fra Linux-appen, i et oppdiktet møte. Appene for Mac og Windows har de samme knappene. Selve appen er på engelsk.")}</p>
+<p class="fine guide-note">{t("The pictures are from the Linux app, in a made-up meeting. The Mac and Windows apps have the same buttons, and show a box as <code>- [ ]</code>. The clickable boxes and <b>Open</b> come with the next release.", "Bildene er fra Linux-appen, i et oppdiktet møte. Appene for Mac og Windows har de samme knappene, og viser en boks som <code>- [ ]</code>. Boksene du kan klikke på og <b>Open</b> kommer i neste versjon. Selve appen er på engelsk.")}</p>
 <ol class="guide">{"".join(step(n, *s) for n, s in enumerate(steps, 1))}</ol>
 <section class="more wide" id="{t("shortcuts", "hurtigtaster")}">
   <h2>{t("Shortcuts", "Hurtigtaster")}</h2>
