@@ -142,7 +142,7 @@ fn piece(line: &str) -> Result<String, String> {
     Ok(text.unwrap_or("").to_string())
 }
 /// The headings the app itself puts in a saved meeting.
-const OURS: [&str; 5] = ["## Notes", "## My notes", "## Summary", "## Decisions and action items", "## Transcript"];
+const OURS: [&str; 6] = ["## Notes", "## My notes", "## Summary", "## Decisions and action items", "## Questions", "## Transcript"];
 /// Longer transcripts lose their middle before they are given to the model.
 const MOST: usize = 90_000;
 
@@ -288,6 +288,7 @@ fn place_by(saved: &str, written: &str, by: &str) -> String {
     let mut o = format!("{}\n\n## Notes\n\n{by}\n\n{}\n", head.join("\n").trim_end(), tidy(written, title));
     let notes = own_notes(saved);
     if !notes.is_empty() { o.push_str(&format!("\n## My notes\n\n{notes}\n")) }
+    if let Some(asked) = section(saved, "## Questions") { o.push_str(&format!("\n## Questions\n\n{}\n", asked.join("\n").trim())) }
     if let Some(said) = section(saved, "## Transcript") { o.push_str(&format!("\n## Transcript\n\n{}\n", said.join("\n").trim())) }
     o
 }
@@ -444,6 +445,17 @@ mod tests {
         assert!(r.contains("My notes:\n## Pricing\n- tiers before holidays\n----------\n**Me**: Thanks for joining.\n**Anna**: We want the tiers live."));
         assert!(!r.contains("Two months free"), "the picked-out lines are not given twice");
         assert_eq!(request("# T\n\n2026-12-15\n\n## Notes\n\nonly typed\n"), None);
+    }
+
+    #[test]
+    fn the_questions_that_were_asked_stay_when_the_notes_are_written() {
+        let asked = "## Questions\n\n- What does it cost? (**Anna**, 00:40)\n  - 99. (**Me**)\n";
+        let saved = SAVED.replace("## Transcript", &format!("{asked}\n## Transcript"));
+        let placed = place(&saved, WRITTEN);
+        assert_eq!(placed.matches(asked).count(), 1, "{placed}");
+        assert!(placed.find("## My notes") < placed.find("## Questions") && placed.find("## Questions") < placed.find("## Transcript"));
+        assert_eq!(place(&placed, WRITTEN), placed);
+        assert_eq!(request(&saved), request(SAVED), "they are in the transcript already");
     }
 
     #[test]

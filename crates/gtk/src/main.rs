@@ -3,6 +3,7 @@
 mod markdown;
 mod lookup;
 mod pages;
+mod questions;
 mod settings;
 
 use adw::prelude::*;
@@ -59,6 +60,8 @@ pub struct Ui {
     pub home_text: gtk::Label,
     pub home_people: gtk::Box,
     pub saved_people: gtk::Box,
+    /// How many questions the saved meeting on screen had, and the ones in the vault without an answer.
+    pub asked_row: gtk::Box, pub asked_text: gtk::Label, pub home_open: gtk::Box,
     pub home_person: RefCell<Option<String>>,
     pub home_paths: RefCell<Vec<Option<PathBuf>>>,
     /// Earlier meetings ticked on the home screen, for the next meeting to follow.
@@ -548,6 +551,8 @@ impl Ui {
         self.saved_text.buffer().set_text(&text);
         pages::fill_saved_people(self, &if of.is_some() { std::fs::read_to_string(&note).unwrap_or_default() } else { text.clone() });
         self.loading.set(false);
+        // On the meeting itself, not on its transcript.
+        questions::show_count(self, of.is_none().then_some(note.as_path()));
         self.saved_title.set_text(&path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default());
         self.title.set_text(path.file_stem().and_then(|s| s.to_str()).unwrap_or(""));
         *self.saved_path.borrow_mut() = Some(path);

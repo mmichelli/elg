@@ -833,10 +833,18 @@ fn render(m: &Meeting, title: &str, stem: &str) -> String {
         o.push_str("\n## Summary\n\n");
         for i in points { let s = &m.segments[i]; o.push_str(&format!("- {} (**{}**, {})\n", s.text, s.speaker, clock(s.at))) }
     }
-    let picked: Vec<&Segment> = m.segments.iter().filter(|s| s.keep && s.kind != Kind::Other).collect();
+    let picked: Vec<&Segment> = m.segments.iter().filter(|s| s.keep && matches!(s.kind, Kind::Decision | Kind::Action)).collect();
     if !picked.is_empty() {
         o.push_str("\n## Decisions and action items\n\n");
         for s in picked { o.push_str(&format!("- {}: {} (**{}**, {})\n", s.kind.label(), s.text, s.speaker, clock(s.at))) }
+    }
+    let asked = crate::questions::asked_in(&m.segments);
+    if !asked.is_empty() {
+        o.push_str("\n## Questions\n\n");
+        for a in asked {
+            o.push_str(&format!("- {} (**{}**, {})\n", a.question, a.by, clock(a.at)));
+            if let Some(said) = a.said { o.push_str(&format!("  - {} (**{}**)\n", said.text, said.by)) }
+        }
     }
     o
 }

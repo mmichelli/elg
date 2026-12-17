@@ -114,6 +114,9 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let offer_start = pill("Start notes", "Ctrl N"); offer_start.set_action_name(Some("win.new")); offer_start.remove_css_class("flat"); offer_start.add_css_class("suggested-action");
     offer.append(&offer_text); offer.append(&offer_no); offer.append(&offer_start);
     home_page.append(&offer);
+    // Questions nobody could answer, until somebody has.
+    let home_open = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).margin_top(12).build();
+    home_page.append(&home_open);
     home_page.append(&gtk::ScrolledWindow::builder().child(&home_list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     let start = with_key(pill("New meeting", ""), "Ctrl N"); start.set_action_name(Some("win.new")); start.remove_css_class("flat"); start.add_css_class("suggested-action");
     let vault_btn = pill("Vault folder…", "Choose your Obsidian vault"); vault_btn.set_action_name(Some("win.vault"));
@@ -197,6 +200,11 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     saved_page.set_margin_top(36);
     let saved_people = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     saved_page.append(&saved_title); saved_page.append(&saved_where); saved_page.append(&saved_people);
+    let asked_row = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(8).css_classes(["offer"]).visible(false).build();
+    let asked_text = gtk::Label::builder().xalign(0.0).hexpand(true).wrap(true).build();
+    let asked_open = pill("Questions and answers", "See what was asked, and keep the answers");
+    asked_row.append(&asked_text); asked_row.append(&asked_open);
+    saved_page.append(&asked_row);
     saved_page.append(&gtk::ScrolledWindow::builder().child(&saved_text).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     let all = pill("All meetings", "");
     let write = pill("Write notes", "Have the notes written again from your notes and the transcript");
@@ -241,7 +249,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
 
     let ui = Rc::new(Ui {
         win, toasts, split, stack, title, status, sidebar, vault_label, notes, loaded_from, footer, stopped_text, people, people_text, add_label, people_key: RefCell::new(String::new()),
-        summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, home_people, saved_people, home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), asked_ended: Cell::new(false), just_recorded: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None),
+        summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, home_people, saved_people, asked_row, asked_text, home_open, home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), asked_ended: Cell::new(false), just_recorded: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None),
         store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), config: RefCell::new(load_config()),
         engine: RefCell::new(None), engine_in: RefCell::new(None), draining: Cell::new(None), engines: Cell::new(0),
         after_drain: Cell::new(crate::AfterDrain::Nothing), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
@@ -291,6 +299,8 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     });
     let u = ui.clone();
     all.connect_clicked(move |_| show_person(&u, None));
+    let u = ui.clone();
+    asked_open.connect_clicked(move |_| if let Some(p) = u.saved_note() { crate::questions::open(&u, &p) });
     let u = ui.clone();
     new_btn.connect_clicked(move |_| if let Some(p) = u.saved_note() { u.follow_up(&[p], crate::auto_start()) });
     let u = ui.clone();
@@ -399,6 +409,17 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     };
     ui.offer.set_visible(!text.is_empty() && ui.phase() == Phase::Idle && ui.store.borrow().is_some());
     ui.offer_text.set_text(&text);
+    while let Some(old) = ui.home_open.first_child() { ui.home_open.remove(&old) }
+    let unanswered = crate::questions::unanswered(ui);
+    if !unanswered.is_empty() { ui.home_open.append(&heading("Questions without an answer")) }
+    for entry in unanswered.iter().take(3) {
+        let label = gtk::Label::builder().label(&entry.questions[0]).xalign(0.0).ellipsize(pango::EllipsizeMode::End).build();
+        let b = gtk::Button::builder().child(&label).tooltip_text("Open it and write the answer").css_classes(["flat"]).build();
+        let (u, path) = (ui.clone(), entry.path.clone());
+        b.connect_clicked(move |_| lookup::open_note(&u, &path));
+        ui.home_open.append(&b);
+    }
+    if unanswered.len() > 3 { ui.home_open.append(&gtk::Label::builder().label(format!("and {} more", unanswered.len() - 3)).xalign(0.0).css_classes(["caption", "dim-label"]).build()) }
     ui.offer_start.set_visible(can_start);
     ui.offer_no.set_visible(caller.is_some());
     // Offer the speech models when the app has its engine but not the models.

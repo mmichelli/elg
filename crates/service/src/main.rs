@@ -76,6 +76,15 @@ fn index_of(data_dir: &std::path::Path, vault: &std::path::Path) -> VaultIndex {
     VaultIndex::build(vault, &elg_core::Transcriber::load(data_dir).questions_dir(vault))
 }
 
+/// A question from a meeting, as the end screen lists it.  "have" is what
+/// the folder holds: "nothing", "open" (no answer yet) or "answer".
+fn question(l: &elg_core::questions::Listed) -> Value {
+    let (said, said_by) = l.asked.said.as_ref().map_or(("", ""), |s| (s.text.as_str(), s.by.as_str()));
+    let have = match &l.entry { None => "nothing", Some(e) if e.answered() => "answer", Some(_) => "open" };
+    json!({"question": l.asked.question, "by": l.asked.by, "at": clock(l.asked.at), "said": said, "said_by": said_by,
+           "have": have, "entry": l.entry.as_ref().map(|e| &e.path)})
+}
+
 fn event(e: &elg_core::calendar::Event) -> Value {
     json!({"title": e.title, "time": elg_core::calendar::times(e), "people": e.people})
 }
@@ -138,6 +147,8 @@ impl App {
             "library": s.library().iter().map(|l| json!({"path": l.path, "title": l.title, "date": l.date, "people": l.people})).collect::<Vec<_>>(),
             "everyone": s.everyone().iter().map(|(name, n)| json!({"name": name, "meetings": n})).collect::<Vec<_>>(),
             "vault": s.vault(), "vault_notes": self.index.len(),
+            // The questions in the folder that nobody has answered yet.
+            "open_questions": self.index.open_questions().map(|e| json!({"question": e.questions[0], "path": e.path})).collect::<Vec<_>>(),
             "calendar": {
                 "now": elg_core::calendar::current(&self.events, elg_core::calendar::now()).map(event),
                 "next": elg_core::calendar::next(&self.events, elg_core::calendar::now()).map(event) },
@@ -248,6 +259,12 @@ impl App {
         }
     }
 
+    /// The folder with questions and answers.
+    fn questions_dir(&self) -> Result<PathBuf, String> {
+        let s = self.store.as_ref().ok_or("Choose your vault folder first")?;
+        Ok(elg_core::Transcriber::load(&self.data_dir).questions_dir(s.vault()))
+    }
+
     fn handle(&mut self, r: Req) -> Result<Value, String> {
         let e = |x: elg_core::Error| x.to_string();
         let io = |x: std::io::Error| x.to_string();
@@ -272,6 +289,17 @@ impl App {
             self.from_system = r.events.iter().filter_map(|e| elg_core::calendar::given(&e.title, e.start, e.end, &e.people)).collect();
             self.join_calendars();
             return Ok(Value::Null);
+        }
+        if r.cmd == "questions" {
+            let listed = elg_core::questions::of_meeting(&PathBuf::from(&r.path), &self.questions_dir()?).map_err(io)?;
+            return Ok(json!({"questions": listed.iter().map(question).collect::<Vec<_>>()}));
+        }
+        if r.cmd == "add_question" {
+            // "path" is the meeting it was asked in; it may have been thought of without one.
+            let meeting = PathBuf::from(&r.path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            let added = elg_core::questions::add(&self.questions_dir()?, &r.name, &r.text.replace("\r\n", "\n").replace('\r', "\n"), &meeting).map_err(io)?;
+            if let Some(s) = &self.store { self.index = index_of(&self.data_dir, s.vault()) }
+            return Ok(json!({"added": added}));
         }
         if r.cmd == "stop_writing" { self.writing = None; return Ok(Value::Null) }
         if r.cmd == "get_models" { self.get_models()?; return Ok(Value::Null) }
@@ -540,6 +568,37 @@ mod tests {
         assert_eq!(app.state()["phase"], "recording");
         assert!(app.since.is_some(), "the clock and the engine are started");
         assert!(app.elapsed() < 5.0);
+    }
+
+    #[test]
+    fn questions_from_a_saved_meeting_go_into_the_folder_only_when_added() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        app.handle(req(json!({"cmd": "start", "title": "Sync", "now": true}))).unwrap();
+        for (by, text) in [("Kari", "How long is the notice period?"), ("Lina", "Three months."), ("Kari", "Do you support single sign-on?")] {
+            assert!(app.on_engine(&json!({"event": "segment", "at": 1.0, "chan": "system", "speaker": by, "text": text}).to_string()));
+        }
+        app.handle(req(json!({"cmd": "stop"}))).unwrap();
+        let note = app.handle(req(json!({"cmd": "save"}))).unwrap()["saved"].clone();
+        let dir = t.path().join("vault/Q&A");
+        assert!(!dir.exists(), "the app never makes the folder by itself");
+
+        let list = |app: &mut App| app.handle(req(json!({"cmd": "questions", "path": note}))).unwrap()["questions"].clone();
+        let l = list(&mut app);
+        assert_eq!((&l[0]["question"], &l[0]["said"], &l[0]["said_by"], &l[0]["have"]), (&json!("How long is the notice period?"), &json!("Three months."), &json!("Lina"), &json!("nothing")));
+        assert_eq!((&l[1]["said"], &l[1]["have"]), (&json!(""), &json!("nothing")));
+
+        app.handle(req(json!({"cmd": "add_question", "path": note, "name": "How long is the notice period?", "text": "Three months, from the 1st."}))).unwrap();
+        app.handle(req(json!({"cmd": "add_question", "path": note, "name": "Do you support single sign-on?"}))).unwrap();
+        let l = list(&mut app);
+        assert_eq!((&l[0]["have"], &l[1]["have"]), (&json!("answer"), &json!("open")));
+        assert!(l[0]["entry"].as_str().unwrap().ends_with(".md"));
+        // It can be looked up at once, and the one without an answer waits on the home screen.
+        let hits = app.handle(req(json!({"cmd": "search", "query": "notice"}))).unwrap();
+        assert_eq!(hits["hits"][0]["excerpt"], "Three months, from the 1st.");
+        assert_eq!(app.state()["open_questions"].as_array().unwrap().len(), 1);
+        assert_eq!(app.state()["open_questions"][0]["question"], "Do you support single sign-on?");
+        assert!(app.handle(req(json!({"cmd": "add_question", "path": note, "name": "How long is the notice period?", "text": "No."}))).is_err());
     }
 
     #[test]

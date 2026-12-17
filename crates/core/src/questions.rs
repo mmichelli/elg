@@ -1,5 +1,5 @@
 //! The folder of questions and answers in the vault (spec: Questions.tla).
-use crate::{meeting::{Kind, Segment}, write_atomic};
+use crate::{meeting::{Channel, Kind, Segment}, write_atomic};
 use std::{fs, path::{Path, PathBuf}, time::SystemTime};
 
 /// The folder's name when the user has not chosen one.
@@ -135,6 +135,39 @@ pub fn folder(dir: &Path) -> Vec<Entry> {
     files.iter().flat_map(|f| read(f)).collect()
 }
 
+/// A question from a saved meeting, and what the folder already has for it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Listed { pub asked: Asked, pub entry: Option<Entry> }
+
+/// The questions of a saved meeting, from its transcript.
+pub fn of_meeting(note: &Path, dir: &Path) -> std::io::Result<Vec<Listed>> {
+    let segments: Vec<Segment> = crate::meeting::whole(note)?.lines().filter_map(said_in).collect();
+    let entries = folder(dir);
+    Ok(asked_in(&segments).into_iter().map(|asked| {
+        // With the same question in two places, the one that has an answer counts.
+        let same = entries.iter().filter(|e| e.asks(&asked.question));
+        let entry = same.max_by_key(|e| e.answered()).cloned();
+        Listed { asked, entry }
+    }).collect())
+}
+
+/// A line of a saved transcript: `**Kari** (02:20, no): What was said ^t-0220`,
+/// struck out when the user dropped it.
+fn said_in(line: &str) -> Option<Segment> {
+    let (inner, keep) = match line.strip_prefix("~~") {
+        Some(rest) => (&rest[..rest.rfind("~~")?], false),
+        None => (line, true),
+    };
+    let (speaker, rest) = inner.strip_prefix("**")?.split_once("** (")?;
+    let (when, text) = rest.split_once("): ")?;
+    let (clock, lang) = when.split_once(", ").unwrap_or((when, ""));
+    let (minutes, seconds) = clock.split_once(':')?;
+    let at = minutes.parse::<f32>().ok()? * 60.0 + seconds.parse::<f32>().ok()?;
+    let text = text.rsplit_once(" ^t-").map_or(text, |(text, _)| text);
+    let chan = if speaker == crate::meeting::ME { Channel::Mic } else { Channel::System };
+    Some(Segment { at, chan, speaker: speaker.into(), fixed: false, text: text.into(), kind: crate::meeting::tag(text), keep, lang: lang.into() })
+}
+
 /// The questions asked in a meeting, each with what the next person to
 /// answer said.  Lines the user dropped are left out (spec: AskedIn, SaidIn).
 pub fn asked_in(segments: &[Segment]) -> Vec<Asked> {
@@ -191,7 +224,6 @@ fn fill_in(open: &Entry, answer: &str) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Channel;
 
     fn file(name: &str, text: &str) -> (tempfile::TempDir, PathBuf) {
         let t = tempfile::tempdir().unwrap();
@@ -277,6 +309,39 @@ mod tests {
         let a = asked_in(&s);
         assert_eq!(a.len(), 1);
         assert_eq!(a[0].said.as_ref().unwrap().text, "99.", "the answer given the second time counts");
+    }
+
+    #[test]
+    fn a_saved_meeting_lists_its_questions_with_what_the_folder_has() {
+        let t = tempfile::tempdir().unwrap();
+        let (vault, dir) = (t.path().join("vault"), t.path().join("vault/Q&A"));
+        fs::create_dir_all(&vault).unwrap();
+        let mut s = crate::Store::open(&t.path().join("data"), &vault).unwrap();
+        s.start("Sync").unwrap();
+        for (by, text, lang) in [("Kari", "Can we host it ourselves?", "en"), ("Sam", "Yes, from the Team plan.", "en"), ("Kari", "Is anybody else cold in here?", "en"),
+                                 ("Kari", "Hvor lang er oppsigelsestiden da?", "no"), ("Lina", "Tre måneder.", "no"), ("Kari", "Do you support single sign-on?", "en")] {
+            s.engine_event(crate::EngineEvent::Segment { at: 61.0, chan: Channel::System, speaker: by.into(), text: text.into(), lang: lang.into() }).unwrap();
+        }
+        s.toggle_keep(2).unwrap();
+        s.stop().unwrap();
+        let note = s.save().unwrap();
+        add(&dir, "Can we host it ourselves?", "Yes.", "").unwrap();
+        add(&dir, "Do you support single sign-on?", "", "").unwrap();
+
+        let l = of_meeting(&note, &dir).unwrap();
+        let seen: Vec<(&str, Option<&str>, Option<bool>)> = l.iter().map(|l| (l.asked.question.as_str(), l.asked.said.as_ref().map(|s| s.text.as_str()), l.entry.as_ref().map(Entry::answered))).collect();
+        assert_eq!(seen, [
+            ("Can we host it ourselves?", Some("Yes, from the Team plan."), Some(true)),
+            ("Hvor lang er oppsigelsestiden da?", Some("Tre måneder."), None),
+            ("Do you support single sign-on?", None, Some(false)),
+        ]);
+        assert_eq!((l[1].asked.by.as_str(), l[1].asked.at), ("Kari", 61.0));
+        // The same list is in the note, for whoever reads it there.
+        let text = fs::read_to_string(&note).unwrap();
+        assert!(text.contains("## Questions\n\n- Can we host it ourselves? (**Kari**, 01:01)\n  - Yes, from the Team plan. (**Sam**)\n- Hvor lang"), "{text}");
+        assert!(text.contains("- Do you support single sign-on? (**Kari**, 01:01)\n"), "{text}");
+        assert!(!text.contains("cold in here"));
+        assert!(!text.contains("- Question: "), "a question is listed once");
     }
 
     #[test]
