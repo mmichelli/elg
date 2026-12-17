@@ -168,6 +168,17 @@ fn said_in(line: &str) -> Option<Segment> {
     Some(Segment { at, chan, speaker: speaker.into(), fixed: false, text: text.into(), kind: crate::meeting::tag(text), keep, lang: lang.into() })
 }
 
+/// The questions in what somebody said, without the sentences around them.
+fn questions_in(said: &str) -> String {
+    let (mut sentences, mut from) = (vec![], 0);
+    for (i, c) in said.char_indices() {
+        let ends = matches!(c, '.' | '!' | '?') && said[i + 1..].chars().next().is_none_or(char::is_whitespace);
+        if ends { sentences.push(said[from..=i].trim()); from = i + 1 }
+    }
+    sentences.retain(|s| s.ends_with('?'));
+    if sentences.is_empty() { said.trim().into() } else { sentences.join(" ") }
+}
+
 /// The questions asked in a meeting, each with what the next person to
 /// answer said.  Lines the user dropped are left out (spec: AskedIn, SaidIn).
 pub fn asked_in(segments: &[Segment]) -> Vec<Asked> {
@@ -179,9 +190,10 @@ pub fn asked_in(segments: &[Segment]) -> Vec<Asked> {
             let text = replies.take_while(|s| s.speaker == by).map(|s| s.text.trim()).collect::<Vec<_>>().join(" ");
             Said { by, text }
         });
-        match asked.iter_mut().find(|a| words(&a.question) == words(&q.text)) {
+        let question = questions_in(&q.text);
+        match asked.iter_mut().find(|a| words(&a.question) == words(&question)) {
             Some(before) => if before.said.is_none() { before.said = said },
-            None => asked.push(Asked { question: q.text.trim().into(), by: q.speaker.clone(), at: q.at, said }),
+            None => asked.push(Asked { question, by: q.speaker.clone(), at: q.at, said }),
         }
     }
     asked
@@ -299,6 +311,14 @@ mod tests {
         assert_eq!(a[0].said, Some(Said { by: "Lina".into(), text: "Three months. From the first.".into() }));
         assert!(a[1].said.is_none(), "a new question is not an answer");
         assert_eq!(a[2].said.as_ref().unwrap().text, "99.");
+    }
+
+    #[test]
+    fn only_the_question_is_kept_of_what_was_said_around_it() {
+        let asked = |text: &str| asked_in(&[seg("Kari", Kind::Question, text)]).remove(0).question;
+        assert_eq!(asked("Great. And the free trial, should it stay at 14.5 days? "), "And the free trial, should it stay at 14.5 days?");
+        assert_eq!(asked("Fine! Can we host it ourselves? And what does that cost?"), "Can we host it ourselves? And what does that cost?");
+        assert_eq!(asked("so what does it cost"), "so what does it cost");
     }
 
     #[test]

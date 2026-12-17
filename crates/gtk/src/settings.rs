@@ -22,7 +22,7 @@ pub fn open(ui: &Rc<Ui>) {
     vault.add_suffix(&change);
     group.add(&vault);
     let questions = adw::EntryRow::builder().title(format!("Questions and answers: a folder in the vault (empty for {})", elg_core::questions::QUESTIONS_DIR).as_str())
-        .text(&now.questions_folder).show_apply_button(true).build();
+        .use_markup(false).text(&now.questions_folder).show_apply_button(true).build();
     group.add(&questions);
     page.add(&group);
 

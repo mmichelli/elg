@@ -245,11 +245,34 @@ pub fn request(saved: &str) -> Option<String> {
     Some(o)
 }
 
+/// The text without the marks of the transcript's lines (`t-0019`), which
+/// the model sometimes copies from what it was given, nor the brackets and
+/// commas that only held one.
+fn without_marks(text: &str) -> String {
+    let (mut out, mut rest, mut found) = (String::new(), text, false);
+    while let Some(at) = rest.find("t-") {
+        let digits = rest[at + 2..].bytes().take_while(u8::is_ascii_digit).count();
+        let (before, after) = (&rest[..at], &rest[at + 2 + digits..]);
+        let part_of_word = |c: char| c.is_alphanumeric() || c == '-';
+        if digits < 4 || before.ends_with(part_of_word) || after.starts_with(part_of_word) {
+            out.push_str(&rest[..at + 2]);
+            rest = &rest[at + 2..];
+            continue;
+        }
+        out.push_str(before);
+        let kept = out.trim_end_matches('^').trim_end_matches([' ', ',', ';']).len();
+        out.truncate(kept);
+        (rest, found) = (after, true);
+    }
+    out.push_str(rest);
+    if found { out.replace(" ()", "").replace(" []", "").replace("(, ", "(") } else { out }
+}
+
 /// The model's text as it goes into the file: its headings one level under
 /// "Notes", plain "-" bullets, and action items as tasks Obsidian can tick.
 fn tidy(written: &str, title: &str) -> String {
     let (mut out, mut tasks, mut first, mut top) = (String::new(), false, true, true);
-    for line in written.trim().lines() {
+    for line in without_marks(written.trim()).lines() {
         let line = line.trim_end();
         let bare = line.trim();
         // The meeting's own heading already says these.
@@ -445,6 +468,15 @@ mod tests {
         assert!(r.contains("My notes:\n## Pricing\n- tiers before holidays\n----------\n**Me**: Thanks for joining.\n**Anna**: We want the tiers live."));
         assert!(!r.contains("Two months free"), "the picked-out lines are not given twice");
         assert_eq!(request("# T\n\n2026-12-15\n\n## Notes\n\nonly typed\n"), None);
+    }
+
+    #[test]
+    fn the_marks_of_the_transcript_lines_never_reach_the_notes() {
+        let t = |s: &str| tidy(s, "Sync");
+        assert_eq!(t("- 15% off from January. (Me, t-0019)"), "- 15% off from January. (Me)");
+        assert_eq!(t("- Anna writes it [t-0041]."), "- Anna writes it.");
+        assert_eq!(t("- Agreed (^t-0019, t-0027) by all"), "- Agreed by all");
+        assert_eq!(t("- The part-t-0019x and t-shirts stay"), "- The part-t-0019x and t-shirts stay");
     }
 
     #[test]
