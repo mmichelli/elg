@@ -962,7 +962,7 @@ def guide(lang):
     def step(n, name, title, text, shot, alt):
         paragraphs = "".join(f"<p>{x}</p>" for x in text)
         return (f'<li id="{name}"><div class="guide-text"><h2><span>{n}</span>{title}</h2>{paragraphs}</div>'
-                f'<figure class="shot"><a href="/img/guide/{shot}.webp?v=4"><img src="/img/guide/{shot}.webp?v=4" alt="{alt}" width="1470" height="1020" loading="lazy"></a></figure></li>')
+                f'<figure class="shot"><a href="/img/guide/{shot}.webp?v=5"><img src="/img/guide/{shot}.webp?v=5" alt="{alt}" width="1470" height="1020" loading="lazy"></a></figure></li>')
 
     steps = [
         (t("set-up", "oppsett"), t("Set it up once", "Sett den opp én gang"), [

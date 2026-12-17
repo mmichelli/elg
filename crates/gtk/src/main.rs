@@ -569,6 +569,8 @@ impl Ui {
         // On the meeting itself, not on its transcript.
         questions::show_count(self, of.is_none().then_some(note.as_path()));
         self.saved_title.set_text(&path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default());
+        // A note that opens with its own title is not given the file's name above it as well.
+        self.saved_title.set_visible(!text.starts_with("# "));
         self.title.set_text(path.file_stem().and_then(|s| s.to_str()).unwrap_or(""));
         *self.saved_path.borrow_mut() = Some(path);
         self.show_writing();
