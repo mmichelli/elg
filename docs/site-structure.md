@@ -105,3 +105,15 @@ What changes:
   the use cases and the footer.
 - The front page shows each picture once, and the opening's demo gets its
   entry point as its heading.
+
+## Since then
+
+- **Ask your assistant** (`/assistant/`, `/no/assistent/`) is a fifth entry
+  point: what the MCP server can do, what to think about, how to connect it.
+- **Use cases** opens with what brings people here, one line per audience,
+  each linking to its page: people who run meetings, Norwegian and mixed
+  teams, Obsidian users, people whose calls don't allow bots, people who
+  already use an assistant, and Linux users. The list of meetings comes after.
+- Titles, descriptions and share headlines live in `META` in `web/build.py`.
+  Each title starts with what the visitor is looking for. `web/share.py` draws
+  the picture a shared link shows.

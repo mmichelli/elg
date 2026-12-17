@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ask Claude about your meetings, over MCP | Elg</title>
+<meta name="description" content="Elg comes with an MCP server. Connect Claude or a local model and ask what you decided, find a meeting, or start the next one.">
+<link rel="canonical" href="https://elg.michelli.no/assistant/">
+<link rel="alternate" hreflang="en" href="https://elg.michelli.no/assistant/">
+<link rel="alternate" hreflang="no" href="https://elg.michelli.no/no/assistent/">
+<link rel="alternate" hreflang="x-default" href="https://elg.michelli.no/assistant/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Elg">
+<meta property="og:locale" content="en_GB">
+<meta property="og:locale:alternate" content="nb_NO">
+<meta property="og:title" content="Ask Claude about your meetings, over MCP | Elg">
+<meta property="og:description" content="Elg comes with an MCP server. Connect Claude or a local model and ask what you decided, find a meeting, or start the next one.">
+<meta property="og:url" content="https://elg.michelli.no/assistant/">
+<meta property="og:image" content="https://elg.michelli.no/img/share/assistant-en.jpg?v=1">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Ask your assistant what you decided">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#F5F6F3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#12161E" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/img/favicon.svg?v=3" type="image/svg+xml">
+<link rel="alternate icon" href="/img/favicon.png?v=3" sizes="32x32">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png?v=3">
+<link rel="preload" href="/fonts/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css?v=17">
+</head>
+<body>
+
+<header class="bar">
+  <a class="brand" href="/"><img src="/img/elg-mark.svg?v=3" alt="" width="40" height="40"><span>Elg</span></a>
+  <nav>
+    <a href="/use-cases/">Use cases</a><a href="/how-it-works/">How it works</a><a href="/private/">Privacy</a><a href="/faq/">Questions</a>
+    <a class="nav-get" href="/download/">Download</a>
+    <a class="lang-switch" href="/no/assistent/" hreflang="no" lang="no"><img class="flag" src="/img/flag-no.svg" alt="" width="22" height="16">Norsk</a>
+  </nav>
+</header>
+
+<main>
+<section class="page-head"><div><h1>Ask your assistant what you decided</h1><p class="lede">Elg comes with an MCP server, so Claude, or a model on your own computer, can look things up in your meetings.</p></div><picture class="scene"><source srcset="/img/scene-assistant-evening.webp" media="(prefers-color-scheme: dark)"><img src="/img/scene-assistant-day.webp" alt="Elg at the desk while a squirrel with a satchel fetches a notebook" width="1200" height="896"></picture></section><p class="job">When someone asks what we agreed three weeks ago, I want to ask once and get the answer, not open six notes.</p>
+<section class="entry navy">
+  <div class="entry-text">
+    <h2>It finds the meeting for you</h2>
+    <p>Ask by person, by title, or by what was said. The assistant reads the notes or the transcript and answers from those.</p>
+  </div>
+  <figure class="panel chat">
+    <p class="panel-title">Your assistant</p>
+    <ol><li class="mine">What did we decide about the annual discount?</li><li>Fifteen percent off for annual Team plans, starting in January. Lena settled it in <em>Pricing sync</em>, 19 seconds in.</li><li class="mine">And when do we meet again?</li><li>Tuesday the 20th at ten. Lena said she'd send the invite.</li></ol>
+    <figcaption class="fine">An example. The wording depends on the assistant you use.</figcaption>
+  </figure>
+</section>
+<section class="more">
+  <h2>What it can do</h2>
+  <dl class="facts"><div><dt>Find and read</dt><dd>List meetings by person or title, read a meeting's notes or transcript, and search your vault.</dd></div><div><dt>Start and stop</dt><dd>Start a meeting in the open app, and stop it. Elg's window shows that it's listening. You still have to tell people.</dd></div><div><dt>Tidy up</dt><dd>Put a name on a speaker through a whole meeting, have the notes written again, or forget a voice.</dd></div><div><dt>Change settings</dt><dd>Languages, microphone, telling voices apart, and the offer to take notes when a call starts.</dd></div></dl>
+</section>
+<section class="more">
+  <h2>What to think about</h2>
+  <dl class="facts"><div><dt>It reads what you let it read</dt><dd>Elg sends nothing by itself here. But a cloud assistant like Claude gets the notes it looks up, sent to its provider. For meetings that must stay home, use a model on your own computer.</dd></div><div><dt>Four things only you can set</dt><dd>An API key, a service's address, the calendar, and a command to run. A transcript is whatever somebody said, and nobody should be able to talk your assistant into sending meetings to a new address.</dd></div><div><dt>A service you've set up</dt><dd>If you've already set up a cloud service in Settings, the assistant can switch to it. If you never did, there's nothing to switch to.</dd></div></dl>
+</section>
+<section class="more wide">
+  <h2>Connect it</h2>
+  <p class="connect-lede">Open Elg once first, so it knows where your notes are. Then, with Claude Code:</p>
+  <dl class="connect">
+    <div><dt>Linux</dt><dd><code>claude mcp add elg -- elg-mcp</code></dd></div>
+    <div><dt>Mac</dt><dd><code>claude mcp add elg -- /Applications/Elg.app/Contents/MacOS/elg-mcp</code></dd></div>
+    <div><dt>Windows</dt><dd>The same command, with the full path to <code>elg-mcp.exe</code> in Elg's folder.</dd></div>
+  </dl>
+  <p class="fine table-note">Any client that speaks MCP works, such as the Claude desktop app or LM Studio: give it that same program as the command. More in the <a href="https://github.com/mmichelli/elg/blob/main/docs/guide.md#letting-an-assistant-look-after-the-app">user guide</a>.</p>
+</section>
+<section class="get-it">
+  <div class="get-it-inner">
+    <h2>Try it in your next meeting</h2>
+    <p class="get"><a class="button" id="get" href="/download/">Download Elg</a><a href="/download/">Mac, Windows and Linux</a></p>
+    <ul class="promise">
+      <li><strong>Free.</strong> No account, no subscription.</li>
+      <li><strong>On your computer.</strong> Meetings never leave it unless you say so.</li>
+      <li><strong>Open source.</strong> Anyone can check what it does.</li>
+    </ul>
+  </div>
+</section>
+</main>
+
+<footer>
+  <p class="motto">All ears. Nothing missed. <span lang="no">Alle ører. Ingenting går tapt.</span></p>
+  <div class="footer-cols">
+    <div><p class="footer-h">What Elg is for</p><a href="/agenda/">Get through the agenda</a><a href="/languages/">Meet in two languages</a><a href="/notes/">Notes with your notes</a><a href="/private/">No bot in the call</a><a href="/assistant/">Ask your assistant</a></div>
+    <div><p class="footer-h">Elg</p><a href="/use-cases/">Use cases</a><a href="/how-it-works/">How it works</a><a href="/private/">Privacy</a><a href="/faq/">Questions</a><a href="/download/">Download</a></div>
+    <div><p class="footer-h">Fine print</p><a href="/credits/">Credits</a><a href="/ethics/">Taking notes fairly</a><a href="/terms/">Terms</a><a href="https://github.com/mmichelli/elg">Source</a><a href="https://github.com/mmichelli/elg/blob/main/docs/guide.md">User guide</a></div>
+  </div>
+  <p class="fine">Elg is free and open source under the MIT licence. This site sets no cookies and runs no analytics.</p>
+</footer>
+
+<script src="/demo.js?v=17"></script>
+</body>
+</html>

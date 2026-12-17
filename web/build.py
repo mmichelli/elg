@@ -9,20 +9,58 @@ two never drift apart.  Edit here, not in site/*.html.
 import os
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site")
-V = "16"  # bump when style.css or demo.js changes, so browsers fetch them again
+V = "17"  # bump when style.css or demo.js changes, so browsers fetch them again
 REL = "https://github.com/mmichelli/elg/releases/latest/download/"
 
 SLUG = {
     "en": {"home": "", "agenda": "agenda/", "languages": "languages/", "notes": "notes/", "private": "private/", "download": "download/",
-           "uses": "use-cases/", "how": "how-it-works/", "why": "why/", "faq": "faq/", "credits": "credits/", "terms": "terms/", "ethics": "ethics/"},
+           "uses": "use-cases/", "how": "how-it-works/", "why": "why/", "faq": "faq/", "credits": "credits/", "terms": "terms/", "ethics": "ethics/", "assistant": "assistant/"},
     "no": {"home": "no/", "agenda": "no/agenda/", "languages": "no/sprak/", "notes": "no/notater/", "private": "no/personvern/", "download": "no/last-ned/",
-           "uses": "no/bruk/", "how": "no/slik-virker-det/", "why": "no/hvorfor/", "faq": "no/sporsmal/", "credits": "no/takk/", "terms": "no/vilkar/", "ethics": "no/etikk/"},
+           "uses": "no/bruk/", "how": "no/slik-virker-det/", "why": "no/hvorfor/", "faq": "no/sporsmal/", "credits": "no/takk/", "terms": "no/vilkar/", "ethics": "no/etikk/", "assistant": "no/assistent/"},
 }
 NAV = {"en": [("uses", "Use cases"), ("how", "How it works"), ("private", "Privacy"), ("faq", "Questions")],
        "no": [("uses", "Bruk"), ("how", "Slik virker det"), ("private", "Personvern"), ("faq", "Spørsmål")]}
-JOBS = {"en": [("agenda", "Get through the agenda"), ("languages", "Meet in two languages"), ("notes", "Notes with your notes"), ("private", "No bot in the call")],
-        "no": [("agenda", "Rekk gjennom agendaen"), ("languages", "Møt på to språk"), ("notes", "Notater med notatene dine"), ("private", "Ingen robot i møtet")]}
+JOBS = {"en": [("agenda", "Get through the agenda"), ("languages", "Meet in two languages"), ("notes", "Notes with your notes"), ("private", "No bot in the call"), ("assistant", "Ask your assistant")],
+        "no": [("agenda", "Rekk gjennom agendaen"), ("languages", "Møt på to språk"), ("notes", "Notater med notatene dine"), ("private", "Ingen robot i møtet"), ("assistant", "Spør assistenten din")]}
 CHECK = '<svg viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 5"/></svg>'
+
+
+# What search results, browser tabs and shared links say: title, description,
+# and the headline on the share picture.  The title starts with what the
+# visitor is looking for.
+META = {
+    "en": {
+        "home": ("Elg: the meeting notepad that ticks off your agenda", "A free meeting notepad for Mac, Windows and Linux. Bring the agenda and Elg ticks each item as you settle it. English, Norwegian or both, on your own computer.", "Talk through your agenda. Elg ticks it off."),
+        "agenda": ("A meeting agenda that shows what's settled | Elg", "Write the agenda as a checklist and talk as usual. Elg ticks each item when the meeting settles it, with who said it and when. Free, on your own computer.", "The agenda that keeps up with you"),
+        "languages": ("Meeting transcripts in Norwegian and English | Elg", "When a meeting switches between Norwegian and English, Elg writes each line in the language it was said in. Norwegian uses the National Library's speech model.", "Norwegian, English, or both at once"),
+        "notes": ("Meeting notes straight into Obsidian | Elg", "Every meeting becomes a plain Markdown note in your Obsidian vault, with the people linked and each tick pointing to the line where it was said.", "Your meetings, already in Obsidian"),
+        "private": ("Meeting notes without a bot in the call | Elg", "Elg listens on your own laptop. No bot joins the call, the audio isn't kept, and nothing is sent anywhere unless you turn on a cloud service yourself.", "No bot in the call. Nothing in the cloud."),
+        "assistant": ("Ask Claude about your meetings, over MCP | Elg", "Elg comes with an MCP server. Connect Claude or a local model and ask what you decided, find a meeting, or start the next one.", "Ask your assistant what you decided"),
+        "uses": ("Use cases: team meetings, client calls, boards | Elg", "What brings people to Elg, and the meetings they use it for: weekly team meetings, one-to-ones, client calls, boards, interviews. And where it's the wrong tool.", "Where people use Elg"),
+        "how": ("How Elg works: before, during and after a meeting", "Start from your calendar, talk while the transcript and the ticks keep up, and find the notes in your vault afterwards. A meeting with Elg, step by step.", "How a meeting goes with Elg"),
+        "download": ("Download Elg for Mac, Windows and Linux", "Free and open source, with no account. Download Elg for Apple silicon Macs, Windows or Linux, and see what it needs and how to get started.", "Download Elg. It's free."),
+        "faq": ("Questions about Elg: Teams, Zoom, audio and privacy", "Does it work with Teams, Zoom and Google Meet? Is the audio saved? Can I use it at work? Short answers to what people ask first about Elg.", "Questions people ask about Elg"),
+        "ethics": ("Taking meeting notes fairly: consent and the law | Elg", "Ask first, stop when it isn't right, and don't share without consent. Practical advice on using a meeting note-taker, with the law in Norway, the EU and the US.", "Taking notes fairly"),
+        "credits": ("Credits: the models and libraries behind Elg", "The speech models, language models, libraries and datasets Elg is built on, who made them, and the licence each one comes with.", "Credits"),
+        "terms": ("Terms of use | Elg", "Elg's terms in plain words: the MIT licence, no warranty, the licences of the models, your data, and telling people that you take notes.", "Terms of use"),
+    },
+    "no": {
+        "home": ("Elg: møteblokken som krysser av agendaen", "En gratis møteblokk for Mac, Windows og Linux. Ta med agendaen, så krysser Elg av hvert punkt når dere blir enige. Norsk, engelsk eller begge, på din egen maskin.", "Snakk dere gjennom agendaen. Elg krysser av."),
+        "agenda": ("En møteagenda som viser hva som er avgjort | Elg", "Skriv agendaen som en sjekkliste og snakk som vanlig. Elg krysser av hvert punkt når møtet avgjør det, med hvem som sa det og når. Gratis, på din egen maskin.", "Agendaen som henger med"),
+        "languages": ("Transkribering av møter på norsk og engelsk | Elg", "Når møtet veksler mellom norsk og engelsk, skriver Elg hver linje på språket den ble sagt på. Norsk bruker Nasjonalbibliotekets talemodell.", "Norsk, engelsk eller begge deler"),
+        "notes": ("Møtenotater rett i Obsidian | Elg", "Hvert møte blir et vanlig Markdown-notat i Obsidian-hvelvet ditt, med personene lenket og hvert kryss pekende til linjen der det ble sagt.", "Møtene dine, allerede i Obsidian"),
+        "private": ("Møtenotater uten robot i møtet | Elg", "Elg lytter på din egen maskin. Ingen robot blir med i møtet, lyden lagres ikke, og ingenting sendes noe sted med mindre du selv slår på en skytjeneste.", "Ingen robot i møtet. Ingenting i skyen."),
+        "assistant": ("Spør Claude om møtene dine, med MCP | Elg", "Elg har en egen MCP-server. Koble til Claude eller en lokal modell, og spør hva dere bestemte, finn et møte eller start det neste.", "Spør assistenten hva dere bestemte"),
+        "uses": ("Bruk: teammøter, kundemøter og styremøter | Elg", "Hva som får folk til å prøve Elg, og møtene de bruker den i: teammøter, medarbeidersamtaler, kundemøter, styremøter og intervjuer. Og når den ikke passer.", "Hvor folk bruker Elg"),
+        "how": ("Slik virker Elg: før, under og etter møtet", "Start fra kalenderen, snakk mens transkripsjonen og kryssene henger med, og finn notatene i hvelvet etterpå. Et møte med Elg, steg for steg.", "Slik går et møte med Elg"),
+        "download": ("Last ned Elg for Mac, Windows og Linux", "Gratis og åpen kildekode, uten konto. Last ned Elg for Mac med Apple silicon, Windows eller Linux, og se hva den trenger og hvordan du kommer i gang.", "Last ned Elg. Den er gratis."),
+        "faq": ("Spørsmål om Elg: Teams, Zoom, lyd og personvern", "Virker den med Teams, Zoom og Google Meet? Lagres lyden? Kan jeg bruke den på jobben? Korte svar på det folk spør om først.", "Det folk spør om Elg"),
+        "ethics": ("Møtenotater på en ryddig måte: samtykke og lov | Elg", "Spør først, stopp når det ikke passer, og ikke del uten samtykke. Praktiske råd om å bruke et notatverktøy i møter, med reglene i Norge, EU og USA.", "Ta notater på en ryddig måte"),
+        "credits": ("Takk til: modellene og bibliotekene bak Elg", "Talemodellene, språkmodellene, bibliotekene og datasettene Elg er bygget på, hvem som laget dem, og hvilken lisens hver av dem har.", "Takk til"),
+        "terms": ("Vilkår for bruk | Elg", "Elgs vilkår med vanlige ord: MIT-lisensen, ingen garanti, lisensene til modellene, dataene dine og å si fra at du tar notater.", "Vilkår for bruk"),
+    },
+}
+SITE = "https://elg.michelli.no"
 
 
 def url(lang, page):
@@ -34,7 +72,8 @@ def flag(lang, alt=""):
     return f'<img class="flag" src="/img/flag-{f}.svg" alt="{alt}" width="22" height="16">'
 
 
-def shell(lang, page, title, desc, body):
+def shell(lang, page, body):
+    title, desc, headline = (x.replace("&", "&amp;").replace('"', "&quot;") for x in META[lang][page])
     other = "no" if lang == "en" else "en"
     t = (lambda en, no: en if lang == "en" else no)
     nav = "".join(f'<a href="{url(lang, p)}"{" aria-current=\"page\"" if p == page else ""}>{name}</a>' for p, name in NAV[lang])
@@ -47,13 +86,25 @@ def shell(lang, page, title, desc, body):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
 <meta name="description" content="{desc}">
+<link rel="canonical" href="{SITE}{url(lang, page)}">
+<link rel="alternate" hreflang="en" href="{SITE}{url('en', page)}">
+<link rel="alternate" hreflang="no" href="{SITE}{url('no', page)}">
+<link rel="alternate" hreflang="x-default" href="{SITE}{url('en', page)}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Elg">
+<meta property="og:locale" content="{t('en_GB', 'nb_NO')}">
+<meta property="og:locale:alternate" content="{t('nb_NO', 'en_GB')}">
 <meta property="og:title" content="{title}">
 <meta property="og:description" content="{desc}">
-<meta property="og:image" content="https://elg.michelli.no/img/share.jpg">
-<meta property="og:url" content="https://elg.michelli.no{url(lang, page)}">
-<link rel="canonical" href="https://elg.michelli.no{url(lang, page)}">
-<link rel="alternate" hreflang="en" href="https://elg.michelli.no{url('en', page)}">
-<link rel="alternate" hreflang="no" href="https://elg.michelli.no{url('no', page)}">
+<meta property="og:url" content="{SITE}{url(lang, page)}">
+<meta property="og:image" content="{SITE}/img/share/{page}-{lang}.jpg?v=1">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{headline}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#F5F6F3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#12161E" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="/img/favicon.svg?v=3" type="image/svg+xml">
 <link rel="alternate icon" href="/img/favicon.png?v=3" sizes="32x32">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png?v=3">
@@ -269,6 +320,7 @@ def home(lang):
     <h2>{t("I want the notes where the rest of my notes are.", "Jeg vil ha notatene der resten av notatene mine er.")}</h2>
     <p>{t("Every meeting is a note in your Obsidian vault, with the people linked and each tick pointing to the moment it was said.", "Hvert møte blir et notat i Obsidian-hvelvet ditt, med personene lenket og hvert kryss pekende til øyeblikket det ble sagt.")}</p>
     {more(lang, 'notes', t('What the notes look like', 'Slik ser notatene ut'))}
+    {more(lang, 'assistant', t('Ask your assistant about them', 'Spør assistenten din om dem'))}
   </div>
   {vault_panel(lang)}
 </section>
@@ -294,9 +346,7 @@ def home(lang):
   {more(lang, 'uses', t('All use cases', 'Alle bruksområder'))}
 </section>
 """ + closing(lang)
-    return (t("Elg: talk through your agenda, Elg ticks it off", "Elg: snakk dere gjennom agendaen, Elg krysser av"),
-            t("A free meeting notepad that runs on your computer. Bring the agenda; Elg ticks each item when the meeting settles it. English, Norwegian, or both.",
-              "En gratis møteblokk som kjører på din egen maskin. Ta med agendaen, så krysser Elg av hvert punkt når møtet avgjør det. Norsk, engelsk eller begge deler."), body)
+    return body
 
 
 def agenda(lang):
@@ -324,9 +374,7 @@ def agenda(lang):
     (t("Keyboard first", "Tastaturet først"), t("Ctrl+Enter (⌘Return on a Mac) ticks or unticks the line you're on.", "Ctrl+Enter (⌘Retur på Mac) krysser av eller fjerner krysset på linjen du står på.")),
   ])}
 </section>""" + closing(lang)
-    return (t("Elg: the agenda that keeps up with you", "Elg: agendaen som henger med"),
-            t("Write the agenda as a checklist and Elg ticks each item when the meeting settles it, with who said it and when.",
-              "Skriv agendaen som en sjekkliste, så krysser Elg av hvert punkt når møtet avgjør det, med hvem som sa det og når."), body)
+    return body
 
 
 def languages(lang):
@@ -351,14 +399,12 @@ def languages(lang):
   ])}
 </section>
 """ + closing(lang)
-    return (t("Elg: Norwegian, English, or both at once", "Elg: norsk, engelsk eller begge deler"),
-            t("Elg transcribes each line in the language it was said in, with the National Library's model for Norwegian.",
-              "Elg transkriberer hver linje på språket den ble sagt på, med Nasjonalbibliotekets modell for norsk."), body)
+    return body
 
 
 def notes(lang):
     t = (lambda en, no: en if lang == "en" else no)
-    body = page_head(t("Notes that live with your other notes", "Notater som bor sammen med de andre notatene dine"),
+    body = page_head(t("Your meetings, already in Obsidian", "Møtene dine, allerede i Obsidian"),
                      t("Every meeting is an ordinary Markdown note in your vault. Nothing to sync, nothing to export.",
                        "Hvert møte er et vanlig Markdown-notat i hvelvet ditt. Ingenting å synkronisere, ingenting å eksportere."), "notes", t("Elg putting a notebook back on the cabin bookshelf", "Elgen setter en notatbok tilbake i bokhyllen på hytta")) + job(t("When the meeting ends, I want the notes next to my other notes, linked to the people, without copying anything.", "Når møtet er over, vil jeg ha notatene ved siden av de andre notatene mine, lenket til personene, uten å kopiere noe.")) + f"""
 <section class="entry">
@@ -375,12 +421,10 @@ def notes(lang):
     (t("A summary that only quotes", "Et sammendrag som bare siterer"), t("The key points are lines people actually said, with who and when. Ask for it any time, even mid-meeting.", "Hovedpunktene er replikker folk faktisk sa, med hvem og når. Be om det når som helst, også midt i møtet.")),
     (t("Written notes, on your laptop", "Skrevne notater, på maskinen din"), t("After the meeting a small language model writes proper notes from the transcript, on your computer. It takes about a minute.", "Etter møtet skriver en liten språkmodell ordentlige notater fra transkripsjonen, på maskinen din. Det tar rundt et minutt.")),
     (t("Any folder works", "Alle mapper fungerer"), t("Obsidian is the nicest way to read them, but they're plain Markdown files. Any editor will do.", "Obsidian er den fineste måten å lese dem på, men det er vanlige Markdown-filer. Alle redigeringsprogrammer går.")),
-    (t("For your assistant", "For assistenten din"), t("If you use an AI assistant, it can start and stop meetings and read your notes through Elg's MCP server. It can never change where your meetings are sent.", "Bruker du en KI-assistent, kan den starte og stoppe møter og lese notatene gjennom Elgs MCP-server. Den kan aldri endre hvor møtene sendes.")),
+    (t("For your assistant", "For assistenten din"), t("Claude, or a model on your own computer, can look things up in your meetings. ", "Claude, eller en modell på din egen maskin, kan slå opp i møtene dine. ") + a(url(lang, "assistant"), t("How that works", "Slik fungerer det")) + "."),
   ])}
 </section>""" + closing(lang)
-    return (t("Elg: notes that live with your other notes", "Elg: notater som bor sammen med de andre"),
-            t("Each meeting is a Markdown note in your Obsidian vault, with people linked and ticks pointing to the transcript.",
-              "Hvert møte er et Markdown-notat i Obsidian-hvelvet ditt, med personene lenket og kryss som peker til transkripsjonen."), body)
+    return body
 
 
 def private(lang):
@@ -414,9 +458,60 @@ def private(lang):
     (t("The last word", "Siste ord"), t("A box you tick or untick is yours. Elg never overrides you.", "En boks du krysser av eller fjerner er din. Elg overstyrer deg aldri.")),
   ])}
 </section>""" + closing(lang)
-    return (t("Elg: No bot in the call. Nothing in the cloud.", "Elg: Ingen robot i møtet. Ingenting i skyen."),
-            t("Elg runs on your own laptop. It doesn't join the call, doesn't keep audio, and sends nothing unless you turn on a cloud service.",
-              "Elg kjører på din egen maskin. Den blir ikke med i samtalen, lagrer ikke lyd, og sender ingenting med mindre du slår på en skytjeneste."), body)
+    return body
+
+
+def assistant(lang):
+    t = (lambda en, no: en if lang == "en" else no)
+    chat = [
+        (True, t("What did we decide about the annual discount?", "Hva bestemte vi om årsrabatten?")),
+        (False, t("Fifteen percent off for annual Team plans, starting in January. Lena settled it in <em>Pricing sync</em>, 19 seconds in.", "Femten prosent på årlige Team-planer, fra januar. Lena avgjorde det i <em>Prismøte</em>, 19 sekunder ut i møtet.")),
+        (True, t("And when do we meet again?", "Og når møtes vi igjen?")),
+        (False, t("Tuesday the 20th at ten. Lena said she'd send the invite.", "Tirsdag den tjuende klokka ti. Lena sa at hun sender invitasjon.")),
+    ]
+    said = "".join(f'<li{" class=\"mine\"" if mine else ""}>{text}</li>' for mine, text in chat)
+    body = page_head(t("Ask your assistant what you decided", "Spør assistenten hva dere bestemte"),
+                     t("Elg comes with an MCP server, so Claude, or a model on your own computer, can look things up in your meetings.", "Elg har en egen MCP-server, så Claude, eller en modell på din egen maskin, kan slå opp i møtene dine."),
+                     "assistant", t("Elg at the desk while a squirrel with a satchel fetches a notebook", "Elgen ved skrivebordet mens et ekorn med veske henter en notatbok")) + job(t("When someone asks what we agreed three weeks ago, I want to ask once and get the answer, not open six notes.", "Når noen spør hva vi ble enige om for tre uker siden, vil jeg spørre én gang og få svaret, ikke åpne seks notater.")) + f"""
+<section class="entry navy">
+  <div class="entry-text">
+    <h2>{t("It finds the meeting for you", "Den finner møtet for deg")}</h2>
+    <p>{t("Ask by person, by title, or by what was said. The assistant reads the notes or the transcript and answers from those.", "Spør etter person, tittel eller det som ble sagt. Assistenten leser notatene eller transkripsjonen og svarer ut fra dem.")}</p>
+  </div>
+  <figure class="panel chat">
+    <p class="panel-title">{t("Your assistant", "Assistenten din")}</p>
+    <ol>{said}</ol>
+    <figcaption class="fine">{t("An example. The wording depends on the assistant you use.", "Et eksempel. Ordene avhenger av assistenten du bruker.")}</figcaption>
+  </figure>
+</section>
+<section class="more">
+  <h2>{t("What it can do", "Hva den kan gjøre")}</h2>
+  {facts([
+    (t("Find and read", "Finne og lese"), t("List meetings by person or title, read a meeting's notes or transcript, and search your vault.", "Liste møter etter person eller tittel, lese notater eller transkripsjon, og søke i hvelvet.")),
+    (t("Start and stop", "Starte og stoppe"), t("Start a meeting in the open app, and stop it. Elg's window shows that it's listening. You still have to tell people.", "Starte et møte i appen når den er åpen, og stoppe det. Vinduet viser at Elg lytter. Du må fortsatt si fra til folk.")),
+    (t("Tidy up", "Rydde"), t("Put a name on a speaker through a whole meeting, have the notes written again, or forget a voice.", "Sette navn på en taler gjennom hele møtet, få notatene skrevet på nytt, eller glemme en stemme.")),
+    (t("Change settings", "Endre innstillinger"), t("Languages, microphone, telling voices apart, and the offer to take notes when a call starts.", "Språk, mikrofon, å skille stemmer, og tilbudet om å ta notater når en samtale starter.")),
+  ])}
+</section>
+<section class="more">
+  <h2>{t("What to think about", "Verdt å tenke på")}</h2>
+  {facts([
+    (t("It reads what you let it read", "Den leser det du lar den lese"), t("Elg sends nothing by itself here. But a cloud assistant like Claude gets the notes it looks up, sent to its provider. For meetings that must stay home, use a model on your own computer.", "Elg sender ingenting selv her. Men en assistent i skyen, som Claude, får notatene den slår opp, sendt til leverandøren. For møter som må bli hjemme, bruk en modell på din egen maskin.")),
+    (t("Four things only you can set", "Fire ting bare du kan sette"), t("An API key, a service's address, the calendar, and a command to run. A transcript is whatever somebody said, and nobody should be able to talk your assistant into sending meetings to a new address.", "En API-nøkkel, adressen til en tjeneste, kalenderen og en kommando som skal kjøres. En transkripsjon er det noen sa, og ingen skal kunne snakke assistenten din til å sende møtene til en ny adresse.")),
+    (t("A service you've set up", "En tjeneste du har satt opp"), t("If you've already set up a cloud service in Settings, the assistant can switch to it. If you never did, there's nothing to switch to.", "Har du satt opp en skytjeneste i innstillingene, kan assistenten bytte til den. Har du ikke det, finnes det ingenting å bytte til.")),
+  ])}
+</section>
+<section class="more wide">
+  <h2>{t("Connect it", "Koble den til")}</h2>
+  <p class="connect-lede">{t("Open Elg once first, so it knows where your notes are. Then, with Claude Code:", "Åpne Elg én gang først, så den vet hvor notatene er. Deretter, med Claude Code:")}</p>
+  <dl class="connect">
+    <div><dt>Linux</dt><dd><code>claude mcp add elg -- elg-mcp</code></dd></div>
+    <div><dt>Mac</dt><dd><code>claude mcp add elg -- /Applications/Elg.app/Contents/MacOS/elg-mcp</code></dd></div>
+    <div><dt>Windows</dt><dd>{t("The same command, with the full path to <code>elg-mcp.exe</code> in Elg's folder.", "Samme kommando, med full sti til <code>elg-mcp.exe</code> i Elg-mappen.")}</dd></div>
+  </dl>
+  <p class="fine table-note">{t('Any client that speaks MCP works, such as the Claude desktop app or LM Studio: give it that same program as the command. More in the <a href="https://github.com/mmichelli/elg/blob/main/docs/guide.md#letting-an-assistant-look-after-the-app">user guide</a>.', 'Alle klienter som snakker MCP virker, som Claude-appen eller LM Studio: gi dem det samme programmet som kommando. Mer i <a href="https://github.com/mmichelli/elg/blob/main/docs/guide.md#letting-an-assistant-look-after-the-app">brukerveiledningen</a> (på engelsk).')}</p>
+</section>""" + closing(lang)
+    return body
 
 
 def download(lang):
@@ -442,8 +537,7 @@ def download(lang):
     (t("Help", "Hjelp"), t('The <a href="https://github.com/mmichelli/elg/blob/main/docs/guide.md">user guide</a> covers every setting. Questions and bugs go in <a href="https://github.com/mmichelli/elg/issues">GitHub issues</a>.', '<a href="https://github.com/mmichelli/elg/blob/main/docs/guide.md">Brukerveiledningen</a> (på engelsk) dekker alle innstillinger. Spørsmål og feil legger du i <a href="https://github.com/mmichelli/elg/issues">GitHub issues</a>.')),
   ])}
 </section>"""
-    return (t("Download Elg", "Last ned Elg"),
-            t("Download Elg for Mac, Windows or Linux. Free and open source.", "Last ned Elg for Mac, Windows eller Linux. Gratis og åpen kildekode."), body)
+    return body
 
 
 def cards(items, cls="cards"):
@@ -497,9 +591,30 @@ def uses(lang):
          t("Fifteen minutes, three questions each. The action items are picked out for you.", "Et kvarter, tre spørsmål hver. Oppgavene plukkes ut for deg."),
          t("Action items", "Oppgaver")),
     ]
+    reasons = [
+        (t("“We never get to the last item.”", "«Vi rekker aldri det siste punktet.»"),
+         t("You run the meeting. You see what's settled and what's left while there's still time.", "Du leder møtet. Du ser hva som er avgjort og hva som gjenstår mens det ennå er tid."), "agenda", t("The agenda", "Agendaen")),
+        (t("“These tools are hopeless at Norwegian.”", "«Disse verktøyene er håpløse på norsk.»"),
+         t("Your team speaks Norwegian, or Norwegian and English in the same breath. Each line comes out in its own language.", "Dere snakker norsk, eller norsk og engelsk om hverandre. Hver linje kommer ut på sitt eget språk."), "languages", t("Two languages", "To språk")),
+        (t("“I want my meetings in my vault.”", "«Jeg vil ha møtene i hvelvet mitt.»"),
+         t("You live in Obsidian. The meeting is a note there from the start, with links to the people.", "Du lever i Obsidian. Møtet er et notat der fra første stund, med lenker til personene."), "notes", "Obsidian"),
+        (t("“We don't allow bots in our calls.”", "«Vi slipper ikke roboter inn i møtene.»"),
+         t("You work with clients, or somewhere careful. Nothing joins the call and nothing leaves your laptop.", "Du jobber med kunder, eller et sted som er nøye på det. Ingenting blir med i møtet, og ingenting forlater maskinen."), "private", t("Privacy", "Personvern")),
+        (t("“What did we decide with Anna?”", "«Hva bestemte vi med Anna?»"),
+         t("You already ask an assistant about everything else. Let it look in your meetings too.", "Du spør allerede en assistent om alt annet. La den slå opp i møtene også."), "assistant", t("Your assistant", "Assistenten")),
+        (t("“Is there one made for Linux?”", "«Finnes det en laget for Linux?»"),
+         t("A native GTK app that follows your desktop's theme, alongside the Mac and Windows ones.", "En ekte GTK-app som følger temaet på skrivebordet ditt, ved siden av Mac- og Windows-versjonene."), "download", t("Download", "Last ned")),
+    ]
     body = page_head(t("Where people use Elg", "Hvor folk bruker Elg"),
                      t("Any meeting with a list of things to get through.", "Alle møter med en liste over ting dere skal gjennom."), "uses", t("Elg at a long table with four people in a meeting", "Elgen ved et langbord med fire personer i møte")) + f"""
-<section class="more wide">{rows([(h, p, a(url(lang, pg), f)) for (h, p, f), pg in zip(items, ["agenda", "private", "private", "agenda", "languages", "how", "languages", "how", "agenda"])])}</section>
+<section class="more wide">
+  <h2>{t("What brings people here", "Det som får folk hit")}</h2>
+  {rows([(q, p, a(url(lang, pg), f)) for q, p, pg, f in reasons])}
+</section>
+<section class="more wide">
+  <h2>{t("The meetings they use it for", "Møtene de bruker den i")}</h2>
+  {rows([(h, p, a(url(lang, pg), f)) for (h, p, f), pg in zip(items, ["agenda", "private", "private", "agenda", "languages", "how", "languages", "how", "agenda"])])}
+</section>
 <section class="more">
   <h2>{t("Where it's not the right tool", "Når den ikke passer")}</h2>
   {facts([
@@ -508,9 +623,7 @@ def uses(lang):
     (t("Intel Macs", "Intel-Mac"), t("The Mac version needs Apple silicon.", "Mac-versjonen krever Apple silicon.")),
   ])}
 </section>""" + closing(lang)
-    return (t("Elg: where people use it", "Elg: hvor folk bruker den"),
-            t("Team meetings, one-to-ones, client calls, board meetings, interviews: where Elg helps, and where it doesn't.",
-              "Teammøter, medarbeidersamtaler, kundemøter, styremøter, intervjuer: hvor Elg hjelper, og hvor den ikke gjør det."), body)
+    return body
 
 
 def faq(lang):
@@ -540,7 +653,7 @@ def faq(lang):
     ]
     items = "".join(f"<details><summary>{q}</summary><p>{ans}</p></details>" for q, ans in qa)
     body = page_head(t("Questions", "Spørsmål"), t("The things people ask first.", "Det folk spør om først."), "faq", t("Elg behind a counter, answering a visitor", "Elgen bak en disk, i samtale med en besøkende")) + f'<section class="faq">{items}</section>' + closing(lang)
-    return (t("Elg: questions", "Elg: spørsmål"), t("Answers about Elg: call apps, languages, audio, privacy and using it at work.", "Svar om Elg: samtaleprogrammer, språk, lyd, personvern og bruk på jobben."), body)
+    return body
 
 
 def credits(lang):
@@ -579,7 +692,7 @@ def credits(lang):
 <section class="more wide"><h2>{t("Libraries", "Biblioteker")}</h2>{table([t("Library", "Bibliotek"), t("Used for", "Brukes til"), t("Licence", "Lisens")], libs)}</section>
 <section class="more wide"><h2>{t("Data and type", "Data og skrift")}</h2>{table([t("Source", "Kilde"), t("Used for", "Brukes til"), t("Licence", "Lisens")], data)}
 <p class="fine table-note">{t('The full list of libraries, with versions, is in the <a href="https://github.com/mmichelli/elg">source</a>.', 'Hele listen over biblioteker, med versjoner, ligger i <a href="https://github.com/mmichelli/elg">kildekoden</a>.')}</p></section>"""
-    return (t("Elg: credits", "Elg: takk til"), t("The models, libraries and data Elg is built on, and their licences.", "Modellene, bibliotekene og dataene Elg er bygget på, og lisensene deres."), body)
+    return body
 
 
 def terms(lang):
@@ -602,7 +715,7 @@ def terms(lang):
     (t("This website", "Dette nettstedet"),
      t("No cookies and no analytics. It's hosted on GitHub Pages, which keeps its own server logs.", "Ingen informasjonskapsler og ingen sporing. Det ligger på GitHub Pages, som har sine egne serverlogger.")),
   ])}</section>"""
-    return (t("Elg: terms of use", "Elg: vilkår for bruk"), t("Elg's terms in plain words: MIT licence, no warranty, model licences, and telling people you take notes.", "Elgs vilkår med vanlige ord: MIT-lisens, ingen garanti, modellisenser og å si fra at du tar notater."), body)
+    return body
 
 
 def ethics(lang):
@@ -670,9 +783,7 @@ def ethics(lang):
 <section class="more wide"><h2>{t("What the law says, briefly", "Hva loven sier, kort")}</h2>{law}
 <p class="card-foot">{t("This is a summary to help you think, not legal advice. When it matters, ask someone who knows your situation.", "Dette er et sammendrag til hjelp, ikke juridisk rådgivning. Når det betyr noe, spør noen som kjenner situasjonen din.")}</p></section>
 <section class="more"><h2>{t("What Elg does by design", "Hva Elg gjør med vilje")}</h2>{design}</section>""" + closing(lang)
-    return (t("Elg: taking notes fairly", "Elg: ta notater på en ryddig måte"),
-            t("How to take meeting notes with Elg fairly: ask first, stop when it isn't right, don't share without consent, and forget voices you shouldn't keep.",
-              "Slik tar du møtenotater med Elg på en ryddig måte: spør først, stopp når det ikke passer, ikke del uten samtykke, og glem stemmer du ikke bør beholde."), body)
+    return body
 
 
 def how(lang):
@@ -707,26 +818,26 @@ def how(lang):
     <p class="fine chips-note">{t('Kari is talking. Elg knew her voice from last week.', 'Kari snakker. Elg kjente igjen stemmen hennes fra forrige uke.')}</p>
   </figure>
 </section>""" + closing(lang)
-    return (t("Elg: how a meeting goes", "Elg: slik går et møte"),
-            t("Before, during and after a meeting with Elg: calendar, agenda, ticks, two languages, voices, summary and notes.",
-              "Før, under og etter et møte med Elg: kalender, agenda, kryss, to språk, stemmer, sammendrag og notater."), body)
+    return body
 
 
 PAGES = {"home": home, "agenda": agenda, "languages": languages, "notes": notes, "private": private, "download": download,
-         "uses": uses, "how": how, "faq": faq, "credits": credits, "terms": terms, "ethics": ethics}
+         "uses": uses, "how": how, "assistant": assistant, "faq": faq, "credits": credits, "terms": terms, "ethics": ethics}
 
 def forward(lang, page, to):
     path = os.path.join(ROOT, SLUG[lang][page], "index.html")
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    open(path, "w").write(f'<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url={url(lang, to)}"><link rel="canonical" href="https://elg.michelli.no{url(lang, to)}"><title>Elg</title><a href="{url(lang, to)}">Elg</a>\n')
+    open(path, "w").write(f'<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url={url(lang, to)}"><link rel="canonical" href="{SITE}{url(lang, to)}"><title>Elg</title><a href="{url(lang, to)}">Elg</a>\n')
 
 
 if __name__ == "__main__":
     for lang in ("en", "no"):
         forward(lang, "why", "home")
         for page, make in PAGES.items():
-            title, desc, body = make(lang)
             path = os.path.join(ROOT, SLUG[lang][page], "index.html")
             os.makedirs(os.path.dirname(path), exist_ok=True)
-            open(path, "w").write(shell(lang, page, title, desc, body))
+            open(path, "w").write(shell(lang, page, make(lang)))
             print("wrote", os.path.relpath(path, ROOT))
+    pages = "".join(f"  <url><loc>{SITE}{url(lang, page)}</loc></url>\n" for lang in ("en", "no") for page in PAGES)
+    open(os.path.join(ROOT, "sitemap.xml"), "w").write(f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{pages}</urlset>\n')
+    open(os.path.join(ROOT, "robots.txt"), "w").write(f"User-agent: *\nAllow: /\nSitemap: {SITE}/sitemap.xml\n")

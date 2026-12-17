@@ -310,3 +310,16 @@ td:nth-child(n+3):last-child { white-space: nowrap; }
 .promise { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem 2rem; color: var(--navy-muted); font-size: .98rem; }
 .promise strong { color: var(--on-navy); font-weight: 600; }
 footer { padding-top: 3rem; }
+
+/* Asking the assistant, and how to connect it. */
+.chat ol { list-style: none; margin: 0; padding: .8rem 1.5rem .6rem; display: grid; gap: .7rem; }
+.chat li { justify-self: start; max-width: 85%; padding: .7rem 1rem; border-radius: 16px 16px 16px 4px; background: var(--frost); line-height: 1.5; }
+.chat .mine { justify-self: end; border-radius: 16px 16px 4px 16px; background: var(--tick-wash); }
+.chat figcaption { padding: .4rem 1.5rem 1.3rem; }
+.connect-lede { max-width: var(--measure); }
+.connect { margin: 0; }
+.connect div { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: .3rem 1.5rem; padding-block: 1rem; border-top: 1px solid var(--line); }
+.connect dt { font: 700 1.1rem var(--display); }
+.connect dd { margin: 0; overflow-wrap: anywhere; }
+.connect dd > code { padding: .25em .55em; }
+@media (max-width: 44rem) { .connect div { grid-template-columns: 1fr; } }
