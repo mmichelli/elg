@@ -22,7 +22,7 @@ Before the call, type what you want to cover, one checkbox per line:
 
 While you talk, Elg records your microphone and the call, writes down who
 said what, and keeps the transcript next to your notes. When the meeting
-settles an item, the box ticks itself and the line gets the time:
+settles an item, Elg ticks the box and the line gets the time:
 
 ```markdown
 - [x] pricing for the enterprise tier ✓ 12:40

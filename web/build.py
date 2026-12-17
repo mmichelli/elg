@@ -209,7 +209,7 @@ def home(lang):
     body = f"""<section class="hero">
   <div class="hero-text">
     <div class="hero-copy">
-    <h1>{t("Your agenda ticks itself off while you&nbsp;talk.", "Agendaen krysser seg av mens dere&nbsp;snakker.")}</h1>
+    <h1>{t("Talk through your agenda. Elg ticks it&nbsp;off.", "Snakk dere gjennom agendaen. Elg krysser&nbsp;av.")}</h1>
       <p class="lede">{t("Write down what you need to get through. Elg listens along, and when something gets decided you see it ticked off, with who said it and when.", "Skriv ned det dere skal gjennom. Elg lytter med, og når noe blir bestemt, ser du det krysset av, med hvem som sa det og når.")}</p>
       <p class="get"><a class="button get-here" href="{url(lang, 'download')}">{t("Download Elg", "Last ned Elg")}</a><span class="fine">{t("Free. Runs on your own computer.", "Gratis. Kjører på din egen maskin.")}</span></p>
     </div>
@@ -281,7 +281,7 @@ def home(lang):
     <p class="get"><a class="button" id="get" href="{url(lang, 'download')}">{t("Download Elg", "Last ned Elg")}</a><a href="{url(lang, 'download')}">{t("Mac, Windows and Linux, and how to set up", "Mac, Windows og Linux, og hvordan du kommer i gang")}</a></p>
   </div>
 </section>"""
-    return (t("Elg: your agenda ticks itself off while you talk", "Elg: agendaen krysser seg av mens dere snakker"),
+    return (t("Elg: talk through your agenda, Elg ticks it off", "Elg: snakk dere gjennom agendaen, Elg krysser av"),
             t("A free meeting notepad that runs on your computer. Bring the agenda; Elg ticks each item when the meeting settles it. English, Norwegian, or both.",
               "En gratis møteblokk som kjører på din egen maskin. Ta med agendaen, så krysser Elg av hvert punkt når møtet avgjør det. Norsk, engelsk eller begge deler."), body)
 
@@ -648,7 +648,7 @@ def how(lang):
   ])}
   {phase(t("During", "Under"), "listening", [
     (t("The transcript keeps up", "Transkripsjonen henger med"), t("Lines appear a couple of seconds after they're said, each in the language it was said in.", "Replikkene dukker opp et par sekunder etter at de er sagt, hver på sitt språk.")),
-    (t("Items tick themselves", "Punktene krysser seg av"), t("When something is settled, its box ticks, with the time and who said it. You can always tick or untick yourself.", "Når noe er avgjort, krysses boksen av, med tidspunkt og hvem som sa det. Du kan alltid krysse av eller fjerne kryss selv.")),
+    (t("Elg ticks what you settle", "Elg krysser av det dere blir enige om"), t("When something is settled, its box ticks, with the time and who said it. You can always tick or untick yourself.", "Når noe er avgjort, krysses boksen av, med tidspunkt og hvem som sa det. Du kan alltid krysse av eller fjerne kryss selv.")),
     (t("Voices get names", "Stemmer får navn"), t("Your microphone is you. Name a voice on the call once, and next time Elg recognises it by itself.", "Mikrofonen din er deg. Gi en stemme i samtalen et navn én gang, så kjenner Elg den igjen selv neste gang.")),
     (t("A summary any time", "Sammendrag når som helst"), t("Ask mid-meeting and get the key lines so far, quoted, with who and when.", "Be om det midt i møtet og få de viktigste replikkene så langt, sitert, med hvem og når.")),
   ])}

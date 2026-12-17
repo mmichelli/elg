@@ -214,7 +214,7 @@ During a meeting the notes keep the keyboard and stay where they are:
 - A line that starts with `- [ ]` is a checklist item. **Ctrl+Enter** (⌘Return
   on a Mac) ticks or unticks the line you are on, and turns a plain line into
   an item. On Linux a click on the box does the same.
-- When the checklist checker is installed, an item ticks itself when the
+- When the checklist checker is installed, Elg ticks an item when the
   meeting settles it, with the time it happened (`✓ 12:40`). In the saved note
   that time links to the line in the transcript. A tick never lands on the
   line you are typing on: it waits until you move. A box you tick or untick
