@@ -173,11 +173,14 @@ pub struct Transcriber {
     /// Everyone is in one room around this computer: tell the voices on the
     /// microphone apart too, instead of writing them all as you.
     pub in_room: bool,
+    /// Listen as soon as a new meeting is opened.  Off, it waits for Start: time to
+    /// write the agenda, talk, and let everyone arrive.
+    pub auto_start: bool,
 }
 
 impl Default for Transcriber {
     fn default() -> Self {
-        Transcriber { languages: vec![], model: String::new(), microphone: String::new(), system_audio: String::new(), tell_speakers_apart: true, echo_cancelling: true, noise_removal: false, calendar: String::new(), service: String::new(), service_model: String::new(), service_address: String::new(), offer_on_call: true, in_room: false }
+        Transcriber { languages: vec![], model: String::new(), microphone: String::new(), system_audio: String::new(), tell_speakers_apart: true, echo_cancelling: true, noise_removal: false, calendar: String::new(), service: String::new(), service_model: String::new(), service_address: String::new(), offer_on_call: true, in_room: false, auto_start: false }
     }
 }
 

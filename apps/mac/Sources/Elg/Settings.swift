@@ -12,6 +12,7 @@ struct Transcriber: Codable {
     var noise_removal = false
     var calendar = ""
     var offer_on_call = true
+    var auto_start = false
     /// "" for the models on this Mac, "openai" for OpenAI or a service like it.
     var service = ""
     var service_model = ""
@@ -136,6 +137,7 @@ struct SettingsView: View {
                          : "Used from the next time a recording starts.").foregroundStyle(.secondary)
                 }
                 Section {
+                    Toggle(isOn: $t.auto_start) { Text("Listen as soon as a meeting opens"); Text("Off: you get time to write the agenda and let everyone arrive, and Elg listens when you press Start.") }
                     Toggle(isOn: $systemCalendar) { Text("Use this Mac's calendar"); Text("The accounts set up in the Calendar app. The Mac asks for your permission once.") }
                         .onChange(of: systemCalendar) { _, _ in SystemCalendar.read(into: core) }
                     TextField("Another calendar", text: $t.calendar, prompt: Text("an .ics file, or its private address")).onSubmit(save)
@@ -174,6 +176,7 @@ struct SettingsView: View {
         .onChange(of: t.echo_cancelling) { _, _ in save() }
         .onChange(of: t.noise_removal) { _, _ in save() }
         .onChange(of: t.offer_on_call) { _, _ in save() }
+        .onChange(of: t.auto_start) { _, _ in save() }
         .onChange(of: t.service) { _, _ in save() }
     }
 

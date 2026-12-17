@@ -70,8 +70,8 @@ MUTANTS = [
  ("crash throws the meeting away", "Meeting",
   'IF phase = "recording" THEN "stopped" ELSE phase', '"idle"', {"PhaseOrder", "IdleIsClean"}),
  ("stop skips processing and saving", "Meeting",
-  '    /\\ phase = "recording"\n    /\\ phase\' = "stopped"',
-  '    /\\ phase = "recording"\n    /\\ phase\' = "idle"', {"PhaseOrder", "IdleIsClean"}),
+  '    /\\ phase \\in {"recording", "ready"}\n    /\\ phase\' = "stopped"',
+  '    /\\ phase \\in {"recording", "ready"}\n    /\\ phase\' = "idle"', {"PhaseOrder", "IdleIsClean"}),
  ("saved meeting is uploaded", "Meeting",
   "    /\\ UNCHANGED <<vault, index, pending, shown, known, sent, dialog>>",
   "    /\\ UNCHANGED <<vault, index, pending, shown, known, dialog>>\n    /\\ sent' = {<<\"notes\", 0, {}>>}", {"NoEgress"}),
@@ -223,6 +223,12 @@ MUTANTS = [
   '    /\\ phase # "idle" /\\ inflight = <<>> /\\ On("checklist")\n', '    /\\ phase # "idle" /\\ On("checklist")\n', {"TicksKept"}),
  ("the next meeting starts with the last meeting's people", "People",
   "    /\\ people' = {} /\\ panel' = FALSE", "    /\\ people' = people /\\ panel' = FALSE", {"IdleIsClean"}),
+ ("the app listens before the user starts the meeting", "Meeting",
+  '    /\\ phase = "recording"\n    /\\ Len(audio) <', '    /\\ phase \\in {"recording", "ready"}\n    /\\ Len(audio) <', {"NothingHeardBeforeStart"}),
+ ("a meeting that waits starts by itself after a crash", "Meeting",
+  'IF phase = "recording" THEN "stopped" ELSE phase', 'IF phase = "recording" THEN "stopped" ELSE IF phase = "ready" THEN "recording" ELSE phase', {"OnlyYouStart"}),
+ ("closing a meeting that never started throws its notes away", "Meeting",
+  '/\\ phase = "ready" /\\ Latest = <<>> /\\ notes = <<>>\n', '/\\ phase = "ready"\n', {"OnlyYouStart", "IdleIsClean"}),
 ]
 
 

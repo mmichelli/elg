@@ -51,7 +51,7 @@ struct ContentView: View {
     @State private var clock = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var phase: String { core.state.phase }
-    var open: Bool { phase == "recording" || phase == "stopped" }
+    var open: Bool { ["ready", "recording", "stopped"].contains(phase) }
 
     /// The window with its sheets.  Apart from `body`, so that each is quick to type-check.
     var framed: some View {
@@ -108,13 +108,14 @@ struct ContentView: View {
             GlobalHotKey.register()
         }
         .onReceive(clock) { _ in
-            // For screenshots in CI: ELG_SHOW=home|meeting|transcript|summary|saved walks to one screen.
+            // For screenshots in CI: ELG_SHOW=home|ready|meeting|transcript|summary|saved walks to one screen.
             if phase != "none", let want = ProcessInfo.processInfo.environment["ELG_SHOW"] {
                 demo += 1
                 if demo == 1 {
                     if want == "saved", let m = core.state.library?.first { screen = .saved(m.path) }
                     if want == "settings" { settings = true }
-                    if ["meeting", "transcript", "summary"].contains(want) { start() }
+                    if want == "ready" { start() }
+                    if ["meeting", "transcript", "summary"].contains(want) { newMeeting(now: true) }
                 }
                 if demo == 2, ["meeting", "transcript", "summary"].contains(want) { core.send("add_people", ["name": "Anna, Tomas"]) }
                 if demo == 5 {
@@ -222,6 +223,12 @@ struct ContentView: View {
                 Text(countdown > 0 ? "Stopped · saving in \(countdown) s" : "Stopped · not saved yet").padding(.horizontal, 10)
                 Button { countdown = 0; core.send("resume") } label: { WithKey("Resume", "⌘Z") }.keyboardShortcut("z").help("Keep recording")
                 Button("Save now", action: save).buttonStyle(.borderedProminent)
+            } else if phase == "ready" {
+                Text("Not listening yet").padding(.horizontal, 10)
+                Button { lookup = .lookup } label: { WithKey("Look up", "⇧⌘Space") }.keyboardShortcut(.space, modifiers: [.command, .shift]).help("Find something in your vault")
+                Button("Close", action: close).help("Close without recording. What you wrote is kept as a note.")
+                Button { push(); core.send("begin") } label: { WithKey("Start", "⇧⌘S") }
+                    .keyboardShortcut("s", modifiers: [.command, .shift]).buttonStyle(.borderedProminent).help("Start listening")
             } else {
                 Button { lookup = .lookup } label: { WithKey("Look up", "⇧⌘Space") }.keyboardShortcut(.space, modifiers: [.command, .shift]).help("Find something in your vault")
                 Button { showTranscript.toggle() } label: { WithKey("Transcript", "⌘T") }.keyboardShortcut("t").help("Show or hide what is being said")
@@ -237,10 +244,12 @@ struct ContentView: View {
         if open { screen = .meeting; return }
         core.send("follow_up", ["paths": earlier]) { r in if r.ok == true { screen = .meeting } }
     }
-    func start() {
+    func start() { newMeeting(now: false) }
+    /// A new meeting waits for Start, unless `now` or the user's setting says otherwise.
+    func newMeeting(now: Bool) {
         if open { screen = .meeting; return }
         notes = ""; sentNotes = ""; title = "Untitled meeting"
-        core.send("start", ["title": title])
+        core.send("start", ["title": title, "now": now])
         screen = .meeting
     }
 
@@ -265,6 +274,12 @@ struct ContentView: View {
         if theirs != notes { sentNotes = theirs; notes = theirs }
         // What was typed after the core stopped last time belongs to the meeting it left open.
         if open, let kept = core.takeKept(), kept != notes { notes = kept; push() }
+    }
+
+    /// Close a meeting that was never started; what was written in it is kept as a note.
+    func close() {
+        push()
+        core.send("close") { reply in if let p = reply.result?.saved { screen = .saved(p) } }
     }
 
     func save() {
@@ -464,11 +479,11 @@ struct Sidebar: View {
     var body: some View {
         List {
             Section("Meetings") {
-                if core.state.phase == "recording" || core.state.phase == "stopped" {
+                if let state = ["ready": "Not started yet", "recording": "Recording now", "stopped": "Stopped, not saved yet"][core.state.phase] {
                     Button { screen = .meeting } label: {
                         VStack(alignment: .leading) {
                             Text(core.state.title ?? "")
-                            Text(core.state.phase == "recording" ? "Recording now" : "Stopped, not saved yet").font(.caption).foregroundStyle(.secondary)
+                            Text(state).font(.caption).foregroundStyle(.secondary)
                         }
                     }.buttonStyle(.plain)
                 }

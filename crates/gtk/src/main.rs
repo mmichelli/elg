@@ -261,13 +261,14 @@ impl Ui {
         let Some(asked) = elg_core::control::take(&data) else { return };
         let how = match (asked.cmd.as_str(), self.phase()) {
             ("start", Phase::Idle) => {
-                self.new_meeting();
+                self.new_meeting(true);
                 if !asked.title.trim().is_empty() && self.with(|s| s.set_title(asked.title.trim())).is_some() { self.title.set_text(asked.title.trim()); self.refresh() }
                 let title = self.store.borrow().as_ref().map(|s| s.meeting.title.clone()).unwrap_or_default();
                 if self.phase() != Phase::Recording { Err("The meeting could not be started.".to_string()) }
                 else if self.config.borrow().engine.is_none() { Ok(format!("Started \"{title}\", but speech is not being transcribed: the speech models are not installed.")) }
                 else { Ok(format!("Recording \"{title}\".")) }
             }
+            ("start", Phase::Ready) => { self.begin(); Ok(format!("Recording \"{}\", the meeting that was open and waiting.", self.title.text())) }
             ("start", _) => Err("A meeting is already open in the app. Stop it first.".into()),
             ("stop", Phase::Recording) => { self.stop(); Ok("Stopped. The app saves it to the vault in a few seconds; Resume in the app undoes the stop.".into()) }
             ("stop", _) => Err("No meeting is being recorded.".into()),
@@ -276,22 +277,45 @@ impl Ui {
         elg_core::control::answer(&data, asked.id, &how);
     }
 
-    pub fn new_meeting(self: &Rc<Self>) {
+    /// Open a new meeting.  It listens at once when `now`, else waits for Start.
+    pub fn new_meeting(self: &Rc<Self>, now: bool) {
         if self.store.borrow().is_none() { self.choose_vault(); return }
         if self.phase() != Phase::Idle { self.show_meeting(); return }
         let earlier = self.home_picked.take();
-        if !earlier.is_empty() { self.follow_up(&earlier); return }
+        if !earlier.is_empty() { self.follow_up(&earlier, now); return }
         // The meeting the calendar says is on gives its title and people.
         let on = elg_core::calendar::current(&self.today.borrow(), elg_core::calendar::now()).cloned();
         let named = on.is_some();
-        if self.with(|s| match &on { Some(e) => s.start_event(&e.title, &e.people), None => s.start("Untitled meeting") }).is_none() { return }
-        self.base_elapsed.set(0.0);
-        self.running_since.set(Some(Instant::now()));
-        self.start_engine();
-        self.show_meeting();
+        if self.with(|s| match &on { Some(e) => s.start_event(&e.title, &e.people, now), None => s.start_or_prepare("Untitled meeting", now) }).is_none() { return }
+        self.opened(now);
         if named { return }
         self.title.grab_focus();
         self.title.start_editing();
+    }
+
+    /// A new meeting is open: start its clock and the engine, or hold them until it begins.
+    fn opened(self: &Rc<Self>, listening: bool) {
+        self.base_elapsed.set(0.0);
+        self.running_since.set(listening.then(Instant::now));
+        if listening { self.start_engine() }
+        self.show_meeting();
+    }
+
+    /// Everyone is here: listen.
+    pub fn begin(self: &Rc<Self>) {
+        if self.phase() != Phase::Ready { return }
+        if self.with(|s| s.begin()).is_some() { self.opened(true) }
+    }
+
+    /// Close a meeting that was never started.  What was written in it is kept as a note.
+    pub fn close_meeting(self: &Rc<Self>) {
+        if self.phase() != Phase::Ready { return }
+        self.flush_notes();
+        match self.with(|s| s.close()) {
+            Some(Some(path)) => { self.reindex(); self.open_saved(path); self.toast("Saved to your vault") }
+            Some(None) => self.show_meeting(),
+            None => {}
+        }
     }
 
     /// Read the calendar again, off the main thread: it may be an address to download.
@@ -359,13 +383,9 @@ impl Ui {
     }
 
     /// Start a meeting that follows one or more saved ones.
-    pub fn follow_up(self: &Rc<Self>, earlier: &[PathBuf]) {
+    pub fn follow_up(self: &Rc<Self>, earlier: &[PathBuf], now: bool) {
         if self.phase() != Phase::Idle { self.toast("Finish the meeting that is open first"); return }
-        if self.with(|s| s.follow_up(earlier)).is_none() { return }
-        self.base_elapsed.set(0.0);
-        self.running_since.set(Some(Instant::now()));
-        self.start_engine();
-        self.show_meeting();
+        if self.with(|s| s.follow_up(earlier, now)).is_some() { self.opened(now) }
     }
 
     pub fn stop(self: &Rc<Self>) {
@@ -499,7 +519,7 @@ impl Ui {
         let recording = format!("Recording \u{00b7} {}", clock(self.elapsed()));
         self.status.set_tooltip_text(Some(&recording));
         self.status.update_property(&[gtk::accessible::Property::Label(&format!("{recording}. {trouble}"))]);
-        self.footer.set_visible_child_name(if phase == Phase::Stopped { "stopped" } else { "recording" });
+        self.footer.set_visible_child_name(match phase { Phase::Ready => "ready", Phase::Stopped => "stopped", _ => "recording" });
         let n = self.countdown.get();
         self.stopped_text.set_text(&if self.countdown_timer.borrow().is_some() {
             format!("Stopped \u{00b7} saving in {n} s")
@@ -573,6 +593,9 @@ impl Ui {
     }
 }
 
+/// Whether a new meeting listens as soon as it is opened: the user's setting.
+pub fn auto_start() -> bool { elg_core::Transcriber::load(&glib::user_data_dir().join("elg")).auto_start }
+
 async fn global_key(ui: Rc<Ui>) -> ashpd::Result<()> {
     use ashpd::desktop::global_shortcuts::{GlobalShortcuts, NewShortcut};
     use futures_util::StreamExt;
@@ -604,8 +627,12 @@ fn main() -> glib::ExitCode {
             ui.win.add_action(&a);
             app.set_accels_for_action(&format!("win.{name}"), accel);
         };
-        add("new", &["<Ctrl>n"], |u| u.new_meeting());
-        add("stop", &["<Ctrl><Shift>s"], |u| u.stop());
+        add("new", &["<Ctrl>n"], |u| u.new_meeting(auto_start()));
+        add("stop", &[], |u| u.stop());
+        add("begin", &[], |u| u.begin());
+        // One key starts the meeting that is waiting and stops the one being recorded.
+        add("start-stop", &["<Ctrl><Shift>s"], |u| if u.phase() == Phase::Ready { u.begin() } else { u.stop() });
+        add("close-meeting", &[], |u| u.close_meeting());
         add("resume", &[], |u| u.resume());
         add("save", &[], |u| u.save_now());
         add("summary", &["<Ctrl>m"], |u| pages::show_summary(u, true));
@@ -629,7 +656,7 @@ fn main() -> glib::ExitCode {
         // From the notification: come forward and start.
         let start = gio::SimpleAction::new("start-notes", None);
         let u = ui.clone();
-        start.connect_activate(move |_, _| { u.win.present(); u.new_meeting() });
+        start.connect_activate(move |_, _| { u.win.present(); u.new_meeting(auto_start()) });
         app.add_action(&start);
         let stop = gio::SimpleAction::new("stop-notes", None);
         let u = ui.clone();

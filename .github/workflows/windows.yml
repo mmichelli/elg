@@ -28,7 +28,7 @@ jobs:
           $env:ELG_VAULT = $vault
           $env:ELG_ENGINE = "$PWD\out\elg-engine-demo.exe`t--fast"
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          foreach ($screen in "home", "meeting", "transcript", "summary", "saved", "settings") {
+          foreach ($screen in "home", "ready", "meeting", "transcript", "summary", "saved", "settings") {
             $env:ELG_SHOW = $screen
             $p = Start-Process -FilePath out\Elg.exe -PassThru
             Start-Sleep -Seconds 14

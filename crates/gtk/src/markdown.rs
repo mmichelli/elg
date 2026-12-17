@@ -49,6 +49,7 @@ pub fn attach(view: &gtk::TextView, toggle: impl Fn(i32) + 'static) {
         let now = cursor_line(b);
         if now != line.get() { line.set(now); restyle(&boxes.view); boxes.place_soon(); keep_above_the_bar(&boxes.view) }
     });
+    view.set_tabs(&tabs());
     restyle(view);
 }
 
@@ -158,7 +159,18 @@ fn dash(line: &str) -> Option<usize> {
 }
 
 /// How wide text is in the editor's own font.
-fn width(view: &gtk::TextView, text: &str) -> i32 { view.create_pango_layout(Some(text)).pixel_size().0 }
+fn width(view: &gtk::TextView, text: &str) -> i32 {
+    let layout = view.create_pango_layout(Some(text));
+    layout.set_tabs(Some(&tabs()));
+    layout.pixel_size().0
+}
+
+/// A tab is as wide as the step it indents a list by.
+fn tabs() -> gtk::pango::TabArray {
+    let mut tabs = gtk::pango::TabArray::new(8, true);
+    for i in 0..8 { tabs.set_tab(i, gtk::pango::TabAlign::Left, (i + 1) * indent("\t")) }
+    tabs
+}
 
 /// The checkboxes and bullets over a text view, reused as lines come and go.
 struct Boxes { view: gtk::TextView, bullets: RefCell<Vec<gtk::Label>>, made: RefCell<Vec<(gtk::CheckButton, Rc<Cell<i32>>)>>, placing: Cell<bool>, due: Cell<bool>, toggle: Rc<dyn Fn(i32)> }
@@ -271,6 +283,14 @@ fn indent(line: &str) -> i32 {
     line.chars().take_while(|c| c.is_whitespace()).map(|c| if c == '\t' { 2 * STEP } else { STEP }).sum()
 }
 
+/// The margin and indent of a list line whose dash should stand at `at`, with
+/// `before` of white space in front of a dash that is `mark` wide.  A negative
+/// indent is how much further in the wrapped lines start than the first.
+fn hang(at: i32, before: i32, mark: i32, dash_shown: bool) -> (i32, i32) {
+    let dash_at = (at - before).max(0);
+    if dash_shown { (dash_at, -before - mark) } else { (dash_at + mark, -before) }
+}
+
 fn cursor_line(b: &gtk::TextBuffer) -> i32 { b.iter_at_mark(&b.get_insert()).line() }
 
 fn restyle(view: &gtk::TextView) {
@@ -304,9 +324,7 @@ fn restyle(view: &gtk::TextView) {
         } else if let Some(at) = dash(line) {
             // The words stay in place when the dash is hidden, and wrapped lines start below them.
             let (before, mark) = (width(view, &line[..at]), width(view, &line[at..at + 2]));
-            // A negative indent is how much further in the wrapped lines start than the first.
-            let dash_at = base + indent(line) - before;
-            let (margin, back) = if n == here { (dash_at, -before - mark) } else { (dash_at + mark, -before) };
+            let (margin, back) = hang(base + indent(line), before, mark, n == here);
             let name = format!("list-{margin}-{back}");
             if b.tag_table().lookup(&name).is_none() { b.create_tag(Some(&name), &[("left-margin", &margin), ("indent", &back)]); }
             tag(&name, 0, line.len());
@@ -331,6 +349,14 @@ fn restyle(view: &gtk::TextView) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn white_space_wider_than_its_indent_never_makes_a_margin_negative() {
+        // GTK ends the program over a negative margin.
+        assert_eq!(hang(40, 70, 12, true), (0, -82));
+        assert_eq!(hang(40, 70, 12, false), (12, -70));
+        assert_eq!(hang(40, 10, 12, true), (30, -22));
+    }
 
     #[test]
     fn a_bullet_stands_for_a_dash_but_not_for_a_box() {

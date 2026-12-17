@@ -24,7 +24,7 @@ jobs:
           DATA="$HOME/Library/Application Support/Elg"
           scripts/ci-seed.sh "$APP/elg-service" "$APP/elg-engine-demo" "$DATA" /tmp/vault saved
           defaults write com.github.mmichelli.Elg vault /tmp/vault
-          for screen in home meeting transcript summary saved settings; do
+          for screen in home ready meeting transcript summary saved settings; do
             ELG_SHOW=$screen ELG_ENGINE="$APP/elg-engine-demo"$'\t'"--fast" "$APP/Elg" &
             sleep 12
             pgrep Elg

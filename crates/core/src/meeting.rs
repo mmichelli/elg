@@ -5,7 +5,13 @@ use std::{collections::BTreeMap, fmt, fs, path::{Path, PathBuf}};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Phase { Idle, Recording, Stopped }
+pub enum Phase {
+    Idle,
+    /// Open, but not listening until the user starts it.
+    Ready,
+    Recording,
+    Stopped,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -168,6 +174,8 @@ pub const MEETINGS_DIR: &str = "Meetings";
 /// Inside the meetings folder: what was said, one file per meeting.
 pub const TRANSCRIPTS_DIR: &str = "Transcripts";
 
+fn today() -> String { chrono::Local::now().format("%Y-%m-%d").to_string() }
+
 impl Store {
     /// Open the app's state.  A recording that was cut off by a crash comes
     /// back as stopped, so it is still saved (spec: Crash).
@@ -211,23 +219,61 @@ impl Store {
         Ok(write_atomic(&p, &serde_json::to_vec(&self.meeting).expect("meeting serialises"))?)
     }
 
+    /// Open a meeting and listen at once.
     pub fn start(&mut self, title: &str) -> Result<()> {
         self.doing("start");
+        self.open_new(title, Phase::Recording)
+    }
+    /// Open a meeting that waits for `begin`: time to write the agenda, talk,
+    /// and let everyone arrive (spec: Prepare).
+    pub fn prepare(&mut self, title: &str) -> Result<()> {
+        self.doing("prepare");
+        self.open_new(title, Phase::Ready)
+    }
+    fn open_new(&mut self, title: &str, phase: Phase) -> Result<()> {
         if self.meeting.phase != Phase::Idle { return Err(Error::WrongPhase("A meeting is already open")) }
-        self.meeting = Meeting { phase: Phase::Recording, title: title.trim().into(),
-            date: chrono::Local::now().format("%Y-%m-%d").to_string(),
-            in_room: crate::engine::Transcriber::load(&self.data_dir).in_room, ..Meeting::idle() };
+        self.meeting = Meeting { phase, title: title.trim().into(),
+            date: today(),
+            in_room: self.in_room_now(), ..Meeting::idle() };
         self.persist()
+    }
+    fn in_room_now(&self) -> bool { crate::engine::Transcriber::load(&self.data_dir).in_room }
+    /// Everyone is here: listen.
+    pub fn begin(&mut self) -> Result<()> {
+        self.doing("begin");
+        if self.meeting.phase != Phase::Ready { return Err(Error::WrongPhase("There is no meeting waiting to start")) }
+        self.meeting.phase = Phase::Recording;
+        self.meeting.date = today();
+        self.meeting.in_room = self.in_room_now();
+        self.persist()
+    }
+    /// Close a meeting that was never started.  What was written in it is saved
+    /// as a note; with nothing written, nothing is left behind.
+    pub fn close(&mut self) -> Result<Option<PathBuf>> {
+        if self.meeting.phase != Phase::Ready { return Err(Error::WrongPhase("The meeting has started: stop it instead")) }
+        if self.meeting.notes.trim().is_empty() {
+            self.doing("discard");
+            self.meeting = Meeting::idle();
+            self.persist()?;
+            return Ok(None);
+        }
+        self.doing("stop");
+        self.meeting.phase = Phase::Stopped;
+        self.persist()?;
+        self.save().map(Some)
+    }
+    pub fn start_or_prepare(&mut self, title: &str, now: bool) -> Result<()> {
+        if now { self.start(title) } else { self.prepare(title) }
     }
     /// Start the meeting the calendar says is on: its title and its people.
     /// When it is one of a series, it follows the last one, so the notes
     /// begin with what was decided and promised then.
-    pub fn start_event(&mut self, title: &str, people: &[String]) -> Result<()> {
+    pub fn start_event(&mut self, title: &str, people: &[String], now: bool) -> Result<()> {
         self.doing("start_event");
         let again = format!("{title} (");
         match self.library().into_iter().find(|m| m.title == title || m.title.starts_with(&again)) {
-            Some(last) => { self.follow_up(&[last.path])?; self.meeting.title = title.trim().into() }
-            None => self.start(title)?,
+            Some(last) => { self.follow_up(&[last.path], now)?; self.meeting.title = title.trim().into() }
+            None => self.start_or_prepare(title, now)?,
         }
         for n in people.iter().map(|n| n.trim()).filter(|n| !n.is_empty() && *n != ME) {
             if !self.meeting.people.iter().any(|p| p == n) { self.meeting.people.push(n.into()) }
@@ -235,14 +281,15 @@ impl Store {
         self.persist()
     }
     /// Start a meeting that follows one or more earlier ones: the same
-    /// people, and what was decided then copied into the notes.
-    pub fn follow_up(&mut self, earlier: &[PathBuf]) -> Result<()> {
+    /// people, and what was decided then copied into the notes.  It listens
+    /// at once when `now`, else waits for `begin`.
+    pub fn follow_up(&mut self, earlier: &[PathBuf], now: bool) -> Result<()> {
         self.doing("follow_up");
-        let Some(first) = earlier.first() else { return self.start("") };
+        let Some(first) = earlier.first() else { return self.start_or_prepare("", now) };
         let text = fs::read_to_string(first)?;
         let stem = first.file_stem().and_then(|s| s.to_str()).unwrap_or("");
         let title = text.lines().next().and_then(|l| l.strip_prefix("# ")).unwrap_or(stem).trim().to_string();
-        self.start(&title)?;
+        self.start_or_prepare(&title, now)?;
         for path in earlier { self.bring_in(path)? }
         Ok(())
     }
@@ -1214,6 +1261,57 @@ mod tests {
     }
 
     #[test]
+    fn a_prepared_meeting_waits_to_be_started() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.prepare("Sync").unwrap();
+        s.set_notes("- [ ] pricing\n").unwrap();
+        s.add_people("Anna").unwrap();
+        s.meeting.date = "2026-01-01".into();
+        // It still waits after a restart.
+        s.persist().unwrap();
+        drop(s);
+        let mut s = Store::open(&d, &v).unwrap();
+        assert_eq!(s.meeting.phase, Phase::Ready);
+        assert!(s.save().is_err() && s.resume().is_err());
+        s.begin().unwrap();
+        assert_eq!((s.meeting.phase, s.meeting.notes.as_str()), (Phase::Recording, "- [ ] pricing\n"));
+        assert_eq!(s.meeting.date, today(), "the day it was held, not the day the page was opened");
+        assert!(s.begin().is_err());
+    }
+
+    #[test]
+    fn closing_a_meeting_that_never_started_keeps_what_was_written() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.prepare("Sync").unwrap();
+        s.add_people("Anna").unwrap();
+        assert!(s.close().unwrap().is_none());
+        assert!(s.library().is_empty() && s.meeting.phase == Phase::Idle && s.meeting.people.is_empty());
+        s.prepare("Sync").unwrap();
+        s.set_notes("- [ ] pricing\n").unwrap();
+        let note = s.close().unwrap().unwrap();
+        assert!(fs::read_to_string(note).unwrap().contains("- [ ] pricing"));
+        assert_eq!(s.meeting.phase, Phase::Idle);
+        s.start("Sync").unwrap();
+        assert!(s.close().is_err(), "a meeting being recorded is stopped, not closed");
+    }
+
+    #[test]
+    fn a_follow_up_and_a_calendar_meeting_can_wait_too() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start_event("Weekly", &["Anna".into()], false).unwrap();
+        assert_eq!(s.meeting.phase, Phase::Ready);
+        s.begin().unwrap();
+        s.stop().unwrap();
+        let last = s.save().unwrap();
+        s.follow_up(&[last], false).unwrap();
+        assert_eq!(s.meeting.phase, Phase::Ready);
+        assert_eq!(s.meeting.people, ["Anna"]);
+    }
+
+    #[test]
     fn crash_while_recording_comes_back_stopped_with_everything() {
         let (_t, d, v) = dirs();
         let mut s = Store::open(&d, &v).unwrap();
@@ -1342,7 +1440,7 @@ mod tests {
         assert_eq!(s.everyone(), vec![("Lena".to_string(), 1), ("Tomas".to_string(), 1)]);
         assert!(fs::read_to_string(&path).unwrap().contains("People: [[Tomas]], [[Lena]]"));
         // A follow-up starts with the same people and what was decided last time.
-        s.follow_up(&[path.clone()]).unwrap();
+        s.follow_up(&[path.clone()], true).unwrap();
         assert_eq!(s.meeting.people, vec!["Tomas", "Lena"]);
         assert!(s.meeting.notes.starts_with("Follows [["));
         s.engine_event(seg(Channel::Mic, "", "We decided to ship on Friday.")).unwrap();
@@ -1351,7 +1449,7 @@ mod tests {
         let second = s.save().unwrap();
         // A meeting can follow several earlier ones, and more can be brought in while it runs:
         // picking a saved meeting as a note to load brings its decisions and people, not its transcript.
-        s.follow_up(&[path.clone()]).unwrap();
+        s.follow_up(&[path.clone()], true).unwrap();
         let notes = s.load_note(&second).unwrap();
         assert_eq!(notes.matches("Follows [[").count(), 2);
         assert!(notes.contains("- Decision: We decided to ship on Friday.") && !notes.contains("## Transcript"), "{notes}");

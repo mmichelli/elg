@@ -145,9 +145,9 @@ vault by itself once the app has run (`--data` and `--vault` say otherwise).
 
 The assistant can then:
 
-- start a meeting and stop it. The app does the recording, so it has to be
-  open; its window shows the recording as usual, and a stopped meeting is saved
-  after a few seconds unless you press **Resume**;
+- start a meeting, which listens at once, and stop it. The app does the
+  recording, so it has to be open; its window shows the recording as usual, and
+  a stopped meeting is saved after a few seconds unless you press **Resume**;
 - list saved meetings, by person or title, and read a meeting's notes and transcript;
 - search the vault, as the lookup key does;
 - have a meeting's notes written again, and name a speaker throughout a meeting;
@@ -171,7 +171,19 @@ only files in the meetings folder.
 Changes made while the app is open show the next time the app reads them:
 settings at the next recording, a meeting's text when it is next opened.
 
-## Starting a meeting from the calendar, or when a call starts
+## Starting a meeting
+
+**New meeting** opens a page that isn't listening yet, so there is time to
+write the agenda, talk, and wait for everyone. When you're ready, press
+**Start** (Ctrl Shift S, or ⌘ Shift S; the same key stops). **Close** leaves
+without recording: what you wrote is kept as a note, and an empty page leaves
+nothing behind. A page that is waiting is still waiting after a restart.
+
+To skip that step, turn on *Listen as soon as a meeting opens* in
+**Settings**. A meeting an assistant starts for you through MCP always listens
+at once.
+
+## Starting from the calendar, or when a call starts
 
 In **Settings**, *Calendar* takes an `.ics` file or the private address of
 one (Google Calendar: Settings, your calendar, "Secret address in iCal
@@ -245,7 +257,8 @@ on Mac and `%LOCALAPPDATA%\Elg\data` on Windows.
       "echo_cancelling": true,
       "noise_removal": false,
       "calendar": "",
-      "offer_on_call": true
+      "offer_on_call": true,
+      "auto_start": false
     }
 
 - `languages` – the languages spoken in your meetings. Empty means any. With

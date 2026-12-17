@@ -37,7 +37,7 @@ impl Recorder {
 /// box, the segment an automatic tick cites, whether the box is the user's)
 /// and each transcript segment.
 pub fn observe(m: &Meeting) -> Value {
-    let phase = match m.phase { Phase::Idle => "idle", Phase::Recording => "recording", Phase::Stopped => "stopped" };
+    let phase = match m.phase { Phase::Idle => "idle", Phase::Ready => "ready", Phase::Recording => "recording", Phase::Stopped => "stopped" };
     let notes: Vec<Value> = checklist::lines_seen(&m.notes).into_iter().map(|(w, b, timed)| {
         let yours = b != "none" && m.user_boxes.contains(&w);
         let tick = match (b, timed, yours, m.ticks.get(&w)) { ("done", true, false, Some(&seg)) => seg + 1, _ => 0 };

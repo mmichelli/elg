@@ -87,6 +87,12 @@
 (*      to say is a line in the window, and the keyboard stays with the    *)
 (*      notes.                                                             *)
 (*                                                                         *)
+(*  17. YOU SAY WHEN - a new meeting opens without listening: there is     *)
+(*      time to write the agenda, to talk, and for everyone to arrive.     *)
+(*      Nothing is captured until the user starts it, not even after a     *)
+(*      crash, and a meeting that was not started is never saved by        *)
+(*      itself.  Starting at once is the user's choice, in the settings.   *)
+(*                                                                         *)
 (* WHAT THE SPEC ASSUMES (the implementation must make these true)         *)
 (*   A1. The mic channel carries only the local voice: echo of the remote  *)
 (*       side is cancelled (or headphones are worn) before capture.        *)
@@ -175,7 +181,7 @@ ASSUME /\ Me \notin Remote /\ Remote # {} /\ Auto \notin Remote /\ Keyed \notin 
 
 VARIABLES
     \* ---- durable: survives a crash ----
-    phase,       \* "idle" -> "recording" -> "stopped" -> "idle"
+    phase,       \* "idle" -> "ready" -> "recording" -> "stopped" -> "idle"
     audio,       \* captured chunks, in order; deleted when the meeting is saved
     notes,       \* the notepad: Markdown lines, each anchored to the audio
     transcript,  \* one segment per chunk that had words in it, in the same order
@@ -286,6 +292,29 @@ Init ==
     /\ editor = <<>> /\ inflight = <<>> /\ dialog = FALSE
 
 (*************************** the user ************************************)
+\* (17) Open a meeting without listening.
+Prepare ==
+    /\ phase = "idle" /\ ~dialog
+    /\ Len(library) < MaxMeetings
+    /\ phase' = "ready"
+    /\ UNCHANGED <<audio, notes, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
+
+\* (17) Everyone is here: start listening.
+Begin ==
+    /\ phase = "ready"
+    /\ phase' = "recording"
+    /\ UNCHANGED <<audio, notes, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
+
+\* (17) Close a meeting that was never started and has nothing in it.
+\* (With notes in it, it is stopped and saved like any other.)
+Discard ==
+    /\ phase = "ready" /\ Latest = <<>> /\ notes = <<>>
+    /\ phase' = "idle"
+    /\ facts' = {} /\ ask' = None /\ summary' = None /\ panel' = FALSE
+    /\ people' = {} /\ editor' = <<>> /\ inflight' = <<>>
+    /\ UNCHANGED <<audio, notes, transcript, heard, library, vault, index, known, pending, shown, sent, dialog>>
+
+\* Open a meeting and listen at once: the user's setting.
 Start ==
     /\ phase = "idle" /\ ~dialog
     /\ Len(library) < MaxMeetings
@@ -293,7 +322,7 @@ Start ==
     /\ UNCHANGED <<audio, notes, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 Stop ==
-    /\ phase = "recording"
+    /\ phase \in {"recording", "ready"}
     /\ phase' = "stopped"
     /\ UNCHANGED <<audio, notes, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
@@ -446,7 +475,7 @@ FollowUp(m) ==
     /\ phase = "idle" /\ ~dialog
     /\ m \in 1..Len(library)
     /\ Len(library) < MaxMeetings
-    /\ phase' = "recording"
+    /\ phase' \in {"recording", "ready"}
     /\ notes' = Carry(m)
     /\ people' = library[m].people
     /\ UNCHANGED <<audio, transcript, heard, library, vault, index, known, volatile, sent, editor, inflight, dialog>>
@@ -458,7 +487,7 @@ StartEvent(ps, m) ==
     /\ phase = "idle" /\ ~dialog
     /\ m \in 0..Len(library)
     /\ Len(library) < MaxMeetings
-    /\ phase' = "recording"
+    /\ phase' \in {"recording", "ready"}
     /\ notes' = IF m = 0 THEN <<>> ELSE Carry(m)
     /\ people' = ps \cup (IF m = 0 THEN {} ELSE library[m].people)
     /\ UNCHANGED <<audio, transcript, heard, library, vault, index, known, volatile, sent, editor, inflight, dialog>>
@@ -743,6 +772,7 @@ Next ==
     \/ StartEvents \/ Writes
     \/ EdTypes \/ Deliver \/ Adopt \/ Complain \/ Dismiss
     \/ EdToggles \/ UserToggles \/ AutoTicks
+    \/ Prepare \/ Begin \/ Discard
     \/ Start \/ Stop \/ Resume \/ UserDrops \/ UserNotes \/ UserRelabels \/ UserLibEdits \/ UserEdits
     \/ \E q \in Topics : KeyPress(q)
     \/ AskSummary \/ Crash
@@ -763,7 +793,7 @@ Spec == /\ Init /\ [][Next]_vars
 -----------------------------------------------------------------------------
 (****************************** safety ***********************************)
 TypeOK ==
-    /\ phase \in {"idle", "recording", "stopped"}
+    /\ phase \in {"idle", "ready", "recording", "stopped"}
     /\ audio \in Seq(Chunk) /\ Len(audio) <= MaxChunks
     /\ notes \in Seq(Typed) /\ Len(notes) <= MaxNotes
     /\ transcript \in Seq(Segment) /\ heard \in 0..Len(audio)
@@ -850,11 +880,24 @@ IdleIsClean ==
         /\ facts = {} /\ ask = None /\ summary = None
         /\ people = {} /\ ~panel
 
+\* (17) Nothing is heard before the user starts the meeting.
+NothingHeardBeforeStart ==
+    phase = "ready" => audio = <<>> /\ transcript = <<>> /\ heard = 0
+
 (*********************** safety: what may change *************************)
+\* (17) Only the user starts the listening, closes a meeting that was not
+\* started, and what they typed while it waited is never thrown away.
+OnlyYouStart ==
+    [][ phase = "ready" /\ phase' # phase =>
+          \/ Begin \/ Stop
+          \/ Discard /\ Latest = <<>> ]_vars
+
 \* The meeting only moves forward.
 PhaseOrder ==
     [][phase' # phase =>
-          <<phase, phase'>> \in {<<"idle", "recording">>, <<"recording", "stopped">>,
+          <<phase, phase'>> \in {<<"idle", "ready">>, <<"ready", "recording">>,
+                                 <<"ready", "stopped">>, <<"ready", "idle">>,
+                                 <<"idle", "recording">>, <<"recording", "stopped">>,
                                  <<"stopped", "idle">>, <<"stopped", "recording">>}]_vars
 
 \* (7) Until the meeting is saved, captured audio is never lost or
@@ -1010,7 +1053,7 @@ RenameListsPerson ==
 \* meeting, and notes that are copies of lines that meeting kept as
 \* decisions.  (LibraryIsUsers shows the earlier meeting is not changed.)
 FollowUpIsACopy ==
-    [][ (phase = "idle" /\ phase' = "recording") =>
+    [][ (phase = "idle" /\ phase' # "idle") =>
           \/ notes' = <<>> /\ (people' = {} \/ StartEvents)
           \/ \E m \in 1..Len(library) :
                 /\ \/ people' = library[m].people

@@ -66,8 +66,12 @@ def type_notes(text, line):
 
 send("open", data_dir=data, vault=vault, engine=engine)
 send("start", title="Pricing sync")
+# The agenda is written while everyone arrives: nothing is listened to yet.
 agenda = "# Agenda\n- [ ] annual discount\n- [ ] migration email\n- [ ] enterprise tier\n"
 type_notes(agenda, 4)
+time.sleep(1)
+assert state["phase"] == "ready" and not state["segments"], "the app listened before the meeting was started"
+send("begin")
 # The checker ticks "annual discount" when it is said (the demo's third line).
 until("the annual discount tick", lambda: "[x] annual discount ✓" in state.get("notes", ""))
 adopt()

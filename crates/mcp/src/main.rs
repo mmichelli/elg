@@ -33,7 +33,7 @@ fn tools() -> Value {
     let which = json!({"type": "string", "description": "The meeting: its file name as list_meetings gives it, or part of its title"});
     json!([
         tool("status", "How the app is set up: the vault, which models are installed, who writes the notes, whether a meeting is in progress, how many meetings are saved, and the voices it remembers.", json!({}), &[]),
-        tool("start_meeting", "Start a meeting in the app: it begins recording and transcribing, and its window shows that it is. The app has to be open. Without a title the app names it, from the calendar if an event is on.",
+        tool("start_meeting", "Start a meeting in the app: it begins recording and transcribing at once (or starts the one that is open and waiting), and its window shows that it is. The app has to be open. Without a title the app names it, from the calendar if an event is on.",
             json!({"title": {"type": "string"}}), &[]),
         tool("stop_meeting", "Stop the meeting that is being recorded. The app then saves it to the vault after a few seconds, and its notes are written.", json!({}), &[]),
         tool("list_meetings", "Saved meetings, newest first, with date, title and people. Optionally only those a person was in, or whose title contains some text.",
@@ -45,7 +45,7 @@ fn tools() -> Value {
         tool("rename_speaker", "Give a speaker their name on every line of a saved meeting, e.g. \"Speaker 2\" to \"Anna\". Their voice is then recognised in later meetings.",
             json!({"meeting": which, "from": {"type": "string"}, "to": {"type": "string"}}), &["meeting", "from", "to"]),
         tool("get_settings", "The app's settings: transcription (languages, microphone, telling speakers apart, echo, noise), offering notes when a call starts, and who writes the notes.", json!({}), &[]),
-        tool("change_settings", "Change settings; anything left out stays as it is. Used from the next recording. The calendar, a provider's address, its API key and a command to run can only be set in the app itself.",
+        tool("change_settings", "Change settings; anything left out stays as it is. Used from the next recording. Listening as soon as a meeting opens, the calendar, a provider's address, its API key and a command to run can only be set in the app itself.",
             json!({"languages": {"type": "array", "items": {"type": "string"}, "description": "Two-letter codes of the languages spoken in meetings; empty for any"},
                    "microphone": {"type": "string", "description": "Part of the microphone's name; empty for the system default"},
                    "transcribe_others": {"type": "boolean"}, "tell_speakers_apart": {"type": "boolean"}, "in_room": {"type": "boolean"}, "echo_cancelling": {"type": "boolean"},
@@ -99,7 +99,7 @@ impl Server {
         json!({
             "languages": t.languages, "microphone": t.microphone, "transcribe_others": t.system_audio != "off",
             "tell_speakers_apart": t.tell_speakers_apart, "in_room": t.in_room, "echo_cancelling": t.echo_cancelling, "noise_removal": t.noise_removal,
-            "offer_on_call": t.offer_on_call, "calendar_set": !t.calendar.is_empty(),
+            "offer_on_call": t.offer_on_call, "listen_as_soon_as_a_meeting_opens": t.auto_start, "calendar_set": !t.calendar.is_empty(),
             "speech_transcribed_by": if t.local() { "computer" } else { "service" }, "transcription_model": t.service_model,
             "notes_written_by": if by.local() { "computer" } else { by.by.as_str() }, "notes_model": by.model,
             "provider_key_kept": !writer::key(&self.data).is_empty(),

@@ -76,6 +76,9 @@ Typing(e) ==
 
 Allowed(e) ==
     CASE e.ev = "start"   -> Start
+      [] e.ev = "prepare" -> Prepare
+      [] e.ev = "begin"   -> Begin
+      [] e.ev = "discard" -> Discard
       \* speech in progress at the stop was captured before it
       [] e.ev = "stop"    -> Stop \/ AutoTicks \/ Captures(e)
       [] e.ev = "resume"  -> Resume

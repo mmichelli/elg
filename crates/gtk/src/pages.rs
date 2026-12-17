@@ -147,6 +147,12 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     rec_bar.append(&with_key(plain("Summary", "Summary so far", "win.summary"), "Ctrl M"));
     let stop = with_key(plain("Stop", "Stop recording", "win.stop"), "Ctrl ⇧ S"); stop.add_css_class("stop");
     rec_bar.append(&stop);
+    let ready_bar = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    ready_bar.append(&gtk::Label::builder().label("Not listening yet").margin_start(14).margin_end(8).build());
+    ready_bar.append(&with_key(plain("Look up", "Find something in your vault", "win.lookup"), "Ctrl ⇧ Space"));
+    ready_bar.append(&plain("Close", "Close without recording. What you wrote is kept as a note.", "win.close-meeting"));
+    let begin = with_key(plain("Start", "Start listening", "win.begin"), "Ctrl ⇧ S"); begin.remove_css_class("flat"); begin.add_css_class("suggested-action");
+    ready_bar.append(&begin);
     let stopped_bar = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     let stopped_text = gtk::Label::builder().margin_start(14).margin_end(8).build();
     stopped_bar.append(&stopped_text);
@@ -154,6 +160,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let save = plain("Save now", "", "win.save"); save.remove_css_class("flat"); save.add_css_class("suggested-action");
     stopped_bar.append(&save);
     let footer = gtk::Stack::builder().hhomogeneous(false).halign(gtk::Align::Center).valign(gtk::Align::End).margin_bottom(22).css_classes(["floatbar"]).build();
+    footer.add_named(&ready_bar, Some("ready"));
     footer.add_named(&rec_bar, Some("recording"));
     footer.add_named(&stopped_bar, Some("stopped"));
     let notes_side = gtk::Overlay::builder().child(&column(&pad, 720)).hexpand(true).build();
@@ -285,7 +292,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let u = ui.clone();
     all.connect_clicked(move |_| show_person(&u, None));
     let u = ui.clone();
-    new_btn.connect_clicked(move |_| if let Some(p) = u.saved_note() { u.follow_up(&[p]) });
+    new_btn.connect_clicked(move |_| if let Some(p) = u.saved_note() { u.follow_up(&[p], crate::auto_start()) });
     let u = ui.clone();
     said.connect_clicked(move |_| {
         // The same button goes to the transcript and back to the notes.
@@ -407,7 +414,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     let Some(store) = guard.as_ref() else { return };
     let n = ui.home_picked.borrow().len();
     rename_button(&ui.home_start, &match n { 0 => "New meeting".to_string(), 1 => "New meeting · follows 1".to_string(), n => format!("New meeting · follows {n}") });
-    let open = match store.meeting.phase { Phase::Recording => Some("Recording now"), Phase::Stopped => Some("Stopped, not saved yet"), Phase::Idle => None };
+    let open = match store.meeting.phase { Phase::Ready => Some("Not started yet"), Phase::Recording => Some("Recording now"), Phase::Stopped => Some("Stopped, not saved yet"), Phase::Idle => None };
     if let Some(state) = open {
         side_row(&store.meeting.title, state); paths.push(None);
         if person.is_none() { home_row(&store.meeting.title, "", state, None); home_paths.push(None) }

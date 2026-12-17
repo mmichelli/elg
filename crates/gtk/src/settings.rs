@@ -52,13 +52,14 @@ pub fn open(ui: &Rc<Ui>) {
     let group = adw::PreferencesGroup::builder().title("Starting a meeting").build();
     let calendar = adw::EntryRow::builder().title("Calendar: an .ics file, or its private address").text(&now.calendar).show_apply_button(true).build();
     let offer = adw::SwitchRow::builder().title("Offer to take notes when a call starts").subtitle("When another app starts using the microphone. Nothing is recorded until you say so.").active(now.offer_on_call).build();
-    group.add(&calendar); group.add(&offer);
+    let at_once = adw::SwitchRow::builder().title("Listen as soon as a meeting opens").subtitle("Off: you get time to write the agenda and let everyone arrive, and Elg listens when you press Start.").active(now.auto_start).build();
+    group.add(&at_once); group.add(&calendar); group.add(&offer);
     group.add(&adw::ActionRow::builder().title("About the calendar").subtitle("A new meeting takes its title and people from the event that is on. An address is only downloaded from; nothing about your meetings is sent.").build());
     page.add(&group);
 
     let save = {
         let (ui, data, names) = (ui.clone(), data.clone(), names.clone());
-        let (calendar, offer) = (calendar.clone(), offer.clone());
+        let (calendar, offer, at_once) = (calendar.clone(), offer.clone(), at_once.clone());
         let (by_service, service_about, service_key, service_model, service_address) = (by_service.clone(), service_about.clone(), service_key.clone(), service_model.clone(), service_address.clone());
         let (languages, microphone, listen, apart, room, echo, noise) = (languages.clone(), microphone.clone(), listen.clone(), apart.clone(), room.clone(), echo.clone(), noise.clone());
         let kept = now.clone();
@@ -68,7 +69,7 @@ pub fn open(ui: &Rc<Ui>) {
                 model: kept.model.clone(),
                 microphone: match microphone.selected() as usize { 0 => String::new(), i => names.get(i).cloned().unwrap_or_default() },
                 system_audio: if !listen.is_active() { "off".into() } else if kept.system_audio == "off" { String::new() } else { kept.system_audio.clone() },
-                tell_speakers_apart: apart.is_active(), in_room: room.is_active(), echo_cancelling: echo.is_active(), noise_removal: noise.is_active(),
+                tell_speakers_apart: apart.is_active(), in_room: room.is_active(), echo_cancelling: echo.is_active(), noise_removal: noise.is_active(), auto_start: at_once.is_active(),
                 calendar: calendar.text().trim().to_string(), offer_on_call: offer.is_active(),
                 service: if by_service.selected() == 1 { "openai".into() } else { String::new() },
                 service_model: service_model.text().trim().to_string(), service_address: service_address.text().trim().to_string(),
@@ -93,8 +94,7 @@ pub fn open(ui: &Rc<Ui>) {
     let s = save.clone(); by_service.connect_selected_notify(move |_| s());
     let s = save.clone(); service_key.connect_apply(move |_| s());
     for row in [&service_model, &service_address] { let s = save.clone(); row.connect_apply(move |_| s()); }
-    let s = save.clone(); offer.connect_active_notify(move |_| s());
-    for row in [&listen, &apart, &room, &echo, &noise] { let s = save.clone(); row.connect_active_notify(move |_| s()); }
+    for row in [&at_once, &offer, &listen, &apart, &room, &echo, &noise] { let s = save.clone(); row.connect_active_notify(move |_| s()); }
 
     // Who writes the notes: the model on this computer unless the user says otherwise.
     let by = elg_core::writer::By::load(&data);

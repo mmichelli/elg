@@ -22,6 +22,8 @@ struct Req {
     #[serde(default)] query: String, #[serde(default)] index: usize, #[serde(default)] name: String,
     #[serde(default)] old: String, #[serde(default)] all: bool, #[serde(default)] paths: Vec<String>,
     #[serde(default)] events: Vec<Given>,
+    /// With "start" and "follow_up": listen at once, whatever the settings say.
+    #[serde(default)] now: bool,
     /// A provider's API key, only with "set_writer"; absent leaves the kept one alone.
     #[serde(default)] key: Option<String>,
     /// With "set_notes" and "set_line": the notepad line the cursor is on.  No tick lands there.
@@ -111,7 +113,7 @@ impl App {
             "kind": x.kind.label(), "keep": x.keep, "fixed": x.fixed, "lang": x.lang}) };
         let group = |k: Kind| m.summary(self.summary_upto).into_iter().filter(|&i| m.segments[i].kind == k).map(seg).collect::<Vec<_>>();
         json!({
-            "phase": match m.phase { Phase::Idle => "idle", Phase::Recording => "recording", Phase::Stopped => "stopped" },
+            "phase": match m.phase { Phase::Idle => "idle", Phase::Ready => "ready", Phase::Recording => "recording", Phase::Stopped => "stopped" },
             "title": m.title, "notes": m.notes, "notes_from": self.notes_from, "notes_rev": self.notes_rev, "ticks_made": s.ticks_made(), "loaded_from": m.loaded_from, "elapsed": clock(self.elapsed()),
             "has_engine": !self.engine_cmd.is_empty(),
             "models": if self.models == "downloading" { "downloading" } else if !self.engine_cmd.is_empty() { "ready" } else { self.models },
@@ -142,6 +144,14 @@ impl App {
             "speech_leaves": !elg_core::Transcriber::load(&self.data_dir).local(),
             "writing": self.writing.as_ref().map(|j| json!({"path": j.path, "text": j.text})),
         })
+    }
+
+    /// A new meeting is open: start its clock and the engine, or hold them until it begins.
+    fn opened(&mut self, listening: bool) {
+        self.base = 0.0;
+        self.summary_upto = 0;
+        self.since = listening.then(Instant::now);
+        if listening { self.start_engine() }
     }
 
     /// Use the engine shipped with the app, once its models are there.
@@ -283,6 +293,7 @@ impl App {
             return Ok(Value::Null);
         }
         let elapsed = self.elapsed();
+        let now = r.now || elg_core::Transcriber::load(&self.data_dir).auto_start;
         let s = self.store.as_mut().ok_or("Choose your vault folder first")?;
         let (mut extra, mut write) = (Value::Null, None);
         let before = s.meeting.notes.clone();
@@ -293,9 +304,13 @@ impl App {
             "start" => {
                 // A meeting started without a title of its own is the one the calendar says is on.
                 match elg_core::calendar::current(&self.events, elg_core::calendar::now()) {
-                    Some(ev) if r.title.is_empty() || r.title == "Untitled meeting" => s.start_event(&ev.title, &ev.people).map_err(e)?,
-                    _ => s.start(&r.title).map_err(e)?,
-                } self.base = 0.0; self.since = Some(Instant::now()); self.summary_upto = 0; self.start_engine() }
+                    Some(ev) if r.title.is_empty() || r.title == "Untitled meeting" => s.start_event(&ev.title, &ev.people, now).map_err(e)?,
+                    _ => s.start_or_prepare(&r.title, now).map_err(e)?,
+                }
+                self.opened(now)
+            }
+            "begin" => { s.begin().map_err(e)?; self.opened(true) }
+            "close" => { if let Some(p) = s.close().map_err(e)? { self.index = VaultIndex::build(s.vault()); extra = json!({"saved": p}) } }
             "stop" => { s.set_elapsed(elapsed); s.stop().map_err(e)?; self.base = elapsed; self.since = None; self.finish_engine() }
             "resume" => { s.resume().map_err(e)?; self.since = Some(Instant::now()); self.start_engine() }
             "save" => { let p = s.save().map_err(e)?; self.index = VaultIndex::build(s.vault()); extra = json!({"saved": p}); write = Some(p) }
@@ -325,7 +340,8 @@ impl App {
             "load_note" => { s.load_note(&PathBuf::from(&r.path)).map_err(e)?; }
             "follow_up" => {
                 let earlier: Vec<PathBuf> = if r.paths.is_empty() { vec![PathBuf::from(&r.path)] } else { r.paths.iter().map(PathBuf::from).collect() };
-                s.follow_up(&earlier).map_err(e)?
+                s.follow_up(&earlier, now).map_err(e)?;
+                self.opened(now)
             }
             "add_people" => s.add_people(&r.name).map_err(e)?,
             "remove_person" => s.remove_person(&r.name).map_err(e)?,
@@ -448,7 +464,7 @@ fn main() {
             Msg::Control => {
                 let Some(asked) = (if app.store.is_some() { elg_core::control::take(&app.data_dir) } else { None }) else { continue };
                 let phase = app.store.as_ref().map(|s| s.meeting.phase);
-                let run = |app: &mut App, cmd: &str, title: &str| serde_json::from_value::<Req>(json!({"cmd": cmd, "title": title})).map_err(|e| e.to_string()).and_then(|r| app.handle(r));
+                let run = |app: &mut App, cmd: &str, title: &str| serde_json::from_value::<Req>(json!({"cmd": cmd, "title": title, "now": true})).map_err(|e| e.to_string()).and_then(|r| app.handle(r));
                 let how = match (asked.cmd.as_str(), phase) {
                     ("start", Some(Phase::Idle)) => {
                         app.find_engine();
@@ -457,6 +473,7 @@ fn main() {
                             if app.engine_cmd.is_empty() { format!("Started \"{title}\", but speech is not being transcribed: the speech models are not installed.") } else { format!("Recording \"{title}\".") }
                         })
                     }
+                    ("start", Some(Phase::Ready)) => run(&mut app, "begin", "").map(|_| format!("Recording \"{}\", the meeting that was open and waiting.", app.store.as_ref().map(|s| s.meeting.title.as_str()).unwrap_or_default())),
                     ("start", _) => Err("A meeting is already open in the app. Stop it first.".into()),
                     ("stop", Some(Phase::Recording)) => run(&mut app, "stop", "").map(|_| "Stopped. The app saves it to the vault in a few seconds; Resume in the app undoes the stop.".into()),
                     ("stop", _) => Err("No meeting is being recorded.".into()),
@@ -485,7 +502,7 @@ mod tests {
         let (tx, _rx) = mpsc::channel();
         let mut app = App::new(tx);
         app.handle(req(json!({"id": 1, "cmd": "open", "data_dir": data, "vault": vault}))).unwrap();
-        app.handle(req(json!({"id": 2, "cmd": "start", "title": "Sync"}))).unwrap();
+        app.handle(req(json!({"id": 2, "cmd": "start", "title": "Sync", "now": true}))).unwrap();
         assert!(app.on_engine(r#"{"event":"talking","chan":"system","on":true,"at":1.0}"#));
         app.handle(req(json!({"id": 3, "cmd": "stop"}))).unwrap();
         // The engine finishes the sentence after the stop.
@@ -493,6 +510,51 @@ mod tests {
         assert!(app.on_engine(r#"{"event":"segment","at":1.0,"chan":"system","speaker":"","text":"And that is the plan."}"#));
         assert_eq!(app.state()["segments"][0]["text"], "And that is the plan.");
         app.handle(req(json!({"id": 4, "cmd": "save"}))).unwrap();
+    }
+
+    fn opened(t: &tempfile::TempDir) -> App {
+        let (data, vault) = (t.path().join("data"), t.path().join("vault"));
+        std::fs::create_dir_all(&vault).unwrap();
+        let (tx, _rx) = mpsc::channel();
+        let mut app = App::new(tx);
+        app.handle(req(json!({"id": 1, "cmd": "open", "data_dir": data, "vault": vault}))).unwrap();
+        app
+    }
+
+    #[test]
+    fn a_follow_up_listens_like_any_new_meeting() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        app.handle(req(json!({"cmd": "start", "title": "Sync", "now": true}))).unwrap();
+        app.base = 60.0;
+        app.handle(req(json!({"cmd": "stop"}))).unwrap();
+        let saved = app.handle(req(json!({"cmd": "save"}))).unwrap();
+        app.handle(req(json!({"cmd": "follow_up", "paths": [saved["saved"]], "now": true}))).unwrap();
+        assert_eq!(app.state()["phase"], "recording");
+        assert!(app.since.is_some(), "the clock and the engine are started");
+        assert!(app.elapsed() < 5.0);
+    }
+
+    #[test]
+    fn a_new_meeting_waits_for_begin_unless_told_to_start_now() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        app.handle(req(json!({"cmd": "start", "title": "Sync"}))).unwrap();
+        assert_eq!(app.state()["phase"], "ready");
+        assert!(app.since.is_none());
+        app.handle(req(json!({"cmd": "begin"}))).unwrap();
+        assert_eq!(app.state()["phase"], "recording");
+        assert!(app.since.is_some());
+        app.handle(req(json!({"cmd": "stop"}))).unwrap();
+        app.handle(req(json!({"cmd": "save"}))).unwrap();
+        app.handle(req(json!({"cmd": "start", "title": "Asked for", "now": true}))).unwrap();
+        assert_eq!(app.state()["phase"], "recording");
+        app.handle(req(json!({"cmd": "stop"}))).unwrap();
+        app.handle(req(json!({"cmd": "save"}))).unwrap();
+        // The setting: every new meeting listens at once.
+        elg_core::Transcriber { auto_start: true, ..Default::default() }.save(&app.data_dir).unwrap();
+        app.handle(req(json!({"cmd": "start", "title": "Sync"}))).unwrap();
+        assert_eq!(app.state()["phase"], "recording");
     }
 
     #[test]
@@ -503,7 +565,7 @@ mod tests {
         let (tx, _rx) = mpsc::channel();
         let mut app = App::new(tx);
         app.handle(req(json!({"id": 1, "cmd": "open", "data_dir": data, "vault": vault}))).unwrap();
-        app.handle(req(json!({"id": 2, "cmd": "start", "title": "Sync"}))).unwrap();
+        app.handle(req(json!({"id": 2, "cmd": "start", "title": "Sync", "now": true}))).unwrap();
         app.handle(req(json!({"id": 3, "cmd": "set_notes", "text": "- [ ] pricing\n", "line": 0}))).unwrap();
         assert!(app.on_engine(r#"{"event":"segment","at":1.0,"chan":"system","speaker":"","text":"Pricing stays."}"#));
         let rev = app.state()["notes_rev"].as_u64().unwrap();
@@ -532,7 +594,7 @@ mod tests {
         let (tx, _rx) = mpsc::channel();
         let mut app = App::new(tx);
         app.handle(req(json!({"id": 1, "cmd": "open", "data_dir": data, "vault": vault}))).unwrap();
-        app.handle(req(json!({"id": 2, "cmd": "start", "title": "Sync"}))).unwrap();
+        app.handle(req(json!({"id": 2, "cmd": "start", "title": "Sync", "now": true}))).unwrap();
         app.handle(req(json!({"id": 3, "cmd": "set_notes", "text": "Agenda\npricing\n- [ ] roadmap\n"}))).unwrap();
         let rev = app.state()["notes_rev"].as_u64().unwrap();
         app.handle(req(json!({"id": 4, "cmd": "toggle_line", "index": 1}))).unwrap();

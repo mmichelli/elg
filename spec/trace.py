@@ -57,7 +57,7 @@ def load(path):
         audio = [chunks[x] if x < len(chunks) else {"chan": "mic", "topic": word("(never answered)")} for x in range(n)]
         for k in meeting: entries[k]["audio"] = audio
     for k, e in enumerate(log):
-        if e["ev"] in ("start", "start_event", "follow_up", "bring_in") or (e["ev"] in ("init", "crash") and k > 0 and log[k - 1]["phase"] == "idle"):
+        if e["ev"] in ("start", "prepare", "start_event", "follow_up", "bring_in") or (e["ev"] in ("init", "crash") and k > 0 and log[k - 1]["phase"] == "idle"):
             close(); meeting, answers = [], []
         if e["ev"] == "segment":
             t = e["transcript"][-1]
@@ -84,7 +84,7 @@ def module(entries, judgements, topics):
 def config(entries, goal):
     chunks = max([len(e["audio"]) for e in entries] + [1])
     lines = max([len(e["notes"]) for e in entries] + [1]) + 1
-    meetings = sum(e["ev"] == "start" for e in entries) + 1
+    meetings = sum(e["ev"] in ("start", "prepare") for e in entries) + 1
     feats = '"editor", "checklist", "edit", "crash", "hush"' + (', "summary"' if any(e["ev"] == "keep" for e in entries) else "")
     return f"""INIT TraceInit
 NEXT TraceNext
@@ -107,8 +107,10 @@ INVARIANTS
     InFlightIsTyped
     KeyboardStaysWithNotes
     IdleIsClean
+    NothingHeardBeforeStart
 PROPERTIES
     PhaseOrder
+    OnlyYouStart
     NothingLost
     NewLinesKept
     KeepIsUsers

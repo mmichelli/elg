@@ -190,13 +190,13 @@ public sealed partial class MainWindow : Window
         savedText.Edited += () => { if (!loading && savedPath is not null && writingPath != savedPath) core.Send("write_saved", new JsonObject { ["path"] = savedPath, ["text"] = savedText.Text }); };
 
         // Shortcuts work wherever the focus is.
-        Accelerator(VirtualKey.N, VirtualKeyModifiers.Control, NewMeeting);
+        Accelerator(VirtualKey.N, VirtualKeyModifiers.Control, () => NewMeeting());
         Accelerator((VirtualKey)188, VirtualKeyModifiers.Control, Settings);   // Ctrl ,
         Accelerator(VirtualKey.M, VirtualKeyModifiers.Control, ShowSummary);
         Accelerator(VirtualKey.T, VirtualKeyModifiers.Control, () => { if (screen == "meeting") ToggleTranscript(); });
         Accelerator(VirtualKey.L, VirtualKeyModifiers.Control, () => _ = Lookup(load: true));
         Accelerator(VirtualKey.Space, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => _ = Lookup(load: false));
-        Accelerator(VirtualKey.S, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, Stop);
+        Accelerator(VirtualKey.S, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => { if (core.Phase == "ready") Begin(); else Stop(); });
         // Ctrl+1..9: the person at that place in the row is the one talking.
         for (var n = 0; n < 9; n++)
         {
@@ -216,12 +216,13 @@ public sealed partial class MainWindow : Window
 
         clock.Tick += (_, _) =>
         {
-            // For screenshots in CI: ELG_SHOW=home|meeting|transcript|summary|saved walks to one screen.
+            // For screenshots in CI: ELG_SHOW=home|ready|meeting|transcript|summary|saved walks to one screen.
             if (core.Phase != "none" && Environment.GetEnvironmentVariable("ELG_SHOW") is { } want)
             {
                 demo++;
                 if (demo == 1 && want == "saved" && core.State["library"]?.AsArray().FirstOrDefault() is { } m) OpenSaved(m["path"]!.GetValue<string>());
-                if (demo == 1 && want is "meeting" or "transcript" or "summary") NewMeeting();
+                if (demo == 1 && want == "ready") NewMeeting();
+                if (demo == 1 && want is "meeting" or "transcript" or "summary") NewMeeting(now: true);
                 if (demo == 2 && want is "meeting" or "transcript" or "summary") core.Send("add_people", new JsonObject { ["name"] = "Anna, Tomas" });
                 if (demo == 1) AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(0, 0, 1024, 740));
                 if (demo == 5 && want == "summary") { screen = "summary"; core.Send("summarize"); }
@@ -253,7 +254,7 @@ public sealed partial class MainWindow : Window
         Render();
     }
 
-    private bool IsOpen => core.Phase is "recording" or "stopped";
+    private bool IsOpen => core.Phase is "ready" or "recording" or "stopped";
     private bool canNotify;
 
     /// The program that has the microphone open, as Windows records it for its
@@ -336,7 +337,7 @@ public sealed partial class MainWindow : Window
         offer.IsClosable = asking;
         offer.Title = asking ? $"{caller} is using the microphone" : now is not null ? "Now" : "Next";
         offer.Message = asking ? (now is not null ? $"Start notes for {now["title"]!.GetValue<string>()}?" : "Take notes of this call?") : now is not null ? Line(now) : next is not null ? Line(next) : "";
-        offer.ActionButton = asking || now is not null ? new Button { Content = "Start notes", Style = (Style)Application.Current.Resources["AccentButtonStyle"] }.OnClick(NewMeeting) : null;
+        offer.ActionButton = asking || now is not null ? new Button { Content = "Start notes", Style = (Style)Application.Current.Resources["AccentButtonStyle"] }.OnClick(() => NewMeeting()) : null;
         offer.IsOpen = core.Phase == "idle" && (asking || now is not null || next is not null);
     }
 
@@ -369,7 +370,8 @@ public sealed partial class MainWindow : Window
         if (folder is not null) OpenVault(folder.Path);
     }
 
-    private void NewMeeting()
+    /// A new meeting waits for Start, unless `now` or the user's setting says otherwise.
+    private void NewMeeting(bool now = false)
     {
         if (core.Phase == "none") { ChooseVault(); return; }
         screen = "meeting"; savedPath = null;
@@ -383,7 +385,7 @@ public sealed partial class MainWindow : Window
         }
         // With a calendar event on, the meeting arrives already named; otherwise the title is the first thing to type.
         var named = core.State["calendar"]?["now"] is not null;
-        core.Send("start", new JsonObject { ["title"] = "Untitled meeting" }, _ =>
+        core.Send("start", new JsonObject { ["title"] = "Untitled meeting", ["now"] = now }, _ =>
         {
             // Once the meeting page is on screen: a control that is not there yet cannot take the keyboard.
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
@@ -391,6 +393,18 @@ public sealed partial class MainWindow : Window
                 if (named) notes.Focus(FocusState.Programmatic); else { title.Focus(FocusState.Programmatic); title.SelectAll(); }
             });
         });
+    }
+    private void Begin()
+    {
+        if (core.Phase != "ready") return;
+        PushNotes();
+        core.Send("begin");
+    }
+    /// Close a meeting that was never started; what was written in it is kept as a note.
+    private void CloseMeeting()
+    {
+        PushNotes();
+        core.Send("close", null, reply => { if (reply["result"]?["saved"]?.GetValue<string>() is { } p) OpenSaved(p); });
     }
     private void Stop()
     {
@@ -482,7 +496,7 @@ public sealed partial class MainWindow : Window
 
         // pane
         if (changed) meetings.Children.Clear();
-        if (changed && IsOpen) meetings.Children.Add(MeetingRow(core.Text("title"), phase == "recording" ? "Recording now" : "Stopped, not saved yet", () => { screen = "meeting"; savedPath = null; Render(); }));
+        if (changed && IsOpen) meetings.Children.Add(MeetingRow(core.Text("title"), phase switch { "ready" => "Not started yet", "recording" => "Recording now", _ => "Stopped, not saved yet" }, () => { screen = "meeting"; savedPath = null; Render(); }));
         foreach (var m in (changed ? core.State["library"]?.AsArray() : null) ?? new JsonArray())
         {
             var path = m!["path"]!.GetValue<string>();
@@ -552,7 +566,7 @@ public sealed partial class MainWindow : Window
         {
             FillPeople();
             FillTranscript();
-            footer.Content = phase == "stopped" ? StoppedBar() : RecordingBar();
+            footer.Content = phase switch { "ready" => ReadyBar(), "stopped" => StoppedBar(), _ => RecordingBar() };
         }
         else if (view == "summary")
         {
@@ -597,9 +611,9 @@ public sealed partial class MainWindow : Window
             var busy = core.Text("models") == "downloading";
             var get = Plain(busy ? "Downloading the models…" : "Get the models", "Download the models that write the transcript and the notes (about 2.5 GB, once). Without them a meeting is your typed notes only.", () => core.Send("get_models"));
             get.IsEnabled = !busy;
-            footer.Content = FloatBar(Plain("Settings", "Vault, languages, microphone, remembered voices", () => Settings(), key: "Ctrl ,"), get, Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "", NewMeeting, accent: true, key: "Ctrl N"));
+            footer.Content = FloatBar(Plain("Settings", "Vault, languages, microphone, remembered voices", () => Settings(), key: "Ctrl ,"), get, Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "", () => NewMeeting(), accent: true, key: "Ctrl N"));
         }
-        else if (view == "home") footer.Content = FloatBar(Plain("Settings", "Vault, languages, microphone, remembered voices", () => Settings(), key: "Ctrl ,"), Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "", NewMeeting, accent: true, key: "Ctrl N"));
+        else if (view == "home") footer.Content = FloatBar(Plain("Settings", "Vault, languages, microphone, remembered voices", () => Settings(), key: "Ctrl ,"), Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "", () => NewMeeting(), accent: true, key: "Ctrl N"));
         else footer.Content = FloatBar(Plain("Choose folder…", "", ChooseVault, accent: true));
     }
 
@@ -871,6 +885,12 @@ public sealed partial class MainWindow : Window
             stop);
     }
 
+    private FrameworkElement ReadyBar() => FloatBar(
+        new TextBlock { Text = "Not listening yet", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, Margin = new Thickness(14, 0, 8, 0) },
+        Plain("Look up", "Find something in your vault", () => _ = Lookup(load: false), key: "Ctrl Shift Space"),
+        Plain("Close", "Close without recording. What you wrote is kept as a note.", CloseMeeting),
+        Plain("Start", "Start listening", Begin, accent: true, key: "Ctrl Shift S"));
+
     private FrameworkElement StoppedBar() => FloatBar(
         new TextBlock { Text = countdown > 0 ? $"Stopped · saving in {countdown} s" : "Stopped · not saved yet", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, Margin = new Thickness(14, 0, 8, 0) },
         Plain("Resume", "Keep recording", Resume, key: "Ctrl Z"),
@@ -1006,6 +1026,7 @@ public sealed partial class MainWindow : Window
         var calendar = new TextBox { Header = "Calendar", PlaceholderText = "an .ics file, or its private address", Text = Str("calendar") };
         panel.Children.Add(calendar);
         panel.Children.Add(Small("A new meeting takes its title and people from the calendar event that is on. An address is only downloaded from; nothing about your meetings is sent."));
+        var atOnce = Switch("Listen as soon as a meeting opens", "Off: you get time to write the agenda and let everyone arrive, and Elg listens when you press Start", Flag("auto_start", false));
         var offerOn = Switch("Offer to take notes when a call starts", "When another app starts using the microphone", Flag("offer_on_call", true));
 
         // Who writes the notes: the model on this PC unless the user says otherwise.
@@ -1069,7 +1090,7 @@ public sealed partial class MainWindow : Window
             ["microphone"] = microphone.SelectedIndex <= 0 ? "" : names[microphone.SelectedIndex],
             ["system_audio"] = listen.IsOn ? keptSystem : "off",
             ["tell_speakers_apart"] = apart.IsOn, ["in_room"] = room.IsOn, ["echo_cancelling"] = echo.IsOn, ["noise_removal"] = noise.IsOn,
-            ["calendar"] = calendar.Text.Trim(), ["offer_on_call"] = offerOn.IsOn,
+            ["calendar"] = calendar.Text.Trim(), ["offer_on_call"] = offerOn.IsOn, ["auto_start"] = atOnce.IsOn,
             ["service"] = byService.SelectedIndex == 1 ? "openai" : "", ["service_model"] = serviceModel.Text.Trim(), ["service_address"] = serviceAddress.Text.Trim(),
         };
         var keep = new JsonObject { ["text"] = settings.ToJsonString() };
