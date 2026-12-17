@@ -16,7 +16,7 @@ from scipy import ndimage
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site", "img")
 SIZE = (1200, 896)
-PEN = (470, 484, 774, 712)  # the close-up the pen frames were drawn from
+PEN = (390, 470, 790, 770)  # the close-up the pen frames were drawn from
 
 
 def load(folder, name):
@@ -50,20 +50,22 @@ def save(name, when, film):
 
 
 def home(folder, when):
-    """He ticks the last box and jots something down."""
-    base = load(folder, f"home-{when}")
-    shut = patch(base, load(folder, f"home-{when}-blink"), (630, 300, 780, 375))
+    """He ticks the last box and writes who settled it and when, as the app does."""
+    base = load(folder, f"desk-{when}")
+    before = load(folder, f"home-{when}")
+    shut = patch(before, load(folder, f"home-{when}-blink"), (630, 300, 780, 375))
     size = (PEN[2] - PEN[0], PEN[3] - PEN[1])
-    steps = [base]
-    for n in range(1, 5):
+    steps = []
+    for n in range(7):
         close = Image.open(os.path.join(folder, f"pen-{when}-{n}.png")).convert("RGB").resize(size, Image.LANCZOS)
         whole = base.copy()
         whole.paste(close, PEN[:2])
         steps.append(put(base, patch(base, whole, PEN)))
-    done = steps[4]
+    _, box, tick, li, lina, time, done = steps
     fade = [(Image.blend(done, base, x), 70) for x in (.25, .5, .75)]
-    save("cabin", when, [(base, 1800), (put(base, shut), 130), (base, 900), (steps[1], 350), (steps[2], 800),
-                         (steps[3], 300), (done, 1900), (put(done, shut), 130), (done, 2600)] + fade)
+    save("cabin", when, [(base, 1500), (put(base, shut), 130), (base, 700), (box, 350), (tick, 750), (li, 260), (lina, 420),
+                         (time, 420), (done, 1900), (put(done, shut), 130), (done, 2600)] + fade)
+    base.save(os.path.join(OUT, f"cabin-{when}.webp"), quality=86)
 
 
 def languages(folder, when):
