@@ -1,5 +1,6 @@
 //! The Linux app: GTK 4 and libadwaita, so it looks and behaves like any
 //! other GNOME application and follows the system's light or dark style.
+mod colours;
 mod markdown;
 mod lookup;
 mod pages;

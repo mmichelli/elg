@@ -72,7 +72,9 @@ fn column(child: &impl IsA<gtk::Widget>, width: i32) -> adw::Clamp {
 pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> Rc<Ui> {
     let provider = gtk::CssProvider::new();
     provider.load_from_string(CSS);
-    gtk::style_context_add_provider_for_display(&gtk::gdk::Display::default().expect("a display"), &provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+    let display = gtk::gdk::Display::default().expect("a display");
+    gtk::style_context_add_provider_for_display(&display, &provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+    crate::colours::follow(&display);
 
     // --- sidebar: closed until asked for ---
     let sidebar = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["navigation-sidebar"]).build();

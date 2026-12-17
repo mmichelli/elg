@@ -154,7 +154,7 @@ impl App {
             "vault": s.vault(), "vault_notes": self.index.len(),
             // The questions in the folder that nobody has answered yet.
             "open_questions": self.index.open_questions().map(|e| json!({"question": e.questions[0], "path": e.path})).collect::<Vec<_>>(),
-            "offer_questions": settings.offers_questions(s.vault()),
+            "offer_questions": settings.offers_questions(s.vault()), "colours": settings.colours,
             "calendar": {
                 "now": elg_core::calendar::current(&self.events, elg_core::calendar::now()).map(event),
                 "next": elg_core::calendar::next(&self.events, elg_core::calendar::now()).map(event) },

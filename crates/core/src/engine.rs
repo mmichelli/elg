@@ -178,13 +178,15 @@ pub struct Transcriber {
     pub auto_start: bool,
     /// The folder with your questions and answers, inside the vault; empty is "Q&A".
     pub questions_folder: String,
+    /// Whose colours the apps wear: empty is Elg's own, "computer" the computer's.
+    pub colours: String,
     /// The user was offered that folder and said no.
     pub questions_declined: bool,
 }
 
 impl Default for Transcriber {
     fn default() -> Self {
-        Transcriber { languages: vec![], model: String::new(), microphone: String::new(), system_audio: String::new(), tell_speakers_apart: true, echo_cancelling: true, noise_removal: false, calendar: String::new(), service: String::new(), service_model: String::new(), service_address: String::new(), offer_on_call: true, in_room: false, auto_start: false, questions_folder: String::new(), questions_declined: false }
+        Transcriber { languages: vec![], model: String::new(), microphone: String::new(), system_audio: String::new(), tell_speakers_apart: true, echo_cancelling: true, noise_removal: false, calendar: String::new(), service: String::new(), service_model: String::new(), service_address: String::new(), offer_on_call: true, in_room: false, auto_start: false, questions_folder: String::new(), colours: String::new(), questions_declined: false }
     }
 }
 

@@ -26,6 +26,12 @@ pub fn open(ui: &Rc<Ui>) {
     group.add(&questions);
     page.add(&group);
 
+    let group = adw::PreferencesGroup::builder().title("Appearance").build();
+    let colours = adw::ComboRow::builder().title("Colours").subtitle("Light or dark follows the computer.")
+        .model(&gtk::StringList::new(&["Elg", "This computer"])).selected((now.colours == "computer") as u32).build();
+    group.add(&colours);
+    page.add(&group);
+
     let group = adw::PreferencesGroup::builder().title("Transcription").description("Used from the next time a recording starts.").build();
     let languages = adw::EntryRow::builder().title("Languages spoken, e.g. en, no (empty for any)").text(now.languages.join(", ")).show_apply_button(true).build();
     let mut names = vec!["System default".to_string()];
@@ -62,7 +68,7 @@ pub fn open(ui: &Rc<Ui>) {
 
     let save = {
         let (ui, data, names) = (ui.clone(), data.clone(), names.clone());
-        let (questions, calendar, offer, at_once) = (questions.clone(), calendar.clone(), offer.clone(), at_once.clone());
+        let (colours, questions, calendar, offer, at_once) = (colours.clone(), questions.clone(), calendar.clone(), offer.clone(), at_once.clone());
         let (by_service, service_about, service_key, service_model, service_address) = (by_service.clone(), service_about.clone(), service_key.clone(), service_model.clone(), service_address.clone());
         let (languages, microphone, listen, apart, room, echo, noise) = (languages.clone(), microphone.clone(), listen.clone(), apart.clone(), room.clone(), echo.clone(), noise.clone());
         let kept = now.clone();
@@ -73,12 +79,14 @@ pub fn open(ui: &Rc<Ui>) {
                 microphone: match microphone.selected() as usize { 0 => String::new(), i => names.get(i).cloned().unwrap_or_default() },
                 system_audio: if !listen.is_active() { "off".into() } else if kept.system_audio == "off" { String::new() } else { kept.system_audio.clone() },
                 tell_speakers_apart: apart.is_active(), in_room: room.is_active(), echo_cancelling: echo.is_active(), noise_removal: noise.is_active(), auto_start: at_once.is_active(), questions_folder: questions.text().trim().to_string(), questions_declined: kept.questions_declined,
+                colours: if colours.selected() == 1 { "computer".into() } else { String::new() },
                 calendar: calendar.text().trim().to_string(), offer_on_call: offer.is_active(),
                 service: if by_service.selected() == 1 { "openai".into() } else { String::new() },
                 service_model: service_model.text().trim().to_string(), service_address: service_address.text().trim().to_string(),
             };
             for row in [service_about.upcast_ref::<gtk::Widget>(), service_key.upcast_ref(), service_model.upcast_ref(), service_address.upcast_ref()] { row.set_visible(!t.local()) }
             if let Err(e) = t.save(&data) { ui.toast(&format!("Could not save the settings: {e}")); return }
+            crate::colours::wear();
             let typed = service_key.text();
             if !typed.is_empty() {
                 match elg_core::engine::set_speech_key(&data, &typed) {
@@ -94,6 +102,7 @@ pub fn open(ui: &Rc<Ui>) {
     };
     let s = save.clone(); languages.connect_apply(move |_| s());
     let s = save.clone(); microphone.connect_selected_notify(move |_| s());
+    let s = save.clone(); colours.connect_selected_notify(move |_| s());
     let s = save.clone(); questions.connect_apply(move |_| s());
     let s = save.clone(); calendar.connect_apply(move |_| s());
     let s = save.clone(); by_service.connect_selected_notify(move |_| s());
