@@ -9,7 +9,7 @@ two never drift apart.  Edit here, not in site/*.html.
 import os
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site")
-V = "24"  # bump when style.css or demo.js changes, so browsers fetch them again
+V = "25"  # bump when style.css or demo.js changes, so browsers fetch them again
 REL = "https://github.com/mmichelli/elg/releases/latest/download/"
 
 SLUG = {
@@ -289,8 +289,8 @@ def afterwards_panel(lang):
 def platforms(lang):
     t = (lambda en, no: en if lang == "en" else no)
     return f"""<ul class="platforms">
-    <li data-os="mac"><a class="button" href="{REL}Elg.dmg">Mac</a><span class="fine">{t("macOS 14.6 or later, Apple silicon. Drag Elg to Applications. It isn't signed by Apple yet, so macOS stops it the first time: go to System Settings, Privacy &amp; Security, and choose Open Anyway.", "macOS 14.6 eller nyere, Apple silicon. Dra Elg til Programmer. Den er ikke signert av Apple ennå, så macOS stopper den første gang: gå til Systeminnstillinger, Personvern og sikkerhet, og velg Åpne likevel.")}</span></li>
-    <li data-os="windows"><a class="button" href="{REL}Elg-Setup.exe">Windows</a><span class="fine">{t("Installs for you alone, no administrator needed. It isn't code-signed yet, so Windows asks you to confirm.", "Installeres bare for deg, uten administrator. Den er ikke kodesignert ennå, så Windows ber deg bekrefte.")}</span></li>
+    <li data-os="mac"><a class="button" href="{REL}Elg.dmg">Mac</a><span class="fine">{t("macOS 14.6 or later, Apple silicon. Drag Elg to Applications.", "macOS 14.6 eller nyere, Apple silicon. Dra Elg til Programmer.")}</span></li>
+    <li data-os="windows"><a class="button" href="{REL}Elg-Setup.exe">Windows</a><span class="fine">{t("Installs for you alone, no administrator needed.", "Installeres bare for deg, uten administrator.")}</span></li>
     <li data-os="linux"><a class="button" href="{REL}elg-linux-x86_64.tar.gz">Linux</a><span class="fine">{t("x86-64. Unpack and run <code>install.sh</code>. Needs GTK 4 and libadwaita, and follows your theme.", "x86-64. Pakk ut og kjør <code>install.sh</code>. Trenger GTK 4 og libadwaita, og følger temaet ditt.")}</span></li>
   </ul>"""
 
@@ -599,7 +599,12 @@ def download(lang):
     t = (lambda en, no: en if lang == "en" else no)
     body = page_head(t("Download Elg", "Last ned Elg"),
                      t("Free for Mac, Windows and Linux.", "Gratis for Mac, Windows og Linux."), "download", t("Elg picking up a parcel at the cabin door as a hare hops off through the snow", "Elgen henter en pakke i hyttedøren mens en hare hopper av gårde i snøen")) + f"""
-<section class="download">{platforms(lang)}</section>
+<section class="download">{platforms(lang)}
+  <div class="open-anyway">
+    <p>{t("<b>Mac says it can't check Elg?</b> Elg isn't signed by Apple yet. Close the warning, then go to System Settings, Privacy &amp; Security, and choose <b>Open Anyway</b>.", "<b>Sier Mac-en at den ikke kan kontrollere Elg?</b> Elg er ikke signert av Apple ennå. Lukk advarselen, gå til Systeminnstillinger, Personvern og sikkerhet, og velg <b>Åpne likevel</b>.")}</p>
+    <p>{t("<b>Windows says it protected your PC?</b> Elg isn't code-signed yet. Choose <b>More info</b>, then <b>Run anyway</b>.", "<b>Sier Windows at den beskyttet PC-en?</b> Elg er ikke kodesignert ennå. Velg <b>Mer informasjon</b>, og så <b>Kjør likevel</b>.")}</p>
+  </div>
+</section>
 <section class="steps">
   <h2>{t("Getting started", "Kom i gang")}</h2>
   <ol>
