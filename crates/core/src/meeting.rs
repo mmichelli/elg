@@ -435,15 +435,15 @@ impl Store {
             EngineEvent::Segment { at, chan, speaker, text, lang } => {
                 self.answer();
                 // My microphone is me; system audio is somebody else (promise 1).
+                // In the room the microphone is everyone there, me when not told apart.
+                let room = self.meeting.in_room;
                 let speaker = match chan {
+                    Channel::Mic if room && !speaker.trim().is_empty() => speaker,
                     Channel::Mic => ME.to_string(),
                     Channel::System if speaker.trim().is_empty() || speaker == ME => "Speaker 1".to_string(),
                     Channel::System => speaker,
                 };
-                // In the room the microphone is everyone there, me when not told apart.
-                let room = self.meeting.in_room;
                 // A voice the user named earlier in this meeting keeps that name.
-                    Channel::Mic if room && !speaker.trim().is_empty() => speaker,
                 let (speaker, fixed) = match self.meeting.names.get(&speaker) { Some(n) => (n.clone(), true), None => (speaker, false) };
                 let kind = tag(&text);
                 self.meeting.elapsed = self.meeting.elapsed.max(at);
@@ -1187,11 +1187,6 @@ mod tests {
     }
 
     #[test]
-    fn mic_is_me_and_user_fixed_speaker_beats_diarizer() {
-        let (_t, d, v) = dirs();
-        let mut s = Store::open(&d, &v).unwrap();
-        s.start("x").unwrap();
-    #[test]
     fn in_the_room_the_microphone_is_everyone_there() {
         let (_t, d, v) = dirs();
         fs::create_dir_all(&d).unwrap();
@@ -1213,6 +1208,11 @@ mod tests {
         assert!(s.meeting.people.contains(&"Kari".to_string()));
     }
 
+    #[test]
+    fn mic_is_me_and_user_fixed_speaker_beats_diarizer() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("x").unwrap();
         s.engine_event(seg(Channel::Mic, "Speaker 9", "hello")).unwrap();
         s.engine_event(seg(Channel::System, "Me", "hi")).unwrap();
         s.engine_event(seg(Channel::System, "Speaker 1", "again")).unwrap();
