@@ -59,6 +59,7 @@ struct ContentView: View {
             Sidebar(screen: $screen).navigationSplitViewColumnWidth(min: 200, ideal: 240)
         } detail: {
             detail
+                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.ground.ignoresSafeArea())
                 .toolbar {
                     ToolbarItem(placement: .principal) { titleView }
                     ToolbarItem(placement: .primaryAction) { status }
@@ -93,6 +94,7 @@ struct ContentView: View {
 
     var body: some View {
         synced
+        .tint(Theme.fill)
         .onChange(of: phase) { old, new in
             // A stop can be undone for a few seconds; then the meeting is saved.
             // A meeting found again after a restart leaves time to press Resume: the call may still be going on.
@@ -308,8 +310,8 @@ struct PeopleRow: View {
                     Button { core.send("name_speaking", ["name": name]) } label: {
                         Text(name).padding(.horizontal, 12).padding(.vertical, 5)
                             .foregroundStyle(talking ? Color.white : Color.primary)
-                            .background(talking ? Color.accentColor : Color.primary.opacity(0.07), in: Capsule())
-                            .overlay(Capsule().strokeBorder(Color.accentColor, lineWidth: lit && !talking ? 1.5 : 0))
+                            .background(talking ? Theme.fill : Color.primary.opacity(0.07), in: Capsule())
+                            .overlay(Capsule().strokeBorder(Theme.accent, lineWidth: lit && !talking ? 1.5 : 0))
                     }
                     .buttonStyle(.plain)
                     .help(i < 9 ? "Click while they talk (⌘\(i + 1))" : "Click while they talk")
@@ -317,7 +319,7 @@ struct PeopleRow: View {
                     .background { if i < 9 { Button("") { core.send("name_speaking", ["name": name]) }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)"))).opacity(0) } }
                 }
                 if let s = speaking, s.name.isEmpty {
-                    Text(s.now ? "New voice talking – who?" : "New voice – who was it?").fontWeight(.semibold).foregroundStyle(Color.accentColor).padding(.horizontal, 6)
+                    Text(s.now ? "New voice talking – who?" : "New voice – who was it?").fontWeight(.semibold).foregroundStyle(Theme.accent).padding(.horizontal, 6)
                 }
                 Button { adding = true } label: {
                     Text(people.isEmpty ? "+ Add people" : "+").padding(.horizontal, 12).padding(.vertical, 5).background(Color.primary.opacity(0.07), in: Capsule())
@@ -410,7 +412,7 @@ struct Home: View {
                         Button { person = person == p.name ? nil : p.name } label: {
                             Text(p.name).padding(.horizontal, 12).padding(.vertical, 5)
                                 .foregroundStyle(person == p.name ? Color.white : Color.primary)
-                                .background(person == p.name ? Color.accentColor : Color.primary.opacity(0.07), in: Capsule())
+                                .background(person == p.name ? Theme.fill : Color.primary.opacity(0.07), in: Capsule())
                         }.buttonStyle(.plain).help("\(p.meetings) meeting\(p.meetings == 1 ? "" : "s")")
                     }
                 }
@@ -444,7 +446,7 @@ struct Home: View {
                             Button { if on { picked.removeAll { $0 == m.path } } else { picked.append(m.path) } } label: {
                                 Text(on ? "✓" : "+").frame(width: 26, height: 22)
                                     .foregroundStyle(on ? Color.white : Color.primary)
-                                    .background(on ? Color.accentColor : Color.primary.opacity(0.07), in: Capsule())
+                                    .background(on ? Theme.fill : Color.primary.opacity(0.07), in: Capsule())
                             }.buttonStyle(.plain).padding(.trailing, 12)
                              .help(on ? "The next meeting follows this one. Click to undo." : "Have the next meeting follow this one")
                         }

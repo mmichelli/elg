@@ -187,7 +187,7 @@ struct OfferBanner: View {
                     if asking || now != nil { Button("Start notes", action: start).buttonStyle(.borderedProminent) }
                 }
                 .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 10)
-                .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
             }
         }
     }
@@ -207,7 +207,7 @@ struct CallEndedBanner: View {
                 Button("Stop and save", action: stop).buttonStyle(.borderedProminent)
             }
             .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 10)
-            .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+            .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
         }
     }
 }

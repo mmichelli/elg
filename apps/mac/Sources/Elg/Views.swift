@@ -37,14 +37,14 @@ struct LookupView: View {
                         }
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             if let done = h.done {
-                                Image(systemName: done ? "checkmark.square.fill" : "square").foregroundStyle(done ? Color.accentColor : Color.secondary)
+                                Image(systemName: done ? "checkmark.square.fill" : "square").foregroundStyle(done ? Theme.accent : Color.secondary)
                                     .accessibilityLabel(done ? "Done" : "Not done")
                             }
                             h.shown.reduce(Text("")) { $0 + Text($1.text).fontWeight($1.bold ? .semibold : .regular) }.lineLimit(3)
                         }
                     }
                     .padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                    .listRowBackground(i == selected ? Color.accentColor.opacity(0.18) : Color.clear)
+                    .listRowBackground(i == selected ? Theme.accent.opacity(0.18) : Color.clear)
                     .onTapGesture { selected = i; pick() }
                     .id(i)
                 }
@@ -193,7 +193,7 @@ struct SavedView: View {
                     Text(asked.count == 1 ? "One question was asked in this meeting." : "\(asked.count) questions were asked in this meeting.")
                     Spacer()
                     Button("Questions and answers") { loadQuestions { questions = true } }.help("See what was asked, and keep the answers")
-                }.padding(12).background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+                }.padding(12).background(Theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
             }
             // While the notes are being written the file is the model's to finish.
             MarkdownEditor(text: $text, editable: writingWords == nil)

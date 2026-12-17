@@ -54,6 +54,8 @@ struct AppState: Decodable {
     var open_questions: [OpenQuestion]?
     /// Whether to offer a folder for questions and answers.
     var offer_questions: Bool?
+    /// Whose colours to wear: "" is Elg's, "computer" the Mac's.
+    var colours: String?
 }
 /// A piece of a note's line as it is shown: without the Markdown marks.
 struct Run: Decodable { let text: String; let bold: Bool }
@@ -68,7 +70,7 @@ struct Reply: Decodable {
 }
 
 final class Core: ObservableObject {
-    @Published var state = AppState()
+    @Published var state = AppState() { willSet { Theme.elg = newValue.colours != "computer" } }
     @Published var message: String?
     /// True once the core has stopped by itself: from then on the notes typed are kept in `rescue`.
     @Published var stopped = false

@@ -106,7 +106,7 @@ struct QuestionsOffer: View {
             Button("No thanks") { core.send("no_questions_folder") }.help("You can choose a folder in Settings later")
             Button("Choose…", action: choose).help("Use a folder you already have in your vault")
             Button("Create Q&A") { core.send("questions_folder") }.help("A new folder in your vault")
-        }.padding(12).background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+        }.padding(12).background(Theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
     }
 
     private func choose() {

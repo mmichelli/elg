@@ -9,6 +9,7 @@ public partial class App : Application
     {
         MoveFromOldName();
         InitializeComponent();
+        Theme.Wear(this);
         UnhandledException += (_, e) => Note(e.Exception);
     }
     protected override void OnLaunched(LaunchActivatedEventArgs args)

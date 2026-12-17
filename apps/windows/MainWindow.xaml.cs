@@ -157,6 +157,7 @@ public sealed partial class MainWindow : Window
         split.PaneBackground = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         split.Content = new Border { Child = main, CornerRadius = new CornerRadius(8, 0, 0, 0), BorderThickness = new Thickness(1, 1, 0, 0),
             Background = (Brush)Application.Current.Resources["LayerFillColorDefaultBrush"], BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"] };
+        if (Theme.Ground is { } ground) Root.Background = ground;
         Root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Root.RowDefinitions.Add(new RowDefinition());
         Root.Children.Add(bar);
@@ -1036,6 +1037,12 @@ public sealed partial class MainWindow : Window
         var changeBtn = new Button { Content = "Change…" };
         panel.Children.Add(changeBtn);
 
+        panel.Children.Add(Head("Appearance"));
+        var colours = new ComboBox { Header = "Colours", HorizontalAlignment = HorizontalAlignment.Stretch,
+            ItemsSource = new List<string> { "Elg", "This PC" }, SelectedIndex = Str("colours") == "computer" ? 1 : 0 };
+        panel.Children.Add(colours);
+        panel.Children.Add(Small("Light or dark follows the PC. A change is shown the next time Elg starts."));
+
         panel.Children.Add(Head("Transcription"));
         panel.Children.Add(Small("Used from the next time a recording starts."));
         var languages = new TextBox { Header = "Languages spoken", PlaceholderText = "e.g. en, no (empty for any)",
@@ -1141,6 +1148,7 @@ public sealed partial class MainWindow : Window
             ["system_audio"] = listen.IsOn ? keptSystem : "off",
             ["tell_speakers_apart"] = apart.IsOn, ["in_room"] = room.IsOn, ["echo_cancelling"] = echo.IsOn, ["noise_removal"] = noise.IsOn,
             ["calendar"] = calendar.Text.Trim(), ["offer_on_call"] = offerOn.IsOn, ["auto_start"] = atOnce.IsOn, ["questions_folder"] = questions.Text.Trim(),
+            ["colours"] = colours.SelectedIndex == 1 ? "computer" : "",
             ["service"] = byService.SelectedIndex == 1 ? "openai" : "", ["service_model"] = serviceModel.Text.Trim(), ["service_address"] = serviceAddress.Text.Trim(),
         };
         var keep = new JsonObject { ["text"] = settings.ToJsonString() };

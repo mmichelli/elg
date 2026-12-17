@@ -15,6 +15,8 @@ struct Transcriber: Codable {
     var auto_start = false
     /// The folder with questions and answers, inside the vault; "" is "Q&A".
     var questions_folder = ""
+    /// "" for Elg's own colours, "computer" for the Mac's.
+    var colours = ""
     /// "" for the models on this Mac, "openai" for OpenAI or a service like it.
     var service = ""
     var service_model = ""
@@ -111,6 +113,12 @@ struct SettingsView: View {
                     }
                     TextField("Questions and answers", text: $t.questions_folder, prompt: Text("a folder in the vault; empty for Q&A")).onSubmit(save)
                 }
+                Section("Appearance") {
+                    Picker(selection: $t.colours) {
+                        Text("Elg").tag("")
+                        Text("This Mac").tag("computer")
+                    } label: { Text("Colours"); Text("Light or dark follows the Mac.") }
+                }
                 Section {
                     TextField("Languages spoken", text: $languages, prompt: Text("e.g. en, no (empty for any)")).onSubmit(save)
                     Picker("Microphone", selection: $t.microphone) {
@@ -172,6 +180,7 @@ struct SettingsView: View {
                 loaded = true
             }
         }
+        .onChange(of: t.colours) { _, _ in save() }
         .onChange(of: t.microphone) { _, _ in save() }
         .onChange(of: t.system_audio) { _, _ in save() }
         .onChange(of: t.tell_speakers_apart) { _, _ in save() }

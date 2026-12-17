@@ -168,7 +168,7 @@ struct MarkdownEditor: NSViewRepresentable {
                         case "bold": storage.addAttribute(.font, value: NSFontManager.shared.convert(current, toHaveTrait: .boldFontMask), range: inner)
                         case "italic": storage.addAttribute(.font, value: NSFontManager.shared.convert(current, toHaveTrait: .italicFontMask), range: inner)
                         case "code": storage.addAttribute(.font, value: NSFont.monospacedSystemFont(ofSize: current.pointSize - 1, weight: .regular), range: inner)
-                        default: storage.addAttribute(.foregroundColor, value: NSColor.controlAccentColor, range: inner)
+                        default: storage.addAttribute(.foregroundColor, value: Theme.nsAccent, range: inner)
                         }
                         marker(NSRange(location: r.location, length: opening), in: line)
                         marker(NSRange(location: r.location + r.length - width, length: width), in: line)

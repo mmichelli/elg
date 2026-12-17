@@ -17,6 +17,11 @@ a friendly moose, and plenty of plain space for words. The tokens live in
 | `--antler` | `#EEDDC0` | `#2A2219` | warm bands |
 | `--brown` | `#8A4F2E` | `#D9A27A` | the moose, times in warm bands |
 
+The apps wear these too, light or dark as the computer is. Settings,
+*Colours* can give them the computer's own instead: the Mac's or the PC's
+accent, the desktop's on Linux (GNOME, Ubuntu), and on Omarchy the whole of
+its current theme, followed as it changes.
+
 ## Type
 
 Space Grotesk 500/700 for headings, Inter 400/600 for everything else.
