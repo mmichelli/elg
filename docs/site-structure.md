@@ -117,3 +117,7 @@ What changes:
 - Titles, descriptions and share headlines live in `META` in `web/build.py`.
   Each title starts with what the visitor is looking for. `web/share.py` draws
   the picture a shared link shows.
+- **Guide** (`/guide/`, `/no/veiledning/`): one meeting from start to finish,
+  with screenshots of the released Linux app running a made-up meeting, and
+  the shortcuts. It took the menu place of *How it works*, which is in the
+  footer. `docs/guide.md` on GitHub stays the reference for every setting.
