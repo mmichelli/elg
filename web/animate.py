@@ -68,6 +68,19 @@ def home(folder, when):
     base.save(os.path.join(OUT, f"cabin-{when}.webp"), quality=86)
 
 
+def call(folder):
+    """The faces in the video call: the fox talks, an ear flops, two blink."""
+    small = (560, 418)
+    beats = {"fox": [900, 160, 140, 180, 120, 240, 1500, 160, 160, 200], "hare": [2600, 420, 1900, 260],
+             "owl": [3300, 160, 900, 160], "elg": [2100, 150, 2900, 150]}
+    for who, times in beats.items():
+        base = load(folder, f"tile-{who}")
+        other = put(base, patch(base, load(folder, f"tile-{who}-b"), (0, 0) + SIZE))
+        still, moved = (x.resize(small, Image.LANCZOS) for x in (base, other))
+        still.save(os.path.join(OUT, f"call-{who}.webp"), quality=86)
+        save("call", who, [(moved if n % 2 else still, ms) for n, ms in enumerate(times)])
+
+
 def languages(folder, when):
     """The puffin and the robin talk, sometimes at once."""
     both = load(folder, f"languages-{when}")
@@ -95,6 +108,7 @@ def assistant(folder, when):
 
 
 if __name__ == "__main__":
+    call(sys.argv[1])
     for scene in (home, languages, private, assistant):
         for when in ("day", "evening"):
             scene(sys.argv[1], when)

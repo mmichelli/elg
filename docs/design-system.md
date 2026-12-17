@@ -41,8 +41,11 @@ What gives them their charm, so a new one belongs:
 - **Elg is always the same Elg.** Draw him from the front page's picture, not
   from memory: one white light at the upper left of each eye, cream tummy,
   navy headphones. Check every scene side by side before it goes out.
+- **Describe every picture.** One plain sentence saying what happens in it. If
+  the picture can't be fetched, that sentence stands centred on a quiet panel in
+  its place (the last block of `style.css`).
 - **A little life.** The front page, languages, privacy and assistant scenes
-  move: a tick and a note, birds talking, a magpie peeking, a tail. One small
+  move: a tick and "Lina 2:20", birds talking, a magpie peeking, a tail. One small
   thing at a time, with long rests. `web/animate.py` puts the frames together;
   people who ask for less motion get the still.
 - **Night is only a colour.** Blue-grey wall, navy outside, the characters as

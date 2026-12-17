@@ -9,7 +9,7 @@ two never drift apart.  Edit here, not in site/*.html.
 import os
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site")
-V = "20"  # bump when style.css or demo.js changes, so browsers fetch them again
+V = "22"  # bump when style.css or demo.js changes, so browsers fetch them again
 REL = "https://github.com/mmichelli/elg/releases/latest/download/"
 
 SLUG = {
@@ -214,7 +214,7 @@ def desk_panel(lang):
     dl = "".join(f"<div><dt>{a}</dt><dd{c}>{b}</dd></div>" for a, b, c in rows)
     return f"""<figure class="panel desk" aria-label="{t('A video call with Elg beside it, everything on this computer', 'En videosamtale med Elg ved siden av, alt på denne maskinen')}">
     <div class="call">
-      <span class="tile">KH</span><span class="tile">SL</span><span class="tile">OB</span><span class="tile me">{t('You', 'Deg')}</span>
+      {tile("fox", "Kari", " talking")}{tile("hare", "Sam")}{tile("owl", "Ola")}{tile("elg", t('You', 'Deg'))}
       <p class="call-bar"><i></i><i></i><i class="hang"></i></p>
     </div>
     <div class="side">
@@ -252,6 +252,12 @@ def platforms(lang):
 
 def pose(name, alt, cls="pose"):
     return f'<img class="{cls}" src="/img/elg-{name}.webp?v=2" alt="{alt}" loading="lazy">'
+
+
+def tile(who, name, cls=""):
+    """One face in the video call."""
+    return (f'<span class="tile{cls}"><picture><source srcset="/img/call-{who}-moving.webp" media="(prefers-reduced-motion: no-preference)">'
+            f'<img src="/img/call-{who}.webp" alt="" width="560" height="418" loading="lazy"></picture><b>{name}</b></span>')
 
 
 def scene(name, alt="", eager=False):
@@ -318,7 +324,7 @@ def home(lang):
       <p class="lede">{t("Write down what you need to get through. Elg listens along, and when something gets decided you see it ticked off, with who said it and when.", "Skriv ned det dere skal gjennom. Elg lytter med, og når noe blir bestemt, ser du det krysset av, med hvem som sa det og når.")}</p>
       <p class="get"><a class="button get-here" href="{url(lang, 'download')}">{t("Download Elg", "Last ned Elg")}</a><span class="fine">{t("Free. Runs on your own computer.", "Gratis. Kjører på din egen maskin.")}</span></p>
     </div>
-    {scene("cabin", t('Elg the moose at a desk, on a video call with a fox, a hare and an owl, ticking off a paper agenda', 'Elgen ved et skrivebord, i en videosamtale med en rev, en hare og en ugle, mens den krysser av på en agenda på papir'), eager=True)}
+    {scene("cabin", t('Elg the moose at a desk, on a video call with a fox, a hare and an owl, ticking off a paper agenda and noting who settled it: Lina 2:20', 'Elgen ved et skrivebord, i en videosamtale med en rev, en hare og en ugle, mens den krysser av på en papiragenda og noterer hvem som avgjorde det: Lina 2:20'), eager=True)}
   </div>
 </section>
 
