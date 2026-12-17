@@ -217,12 +217,11 @@ During a meeting the notes keep the keyboard and stay where they are:
   saved meeting: click it to tick or untick, and press Backspace right after
   it to take it away. The note itself stays plain Markdown.
 - When the checklist checker is installed, Elg ticks an item when the
-  meeting settles it, with the time it happened (`✓ 12:40`). In the saved note
-  that time links to the line in the transcript. A tick never lands on the
+  meeting settles it, with who settled it and when (`✓ Lina 12:40`). In the saved note
+  that links to the line in the transcript. Enter after an item starts the next
+  one; Enter on an empty item ends the list. A tick never lands on the
   line you are typing on: it waits until you move. A box you tick or untick
-  yourself is yours, and the checker leaves it alone from then on. (The
-  checker itself is still being built; until it is there, items tick only by
-  hand.)
+  yourself is yours, and the checker leaves it alone from then on.
 - On Mac and Windows, if the app's core stops, the window says so and keeps
   what you type in `unsaved-notes.md` in the app's data folder.
 

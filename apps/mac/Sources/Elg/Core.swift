@@ -169,8 +169,8 @@ final class Core: ObservableObject {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
-        panel.prompt = "Use this vault"
-        panel.message = "Choose your Obsidian vault folder"
+        panel.prompt = "Use this folder"
+        panel.message = "Choose the folder your notes go in"
         if panel.runModal() == .OK, let url = panel.url { open(vault: url.path) }
     }
 }

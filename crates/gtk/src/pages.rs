@@ -15,6 +15,7 @@ const CSS: &str = "
 .voice-hint { color: @accent_color; font-weight: 600; margin: 0 6px; }
 .floatbar { background: @popover_bg_color; border-radius: 999px; padding: 5px; box-shadow: 0 6px 24px alpha(black, 0.16), 0 0 0 1px alpha(currentColor, 0.08); }
 .floatbar button { padding: 4px 16px; font-weight: 500; }
+.key { font-size: 0.78em; font-weight: 400; opacity: 0.6; }
 .stop { color: @destructive_color; }
 .transcript { border-left: 1px solid alpha(currentColor, 0.1); }
 .who { font-weight: 700; font-size: 0.9em; }
@@ -35,6 +36,21 @@ fn pill(label: &str, tip: &str) -> gtk::Button {
     let b = gtk::Button::builder().label(label).css_classes(["flat", "pill"]).build();
     if !tip.is_empty() { b.set_tooltip_text(Some(tip)) }
     b
+}
+/// A button that shows its shortcut beside its name.
+fn with_key(b: gtk::Button, key: &str) -> gtk::Button {
+    let name = b.label().unwrap_or_default();
+    let both = gtk::Box::new(gtk::Orientation::Horizontal, 7);
+    both.append(&gtk::Label::new(Some(&name)));
+    both.append(&gtk::Label::builder().label(key).css_classes(["key"]).build());
+    b.set_child(Some(&both));
+    b.update_property(&[gtk::accessible::Property::Label(&name), gtk::accessible::Property::KeyShortcuts(key)]);
+    b
+}
+/// Change the name of a button made by [`with_key`].
+fn rename_button(b: &gtk::Button, name: &str) {
+    if let Some(l) = b.child().and_then(|c| c.first_child()).and_downcast::<gtk::Label>() { l.set_label(name) }
+    b.update_property(&[gtk::accessible::Property::Label(name)]);
 }
 /// A page with one small floating bar of controls over its lower edge.
 fn floating(page: &impl IsA<gtk::Widget>, controls: &[&gtk::Button]) -> gtk::Overlay {
@@ -78,7 +94,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     header.set_title_widget(Some(&gtk::Label::new(None)));
     header.add_css_class("flat");
     let load = gtk::Button::builder().icon_name("document-open-symbolic").tooltip_text("Start from a note in your vault (Ctrl L)").action_name("win.load").build();
-    let status = gtk::Label::new(None);
+    let status = gtk::Label::builder().css_classes(["caption"]).margin_end(6).build();
     header.pack_end(&load);
     header.pack_end(&status);
 
@@ -99,11 +115,11 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     offer.append(&offer_text); offer.append(&offer_no); offer.append(&offer_start);
     home_page.append(&offer);
     home_page.append(&gtk::ScrolledWindow::builder().child(&home_list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
-    let start = pill("New meeting", "Ctrl N"); start.set_action_name(Some("win.new")); start.remove_css_class("flat"); start.add_css_class("suggested-action");
+    let start = with_key(pill("New meeting", ""), "Ctrl N"); start.set_action_name(Some("win.new")); start.remove_css_class("flat"); start.add_css_class("suggested-action");
     let vault_btn = pill("Vault folder…", "Choose your Obsidian vault"); vault_btn.set_action_name(Some("win.vault"));
     let models_btn = pill("Get the models", "Download the models that write the transcript and the notes (about 2.5 GB, once). Without them a meeting is your typed notes only.");
     models_btn.set_action_name(Some("win.models"));
-    let settings_btn = pill("Settings", "Vault, languages, microphone, remembered voices (Ctrl ,)"); settings_btn.set_action_name(Some("win.settings"));
+    let settings_btn = with_key(pill("Settings", "Vault, languages, microphone, remembered voices"), "Ctrl ,"); settings_btn.set_action_name(Some("win.settings"));
     let home = floating(&column(&home_page, 720), &[&vault_btn, &settings_btn, &models_btn, &start]);
 
     // --- meeting: title, people, notepad; one small floating bar for the controls ---
@@ -126,15 +142,15 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
 
     let plain = |label: &str, tip: &str, action: &str| gtk::Button::builder().label(label).tooltip_text(tip).action_name(action).css_classes(["flat", "pill"]).build();
     let rec_bar = gtk::Box::new(gtk::Orientation::Horizontal, 2);
-    rec_bar.append(&plain("Look up", "Find something in your vault (Ctrl Shift Space)", "win.lookup"));
-    rec_bar.append(&plain("Transcript", "Show or hide what is being said (Ctrl T)", "win.transcript"));
-    rec_bar.append(&plain("Summary", "Summary so far (Ctrl M)", "win.summary"));
-    let stop = plain("Stop", "Stop recording (Ctrl Shift S)", "win.stop"); stop.add_css_class("stop");
+    rec_bar.append(&with_key(plain("Look up", "Find something in your vault", "win.lookup"), "Ctrl ⇧ Space"));
+    rec_bar.append(&with_key(plain("Transcript", "Show or hide what is being said", "win.transcript"), "Ctrl T"));
+    rec_bar.append(&with_key(plain("Summary", "Summary so far", "win.summary"), "Ctrl M"));
+    let stop = with_key(plain("Stop", "Stop recording", "win.stop"), "Ctrl ⇧ S"); stop.add_css_class("stop");
     rec_bar.append(&stop);
     let stopped_bar = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     let stopped_text = gtk::Label::builder().margin_start(14).margin_end(8).build();
     stopped_bar.append(&stopped_text);
-    stopped_bar.append(&plain("Resume", "Keep recording (Ctrl Z)", "win.resume"));
+    stopped_bar.append(&with_key(plain("Resume", "Keep recording", "win.resume"), "Ctrl Z"));
     let save = plain("Save now", "", "win.save"); save.remove_css_class("flat"); save.add_css_class("suggested-action");
     stopped_bar.append(&save);
     let footer = gtk::Stack::builder().hhomogeneous(false).halign(gtk::Align::Center).valign(gtk::Align::End).margin_bottom(22).css_classes(["floatbar"]).build();
@@ -154,7 +170,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let summary_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
     let summary_more = pill("Add what was said since", "");
     let copy = pill("Copy", "Copy the summary as Markdown");
-    let back = pill("Back to notes", "Esc");
+    let back = with_key(pill("Back to notes", ""), "Esc");
     let sum_page = gtk::Box::new(gtk::Orientation::Vertical, 10);
     sum_page.set_margin_top(36); sum_page.set_margin_bottom(110);
     sum_page.append(&gtk::Label::builder().label("Summary").xalign(0.0).css_classes(["doc-title"]).build());
@@ -193,10 +209,28 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     view.set_content(Some(&toasts));
     let split = adw::OverlaySplitView::builder().sidebar(&side).content(&view).show_sidebar(false).min_sidebar_width(240.0).build();
     let win = adw::ApplicationWindow::builder().application(app).title("Elg").default_width(1100).default_height(760).width_request(360).height_request(420).content(&split).build();
-    // Under 700 px the sidebar slides over the notes instead of squeezing them.
-    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MaxWidth, 700.0, adw::LengthUnit::Px));
-    narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
-    win.add_breakpoint(narrow);
+    // When the widest button bar has no room beside the sidebar, the sidebar slides over the page
+    // instead; when it has no room at all, the two buttons that can be done without go.
+    let up_to = |width: f64| {
+        let b = adw::Breakpoint::new(adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MaxWidth, width, adw::LengthUnit::Px));
+        b.add_setter(&split, "collapsed", Some(&true.to_value()));
+        b
+    };
+    win.add_breakpoint(up_to(1080.0));
+    // With less room still, the shortcuts in the bars go: the names matter more.
+    let no_keys = |b: &adw::Breakpoint| {
+        let bars = [&rec_bar, &stopped_bar].into_iter().flat_map(|bar| bar.observe_children().iter::<glib::Object>().flatten().filter_map(|c| c.downcast::<gtk::Button>().ok()).collect::<Vec<_>>());
+        for button in bars.chain([start.clone(), settings_btn.clone(), back.clone()]) {
+            if let Some(key) = button.child().and_downcast::<gtk::Box>().and_then(|c| c.last_child()) { b.add_setter(&key, "visible", Some(&false.to_value())) }
+        }
+    };
+    let tight = up_to(960.0);
+    no_keys(&tight);
+    win.add_breakpoint(tight);
+    let small = up_to(820.0);
+    no_keys(&small);
+    for b in [&rename, &export] { small.add_setter(b, "visible", Some(&false.to_value())) }
+    win.add_breakpoint(small);
 
     let ui = Rc::new(Ui {
         win, toasts, split, stack, title, status, sidebar, vault_label, notes, loaded_from, footer, stopped_text, people, people_text, add_label, people_key: RefCell::new(String::new()),
@@ -225,6 +259,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     ui.notes.add_controller(focus);
     let u = ui.clone();
     crate::markdown::attach(&ui.notes, move |line| u.toggle_box(line));
+    crate::markdown::hint(&ui.notes, "Type your notes, or what you want settled.\nCtrl+Enter turns a line into a checkbox.\nElg ticks it when the meeting settles it.");
     // Tab in the title goes to the notes, like Enter: what is typed next must land there.
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -339,7 +374,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
         }
         ui.home_list.append(&h);
     };
-    ui.home_text.set_text(if ui.store.borrow().is_none() { "Choose your Obsidian vault folder to begin. Notes and transcripts stay on this computer." }
+    ui.home_text.set_text(if ui.store.borrow().is_none() { "Choose the folder your notes go in: your Obsidian vault, or any other. Notes and transcripts stay on this computer." }
         else if !elg_core::Transcriber::load(&glib::user_data_dir().join("elg")).local() { "Saved to your vault as Markdown. What is said is sent to the transcription service you chose in Settings; no audio is kept." }
         else if !elg_core::writer::By::load(&glib::user_data_dir().join("elg")).local() { "Saved to your vault as Markdown. Audio stays on this computer; finished notes are written by the provider you chose in Settings." }
         else { "Notes and transcripts stay on this computer, saved to your vault as Markdown." });
@@ -371,7 +406,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     let guard = ui.store.borrow();
     let Some(store) = guard.as_ref() else { return };
     let n = ui.home_picked.borrow().len();
-    ui.home_start.set_label(&match n { 0 => "New meeting".to_string(), 1 => "New meeting · follows 1".to_string(), n => format!("New meeting · follows {n}") });
+    rename_button(&ui.home_start, &match n { 0 => "New meeting".to_string(), 1 => "New meeting · follows 1".to_string(), n => format!("New meeting · follows {n}") });
     let open = match store.meeting.phase { Phase::Recording => Some("Recording now"), Phase::Stopped => Some("Stopped, not saved yet"), Phase::Idle => None };
     if let Some(state) = open {
         side_row(&store.meeting.title, state); paths.push(None);

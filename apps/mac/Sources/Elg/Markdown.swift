@@ -55,6 +55,29 @@ struct MarkdownEditor: NSViewRepresentable {
             Coordinator.style(view)
         }
 
+        // Enter at the end of a list line starts the next one, or ends the list if this one is empty
+        // (the core's `next_line`, for an editor that has to answer at once).
+        func textView(_ view: NSTextView, doCommandBy selector: Selector) -> Bool {
+            guard selector == #selector(NSResponder.insertNewline(_:)), view.selectedRange().length == 0 else { return false }
+            let text = view.string as NSString
+            let at = view.selectedRange().location
+            var start = 0, end = 0, contentsEnd = 0
+            text.getLineStart(&start, end: &end, contentsEnd: &contentsEnd, for: NSRange(location: at, length: 0))
+            guard at == contentsEnd else { return false }
+            let line = text.substring(with: NSRange(location: start, length: contentsEnd - start)) as NSString
+            guard let m = Coordinator.listLine.firstMatch(in: line as String, range: NSRange(location: 0, length: line.length)) else { return false }
+            if line.substring(with: m.range(at: 4)).trimmingCharacters(in: .whitespaces).isEmpty {
+                view.insertText("", replacementRange: NSRange(location: start, length: contentsEnd - start))
+                return true
+            }
+            var marker = line.substring(with: m.range(at: 2))
+            if let n = Int(marker.dropLast()) { marker = "\(n + 1)." }
+            let box = m.range(at: 3).location == NSNotFound ? "" : "[ ] "
+            view.insertText("\n" + line.substring(with: m.range(at: 1)) + marker + " " + box, replacementRange: view.selectedRange())
+            return true
+        }
+        static let listLine = try! NSRegularExpression(pattern: "^(\\s*)([-*+]|\\d{1,3}\\.) (\\[[ xX]\\] )?(.*)$")
+
         // Leaving the editor: no line is being typed on, so ticks held back for one land.
         func textDidEndEditing(_ notification: Notification) { parent.onLine?(nil) }
 

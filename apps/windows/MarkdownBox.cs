@@ -55,6 +55,30 @@ public sealed class MarkdownBox : RichEditBox
         };
     }
 
+    // `- [ ] words`: indent, marker, box and words.
+    private static readonly Regex ListLine = new(@"^(\s*)([-*+]|\d{1,3}\.) (\[[ xX]\] )?(.*)$");
+
+    /// Enter at the end of a list line starts the next one, or ends the list if this one is empty
+    /// (the core's `next_line`, for an editor that has to answer at once).  False: an ordinary Enter.
+    public bool GoOnWithTheList()
+    {
+        var text = Text;
+        var at = Document.Selection.StartPosition;
+        if (Document.Selection.EndPosition != at || at > text.Length || (at < text.Length && text[at] != '\r')) return false;
+        var start = at == 0 ? 0 : text.LastIndexOf('\r', at - 1) + 1;
+        var m = ListLine.Match(text[start..at]);
+        if (!m.Success) return false;
+        if (string.IsNullOrWhiteSpace(m.Groups[4].Value))
+        {
+            Document.GetRange(start, at).SetText(TextSetOptions.None, "");
+            return true;
+        }
+        var marker = m.Groups[2].Value;
+        if (int.TryParse(marker.TrimEnd('.'), out var n)) marker = $"{n + 1}.";
+        Document.Selection.TypeText("\r" + m.Groups[1].Value + marker + " " + (m.Groups[3].Success ? "[ ] " : ""));
+        return true;
+    }
+
     private int cursorLine = -1;
     private int CursorLine(string text)
     {

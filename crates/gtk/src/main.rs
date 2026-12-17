@@ -277,6 +277,7 @@ impl Ui {
     }
 
     pub fn new_meeting(self: &Rc<Self>) {
+        if self.store.borrow().is_none() { self.choose_vault(); return }
         if self.phase() != Phase::Idle { self.show_meeting(); return }
         let earlier = self.home_picked.take();
         if !earlier.is_empty() { self.follow_up(&earlier); return }
@@ -489,19 +490,15 @@ impl Ui {
         self.title.set_visible(page != "home");
         self.title.set_editable(page == "meeting");
         self.load_btn.set_visible(page == "meeting");
-        self.status.remove_css_class("error");
-        let status = if !in_meeting { String::new() } else { match phase {
-            Phase::Recording => {
-                self.status.add_css_class("error");
-                let lag = self.lag.get();
-                let behind = if self.config.borrow().engine.is_none() { " · notes only (speech models not installed)".to_string() }
-                    else if lag >= 1.0 { format!(" · transcript is {} s behind", lag.round()) } else { String::new() };
-                format!("● Recording {}{behind}", clock(self.elapsed()))
-            }
-            Phase::Stopped => format!("Stopped at {}", clock(self.elapsed())),
-            Phase::Idle => String::new(),
-        }};
-        self.status.set_text(&status);
+        // A red dot while recording; the time is there on hover.  Only trouble takes words.
+        self.status.set_visible(in_meeting && phase == Phase::Recording);
+        let lag = self.lag.get();
+        let trouble = if self.config.borrow().engine.is_none() { "Notes only: speech models not installed".to_string() }
+            else if lag >= 1.0 { format!("Transcript is {} s behind", lag.round()) } else { String::new() };
+        self.status.set_markup(&format!("<span alpha=\"60%\">{trouble}</span>  <span foreground=\"#e01b24\">●</span>"));
+        let recording = format!("Recording \u{00b7} {}", clock(self.elapsed()));
+        self.status.set_tooltip_text(Some(&recording));
+        self.status.update_property(&[gtk::accessible::Property::Label(&format!("{recording}. {trouble}"))]);
         self.footer.set_visible_child_name(if phase == Phase::Stopped { "stopped" } else { "recording" });
         let n = self.countdown.get();
         self.stopped_text.set_text(&if self.countdown_timer.borrow().is_some() {
@@ -569,7 +566,7 @@ impl Ui {
 
     pub fn choose_vault(self: &Rc<Self>) {
         let ui = self.clone();
-        gtk::FileDialog::builder().title("Choose your Obsidian vault folder").build()
+        gtk::FileDialog::builder().title("Choose the folder your notes go in").build()
             .select_folder(Some(&self.win), gio::Cancellable::NONE, move |res| {
                 if let Some(p) = res.ok().and_then(|f| f.path()) { ui.set_vault(p) }
             });

@@ -2,7 +2,7 @@
 //! plain Markdown; this only changes how it looks.  The markers (`##`, `**`)
 //! are hidden except on the line the cursor is on.  `- [ ] ` is always hidden:
 //! a real checkbox stands in its place, as a bullet does for a list's dash.
-use elg_core::checklist::{box_mark, toggle_line, BoxMark};
+use elg_core::checklist::{box_mark, next_line, toggle_line, BoxMark, NextLine};
 use gtk::{glib, prelude::*};
 use regex::Regex;
 use std::{cell::{Cell, RefCell}, rc::Rc, sync::OnceLock};
@@ -103,6 +103,30 @@ fn remove_box(b: &gtk::TextBuffer) -> bool {
     true
 }
 
+/// Enter at the end of a list line starts the next one, or ends the list if this one is empty.
+fn go_on_with_the_list(b: &gtk::TextBuffer) -> bool {
+    let line = cursor_line(b);
+    let Some((mut start, mut end)) = line_bounds(b, line) else { return false };
+    if b.has_selection() || b.iter_at_mark(&b.get_insert()) != end { return false }
+    let Some(next) = next_line(&b.text(&start, &end, true)) else { return false };
+    b.begin_user_action();
+    match next {
+        NextLine::Item(marker) => b.insert(&mut end, &format!("\n{marker}")),
+        NextLine::End => b.delete(&mut start, &mut end),
+    }
+    b.end_user_action();
+    true
+}
+
+/// What an empty page says, until something is typed.
+pub fn hint(view: &gtk::TextView, text: &str) {
+    let label = gtk::Label::builder().label(text).xalign(0.0).can_target(false).css_classes(["dim-label"]).build();
+    view.add_overlay(&label, view.left_margin(), 0);
+    let b = view.buffer();
+    label.set_visible(b.char_count() == 0);
+    b.connect_changed(move |b| label.set_visible(b.char_count() == 0));
+}
+
 /// Where the hidden part of a line with a box starts: its indent goes too, as the box is moved in instead.
 fn hidden_from(mark: BoxMark, line: &str) -> usize {
     if line[..mark.from].trim().is_empty() { 0 } else { mark.from }
@@ -159,6 +183,7 @@ fn attach_boxes(view: &gtk::TextView, toggle: Rc<dyn Fn(i32)>) -> Rc<Boxes> {
             toggle(cursor_line(&b));
             return glib::Propagation::Stop;
         }
+        if matches!(key, Key::Return | Key::KP_Enter) && mods.is_empty() && go_on_with_the_list(&b) { return glib::Propagation::Stop }
         if key == Key::BackSpace && mods.is_empty() && remove_box(&b) { return glib::Propagation::Stop }
         glib::Propagation::Proceed
     });

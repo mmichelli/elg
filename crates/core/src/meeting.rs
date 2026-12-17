@@ -154,6 +154,14 @@ pub struct Store {
     ev: std::cell::Cell<&'static str>,
 }
 
+/// What stands beside a tick: who settled it, once they have a name, and when.
+fn cite(s: &Segment) -> String {
+    if citable(&s.speaker) { format!("{} {}", s.speaker, clock(s.at)) } else { clock(s.at) }
+}
+
+/// Whether a name can stand beside a tick: these characters would break the link the saved note makes of it.
+fn citable(name: &str) -> bool { !anonymous(name) && !name.contains(['[', ']', '|', '\n']) }
+
 fn anonymous(label: &str) -> bool { label.is_empty() || label.starts_with("Speaker ") || label == "Them" }
 
 pub const MEETINGS_DIR: &str = "Meetings";
@@ -308,7 +316,7 @@ impl Store {
         for words in checklist::user_changes(&self.meeting.notes, &text) {
             let unseen = self.tick_rev.get(&words).is_some_and(|&r| r > seen);
             let open = checklist::items(&text).iter().any(|i| i.words == words && !i.done);
-            let at = self.meeting.ticks.get(&words).and_then(|&seg| self.meeting.segments.get(seg)).map(|s| clock(s.at));
+            let at = self.meeting.ticks.get(&words).and_then(|&seg| self.meeting.segments.get(seg)).map(cite);
             if let (true, true, Some(at)) = (unseen, open, at) {
                 if let Some((_, again)) = checklist::tick(&text, &words, &at) { text = again; continue }
             }
@@ -336,7 +344,7 @@ impl Store {
     /// more, `Some(None)` when it has to wait for the user to leave the line.
     fn try_tick(&mut self, words: &str, seg: usize) -> Option<Option<Ticked>> {
         if self.meeting.user_boxes.iter().any(|w| w == words) { return None }
-        let at = clock(self.meeting.segments.get(seg)?.at);
+        let at = cite(self.meeting.segments.get(seg)?);
         let (line, notes) = checklist::tick(&self.meeting.notes, words, &at)?;
         if self.editing_line == Some(line) { return Some(None) }
         let text = notes.lines().nth(line).unwrap_or_default().trim_end_matches('\r').to_string();
@@ -699,8 +707,22 @@ pub fn rename_speaker_in_file(path: &Path, old: &str, new: &str) -> Result<usize
     let path = note.as_deref().unwrap_or(path);
     let transcript = transcript_path(path);
     let said = if transcript.exists() { rename_speaker_in_one(&transcript, old, new, false)? } else { 0 };
+    if said > 0 { name_ticks_in_note(path, &transcript, new.trim())? }
     // Someone who spoke is on the note's list of people even if no line of theirs is in the note.
     Ok(said + rename_speaker_in_one(path, old, new, said > 0)?)
+}
+
+/// The ticks in a note that cite a line `who` said get their name.
+fn name_ticks_in_note(note: &Path, transcript: &Path, who: &str) -> Result<()> {
+    if !citable(who) { return Ok(()) }
+    let theirs = format!("**{who}** (");
+    let said: BTreeMap<String, String> = fs::read_to_string(transcript)?.lines()
+        .filter(|l| l.trim_start_matches('~').starts_with(&theirs))
+        .filter_map(|l| Some((l.rsplit_once(" ^")?.1.to_string(), who.to_string()))).collect();
+    let text = fs::read_to_string(note)?;
+    let named = checklist::name_ticks(&text, &said);
+    if named != text { write_atomic(note, named.as_bytes())? }
+    Ok(())
 }
 
 fn rename_speaker_in_one(path: &Path, old: &str, new: &str, spoke: bool) -> Result<usize> {
@@ -754,7 +776,7 @@ fn render(m: &Meeting, title: &str, stem: &str) -> String {
     // A tick the checker made links to the line of the transcript it cites.
     let ids = anchors(m);
     let links = standing_ticks(m).into_iter()
-        .map(|(words, seg)| (words, format!("[[{stem} transcript#^{}|{}]]", ids[seg], clock(m.segments[seg].at)))).collect();
+        .map(|(words, seg)| (words, format!("[[{stem} transcript#^{}|{}]]", ids[seg], cite(&m.segments[seg])))).collect();
     let notes = checklist::link_ticks(&m.notes, &links);
     o.push_str(if notes.trim().is_empty() { "_No notes typed._" } else { notes.trim_end() });
     o.push('\n');
@@ -1166,6 +1188,29 @@ mod tests {
         assert!(said.contains("Pricing is settled. ^t-0001\n"), "{said}");
         assert!(said.contains("Roadmap too. ^t-0001-2\n"), "{said}");
         assert!(said.contains("And hiring.\n"), "{said}");
+    }
+
+    #[test]
+    fn a_tick_says_who_settled_it_once_they_have_a_name() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Sync").unwrap();
+        s.set_notes("- [ ] pricing\n- [ ] roadmap\n- [ ] hiring\n").unwrap();
+        s.engine_event(seg(Channel::System, "Lina", "Pricing is settled.")).unwrap();
+        s.engine_event(seg(Channel::Mic, "", "So is the roadmap.")).unwrap();
+        s.engine_event(seg(Channel::System, "Speaker 1", "And hiring.")).unwrap();
+        for (i, words) in ["pricing", "roadmap", "hiring"].into_iter().enumerate() { s.checked(&asked(&s, i, &[words]), &settled(&[0])).unwrap(); }
+        assert_eq!(s.meeting.notes, "- [x] pricing ✓ Lina 00:01\n- [x] roadmap ✓ Me 00:01\n- [x] hiring ✓ 00:01\n");
+        // The saved note has the names as they are known by then.
+        s.relabel(0, "Line", false).unwrap();
+        s.stop().unwrap();
+        let p = s.save().unwrap();
+        let ticks = |p: &Path| fs::read_to_string(p).unwrap().lines().filter(|l| l.starts_with("- [x]")).map(|l| l.rsplit('|').next().unwrap().to_string()).collect::<Vec<_>>();
+        assert_eq!(ticks(&p), ["Line 00:01]]", "Me 00:01]]", "00:01]]"]);
+        // And a name given later reaches the tick too.
+        s.rename_saved_speaker(&p, "Speaker 1", "Tomas").unwrap();
+        s.rename_saved_speaker(&p, "Line", "Lina").unwrap();
+        assert_eq!(ticks(&p), ["Lina 00:01]]", "Me 00:01]]", "Tomas 00:01]]"]);
     }
 
     #[test]

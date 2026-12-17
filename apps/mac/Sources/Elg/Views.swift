@@ -8,6 +8,9 @@ struct LookupView: View {
     @EnvironmentObject var core: Core
     @Environment(\.dismiss) var dismiss
     let mode: LookupMode
+    /// The meeting's notes are on screen: only then is there somewhere to put a line.
+    let typing: Bool
+    let show: (String) -> Void
     let insert: (String) -> Void
     @State private var query = ""
     @State private var hits: [Hit] = []
@@ -24,7 +27,7 @@ struct LookupView: View {
                 Button("Esc") { dismiss() }.keyboardShortcut(.cancelAction)
             }.padding(14)
             Divider()
-            Text("\(hits.count) note\(hits.count == 1 ? "" : "s") · answered from the local index").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 6)
+            Text("\(hits.count) note\(hits.count == 1 ? "" : "s")").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 6)
             ScrollViewReader { proxy in
                 List(Array(hits.enumerated()), id: \.element.id) { i, h in
                     VStack(alignment: .leading, spacing: 4) {
@@ -51,8 +54,8 @@ struct LookupView: View {
             Divider()
             HStack(spacing: 18) {
                 Text("↑ ↓ move")
-                Text(mode == .lookup ? "Return insert the line into your notes" : "Return copy the note into your notes")
-                if mode == .lookup { Button("Open") { if hits.indices.contains(selected) { openNote(hits[selected].path) } }.keyboardShortcut("o").buttonStyle(.link) }
+                Text(mode == .load ? "Return copy the note into your notes" : typing ? "Return insert the line into your notes" : "Return open the note")
+                if mode == .lookup && typing { Button("Open") { if hits.indices.contains(selected) { openNote(hits[selected].path) } }.keyboardShortcut("o").buttonStyle(.link) }
             }.font(.caption).padding(.horizontal, 14).padding(.vertical, 8)
         }
         .frame(width: 680, height: 440)
@@ -71,7 +74,10 @@ struct LookupView: View {
     func pick() {
         guard hits.indices.contains(selected) else { return }
         let h = hits[selected]
-        if mode == .lookup { insert("\(h.words) ([[\(h.title)]])") } else { core.send("load_note", ["path": h.path]) }
+        if mode == .load { core.send("load_note", ["path": h.path]) }
+        else if typing { insert("\(h.words) ([[\(h.title)]])") }
+        // A meeting opens here; any other note where notes are edited.
+        else if h.folder == "Meetings" { show(h.path) } else { openNote(h.path) }
         dismiss()
     }
 }
@@ -102,7 +108,7 @@ struct SummaryView: View {
             }.frame(maxWidth: 720, alignment: .leading).padding(.horizontal, 24).padding(.top, 28).padding(.bottom, 100).frame(maxWidth: .infinity)
         }
         .floatBar {
-            Button("Back to notes", action: back).keyboardShortcut(.cancelAction)
+            Button(action: back) { WithKey("Back to notes", "esc") }.keyboardShortcut(.cancelAction)
             Button("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(markdown(), forType: .string) }.help("Copy the summary as Markdown")
             Button("Add what was said since \(s?.until ?? "")") { core.send("summarize") }.disabled(s?.more != true)
         }

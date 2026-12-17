@@ -38,12 +38,15 @@ fn line_shown(line: &str) -> gtk::Box {
 
 pub fn open(ui: &Rc<Ui>, mode: Mode) {
     if ui.store.borrow().is_none() { ui.toast("Choose your vault folder first"); return }
+    // Only while the meeting's notes are on screen is there somewhere to put a line.
+    let typing = ui.phase() != Phase::Idle && ui.stack.visible_child_name().as_deref() == Some("meeting");
     let entry = gtk::SearchEntry::builder().placeholder_text(if mode == Mode::Lookup { "Search your vault" } else { "Find a note to load" }).hexpand(true).build();
     entry.set_search_delay(0);
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Browse).build();
     let count = gtk::Label::builder().xalign(0.0).css_classes(["caption", "dim-label"]).margin_start(12).build();
     let hint = gtk::Label::builder().xalign(0.0).css_classes(["caption", "dim-label"]).margin_start(12).margin_bottom(8).margin_top(4)
-        .label(if mode == Mode::Lookup { "Enter inserts the line into your notes  \u{00b7}  Ctrl O opens it" }
+        .label(if mode == Mode::Lookup && typing { "Enter inserts the line into your notes  \u{00b7}  Ctrl O opens it" }
+               else if mode == Mode::Lookup { "Enter opens the note" }
                else { "Enter copies the note into your notes" }).build();
     let body = gtk::Box::new(gtk::Orientation::Vertical, 6);
     let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -78,8 +81,8 @@ pub fn open(ui: &Rc<Ui>, mode: Mode) {
                 list.append(&row);
             }
             if let Some(first) = list.row_at_index(0) { list.select_row(Some(&first)) }
-            count.set_text(&if q.trim().is_empty() && mode == Mode::Lookup { "Answered from the local index".to_string() }
-                else { format!("{} note{} · answered from the local index", found.len(), if found.len() == 1 { "" } else { "s" }) });
+            count.set_text(&if q.trim().is_empty() && mode == Mode::Lookup { String::new() }
+                else { format!("{} note{}", found.len(), if found.len() == 1 { "" } else { "s" }) });
             *hits.borrow_mut() = found;
         }
     };
@@ -92,10 +95,12 @@ pub fn open(ui: &Rc<Ui>, mode: Mode) {
         move || {
             let Some(hit) = list.selected_row().and_then(|r| hits.borrow().get(r.index() as usize).cloned()) else { return };
             match mode {
-                Mode::Lookup if ui.phase() != Phase::Idle && ui.stack.visible_child_name().as_deref() == Some("meeting") => {
+                Mode::Lookup if typing => {
                     ui.notes.buffer().insert_at_cursor(&format!("{} ([[{}]])", elg_core::shown::words(&hit.excerpt), hit.title));
                 }
-                Mode::Lookup => { ui.win.clipboard().set_text(elg_core::shown::words(&hit.excerpt)); ui.toast("Line copied") }
+                // A meeting opens here; any other note where notes are edited.
+                Mode::Lookup if hit.folder == elg_core::meeting::MEETINGS_DIR => ui.open_saved(hit.path.clone()),
+                Mode::Lookup => open_note(&ui, &hit.path),
                 Mode::Load => {
                     ui.flush_notes();
                     if ui.with(|s| s.load_note(&hit.path)).is_some() { ui.show_meeting() }

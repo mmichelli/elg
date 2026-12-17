@@ -43,11 +43,17 @@ pub fn box_mark(line: &str) -> Option<BoxMark> {
     Some(BoxMark { from: if numbered { t.at - 1 } else { t.marker }, to: line.len() - t.rest.len(), done: t.done })
 }
 
-/// A ` ✓ 12:40` or ` ✓ [[...]]` the checker added at the end of a line, if any: where it starts.
+/// A meeting time: `12:40`, or `102:40` in a long one.
+fn is_clock(s: &str) -> bool {
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    s.split_once(':').is_some_and(|(m, s)| digits(m) && digits(s) && s.len() == 2)
+}
+
+/// A ` ✓ 12:40`, ` ✓ Lina 12:40` or ` ✓ [[...]]` the checker added at the end of a line, if any: where it starts.
 fn tick_suffix(rest: &str) -> Option<usize> {
     let at = rest.rfind(" ✓ ")?;
     let tail = rest[at + " ✓ ".len()..].trim_end();
-    let clock = tail.split_once(':').is_some_and(|(m, s)| !m.is_empty() && m.bytes().all(|b| b.is_ascii_digit()) && s.len() == 2 && s.bytes().all(|b| b.is_ascii_digit()));
+    let clock = tail.rsplit(' ').next().is_some_and(is_clock);
     let link = tail.starts_with("[[") && tail.ends_with("]]");
     (clock || link).then_some(at)
 }
@@ -138,7 +144,47 @@ pub fn toggle_line(line: &str) -> String {
     }
 }
 
-/// For saving: a ticked item's ` ✓ 12:40` becomes ` ✓ {link}` when its words are in `links`.
+/// What Enter does at the end of a list line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NextLine {
+    /// A new line that starts with this.
+    Item(String),
+    /// Nothing was written after the marker: it goes away, and the list ends.
+    End,
+}
+
+/// What Enter does after `line`: `None` for a line that is in no list.
+pub fn next_line(line: &str) -> Option<NextLine> {
+    let body = line.trim_start();
+    let indent = &line[..line.len() - body.len()];
+    let (marker, rest) = body.split_once(' ')?;
+    let marker = match marker {
+        "-" | "*" | "+" => marker.to_string(),
+        // Up to three digits: a line that starts with a year is no list.
+        _ => format!("{}.", marker.strip_suffix('.').filter(|n| n.len() <= 3)?.parse::<u16>().ok()? + 1),
+    };
+    let (open_box, words) = match boxed(line) { Some(t) => ("[ ] ", t.rest), None => ("", rest) };
+    Some(if words.trim().is_empty() { NextLine::End } else { NextLine::Item(format!("{indent}{marker} {open_box}")) })
+}
+
+/// Put the speaker of each cited transcript line beside its tick.  `said` is who said each line, by its id.
+pub fn name_ticks(note: &str, said: &BTreeMap<String, String>) -> String {
+    let mut out = String::with_capacity(note.len());
+    for (content, end) in lines(note) {
+        let named = task(content).filter(|t| t.done).and_then(|t| {
+            let tick = &t.rest[tick_suffix(t.rest)?..];
+            let (target, shown) = tick.trim_end().strip_suffix("]]")?.split_once('|')?;
+            let who = said.get(target.rsplit_once("#^")?.1)?;
+            let at = shown.rsplit(' ').next().filter(|at| is_clock(at))?;
+            Some(format!("{}{target}|{who} {at}]]", &content[..content.len() - tick.len()]))
+        });
+        out.push_str(named.as_deref().unwrap_or(content));
+        out.push_str(end);
+    }
+    out
+}
+
+/// For saving: the ` ✓ Lina 12:40` of a ticked item becomes ` ✓ {link}` when its words are in `links`.
 pub fn link_ticks(notes: &str, links: &BTreeMap<String, String>) -> String {
     let mut out = String::with_capacity(notes.len());
     for (content, end) in lines(notes) {
@@ -169,9 +215,9 @@ mod tests {
 
     #[test]
     fn words_leave_out_the_tick_time_and_link() {
-        let notes = "- [x] pricing ✓ 12:40\n- [x] roadmap ✓ [[2026-12-16 Sync transcript#^t-1240|12:40]]\n- [x] a ✓ mark the user typed\n";
+        let notes = "- [x] pricing ✓ 12:40\n- [x] budget ✓ Anna Berg 102:40\n- [x] roadmap ✓ [[2026-12-16 Sync transcript#^t-1240|12:40]]\n- [x] a ✓ mark the user typed\n";
         let words: Vec<String> = items(notes).into_iter().map(|i| i.words).collect();
-        assert_eq!(words, ["pricing", "roadmap", "a ✓ mark the user typed"]);
+        assert_eq!(words, ["pricing", "budget", "roadmap", "a ✓ mark the user typed"]);
     }
 
     #[test]
@@ -218,6 +264,7 @@ mod tests {
         assert_eq!(toggle_line("  1. [X] budget"), "  1. [ ] budget");
         // Unticking an automatic tick takes its time away too.
         assert_eq!(toggle_line("- [x] pricing ✓ 12:40"), "- [ ] pricing");
+        assert_eq!(toggle_line("- [x] pricing ✓ Lina 12:40"), "- [ ] pricing");
         assert_eq!(toggle_line("- a bullet"), "- [ ] a bullet");
         assert_eq!(toggle_line("  plain words"), "  - [ ] plain words");
         assert_eq!(toggle_line(""), "- [ ] ");
@@ -240,6 +287,26 @@ mod tests {
         // The box is there as soon as it is typed.
         assert_eq!(box_mark("- [ ] "), mark(0, 6, false));
         for plain in ["", "- [ ]", "- pricing", "-[ ] pricing", "we said [ ] in text", "- [?] pricing"] { assert_eq!(box_mark(plain), None, "{plain}") }
+    }
+
+    #[test]
+    fn enter_goes_on_with_a_list_and_an_empty_item_ends_it() {
+        let item = |s: &str| Some(NextLine::Item(s.into()));
+        assert_eq!(next_line("- [ ] pricing"), item("- [ ] "));
+        // The next thing to settle is open, also after a done one.
+        assert_eq!(next_line("  * [x] pricing \u{2713} Lina 12:40"), item("  * [ ] "));
+        assert_eq!(next_line("9. [ ] budget"), item("10. [ ] "));
+        assert_eq!(next_line("- a bullet"), item("- "));
+        assert_eq!(next_line("2. second"), item("3. "));
+        for empty in ["- [ ] ", "- ", "  3. ", "- [x] "] { assert_eq!(next_line(empty), Some(NextLine::End), "{empty}") }
+        for plain in ["", "plain words", "-dash", "2026. was a year"] { assert_eq!(next_line(plain), None, "{plain}") }
+    }
+
+    #[test]
+    fn a_tick_follows_the_speaker_of_its_line() {
+        let said = BTreeMap::from([("t-0019".to_string(), "Lina".to_string())]);
+        let note = "- [x] a ✓ [[S transcript#^t-0019|00:19]]\n- [x] b ✓ [[S transcript#^t-0019|Speaker 1 00:19]]\n- [x] c ✓ [[S transcript#^t-0020|Tom 00:20]]\nsee [[S transcript#^t-0019|00:19]]\n";
+        assert_eq!(name_ticks(note, &said), "- [x] a ✓ [[S transcript#^t-0019|Lina 00:19]]\n- [x] b ✓ [[S transcript#^t-0019|Lina 00:19]]\n- [x] c ✓ [[S transcript#^t-0020|Tom 00:20]]\nsee [[S transcript#^t-0019|00:19]]\n");
     }
 
     #[test]

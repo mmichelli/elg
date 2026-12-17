@@ -29,10 +29,10 @@ public sealed partial class MainWindow : Window
     private string peopleKey = "\u0000";
     private readonly TextBox title = new() { BorderThickness = new Thickness(0), FontWeight = FontWeights.SemiBold, FontSize = 28, MinWidth = 240, PlaceholderText = "Meeting title",
         Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), Padding = new Thickness(0), Margin = new Thickness(0, 20, 0, 4) };
-    private readonly TextBlock status = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, FontSize = 12, Margin = new Thickness(0, 0, 150, 0) };
+    private readonly TextBlock status = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12, Padding = new Thickness(8), Margin = new Thickness(0, 0, 150, 0) };
     private readonly ContentPresenter body = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly ContentPresenter footer = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
-    private readonly MarkdownBox notes = new();
+    private readonly MarkdownBox notes = new() { PlaceholderText = "Type your notes, or what you want settled. Ctrl+Enter turns a line into a checkbox. Elg ticks it when the meeting settles it." };
     private readonly MarkdownBox savedText = new();
     private readonly TextBlock loadedFrom = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
     private readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -128,6 +128,7 @@ public sealed partial class MainWindow : Window
         var bar = new Grid { Height = 48 };
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         bar.ColumnDefinitions.Add(new ColumnDefinition());
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var toggle = new Button { Content = new FontIcon { Glyph = "\uE700", FontSize = 16 }, Width = 40, Height = 36, Padding = new Thickness(0), Margin = new Thickness(4, 0, 4, 0),
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0) }.OnClick(() => split.IsPaneOpen = !split.IsPaneOpen);
         ToolTipService.SetToolTip(toggle, "Show or hide meetings");
@@ -137,8 +138,9 @@ public sealed partial class MainWindow : Window
         if (File.Exists(icon)) caption.Children.Add(new Image { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(icon)), Width = 16, Height = 16 });
         caption.Children.Add(new TextBlock { Text = "Elg", FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
         drag.Children.Add(caption);
-        drag.Children.Add(status);
         Grid.SetColumn(drag, 1); bar.Children.Add(drag);
+        // Beside the part that drags the window: hovering does nothing there.
+        Grid.SetColumn(status, 2); bar.Children.Add(status);
         SetTitleBar(drag);
         title.HorizontalAlignment = HorizontalAlignment.Stretch;
         title.LostFocus += (_, _) => { if (IsOpen && title.Text != core.Text("title")) core.Send("set_title", new JsonObject { ["title"] = title.Text }); };
@@ -173,11 +175,12 @@ public sealed partial class MainWindow : Window
             cursorLine = null;
             core.Send("set_line", new JsonObject { ["line"] = null });
         };
-        // Ctrl+Enter ticks or unticks the cursor's line, as the user's own.
+        // Enter goes on with a list.  Ctrl+Enter ticks or unticks the cursor's line, as the user's own.
         notes.PreviewKeyDown += (_, e) =>
         {
-            var ctrl = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
-            if (e.Key != VirtualKey.Enter || !ctrl || !IsOpen) return;
+            static bool Held(VirtualKey key) => Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+            if (e.Key != VirtualKey.Enter || !IsOpen) return;
+            if (!Held(VirtualKey.Control)) { e.Handled = !Held(VirtualKey.Shift) && notes.GoOnWithTheList(); return; }
             e.Handled = true;
             var (line, _) = LineAndColumn(notes.Text, notes.SelectionStart);
             PushNotes();
@@ -458,10 +461,15 @@ public sealed partial class MainWindow : Window
         title.IsReadOnly = view != "meeting";
         var wanted = view == "saved" ? Path.GetFileNameWithoutExtension(savedPath) ?? "" : core.Text("title");
         if (title.FocusState == FocusState.Unfocused && title.Text != wanted) title.Text = wanted;
-        status.Foreground = (Brush)Application.Current.Resources[phase == "recording" ? "SystemFillColorCriticalBrush" : "TextFillColorSecondaryBrush"];
-        status.Text = view is not ("meeting" or "summary") ? "" : phase == "recording"
-            ? $"●  Recording {core.Text("elapsed")}" + (core.State["has_engine"]?.GetValue<bool>() == true ? "" : " · notes only (speech models not installed)")
-            : $"Stopped at {core.Text("elapsed")}";
+        // A red dot while recording; the time is there on hover.  Only trouble takes words.
+        status.Visibility = view is "meeting" or "summary" && phase == "recording" ? Visibility.Visible : Visibility.Collapsed;
+        var recording = $"Recording · {core.Text("elapsed")}";
+        status.Inlines.Clear();
+        if (core.State["has_engine"]?.GetValue<bool>() != true)
+            status.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "Notes only: speech models not installed   ", Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
+        status.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "●", Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"] });
+        ToolTipService.SetToolTip(status, recording);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(status, recording);
 
         // Most of what follows is rebuilt, and a rebuilt button loses a click that is under way: so only
         // when something other than the clock, the notes or the words being written has changed.
@@ -532,7 +540,7 @@ public sealed partial class MainWindow : Window
         {
             body.Content = view switch
             {
-                "novault" => HomePage("Choose your Obsidian vault folder to begin. Notes and transcripts stay on this PC."),
+                "novault" => HomePage("Choose the folder your notes go in: your Obsidian vault, or any other. Notes and transcripts stay on this PC."),
                 "home" => HomePage(core.State["speech_leaves"]?.GetValue<bool>() == true ? "Saved to your vault as Markdown. What is said is sent to the transcription service you chose in Settings; no audio is kept." : core.State["notes_leave"]?.GetValue<bool>() == true ? "Saved to your vault as Markdown. Audio stays on this PC; finished notes are written by the provider you chose in Settings." : "Notes and transcripts stay on this PC, saved to your vault as Markdown."),
                 "saved" => SavedPage(),
                 _ => MeetingPage(),
@@ -552,7 +560,7 @@ public sealed partial class MainWindow : Window
             var more = Plain($"Add what was said since {s?["until"]?.GetValue<string>()}", "", () => core.Send("summarize"));
             more.IsEnabled = s?["more"]?.GetValue<bool>() == true;
             footer.Content = FloatBar(
-                Plain("Back to notes", "Esc", () => { screen = "meeting"; Render(); }),
+                Plain("Back to notes", "", () => { screen = "meeting"; Render(); }, key: "Esc"),
                 Plain("Copy", "Copy the summary as Markdown", () =>
                 {
                     var data = new Windows.ApplicationModel.DataTransfer.DataPackage(); data.SetText(summaryMarkdown);
@@ -589,10 +597,10 @@ public sealed partial class MainWindow : Window
             var busy = core.Text("models") == "downloading";
             var get = Plain(busy ? "Downloading the models…" : "Get the models", "Download the models that write the transcript and the notes (about 2.5 GB, once). Without them a meeting is your typed notes only.", () => core.Send("get_models"));
             get.IsEnabled = !busy;
-            footer.Content = FloatBar(Plain("Settings", "Vault, languages, microphone, remembered voices (Ctrl ,)", () => Settings()), get, Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "Ctrl N", NewMeeting, accent: true));
+            footer.Content = FloatBar(Plain("Settings", "Vault, languages, microphone, remembered voices", () => Settings(), key: "Ctrl ,"), get, Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "", NewMeeting, accent: true, key: "Ctrl N"));
         }
-        else if (view == "home") footer.Content = FloatBar(Plain("Settings", "Vault, languages, microphone, remembered voices (Ctrl ,)", () => Settings()), Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "Ctrl N", NewMeeting, accent: true));
-        else footer.Content = FloatBar(Plain("Choose vault folder…", "", ChooseVault, accent: true));
+        else if (view == "home") footer.Content = FloatBar(Plain("Settings", "Vault, languages, microphone, remembered voices", () => Settings(), key: "Ctrl ,"), Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "", NewMeeting, accent: true, key: "Ctrl N"));
+        else footer.Content = FloatBar(Plain("Choose folder…", "", ChooseVault, accent: true));
     }
 
     private static TextBlock PageTitle(string text) => new() { Text = text, FontSize = 28, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
@@ -822,7 +830,8 @@ public sealed partial class MainWindow : Window
         await Launcher.LaunchFileAsync(await Windows.Storage.StorageFile.GetFileFromPathAsync(path));
     }
 
-    private static Button Plain(string text, string tip, Action run, bool accent = false)
+    /// `key` is the shortcut, shown beside the name.
+    private static Button Plain(string text, string tip, Action run, bool accent = false, string key = "")
     {
         object content = text;
         if (text == "×") content = new FontIcon { Glyph = "\uE711", FontSize = 12 };
@@ -833,27 +842,38 @@ public sealed partial class MainWindow : Window
             both.Children.Add(new TextBlock { Text = text });
             content = both;
         }
+        if (key.Length > 0)
+        {
+            if (content is not StackPanel named)
+            {
+                named = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                named.Children.Add(new TextBlock { Text = text });
+                content = named;
+            }
+            named.Children.Add(new TextBlock { Text = key, FontSize = 11, Opacity = 0.65, VerticalAlignment = VerticalAlignment.Center });
+        }
         var b = new Button { Content = content, Padding = new Thickness(11, 6, 11, 7) }.OnClick(run);
         if (accent) b.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         else { b.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent); b.BorderThickness = new Thickness(0); }
+        if (key.Length > 0) Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, text);
         if (tip.Length > 0) ToolTipService.SetToolTip(b, tip);
         return b;
     }
 
     private FrameworkElement RecordingBar()
     {
-        var stop = Plain("Stop", "Stop recording (Ctrl Shift S)", Stop);
+        var stop = Plain("Stop", "Stop recording", Stop, key: "Ctrl Shift S");
         stop.Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
         return FloatBar(
-            Plain("Look up", "Find something in your vault (Ctrl Shift Space)", () => _ = Lookup(load: false)),
-            Plain("Transcript", "Show or hide what is being said (Ctrl T)", ToggleTranscript),
-            Plain("Summary", "Summary so far (Ctrl M)", ShowSummary),
+            Plain("Look up", "Find something in your vault", () => _ = Lookup(load: false), key: "Ctrl Shift Space"),
+            Plain("Transcript", "Show or hide what is being said", ToggleTranscript, key: "Ctrl T"),
+            Plain("Summary", "Summary so far", ShowSummary, key: "Ctrl M"),
             stop);
     }
 
     private FrameworkElement StoppedBar() => FloatBar(
         new TextBlock { Text = countdown > 0 ? $"Stopped · saving in {countdown} s" : "Stopped · not saved yet", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, Margin = new Thickness(14, 0, 8, 0) },
-        Plain("Resume", "Keep recording (Ctrl Z)", Resume),
+        Plain("Resume", "Keep recording", Resume, key: "Ctrl Z"),
         Plain("Save now", "", Save, accent: true));
 
     private FrameworkElement SummaryPage()
@@ -1083,6 +1103,8 @@ public sealed partial class MainWindow : Window
     {
         if (core.Phase == "none" || Root.XamlRoot is null) return;
         if (load && !IsOpen) { await Tell("Start a meeting first."); return; }
+        // Only while the meeting's notes are on screen is there somewhere to put a line.
+        var typing = IsOpen && screen == "meeting";
         var box = new TextBox { PlaceholderText = load ? "Find a note to load" : "Search your vault" };
         var list = new ListView { Height = 300, SelectionMode = ListViewSelectionMode.Single };
         var count = new TextBlock { FontSize = 12, Opacity = 0.7 };
@@ -1108,17 +1130,17 @@ public sealed partial class MainWindow : Window
                 list.Items.Add(row);
             }
             if (hits.Count > 0) list.SelectedIndex = 0;
-            count.Text = $"{hits.Count} note{(hits.Count == 1 ? "" : "s")} · answered from the local index";
+            count.Text = $"{hits.Count} note{(hits.Count == 1 ? "" : "s")}";
         });
         box.TextChanged += (_, _) => Search();
         var panel = new StackPanel { Spacing = 8, Width = 560 };
         panel.Children.Add(box); panel.Children.Add(count); panel.Children.Add(list);
         panel.Children.Add(new TextBlock { FontSize = 12, Text = load ? "↑ ↓ move    Enter copy the note into your notes    Esc close"
-            : "↑ ↓ move    Enter insert the line at your cursor    Esc close" });
+            : typing ? "↑ ↓ move    Enter insert the line at your cursor    Esc close" : "↑ ↓ move    Enter open the note    Esc close" });
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot, Title = load ? "Load a note from your vault" : "Look up in vault", Content = panel,
-            PrimaryButtonText = load ? "Load" : "Insert", SecondaryButtonText = load ? "" : "Open", CloseButtonText = "Close", DefaultButton = ContentDialogButton.Primary,
+            PrimaryButtonText = load ? "Load" : typing ? "Insert" : "Open", SecondaryButtonText = typing && !load ? "Open" : "", CloseButtonText = "Close", DefaultButton = ContentDialogButton.Primary,
         };
         box.KeyDown += (_, e) =>
         {
@@ -1134,8 +1156,19 @@ public sealed partial class MainWindow : Window
         if (result == ContentDialogResult.Secondary) { _ = OpenNote(hit["path"]!.GetValue<string>()); return; }
         if (result != ContentDialogResult.Primary) return;
         if (load) { PushNotes(); core.Send("load_note", new JsonObject { ["path"] = hit["path"]!.GetValue<string>() }); return; }
+        if (!typing)
+        {
+            // A meeting opens here; any other note where notes are edited.
+            var path = hit["path"]!.GetValue<string>();
+            if (hit["folder"]!.GetValue<string>() == "Meetings") OpenSaved(path); else _ = OpenNote(path);
+            return;
+        }
         var line = $"{hit["words"]!.GetValue<string>()} ([[{hit["title"]!.GetValue<string>()}]])";
-        if (IsOpen && screen == "meeting") { var at = notes.SelectionStart; notes.Text = notes.Text.Insert(at, line); notes.SelectionStart = at + line.Length; notes.Focus(FocusState.Programmatic); PushNotes(); }
+        var at = notes.SelectionStart;
+        notes.Text = notes.Text.Insert(at, line);
+        notes.SelectionStart = at + line.Length;
+        notes.Focus(FocusState.Programmatic);
+        PushNotes();
     }
 
     private async Task RenameSpeaker(string path)

@@ -71,7 +71,7 @@ struct ContentView: View {
                 }
         }
         .sheet(item: $lookup) { mode in
-            LookupView(mode: mode) { text in notes += (notes.isEmpty || notes.hasSuffix("\n") ? "" : "\n") + text }
+            LookupView(mode: mode, typing: open && screen == .meeting, show: { screen = .saved($0) }) { text in notes += (notes.isEmpty || notes.hasSuffix("\n") ? "" : "\n") + text }
         }
         .sheet(isPresented: $settings) { SettingsView() }
         // Never a dialog over an open meeting: it would take the keyboard from the notes.
@@ -153,11 +153,13 @@ struct ContentView: View {
 
     var status: some View {
         Group {
+            // A red dot while recording; the time is there on hover.  Only trouble takes words.
             if phase == "recording" {
-                Label("Recording \(core.state.elapsed ?? "")" + (core.state.has_engine == true ? "" : " · notes only (speech models not installed)"), systemImage: "circle.fill")
-                    .labelStyle(.titleAndIcon).foregroundStyle(.red).font(.callout)
-            } else if phase == "stopped" {
-                Text("Stopped at \(core.state.elapsed ?? "")").font(.callout).foregroundStyle(.secondary)
+                let recording = "Recording · \(core.state.elapsed ?? "")"
+                HStack(spacing: 6) {
+                    if core.state.has_engine != true { Text("Notes only: speech models not installed").font(.caption).foregroundStyle(.secondary) }
+                    Image(systemName: "circle.fill").font(.system(size: 8)).foregroundStyle(.red).accessibilityLabel(recording)
+                }.padding(6).contentShape(Rectangle()).help(recording)
             }
         }
     }
@@ -186,6 +188,12 @@ struct ContentView: View {
             MarkdownEditor(text: $notes, onLine: { line in
                 if line != cursorLine { cursorLine = line; core.send("set_line", ["line": line.map { $0 as Any } ?? NSNull()]) }
             })
+                .overlay(alignment: .topLeading) {
+                    if notes.isEmpty {
+                        Text("Type your notes, or what you want settled.\n⌘Return turns a line into a checkbox. Elg ticks it when the meeting settles it.")
+                            .font(.system(size: 15)).foregroundStyle(.secondary).padding(.horizontal, 5).padding(.top, 6).allowsHitTesting(false)
+                    }
+                }
                 .onChange(of: notes) { _, new in if new != sentNotes { push() } }
             // ⌘Return ticks or unticks the line the cursor is on, as the user's own.
             Button("") { if let line = cursorLine { push(); core.send("toggle_line", ["index": line]) } }
@@ -212,14 +220,14 @@ struct ContentView: View {
         .floatBar {
             if phase == "stopped" {
                 Text(countdown > 0 ? "Stopped · saving in \(countdown) s" : "Stopped · not saved yet").padding(.horizontal, 10)
-                Button("Resume") { countdown = 0; core.send("resume") }.keyboardShortcut("z").help("Keep recording (⌘Z)")
+                Button { countdown = 0; core.send("resume") } label: { WithKey("Resume", "⌘Z") }.keyboardShortcut("z").help("Keep recording")
                 Button("Save now", action: save).buttonStyle(.borderedProminent)
             } else {
-                Button("Look up") { lookup = .lookup }.keyboardShortcut(.space, modifiers: [.command, .shift]).help("Find something in your vault (⌘⇧Space)")
-                Button("Transcript") { showTranscript.toggle() }.keyboardShortcut("t").help("Show or hide what is being said (⌘T)")
-                Button("Summary") { core.send("summarize"); screen = .summary }.keyboardShortcut("m").help("Summary so far (⌘M)")
-                Button("Stop") { push(); core.send("stop") }
-                    .keyboardShortcut("s", modifiers: [.command, .shift]).foregroundStyle(.red).help("Stop recording (⌘⇧S)")
+                Button { lookup = .lookup } label: { WithKey("Look up", "⇧⌘Space") }.keyboardShortcut(.space, modifiers: [.command, .shift]).help("Find something in your vault")
+                Button { showTranscript.toggle() } label: { WithKey("Transcript", "⌘T") }.keyboardShortcut("t").help("Show or hide what is being said")
+                Button { core.send("summarize"); screen = .summary } label: { WithKey("Summary", "⌘M") }.keyboardShortcut("m").help("Summary so far")
+                Button { push(); core.send("stop") } label: { WithKey("Stop", "⇧⌘S") }
+                    .keyboardShortcut("s", modifiers: [.command, .shift]).foregroundStyle(.red).help("Stop recording")
             }
         }
     }
@@ -327,6 +335,15 @@ extension View {
     }
 }
 
+/// A button's name with its shortcut beside it.
+struct WithKey: View {
+    let name: String, key: String
+    init(_ name: String, _ key: String) { self.name = name; self.key = key }
+    var body: some View {
+        HStack(spacing: 6) { Text(name); Text(key).font(.caption).opacity(0.6).accessibilityHidden(true) }
+    }
+}
+
 /// The live transcript: who, when, what.  The newest line stays in view.
 struct TranscriptPanel: View {
     @EnvironmentObject var core: Core
@@ -368,7 +385,7 @@ struct Home: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Meetings").font(.system(size: 28, weight: .bold))
             Text(hasVault ? (core.state.speech_leaves == true ? "Saved to your vault as Markdown. What is said is sent to the transcription service you chose in Settings; no audio is kept." : core.state.notes_leave == true ? "Saved to your vault as Markdown. Audio stays on this Mac; finished notes are written by the provider you chose in Settings." : "Notes and transcripts stay on this Mac, saved to your vault as Markdown.")
-                          : "Choose your Obsidian vault folder to begin. Notes and transcripts stay on this Mac.").foregroundStyle(.secondary)
+                          : "Choose the folder your notes go in: your Obsidian vault, or any other. Notes and transcripts stay on this Mac.").foregroundStyle(.secondary)
             OfferBanner(start: newMeeting)
             // Everyone met so far: click a person to see only their meetings.
             ScrollView(.horizontal, showsIndicators: false) {
@@ -412,16 +429,17 @@ struct Home: View {
         .frame(maxWidth: .infinity)
         .floatBar {
             if !hasVault { Button("Vault folder…") { core.chooseVault() }.help("Choose your Obsidian vault") }
-            Button("Settings", action: settings).keyboardShortcut(",").help("Vault, languages, microphone, remembered voices (⌘,)")
+            Button(action: settings) { WithKey("Settings", "⌘,") }.keyboardShortcut(",").help("Vault, languages, microphone, remembered voices")
             if hasVault && (core.state.missing_models == true || core.state.models == "downloading") {
                 let busy = core.state.models == "downloading"
                 Button(busy ? "Downloading the models…" : "Get the models") { core.send("get_models") }.disabled(busy)
                     .help("Download the models that write the transcript and the notes (about 2.5 GB, once). Without them a meeting is your typed notes only.")
             }
             if hasVault {
-                Button(picked.isEmpty ? "New meeting" : "New meeting · follows \(picked.count)") {
+                Button {
                     if picked.isEmpty { newMeeting() } else { follow(picked); picked = [] }
-                }.buttonStyle(.borderedProminent).keyboardShortcut("n").help("⌘N")
+                } label: { WithKey(picked.isEmpty ? "New meeting" : "New meeting · follows \(picked.count)", "⌘N") }
+                    .buttonStyle(.borderedProminent).keyboardShortcut("n")
             }
         }
     }
