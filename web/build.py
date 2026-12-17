@@ -9,7 +9,7 @@ two never drift apart.  Edit here, not in site/*.html.
 import os
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site")
-V = "9"  # bump when style.css or demo.js changes, so browsers fetch them again
+V = "11"  # bump when style.css or demo.js changes, so browsers fetch them again
 REL = "https://github.com/mmichelli/elg/releases/latest/download/"
 
 SLUG = {

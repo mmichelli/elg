@@ -20,9 +20,13 @@
   /* Backgrounds: one landscape per mood, the scenery kept to the edges so
      text sits on plain sky.  Snow for light, night for navy, birch for
      antler, fjord for the closing call to action. */
-  --bg-snow: url(img/bg-snow.webp); --bg-night: url(img/bg-night.webp);
-  --bg-birch: url(img/bg-birch.webp); --bg-fjord: url(img/bg-fjord.webp);
-  --veil: transparent;
+  --bg-snow: url(img/bg-snow.webp); --sky-snow: #F5F5F0;
+  --bg-night: url(img/bg-night.webp); --sky-night: #1A3256;
+  --bg-birch: url(img/bg-birch.webp); --sky-birch: #EBD4AC;
+  --bg-fjord: url(img/bg-fjord.webp); --sky-fjord: #163460;
+  /* The scenery is the bottom fifth of each image; never narrower than this,
+     so it still reads on a phone. */
+  --scenery: max(100%, 56rem) auto;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -33,7 +37,8 @@
     --tick: #8FB1EA; --tick-wash: #22314D;
     --antler: #2A2219; --antler-ink: #F1E3CB; --brown: #D9A27A;
     --line: #2B3446;
-    --bg-snow: var(--bg-night); --veil: rgba(18, 14, 10, .8);
+    --bg-snow: var(--bg-night); --sky-snow: var(--sky-night);
+    --bg-birch: url(img/bg-birch-dusk.webp); --sky-birch: #271D15; --birch-room: clamp(12rem, 24vw, 20rem);
   }
 }
 
@@ -68,7 +73,7 @@ code { font-size: .9em; background: var(--frost); padding: .05em .3em; border-ra
 .button:hover { background: var(--navy); color: var(--on-navy); }
 
 /* The opening: headline and moose side by side, then the product playing. */
-.hero { padding-block: clamp(1.5rem, 4vw, 3.5rem) clamp(3rem, 6vw, 5rem); background: var(--snow) var(--bg-snow) center bottom / 100% auto no-repeat; margin-top: -1px; }
+.hero { padding-block: clamp(1.5rem, 4vw, 3.5rem) clamp(5rem, 11vw, 9rem); background: var(--sky-snow) var(--bg-snow) center bottom / var(--scenery) no-repeat; margin-top: -1px; }
 .hero-text { display: grid; grid-template-columns: 1.15fr .85fr; gap: 2rem 3rem; align-items: center; }
 h1 { font-size: clamp(2.6rem, 5.4vw, 4.6rem); line-height: 1; letter-spacing: -.04em; text-wrap: balance; }
 .lede { font-size: 1.2rem; line-height: 1.55; color: var(--muted); max-width: 32rem; margin-top: 1.5rem; }
@@ -131,10 +136,10 @@ h1 { font-size: clamp(2.6rem, 5.4vw, 4.6rem); line-height: 1; letter-spacing: -.
 .entry.first .entry-text .pose { grid-row: span 2; margin: 0; }
 .entry.first .entry-text h2 { grid-row: span 2; margin: 0; }
 .bleed, .hero, .entry.navy, .entry.antler, .get-it { width: auto; margin-inline: calc(50% - 50vw); padding-inline: calc(50vw - 50%); }
-.entry.navy { background: var(--navy-deep) var(--bg-night) center bottom / 100% auto no-repeat; color: var(--on-navy); padding-block: clamp(4.5rem, 8vw, 7rem); }
+.entry.navy { background: var(--sky-night) var(--bg-night) center bottom / var(--scenery) no-repeat; color: var(--on-navy); padding-block: clamp(4.5rem, 8vw, 7rem) clamp(7rem, 13vw, 11rem); }
 .entry.navy .entry-text p { color: var(--navy-muted); }
 .entry.navy .more-link a, .entry.navy .item .box { color: var(--on-navy); }
-.entry.antler { background: linear-gradient(var(--veil), var(--veil)), var(--bg-birch) center / cover no-repeat, var(--antler); color: var(--antler-ink); padding-block: clamp(4.5rem, 8vw, 7rem); }
+.entry.antler { background: var(--sky-birch) var(--bg-birch) center bottom / var(--scenery) no-repeat; color: var(--antler-ink); padding-block: clamp(4.5rem, 8vw, 7rem) var(--birch-room, clamp(8rem, 15vw, 12rem)); }
 .entry.antler .entry-text p { color: inherit; }
 .entry h2, .more h2, .steps h2, .download h2 { font-size: clamp(1.8rem, 3vw, 2.5rem); line-height: 1.08; letter-spacing: -.035em; text-wrap: balance; }
 .entry h2 { margin-bottom: 1.2rem; }
@@ -329,7 +334,7 @@ td:last-child { white-space: nowrap; color: var(--muted); }
 .watch > .more-link { text-align: center; }
 
 /* Closing: the fjord at dusk, with the three promises underneath the button. */
-.get-it { background: var(--navy-deep) var(--bg-fjord) center bottom / cover no-repeat; color: var(--on-navy);
+.get-it { background: var(--sky-fjord) var(--bg-fjord) center bottom / var(--scenery) no-repeat; color: var(--on-navy);
   padding-block: clamp(5rem, 10vw, 9rem) clamp(9rem, 16vw, 14rem); text-align: center; }
 .get-it-inner { max-width: 44rem; margin-inline: auto; }
 .get-it h2 { font-size: clamp(2.2rem, 4.5vw, 3.4rem); letter-spacing: -.035em; margin-bottom: 1.6rem; }
@@ -339,6 +344,3 @@ td:last-child { white-space: nowrap; color: var(--muted); }
 .promise { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem 2rem; color: var(--navy-muted); font-size: .98rem; }
 .promise strong { color: var(--on-navy); font-weight: 600; }
 footer { padding-top: 3rem; }
-/* The birch trunks stand at the sides: keep the text between them. */
-.entry.antler { padding-inline: max(calc(50vw - 50%), 13vw); }
-@media (max-width: 60rem) { .entry.antler { background-image: linear-gradient(color-mix(in srgb, var(--antler) 82%, transparent), color-mix(in srgb, var(--antler) 82%, transparent)), var(--bg-birch); } }
