@@ -170,7 +170,8 @@ ASSUME /\ Me \notin Remote /\ Remote # {} /\ Auto \notin Remote /\ Keyed \notin 
        /\ MaxChunks \in Nat /\ MaxNotes \in Nat /\ MaxMeetings \in Nat
        /\ Features \subseteq {"lookup", "summary", "facts", "crash", "library", "load",
                          "people", "followup", "transcript",
-                         "write", "calendar", "editor", "provider", "speech", "checklist", "edit", "hush"}
+                         "write", "calendar", "editor", "provider", "speech", "checklist", "edit", "hush",
+                         "room"}
 
 VARIABLES
     \* ---- durable: survives a crash ----
@@ -603,15 +604,17 @@ Capture(c) ==
     /\ UNCHANGED <<phase, notes, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Transcribe the next chunk, strictly in order - trailing the recording
-\* while it runs, finishing the tail after it stops.  Mic is always "me";
-\* system audio gets whichever remote label the diarizer picks.  The
+\* while it runs, finishing the tail after it stops.  Mic is "me", unless
+\* the meeting is in the room ("room"): then the microphone hears several
+\* people and the diarizer labels them too, me among them.  System audio
+\* gets whichever remote label the diarizer picks.  The
 \* decision model tags the segment in the same step.
 Transcribe ==
     /\ phase \in {"recording", "stopped"}
     /\ heard < Len(audio)
     /\ heard' = heard + 1
     /\ LET c == audio[heard + 1] IN
-       \E s \in (IF c.chan = "mic" THEN {Me} ELSE Remote), k \in Kinds, st \in Judged(c.topic) :
+       \E s \in (IF c.chan = "mic" THEN (IF On("room") THEN {Me} \cup Remote ELSE {Me}) ELSE Remote), k \in Kinds, st \in Judged(c.topic) :
           /\ transcript' = Append(transcript,
               [chan |-> c.chan, topic |-> c.topic, kind |-> k,
                speaker |-> s, fixed |-> Auto, keep |-> TRUE, settles |-> st, from |-> heard + 1])
@@ -804,11 +807,14 @@ Faithful ==
           /\ i > 1 => transcript[i - 1].from < transcript[i].from
 
 \* (1) Unless the user said otherwise, my microphone is me and system audio
-\* is somebody else.
+\* is somebody else.  In the room, the microphone is everyone there, me
+\* included; system audio is still never me.
 ChannelAttribution ==
     \A i \in 1..Len(transcript) :
         transcript[i].fixed = Auto =>
-            (transcript[i].chan = "mic") = (transcript[i].speaker = Me)
+            IF On("room")
+            THEN transcript[i].chan = "system" => transcript[i].speaker # Me
+            ELSE (transcript[i].chan = "mic") = (transcript[i].speaker = Me)
 
 \* (1) A speaker the user chose is the speaker shown.  The diarizer never
 \* wins against the user.
