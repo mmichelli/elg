@@ -157,6 +157,9 @@ struct SavedView: View {
     /// Who spoke, from the transcript, and where the transcript is (empty when there is none).
     @State private var speakers: [String] = []
     @State private var transcript = ""
+    /// The questions that were asked, and whether the list of them is open.
+    @State private var asked: [AskedQuestion] = []
+    @State private var questions = ProcessInfo.processInfo.environment["ELG_SHOW"] == "questions"
     /// True while the transcript is shown in place of the notes.
     @State private var said = false
     /// The file on screen: the note, or its transcript.
@@ -185,6 +188,13 @@ struct SavedView: View {
                     }.buttonStyle(.plain).help("Other meetings with \(name)")
                 }
             }
+            if !said && !asked.isEmpty {
+                HStack {
+                    Text(asked.count == 1 ? "One question was asked in this meeting." : "\(asked.count) questions were asked in this meeting.")
+                    Spacer()
+                    Button("Questions and answers") { loadQuestions { questions = true } }.help("See what was asked, and keep the answers")
+                }.padding(12).background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+            }
             // While the notes are being written the file is the model's to finish.
             MarkdownEditor(text: $text, editable: writingWords == nil)
                 .onChange(of: text) { _, new in if loaded && writingWords == nil { core.send("write_saved", ["path": shown, "text": new]) } }
@@ -208,6 +218,7 @@ struct SavedView: View {
         .onAppear(perform: load)
         // When the notes are written, show the file as it now is.
         .onChange(of: writingWords == nil) { _, done in if done { load() } }
+        .sheet(isPresented: $questions) { QuestionsView(path: path, asked: asked).environmentObject(core) }
         .sheet(isPresented: $renaming) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Rename a speaker").font(.headline)
@@ -234,6 +245,10 @@ struct SavedView: View {
             transcript = reply.result?.transcript ?? ""
             DispatchQueue.main.async { loaded = true }
         }
+        loadQuestions()
+    }
+    func loadQuestions(then: @escaping () -> Void = {}) {
+        core.send("questions", ["path": path]) { reply in asked = reply.result?.questions ?? []; then() }
     }
     func download() {
         let panel = NSSavePanel()

@@ -108,11 +108,12 @@ struct ContentView: View {
             GlobalHotKey.register()
         }
         .onReceive(clock) { _ in
-            // For screenshots in CI: ELG_SHOW=home|ready|meeting|transcript|summary|saved walks to one screen.
+            // For screenshots in CI: ELG_SHOW=home|ready|meeting|transcript|summary|saved|questions walks to one screen.
             if phase != "none", let want = ProcessInfo.processInfo.environment["ELG_SHOW"] {
                 demo += 1
                 if demo == 1 {
                     if want == "saved", let m = core.state.library?.first { screen = .saved(m.path) }
+                    if want == "questions", let m = core.state.library?.last { screen = .saved(m.path) }
                     if want == "settings" { settings = true }
                     if want == "ready" { start() }
                     if ["meeting", "transcript", "summary"].contains(want) { newMeeting(now: true) }
@@ -413,6 +414,16 @@ struct Home: View {
                         }.buttonStyle(.plain).help("\(p.meetings) meeting\(p.meetings == 1 ? "" : "s")")
                     }
                 }
+            }
+            // Questions nobody could answer, until somebody has.
+            if let open = core.state.open_questions, !open.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Questions without an answer").font(.headline).foregroundStyle(.secondary)
+                    ForEach(open.prefix(3)) { q in
+                        Button(q.question) { openNote(q.path) }.buttonStyle(.plain).lineLimit(1).padding(.leading, 12).padding(.vertical, 3).help("Open it and write the answer")
+                    }
+                    if open.count > 3 { Text("and \(open.count - 3) more").font(.caption).foregroundStyle(.secondary).padding(.leading, 12) }
+                }.padding(.top, 8)
             }
             ScrollView {
                 VStack(spacing: 0) {

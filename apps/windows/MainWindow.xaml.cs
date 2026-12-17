@@ -42,6 +42,8 @@ public sealed partial class MainWindow : Window
     // The saved file on screen is a note or its transcript: the note it belongs to, where the transcript is, and who spoke.
     private string savedNote = "", savedTranscript = "";
     private List<string> savedSpeakers = new();
+    // The questions asked in the saved meeting on screen.
+    private JsonArray savedAsked = new();
     private string? writingPath;   // the meeting whose notes are being written, as last seen
     // The offer on the home screen: a call that has started, or the calendar's meeting.
     private InfoBar offer = new();
@@ -216,11 +218,13 @@ public sealed partial class MainWindow : Window
 
         clock.Tick += (_, _) =>
         {
-            // For screenshots in CI: ELG_SHOW=home|ready|meeting|transcript|summary|saved walks to one screen.
+            // For screenshots in CI: ELG_SHOW=home|ready|meeting|transcript|summary|saved|questions walks to one screen.
             if (core.Phase != "none" && Environment.GetEnvironmentVariable("ELG_SHOW") is { } want)
             {
                 demo++;
                 if (demo == 1 && want == "saved" && core.State["library"]?.AsArray().FirstOrDefault() is { } m) OpenSaved(m["path"]!.GetValue<string>());
+                if (demo == 1 && want == "questions" && core.State["library"]?.AsArray().LastOrDefault() is { } last) OpenSaved(last["path"]!.GetValue<string>());
+                if (demo == 3 && want == "questions" && savedPath is not null) _ = Questions(savedPath);
                 if (demo == 1 && want == "ready") NewMeeting();
                 if (demo == 1 && want is "meeting" or "transcript" or "summary") NewMeeting(now: true);
                 if (demo == 2 && want is "meeting" or "transcript" or "summary") core.Send("add_people", new JsonObject { ["name"] = "Anna, Tomas" });
@@ -435,7 +439,11 @@ public sealed partial class MainWindow : Window
             savedNote = note.Length > 0 ? note : path;
             savedTranscript = reply["result"]?["transcript"]?.GetValue<string>() ?? "";
             savedSpeakers = (reply["result"]?["speakers"]?.AsArray() ?? new JsonArray()).Select(x => x!.GetValue<string>()).ToList();
-            savedPath = path; screen = "saved"; shownScreen = ""; Render();
+            core.Send("questions", new JsonObject { ["path"] = savedNote }, r =>
+            {
+                savedAsked = r["result"]?["questions"]?.AsArray() ?? new JsonArray();
+                savedPath = path; screen = "saved"; shownScreen = ""; Render();
+            });
         });
     }
 
@@ -646,6 +654,18 @@ public sealed partial class MainWindow : Window
         offer.CloseButtonClick += (_, _) => { notNow = caller; Render(); };
         FillOffer();
         p.Children.Add(offer);
+        // Questions nobody could answer, until somebody has.
+        var open = core.State["open_questions"]?.AsArray() ?? new JsonArray();
+        if (open.Count > 0) p.Children.Add(Heading("Questions without an answer"));
+        foreach (var q in open.Take(3))
+        {
+            var file = q!["path"]!.GetValue<string>();
+            var b = new Button { Content = new TextBlock { Text = q["question"]!.GetValue<string>(), TextTrimming = TextTrimming.CharacterEllipsis },
+                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0) }.OnClick(() => _ = OpenNote(file));
+            ToolTipService.SetToolTip(b, "Open it and write the answer");
+            p.Children.Add(b);
+        }
+        if (open.Count > 3) p.Children.Add(Quiet($"and {open.Count - 3} more"));
         p.Children.Add(new ScrollViewer { Content = everyone, Margin = new Thickness(0, 6, 0, 10), HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Auto });
         foreach (var m in core.State["library"]?.AsArray() ?? new JsonArray())
         {
@@ -958,6 +978,13 @@ public sealed partial class MainWindow : Window
             pills.Children.Add(b);
         }
         where.Children.Add(pills);
+        if (path == savedNote && savedAsked.Count > 0)
+        {
+            var look = new Button { Content = "Questions and answers" }.OnClick(() => _ = Questions(path));
+            ToolTipService.SetToolTip(look, "See what was asked, and keep the answers");
+            where.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, IsIconVisible = false, Severity = InfoBarSeverity.Informational, ActionButton = look,
+                Message = savedAsked.Count == 1 ? "One question was asked in this meeting." : $"{savedAsked.Count} questions were asked in this meeting." });
+        }
         Grid.SetRow(where, 1); g.Children.Add(where);
         Detach(savedText); Grid.SetRow(savedText, 2); g.Children.Add(savedText); held[savedText] = g;
         return Column(g, 760);
@@ -1194,6 +1221,70 @@ public sealed partial class MainWindow : Window
         notes.SelectionStart = at + line.Length;
         notes.Focus(FocusState.Programmatic);
         PushNotes();
+    }
+
+    /// The questions from a meeting, when it is over.  Nothing is added to
+    /// the folder of questions and answers without a click.
+    private async Task Questions(string path)
+    {
+        var list = new StackPanel { Spacing = 24, Width = 520, Padding = new Thickness(0, 0, 16, 0) };
+        list.Children.Add(Quiet("Add the ones worth keeping to your questions and answers. You can change the answer first."));
+        foreach (var q in savedAsked) list.Children.Add(AskedRow(path, q!));
+
+        var own = new StackPanel { Spacing = 8 };
+        own.Children.Add(new TextBlock { Text = "Add a question of your own", FontWeight = FontWeights.SemiBold });
+        var question = new TextBox { PlaceholderText = "Question" };
+        var answer = AnswerBox("");
+        var add = new Button { Content = "Add", IsEnabled = false };
+        question.TextChanged += (_, _) => add.IsEnabled = !string.IsNullOrWhiteSpace(question.Text);
+        add.Click += (_, _) => core.Send("add_question", new JsonObject { ["path"] = path, ["name"] = question.Text, ["text"] = answer.Text }, r =>
+        {
+            if (r["ok"]?.GetValue<bool>() == true) { question.Text = ""; answer.Text = ""; }
+        });
+        own.Children.Add(question); own.Children.Add(answer); own.Children.Add(add);
+        list.Children.Add(own);
+
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Questions from this meeting", CloseButtonText = "Done",
+            Content = new ScrollViewer { Content = list, MaxHeight = 480 } };
+        try { await dialog.ShowAsync(); } catch (Exception) { return; }
+        // What was added shows as such the next time.
+        core.Send("questions", new JsonObject { ["path"] = path }, r => savedAsked = r["result"]?["questions"]?.AsArray() ?? savedAsked);
+    }
+
+    private static TextBox AnswerBox(string text) => new() { Text = text, PlaceholderText = "Answer", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 60, MaxHeight = 180 };
+
+    private FrameworkElement AskedRow(string path, JsonNode asked)
+    {
+        string Str(string key) => asked[key]?.GetValue<string>() ?? "";
+        string have = Str("have"), said = Str("said"), by = $"{Str("by")}, {Str("at")}.";
+        var row = new StackPanel { Spacing = 8 };
+        row.Children.Add(new TextBlock { Text = Str("question"), FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+        string about;
+        if (have == "answer") about = $"{by} Already in your questions and answers.";
+        else if (said.Length > 0) about = $"{by} {Str("said_by")} said:";
+        else if (have == "open") about = $"{by} Nobody answered. It is in your folder without an answer.";
+        else about = $"{by} Nobody answered.";
+        row.Children.Add(new TextBlock { Text = about, FontSize = 12, Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
+        if (have == "answer") { row.Children.Add(new Button { Content = "Open" }.OnClick(() => _ = OpenNote(Str("entry")))); return row; }
+
+        var answer = AnswerBox(said);
+        var add = new Button();
+        // Without an answer it can still be added, once, to be answered later.
+        void Name()
+        {
+            var empty = string.IsNullOrWhiteSpace(answer.Text);
+            add.Content = empty && have == "nothing" ? "Add without an answer" : "Add";
+            add.IsEnabled = !(empty && have == "open");
+        }
+        Name();
+        answer.TextChanged += (_, _) => Name();
+        add.Click += (_, _) => core.Send("add_question", new JsonObject { ["path"] = path, ["name"] = Str("question"), ["text"] = answer.Text }, r =>
+        {
+            if (r["ok"]?.GetValue<bool>() != true) return;
+            answer.IsReadOnly = true; add.Content = "Added"; add.IsEnabled = false;
+        });
+        row.Children.Add(answer); row.Children.Add(add);
+        return row;
     }
 
     private async Task RenameSpeaker(string path)

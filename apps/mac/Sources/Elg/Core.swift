@@ -50,6 +50,8 @@ struct AppState: Decodable {
     var summary: SummaryState?
     var library: [SavedMeeting]?
     var vault: String?
+    /// The questions in the vault that nobody has answered yet.
+    var open_questions: [OpenQuestion]?
 }
 /// A piece of a note's line as it is shown: without the Markdown marks.
 struct Run: Decodable { let text: String; let bold: Bool }
@@ -58,7 +60,7 @@ struct Hit: Decodable, Identifiable {
     /// One file may answer several questions, each with a link of its own.
     var id: String { path + link }
 }
-struct ReplyResult: Decodable { var hits: [Hit]?; var text: String?; var saved: String?; var renamed: Int?; var writer: WrittenBy?; var has_key: Bool?; var has_speech_key: Bool?; var speakers: [String]?; var transcript: String?; var transcriber: Transcriber?; var inputs: [String]? }
+struct ReplyResult: Decodable { var hits: [Hit]?; var questions: [AskedQuestion]?; var text: String?; var saved: String?; var renamed: Int?; var writer: WrittenBy?; var has_key: Bool?; var has_speech_key: Bool?; var speakers: [String]?; var transcript: String?; var transcriber: Transcriber?; var inputs: [String]? }
 struct Reply: Decodable {
     var id: Int?; var ok: Bool?; var error: String?; var event: String?; var state: AppState?; var result: ReplyResult?
 }

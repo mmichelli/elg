@@ -1,0 +1,97 @@
+import SwiftUI
+
+/// A question asked in a meeting, and what was said next.  `have` is what
+/// the folder of questions and answers holds: "nothing", "open" (no answer
+/// yet) or "answer".
+struct AskedQuestion: Decodable, Identifiable {
+    let question: String; let by: String; let at: String; let said: String; let said_by: String; let have: String; let entry: String?
+    var id: String { question }
+}
+struct OpenQuestion: Decodable, Identifiable { let question: String; let path: String; var id: String { path + question } }
+
+/// The questions from a meeting, when it is over.  Nothing is added to the
+/// folder of questions and answers without a click.
+struct QuestionsView: View {
+    @EnvironmentObject var core: Core
+    @Environment(\.dismiss) var dismiss
+    /// The saved meeting.
+    let path: String
+    let asked: [AskedQuestion]
+    @State private var question = ""
+    @State private var answer = ""
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Questions from this meeting").font(.title2.bold())
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+            }.padding(20)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 26) {
+                    Text("Add the ones worth keeping to your questions and answers. You can change the answer first.").foregroundStyle(.secondary)
+                    ForEach(asked) { AskedRow(path: path, asked: $0) }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Add a question of your own").font(.headline)
+                        TextField("Question", text: $question)
+                        AnswerBox(text: $answer)
+                        Button("Add") {
+                            core.send("add_question", ["path": path, "name": question, "text": answer]) { reply in
+                                if reply.ok == true { question = ""; answer = "" }
+                            }
+                        }.disabled(question.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                }.padding([.horizontal, .bottom], 20).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }.frame(width: 620, height: 600)
+    }
+}
+
+private struct AnswerBox: View {
+    @Binding var text: String
+    var body: some View {
+        TextField("Answer", text: $text, axis: .vertical).lineLimit(2...8)
+    }
+}
+
+private struct AskedRow: View {
+    @EnvironmentObject var core: Core
+    let path: String
+    let asked: AskedQuestion
+    @State private var answer: String
+    @State private var added = false
+
+    init(path: String, asked: AskedQuestion) {
+        self.path = path
+        self.asked = asked
+        _answer = State(initialValue: asked.said)
+    }
+
+    var empty: Bool { answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// Without an answer it can still be added, once, to be answered later.
+    var button: String {
+        if added { return "Added" }
+        return empty && asked.have == "nothing" ? "Add without an answer" : "Add"
+    }
+    var about: String {
+        let by = "\(asked.by), \(asked.at)."
+        if asked.have == "answer" { return "\(by) Already in your questions and answers." }
+        if !asked.said.isEmpty { return "\(by) \(asked.said_by) said:" }
+        return asked.have == "open" ? "\(by) Nobody answered. It is in your folder without an answer." : "\(by) Nobody answered."
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(asked.question).font(.headline).fixedSize(horizontal: false, vertical: true)
+            Text(about).font(.caption).foregroundStyle(.secondary)
+            if asked.have == "answer" {
+                if let entry = asked.entry { Button("Open") { openNote(entry) } }
+            } else {
+                AnswerBox(text: $answer).disabled(added)
+                Button(button) {
+                    core.send("add_question", ["path": path, "name": asked.question, "text": answer]) { reply in added = reply.ok == true }
+                }.disabled(added || (empty && asked.have == "open"))
+            }
+        }
+    }
+}
