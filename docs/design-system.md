@@ -24,15 +24,23 @@ Headings in sentence case, tight tracking (`-.035em`), balanced wrapping.
 
 ## Scenes
 
-Every page that isn't small print opens on one finished drawing from the same
-log cabin: the front page is `cabin`, the others `scene-agenda`, `scene-how`
-and so on. Each comes as `-day` for light mode and `-evening`, the same
-picture by lamplight, for dark mode. The words sit beside it on the plain page
-ground, never on top of it. Credits and terms open with words only.
+Every page that isn't small print opens on one finished drawing: the front
+page is `cabin`, the others `scene-agenda`, `scene-how` and so on, each `-day`
+for light mode and `-evening` for dark. The words sit beside it on the plain
+page ground, never on top of it. Credits and terms open with words only.
 
-The moose belongs to the room: feet on the floor, a soft shadow, one clear
-thing happening. No text in a drawing. Never put a cut-out moose on top of a
-landscape; it floats.
+What gives them their charm, so a new one belongs:
+
+- **Simple shapes.** Flat and clean, dot eyes, hardly any texture. A nearly
+  empty room: a plain cream wall, a pale floor, one window, three props.
+- **No humans.** Everyone else is a small Norwegian animal: fox, hare,
+  hedgehog, squirrel, puffin, magpie, owl. Nobody looks at the viewer.
+- **One small joke.** The hedgehog on a stack of books, the magpie at the
+  window, two birds talking at once.
+- **Night is only a colour.** Blue-grey wall, navy outside, the characters as
+  clear as by day. No lamplight, glow or dark corners.
+- No text or logos, on screens and laptop lids too. Boxes tick from the top.
+- Never a cut-out moose on top of a landscape; it floats.
 
 ## Page parts
 

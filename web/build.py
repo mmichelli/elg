@@ -97,7 +97,7 @@ def shell(lang, page, body):
 <meta property="og:title" content="{title}">
 <meta property="og:description" content="{desc}">
 <meta property="og:url" content="{SITE}{url(lang, page)}">
-<meta property="og:image" content="{SITE}/img/share/{page}-{lang}.jpg?v=1">
+<meta property="og:image" content="{SITE}/img/share/{page}-{lang}.jpg?v=2">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -238,7 +238,7 @@ def pose(name, alt, cls="pose"):
 
 def scene(name, alt="", eager=False):
     """A drawn scene in the cabin: by day, or by lamplight in dark mode."""
-    day, evening = (f"/img/{name}-{when}.webp" for when in ("day", "evening"))
+    day, evening = (f"/img/{name}-{when}.webp?v=2" for when in ("day", "evening"))
     load = "" if eager else ' loading="lazy"'
     return (f'<picture class="scene"><source srcset="{evening}" media="(prefers-color-scheme: dark)">'
             f'<img src="{day}" alt="{alt}" width="1200" height="896"{load}></picture>')
@@ -294,7 +294,7 @@ def home(lang):
       <p class="lede">{t("Write down what you need to get through. Elg listens along, and when something gets decided you see it ticked off, with who said it and when.", "Skriv ned det dere skal gjennom. Elg lytter med, og når noe blir bestemt, ser du det krysset av, med hvem som sa det og når.")}</p>
       <p class="get"><a class="button get-here" href="{url(lang, 'download')}">{t("Download Elg", "Last ned Elg")}</a><span class="fine">{t("Free. Runs on your own computer.", "Gratis. Kjører på din egen maskin.")}</span></p>
     </div>
-    {scene("cabin", t('Elg the moose at a desk in a log cabin, on a video call, ticking off a paper agenda', 'Elgen ved et skrivebord i en tømmerhytte, i en videosamtale, mens den krysser av på en agenda på papir'), eager=True)}
+    {scene("cabin", t('Elg the moose at a desk, on a video call with a fox, a hare and an owl, ticking off a paper agenda', 'Elgen ved et skrivebord, i en videosamtale med en rev, en hare og en ugle, mens den krysser av på en agenda på papir'), eager=True)}
   </div>
 </section>
 
@@ -353,7 +353,7 @@ def agenda(lang):
     t = (lambda en, no: en if lang == "en" else no)
     body = page_head(t("The agenda that keeps up with you", "Agendaen som henger med"),
                      t("Write the agenda as a checklist. Talk as you normally would. Each item ticks when the meeting settles it.",
-                       "Skriv agendaen som en sjekkliste. Snakk som dere pleier. Hvert punkt krysses av når møtet avgjør det."), "agenda", t("Elg ticking off a big paper agenda on the cabin wall", "Elgen krysser av på en stor papiragenda på hytteveggen")) + job(t("When I've got five things to cover in half an hour, I want to see what's settled and what's still open, so the last item doesn't get two rushed minutes.", "Når vi har fem ting å rekke på en halvtime, vil jeg se hva som er avgjort og hva som står igjen, så det siste punktet ikke får to stressede minutter.")) + f"""
+                       "Skriv agendaen som en sjekkliste. Snakk som dere pleier. Hvert punkt krysses av når møtet avgjør det."), "agenda", t("Elg ticking off a big paper agenda while a hedgehog holds a spare pen", "Elgen krysser av på en stor papiragenda mens et pinnsvin holder en ekstra penn")) + job(t("When I've got five things to cover in half an hour, I want to see what's settled and what's still open, so the last item doesn't get two rushed minutes.", "Når vi har fem ting å rekke på en halvtime, vil jeg se hva som er avgjort og hva som står igjen, så det siste punktet ikke får to stressede minutter.")) + f"""
 <section class="wide-demo stage">{replay(lang)}</section>
 <section class="steps">
   <h2>{t("How it goes", "Slik går det for seg")}</h2>
@@ -381,7 +381,7 @@ def languages(lang):
     t = (lambda en, no: en if lang == "en" else no)
     body = page_head(t("Norwegian, English, or both at once", "Norsk, engelsk eller begge deler"),
                      t("Each line is written in the language it was said in, even when people switch mid-meeting.",
-                       "Hver linje skrives på språket den ble sagt på, også når folk bytter midt i møtet."), "languages", t("Elg at a table with two people, a Norwegian and a British flag between them", "Elgen ved et bord med to personer, med et norsk og et britisk flagg mellom seg")) + job(t("When the meeting drifts between Norwegian and English, I want a transcript I can read, not one that forces everything into one language.", "Når møtet glir mellom norsk og engelsk, vil jeg ha en transkripsjon jeg kan lese, ikke en som tvinger alt inn i ett språk.")) + f"""
+                       "Hver linje skrives på språket den ble sagt på, også når folk bytter midt i møtet."), "languages", t("Elg taking notes between a puffin with a Norwegian flag and a robin with a British one, both talking at once", "Elgen noterer mellom en lunde med norsk flagg og en rødstrupe med britisk, som snakker samtidig")) + job(t("When the meeting drifts between Norwegian and English, I want a transcript I can read, not one that forces everything into one language.", "Når møtet glir mellom norsk og engelsk, vil jeg ha en transkripsjon jeg kan lese, ikke en som tvinger alt inn i ett språk.")) + f"""
 <section class="entry navy">
   <div class="entry-text">
     <h2>{t("Switching is fine", "Det går fint å bytte")}</h2>
@@ -406,7 +406,7 @@ def notes(lang):
     t = (lambda en, no: en if lang == "en" else no)
     body = page_head(t("Your meetings, already in Obsidian", "Møtene dine, allerede i Obsidian"),
                      t("Every meeting is an ordinary Markdown note in your vault. Nothing to sync, nothing to export.",
-                       "Hvert møte er et vanlig Markdown-notat i hvelvet ditt. Ingenting å synkronisere, ingenting å eksportere."), "notes", t("Elg putting a notebook back on the cabin bookshelf", "Elgen setter en notatbok tilbake i bokhyllen på hytta")) + job(t("When the meeting ends, I want the notes next to my other notes, linked to the people, without copying anything.", "Når møtet er over, vil jeg ha notatene ved siden av de andre notatene mine, lenket til personene, uten å kopiere noe.")) + f"""
+                       "Hvert møte er et vanlig Markdown-notat i hvelvet ditt. Ingenting å synkronisere, ingenting å eksportere."), "notes", t("Elg putting a notebook back in its row while a hare steadies the stool", "Elgen setter en notatbok på plass i rekken mens en hare holder krakken")) + job(t("When the meeting ends, I want the notes next to my other notes, linked to the people, without copying anything.", "Når møtet er over, vil jeg ha notatene ved siden av de andre notatene mine, lenket til personene, uten å kopiere noe.")) + f"""
 <section class="entry">
   <div class="entry-text">
     <h2>{t("What gets saved", "Hva som lagres")}</h2>
@@ -431,7 +431,7 @@ def private(lang):
     t = (lambda en, no: en if lang == "en" else no)
     body = page_head(t("No bot in the call. Nothing in the cloud.", "Ingen robot i møtet. Ingenting i skyen."),
                      t("Elg listens on your own laptop, writes everything there, and doesn't keep the audio.",
-                       "Elg lytter på din egen maskin, skriver alt der, og lagrer ikke lyden."), "private", t("Elg in an armchair with a laptop, the cabin door shut", "Elgen i en lenestol med en bærbar, og hyttedøren lukket")) + job(t("When my company or my client won't allow a note-taker in the call, I still want a record, without sending the meeting anywhere.", "Når jobben eller kunden ikke tillater notatroboter i møtet, vil jeg likevel ha et referat, uten å sende møtet noe sted.")) + f"""
+                       "Elg lytter på din egen maskin, skriver alt der, og lagrer ikke lyden."), "private", t("Elg in an armchair with a laptop, while a magpie tries to look in through the window", "Elgen i en lenestol med en bærbar, mens en skjære prøver å kikke inn gjennom vinduet")) + job(t("When my company or my client won't allow a note-taker in the call, I still want a record, without sending the meeting anywhere.", "Når jobben eller kunden ikke tillater notatroboter i møtet, vil jeg likevel ha et referat, uten å sende møtet noe sted.")) + f"""
 <section class="entry antler">
   <div class="entry-text">
     <h2>{t("Nobody else sees it", "Ingen andre ser det")}</h2>
@@ -517,7 +517,7 @@ def assistant(lang):
 def download(lang):
     t = (lambda en, no: en if lang == "en" else no)
     body = page_head(t("Download Elg", "Last ned Elg"),
-                     t("Free for Mac, Windows and Linux.", "Gratis for Mac, Windows og Linux."), "download", t("Elg at the cabin door, a parcel on the snowy step", "Elgen i hyttedøren, med en pakke på den snødekte trappen")) + f"""
+                     t("Free for Mac, Windows and Linux.", "Gratis for Mac, Windows og Linux."), "download", t("Elg picking up a parcel at the cabin door as a hare hops off through the snow", "Elgen henter en pakke i hyttedøren mens en hare hopper av gårde i snøen")) + f"""
 <section class="download">{platforms(lang)}</section>
 <section class="steps">
   <h2>{t("Getting started", "Kom i gang")}</h2>
@@ -606,7 +606,7 @@ def uses(lang):
          t("A native GTK app that follows your desktop's theme, alongside the Mac and Windows ones.", "En ekte GTK-app som følger temaet på skrivebordet ditt, ved siden av Mac- og Windows-versjonene."), "download", t("Download", "Last ned")),
     ]
     body = page_head(t("Where people use Elg", "Hvor folk bruker Elg"),
-                     t("Any meeting with a list of things to get through.", "Alle møter med en liste over ting dere skal gjennom."), "uses", t("Elg at a long table with four people in a meeting", "Elgen ved et langbord med fire personer i møte")) + f"""
+                     t("Any meeting with a list of things to get through.", "Alle møter med en liste over ting dere skal gjennom."), "uses", t("Elg in a meeting with a fox, a hare and a hedgehog on a stack of books", "Elgen i møte med en rev, en hare og et pinnsvin på en stabel bøker")) + f"""
 <section class="more wide">
   <h2>{t("What brings people here", "Det som får folk hit")}</h2>
   {rows([(q, p, a(url(lang, pg), f)) for q, p, pg, f in reasons])}
@@ -652,7 +652,7 @@ def faq(lang):
          t("A hobby project from Norway, built in the open on " + a("https://github.com/mmichelli/elg", "GitHub") + ". Bugs and ideas are welcome there.", "Et hobbyprosjekt fra Norge, laget åpent på " + a("https://github.com/mmichelli/elg", "GitHub") + ". Feil og ideer tas imot med takk der.")),
     ]
     items = "".join(f"<details><summary>{q}</summary><p>{ans}</p></details>" for q, ans in qa)
-    body = page_head(t("Questions", "Spørsmål"), t("The things people ask first.", "Det folk spør om først."), "faq", t("Elg behind a counter, answering a visitor", "Elgen bak en disk, i samtale med en besøkende")) + f'<section class="faq">{items}</section>' + closing(lang)
+    body = page_head(t("Questions", "Spørsmål"), t("The things people ask first.", "Det folk spør om først."), "faq", t("Elg behind a shop counter, listening to a hedgehog with a question", "Elgen bak en disk, mens et pinnsvin spør om noe")) + f'<section class="faq">{items}</section>' + closing(lang)
     return body
 
 
@@ -777,7 +777,7 @@ def ethics(lang):
         (t("Voices only by your hand", "Stemmer bare når du gir navn"), t("Elg tells voices apart within a meeting. It keeps a voice for next time only when you name it.", "Elg skiller stemmer innenfor et møte. Den tar vare på en stemme til neste gang bare når du gir den et navn.")),
     ])
     body = page_head(t("Taking notes fairly", "Ta notater på en ryddig måte"),
-                     t("Elg writes down what other people say. Here's how to do it so they'd be glad you did.", "Elg skriver ned det andre sier. Slik gjør du det så de er glade for at du gjorde det."), "ethics", t("Elg with the headphones off and the notebook closed, listening to someone speak", "Elgen med hodetelefonene av og notatboken lukket, mens den lytter til en som snakker")) + f"""
+                     t("Elg writes down what other people say. Here's how to do it so they'd be glad you did.", "Elg skriver ned det andre sier. Slik gjør du det så de er glade for at du gjorde det."), "ethics", t("Elg with the headphones off and the notebook closed, listening to a fox", "Elgen med hodetelefonene av og notatboken lukket, mens den lytter til en rev")) + f"""
 <section class="more wide"><h2>{t("Five rules", "Fem regler")}</h2>{rules}</section>
 <section class="more"><h2>{t("The harder cases", "De vanskelige tilfellene")}</h2>{harder}</section>
 <section class="more wide"><h2>{t("What the law says, briefly", "Hva loven sier, kort")}</h2>{law}

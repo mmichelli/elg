@@ -18,7 +18,7 @@ from build import META, ROOT
 INK, GROUND, MUTED = "#18233A", "#F5F6F3", "#5A6577"
 WIDE, HIGH, TEXT = 1200, 630, 500  # the words get the left part
 # how far into the scene the picture starts, so what it is about stays in view
-FROM = {"agenda": .10, "assistant": .11, "uses": .08, "ethics": .04, "faq": .12, "download": .10, "notes": .17}
+FROM = {"agenda": .08, "assistant": .14, "uses": .10, "ethics": .10, "faq": .13, "download": .10, "notes": .17, "private": .08, "languages": .08}
 PLAIN = {"credits": "cabin-day", "terms": "cabin-day", "home": "cabin-day"}
 
 
