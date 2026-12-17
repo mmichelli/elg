@@ -123,6 +123,7 @@ impl App {
     fn state(&self) -> Value {
         let Some(s) = &self.store else { return json!({"phase": "none"}) };
         let m = &s.meeting;
+        let settings = elg_core::Transcriber::load(&self.data_dir);
         let seg = |i: usize| { let x = &m.segments[i]; json!({"index": i, "at": clock(x.at), "speaker": x.speaker, "text": x.text,
             "kind": x.kind.label(), "keep": x.keep, "fixed": x.fixed, "lang": x.lang}) };
         let group = |k: Kind| m.summary(self.summary_upto).into_iter().filter(|&i| m.segments[i].kind == k).map(seg).collect::<Vec<_>>();
@@ -134,7 +135,7 @@ impl App {
             "can_get_models": elg_core::engine::fetch_models(&self.data_dir.join("models")).is_some(),
             // True when a download would bring something: speech models, or the one that writes the notes.
             "missing_models": elg_core::engine::fetch_models(&self.data_dir.join("models")).is_some() && self.models != "downloading"
-                && (self.engine_cmd.is_empty() || (elg_core::writer::By::load(&self.data_dir).local() && elg_core::writer::missing(&self.data_dir.join("models"), &elg_core::Transcriber::load(&self.data_dir).languages))),
+                && (self.engine_cmd.is_empty() || (elg_core::writer::By::load(&self.data_dir).local() && elg_core::writer::missing(&self.data_dir.join("models"), &settings.languages))),
             "last_remote": s.last_remote().map(|(index, speaker, unnamed)| json!({"index": index, "speaker": speaker, "unnamed": unnamed, "text": s.meeting.segments[index].text})),
             "known_voices": s.known_voices(),
             "people": s.meeting.people,
@@ -149,10 +150,11 @@ impl App {
             "vault": s.vault(), "vault_notes": self.index.len(),
             // The questions in the folder that nobody has answered yet.
             "open_questions": self.index.open_questions().map(|e| json!({"question": e.questions[0], "path": e.path})).collect::<Vec<_>>(),
+            "offer_questions": settings.offers_questions(s.vault()),
             "calendar": {
                 "now": elg_core::calendar::current(&self.events, elg_core::calendar::now()).map(event),
                 "next": elg_core::calendar::next(&self.events, elg_core::calendar::now()).map(event) },
-            "offer_on_call": elg_core::Transcriber::load(&self.data_dir).offer_on_call,
+            "offer_on_call": settings.offer_on_call,
             "can_write": elg_core::writer::able(&self.data_dir),
             // True when the user chose a provider or a command to write the notes: then a meeting does leave the computer.
             "notes_leave": !elg_core::writer::By::load(&self.data_dir).local(),
@@ -294,6 +296,18 @@ impl App {
             let listed = elg_core::questions::of_meeting(&PathBuf::from(&r.path), &self.questions_dir()?).map_err(io)?;
             return Ok(json!({"questions": listed.iter().map(question).collect::<Vec<_>>()}));
         }
+        if r.cmd == "questions_folder" {
+            // No path is the usual folder.
+            let vault = self.store.as_ref().ok_or("Choose your vault folder first")?.vault();
+            let folder = (!r.path.is_empty()).then(|| PathBuf::from(&r.path));
+            elg_core::Transcriber::load(&self.data_dir).use_questions(&self.data_dir, vault, folder.as_deref()).map_err(io)?;
+            self.index = index_of(&self.data_dir, vault);
+            return Ok(Value::Null);
+        }
+        if r.cmd == "no_questions_folder" {
+            elg_core::Transcriber::load(&self.data_dir).without_questions(&self.data_dir).map_err(io)?;
+            return Ok(Value::Null);
+        }
         if r.cmd == "add_question" {
             // "path" is the meeting it was asked in; it may have been thought of without one.
             let meeting = PathBuf::from(&r.path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
@@ -317,7 +331,9 @@ impl App {
             return Ok(json!({"has_key": !elg_core::writer::key(&self.data_dir).is_empty()}));
         }
         if r.cmd == "set_settings" {
-            let t: elg_core::Transcriber = serde_json::from_str(&r.text).map_err(|e| format!("Bad settings: {e}"))?;
+            let mut t: elg_core::Transcriber = serde_json::from_str(&r.text).map_err(|e| format!("Bad settings: {e}"))?;
+            // Not a setting the apps show, so it is not in what they send.
+            t.questions_declined = elg_core::Transcriber::load(&self.data_dir).questions_declined;
             t.save(&self.data_dir).map_err(io)?;
             // The transcription service's key, when one was typed; it is kept apart and never sent back.
             if let Some(key) = &r.key { elg_core::engine::set_speech_key(&self.data_dir, key).map_err(io)? }
@@ -568,6 +584,23 @@ mod tests {
         assert_eq!(app.state()["phase"], "recording");
         assert!(app.since.is_some(), "the clock and the engine are started");
         assert!(app.elapsed() < 5.0);
+    }
+
+    #[test]
+    fn a_folder_for_questions_is_offered_and_made_only_when_asked_for() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        assert_eq!(app.state()["offer_questions"], true);
+        app.handle(req(json!({"cmd": "no_questions_folder"}))).unwrap();
+        assert_eq!(app.state()["offer_questions"], false);
+        // Saving the settings, which know nothing of the offer, does not bring it back.
+        let settings = json!({"questions_folder": "", "languages": ["no"]}).to_string();
+        app.handle(req(json!({"cmd": "set_settings", "text": settings}))).unwrap();
+        assert_eq!(app.state()["offer_questions"], false);
+        assert!(!t.path().join("vault/Q&A").exists());
+        app.handle(req(json!({"cmd": "questions_folder"}))).unwrap();
+        assert!(t.path().join("vault/Q&A").is_dir());
+        assert!(app.handle(req(json!({"cmd": "questions_folder", "path": t.path()}))).is_err());
     }
 
     #[test]

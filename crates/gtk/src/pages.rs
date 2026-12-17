@@ -410,6 +410,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     ui.offer.set_visible(!text.is_empty() && ui.phase() == Phase::Idle && ui.store.borrow().is_some());
     ui.offer_text.set_text(&text);
     while let Some(old) = ui.home_open.first_child() { ui.home_open.remove(&old) }
+    if crate::questions::offered(ui) { ui.home_open.append(&crate::questions::offer(ui)) }
     let unanswered = crate::questions::unanswered(ui);
     if !unanswered.is_empty() { ui.home_open.append(&heading("Questions without an answer")) }
     for entry in unanswered.iter().take(3) {

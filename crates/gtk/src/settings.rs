@@ -72,7 +72,7 @@ pub fn open(ui: &Rc<Ui>) {
                 model: kept.model.clone(),
                 microphone: match microphone.selected() as usize { 0 => String::new(), i => names.get(i).cloned().unwrap_or_default() },
                 system_audio: if !listen.is_active() { "off".into() } else if kept.system_audio == "off" { String::new() } else { kept.system_audio.clone() },
-                tell_speakers_apart: apart.is_active(), in_room: room.is_active(), echo_cancelling: echo.is_active(), noise_removal: noise.is_active(), auto_start: at_once.is_active(), questions_folder: questions.text().trim().to_string(),
+                tell_speakers_apart: apart.is_active(), in_room: room.is_active(), echo_cancelling: echo.is_active(), noise_removal: noise.is_active(), auto_start: at_once.is_active(), questions_folder: questions.text().trim().to_string(), questions_declined: kept.questions_declined,
                 calendar: calendar.text().trim().to_string(), offer_on_call: offer.is_active(),
                 service: if by_service.selected() == 1 { "openai".into() } else { String::new() },
                 service_model: service_model.text().trim().to_string(), service_address: service_address.text().trim().to_string(),

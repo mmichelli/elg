@@ -561,12 +561,18 @@ impl Ui {
         self.refresh();
     }
 
-    /// Rebuild the vault index off the main thread; lookups keep using the old one meanwhile.
-    pub fn reindex(&self) {
+    /// Rebuild the vault index off the main thread; lookups keep using the old
+    /// one meanwhile, and the home screen shows what is new when it is done.
+    pub fn reindex(self: &Rc<Self>) {
         let Some(root) = self.store.borrow().as_ref().map(|s| s.vault().to_path_buf()) else { return };
         let index = self.index.clone();
         let questions = elg_core::Transcriber::load(&glib::user_data_dir().join("elg")).questions_dir(&root);
-        std::thread::spawn(move || { let fresh = VaultIndex::build(&root, &questions); *index.write().unwrap() = fresh; });
+        let ui = self.clone();
+        glib::spawn_future_local(async move {
+            let read = gio::spawn_blocking(move || { let fresh = VaultIndex::build(&root, &questions); *index.write().unwrap() = fresh; });
+            let home = ui.stack.visible_child_name().is_some_and(|page| page == "home");
+            if read.await.is_ok() && home { ui.refresh() }
+        });
     }
 
     pub fn set_vault(self: &Rc<Self>, vault: PathBuf) {

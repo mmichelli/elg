@@ -365,13 +365,23 @@ public sealed partial class MainWindow : Window
         });
     }
 
-    private async void ChooseVault()
+    private async Task<string?> PickFolder()
     {
         var picker = new Windows.Storage.Pickers.FolderPicker();
         picker.FileTypeFilter.Add("*");
         WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
-        var folder = await picker.PickSingleFolderAsync();
-        if (folder is not null) OpenVault(folder.Path);
+        return (await picker.PickSingleFolderAsync())?.Path;
+    }
+
+    private async void ChooseVault()
+    {
+        if (await PickFolder() is { } folder) OpenVault(folder);
+    }
+
+    /// The user's own folder of questions and answers, which must be in the vault.
+    private async void ChooseQuestions()
+    {
+        if (await PickFolder() is { } folder) core.Send("questions_folder", new JsonObject { ["path"] = folder });
     }
 
     /// A new meeting waits for Start, unless `now` or the user's setting says otherwise.
@@ -655,6 +665,15 @@ public sealed partial class MainWindow : Window
         FillOffer();
         p.Children.Add(offer);
         p.Children.Add(new ScrollViewer { Content = everyone, Margin = new Thickness(0, 6, 0, 10), HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Auto });
+        if (core.State["offer_questions"]?.GetValue<bool>() == true)
+        {
+            var answers = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 12) };
+            answers.Children.Add(new Button { Content = "Create Q&A" }.OnClick(() => core.Send("questions_folder")));
+            answers.Children.Add(new Button { Content = "Choose…" }.OnClick(ChooseQuestions));
+            answers.Children.Add(new Button { Content = "No thanks" }.OnClick(() => core.Send("no_questions_folder")));
+            p.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, IsIconVisible = false, Severity = InfoBarSeverity.Informational,
+                Message = "Keep the answers you give often in a folder, and Elg finds them for you.", Content = answers });
+        }
         // Questions nobody could answer, until somebody has.
         var open = core.State["open_questions"]?.AsArray() ?? new JsonArray();
         if (open.Count > 0) p.Children.Add(Heading("Questions without an answer"));

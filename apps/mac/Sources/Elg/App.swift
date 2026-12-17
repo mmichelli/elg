@@ -415,6 +415,7 @@ struct Home: View {
                     }
                 }
             }
+            if hasVault && core.state.offer_questions == true { QuestionsOffer() }
             // Questions nobody could answer, until somebody has.
             if let open = core.state.open_questions, !open.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {

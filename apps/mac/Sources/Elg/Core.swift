@@ -52,6 +52,8 @@ struct AppState: Decodable {
     var vault: String?
     /// The questions in the vault that nobody has answered yet.
     var open_questions: [OpenQuestion]?
+    /// Whether to offer a folder for questions and answers.
+    var offer_questions: Bool?
 }
 /// A piece of a note's line as it is shown: without the Markdown marks.
 struct Run: Decodable { let text: String; let bold: Bool }

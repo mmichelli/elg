@@ -178,11 +178,13 @@ pub struct Transcriber {
     pub auto_start: bool,
     /// The folder with your questions and answers, inside the vault; empty is "Q&A".
     pub questions_folder: String,
+    /// The user was offered that folder and said no.
+    pub questions_declined: bool,
 }
 
 impl Default for Transcriber {
     fn default() -> Self {
-        Transcriber { languages: vec![], model: String::new(), microphone: String::new(), system_audio: String::new(), tell_speakers_apart: true, echo_cancelling: true, noise_removal: false, calendar: String::new(), service: String::new(), service_model: String::new(), service_address: String::new(), offer_on_call: true, in_room: false, auto_start: false, questions_folder: String::new() }
+        Transcriber { languages: vec![], model: String::new(), microphone: String::new(), system_audio: String::new(), tell_speakers_apart: true, echo_cancelling: true, noise_removal: false, calendar: String::new(), service: String::new(), service_model: String::new(), service_address: String::new(), offer_on_call: true, in_room: false, auto_start: false, questions_folder: String::new(), questions_declined: false }
     }
 }
 
@@ -211,6 +213,24 @@ impl Transcriber {
         self.languages = self.languages.iter().map(|l| l.trim().to_lowercase()).filter(|l| l.len() == 2 && l.chars().all(|c| c.is_ascii_lowercase())).collect();
         self.languages.dedup();
         self
+    }
+    /// Whether to offer the user a folder for questions and answers.
+    pub fn offers_questions(&self, vault: &std::path::Path) -> bool { !self.questions_declined && !self.questions_dir(vault).is_dir() }
+    /// The user does not want the folder.
+    pub fn without_questions(&self, data_dir: &std::path::Path) -> std::io::Result<()> {
+        Transcriber { questions_declined: true, ..self.clone() }.save(data_dir)
+    }
+    /// Keep the questions and answers in `folder`, or in the usual one, made
+    /// now if it is not there (spec: FolderIsYours: only when the user asks).
+    pub fn use_questions(&self, data_dir: &std::path::Path, vault: &std::path::Path, folder: Option<&std::path::Path>) -> std::io::Result<()> {
+        let mut chosen = Transcriber { questions_folder: String::new(), ..self.clone() };
+        if let Some(folder) = folder {
+            let inside = folder.strip_prefix(vault).ok().filter(|f| f.components().next().is_some())
+                .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "Choose a folder inside your vault"))?;
+            chosen.questions_folder = inside.to_string_lossy().into_owned();
+        }
+        std::fs::create_dir_all(chosen.questions_dir(vault))?;
+        chosen.save(data_dir)
     }
     /// Where the questions and answers are.  Always inside the vault: a
     /// folder elsewhere, or one that climbs out of it, counts as not chosen.
@@ -269,6 +289,27 @@ impl Transcriber {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_questions_folder_is_offered_until_there_is_one_or_the_user_says_no() {
+        let t = tempfile::tempdir().unwrap();
+        let (data, vault) = (t.path().join("data"), t.path().join("vault"));
+        std::fs::create_dir_all(vault.join("FAQ")).unwrap();
+        let now = || Transcriber::load(&data);
+        assert!(now().offers_questions(&vault));
+        now().without_questions(&data).unwrap();
+        assert!(!now().offers_questions(&vault));
+        assert!(!vault.join("Q&A").exists());
+
+        now().use_questions(&data, &vault, None).unwrap();
+        assert!(vault.join("Q&A").is_dir());
+        // One of your own, which must be in the vault.
+        assert!(now().use_questions(&data, &vault, Some(t.path())).is_err());
+        assert!(now().use_questions(&data, &vault, Some(&vault)).is_err());
+        now().use_questions(&data, &vault, Some(&vault.join("FAQ"))).unwrap();
+        assert_eq!(now().questions_dir(&vault), vault.join("FAQ"));
+        assert!(!now().offers_questions(&vault));
+    }
+
     #[test]
     fn the_questions_folder_is_always_inside_the_vault() {
         let vault = std::env::temp_dir().join("vault");
