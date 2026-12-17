@@ -1,0 +1,320 @@
+//! The folder of questions and answers in the vault (spec: Questions.tla).
+use crate::{meeting::{Kind, Segment}, write_atomic};
+use std::{fs, path::{Path, PathBuf}, time::SystemTime};
+
+/// The folder's name when the user has not chosen one.
+pub const QUESTIONS_DIR: &str = "Q&A";
+
+/// One answer and the ways of asking for it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Entry {
+    pub path: PathBuf,
+    /// Every wording of the question; the first is the one shown.
+    pub questions: Vec<String>,
+    /// The answer, empty for a question nobody has answered yet.
+    pub answer: String,
+    /// What to write between `[[` and `]]` to link to it.
+    pub link: String,
+    pub modified: SystemTime,
+    /// The line of the file the answer starts on.
+    line: usize,
+}
+
+/// A question asked in a meeting, and what was said next.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Asked { pub question: String, pub by: String, pub at: f32, pub said: Option<Said> }
+#[derive(Debug, Clone, PartialEq)]
+pub struct Said { pub by: String, pub text: String }
+
+impl Entry {
+    pub fn answered(&self) -> bool { !self.answer.is_empty() }
+    fn asks(&self, question: &str) -> bool { let q = words(question); self.questions.iter().any(|w| words(w) == q) }
+}
+
+/// A question without its capitals and punctuation, to tell whether two are the same.
+fn words(question: &str) -> Vec<String> {
+    question.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect()
+}
+
+/// A value as written in the metadata, without its quotes.
+fn unquoted(value: &str) -> String {
+    let v = value.trim();
+    if let Some(inner) = v.strip_prefix('"').and_then(|r| r.strip_suffix('"')) { return inner.replace("\\\"", "\"").replace("\\\\", "\\") }
+    v.strip_prefix('\'').and_then(|r| r.strip_suffix('\'')).map_or_else(|| v.to_string(), |inner| inner.replace("''", "'"))
+}
+
+/// The values of a list written on one line, between its brackets: a comma inside quotes is part of the value.
+fn one_line_list(inner: &str) -> Vec<String> {
+    let (mut values, mut value, mut quote) = (vec![], String::new(), None);
+    for c in inner.chars() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            None if matches!(c, '"' | '\'') && value.trim().is_empty() => quote = Some(c),
+            None if c == ',' => { values.push(std::mem::take(&mut value)); continue }
+            _ => {}
+        }
+        value.push(c);
+    }
+    values.push(value);
+    values.iter().map(|v| unquoted(v)).collect()
+}
+
+/// The `questions` in the metadata.
+fn metadata_questions(metadata: &[&str]) -> Vec<String> {
+    let Some((at, value)) = metadata.iter().enumerate().find_map(|(i, l)| {
+        l.strip_prefix("questions:").or_else(|| l.strip_prefix("question:")).map(|v| (i, v.trim()))
+    }) else { return vec![] };
+    let mut found = if let Some(inner) = value.strip_prefix('[').and_then(|r| r.strip_suffix(']')) {
+        one_line_list(inner)
+    } else if value.is_empty() {
+        metadata[at + 1..].iter().map_while(|l| l.trim_start().strip_prefix('-')).map(unquoted).collect()
+    } else {
+        vec![unquoted(value)]
+    };
+    found.retain(|q| !q.is_empty());
+    found
+}
+
+/// A heading's level and text.
+fn heading(line: &str) -> Option<(usize, &str)> {
+    let text = line.trim_start_matches('#');
+    let level = line.len() - text.len();
+    ((1..=6).contains(&level) && text.starts_with(' ')).then(|| (level, text.trim()))
+}
+
+/// The questions a file answers.  They are in its metadata, or are its
+/// headings that end in "?", or else the file's name is the question.
+pub fn read(path: &Path) -> Vec<Entry> {
+    let Ok(text) = fs::read_to_string(path) else { return vec![] };
+    let modified = fs::metadata(path).and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
+    let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+    let lines: Vec<&str> = text.lines().collect();
+    let metadata_end = if lines.first() == Some(&"---") { lines.iter().skip(1).position(|l| *l == "---").map(|i| i + 1) } else { None };
+    let start = metadata_end.map_or(0, |end| end + 1);
+    let entry = |questions, link, from: usize, to: usize| Entry {
+        path: path.into(), questions, answer: lines[from..to].join("\n").trim().to_string(), link, modified, line: from,
+    };
+
+    let questions = metadata_end.map(|end| metadata_questions(&lines[1..end])).unwrap_or_default();
+    if !questions.is_empty() { return vec![entry(questions, name.into(), start, lines.len())] }
+
+    let mut entries = vec![];
+    // The headings whose answer is being read: their level, the questions, and where the answer starts.
+    let mut open: Option<(usize, Vec<String>, usize)> = None;
+    let mut in_code = false;
+    let mut close = |open: Option<(usize, Vec<String>, usize)>, to: usize| if let Some((_, questions, from)) = open {
+        let link = format!("{name}#{}", questions[0]);
+        entries.push(entry(questions, link, from, to));
+    };
+    for (i, line) in lines.iter().enumerate().skip(start) {
+        if line.trim_start().starts_with("```") { in_code = !in_code }
+        let Some((level, text)) = heading(line).filter(|_| !in_code) else { continue };
+        if text.ends_with('?') {
+            // Headings that follow each other ask the same thing in other words.
+            let same = open.as_ref().is_some_and(|(l, _, from)| *l == level && *from == i);
+            if same {
+                if let Some((_, questions, from)) = open.as_mut() { questions.push(text.into()); *from = i + 1 }
+            } else {
+                close(open.take(), i);
+                open = Some((level, vec![text.into()], i + 1));
+            }
+        } else if open.as_ref().is_some_and(|(l, ..)| level < *l) {
+            close(open.take(), i);
+        }
+    }
+    close(open, lines.len());
+    if entries.is_empty() { entries.push(entry(vec![name.into()], name.into(), start, lines.len())) }
+    entries
+}
+
+/// Every question in the folder and the folders in it.
+pub fn folder(dir: &Path) -> Vec<Entry> {
+    let mut files = vec![];
+    crate::vault::walk(dir, &mut files);
+    files.sort();
+    files.iter().flat_map(|f| read(f)).collect()
+}
+
+/// The questions asked in a meeting, each with what the next person to
+/// answer said.  Lines the user dropped are left out (spec: AskedIn, SaidIn).
+pub fn asked_in(segments: &[Segment]) -> Vec<Asked> {
+    let kept: Vec<&Segment> = segments.iter().filter(|s| s.keep).collect();
+    let mut asked: Vec<Asked> = vec![];
+    for (i, q) in kept.iter().enumerate().filter(|(_, s)| s.kind == Kind::Question) {
+        let mut replies = kept[i + 1..].iter().take_while(|s| s.kind != Kind::Question).skip_while(|s| s.speaker == q.speaker).peekable();
+        let said = replies.peek().map(|first| first.speaker.clone()).map(|by| {
+            let text = replies.take_while(|s| s.speaker == by).map(|s| s.text.trim()).collect::<Vec<_>>().join(" ");
+            Said { by, text }
+        });
+        match asked.iter_mut().find(|a| words(&a.question) == words(&q.text)) {
+            Some(before) => if before.said.is_none() { before.said = said },
+            None => asked.push(Asked { question: q.text.trim().into(), by: q.speaker.clone(), at: q.at, said }),
+        }
+    }
+    asked
+}
+
+/// Add a question from the meeting called `meeting`; an empty answer leaves
+/// it open.  A question that stands open is filled in where it is.  One
+/// that has an answer is never changed (spec: QuotesOnlyFill).
+pub fn add(dir: &Path, question: &str, answer: &str, meeting: &str) -> std::io::Result<PathBuf> {
+    let (question, answer) = (question.split_whitespace().collect::<Vec<_>>().join(" "), answer.trim());
+    if words(&question).is_empty() { return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "Write the question first")) }
+    let same: Vec<Entry> = folder(dir).into_iter().filter(|e| e.asks(&question)).collect();
+    if same.iter().any(Entry::answered) { return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "That question already has an answer")) }
+    if let Some(open) = same.first() {
+        if !answer.is_empty() { fill_in(open, answer)? }
+        return Ok(open.path.clone());
+    }
+    fs::create_dir_all(dir)?;
+    let name: String = question.trim_end_matches('?').chars().map(|c| if "/\\:*?\"<>|#^[]".contains(c) { '-' } else { c }).take(80).collect();
+    let name = name.trim().trim_start_matches('.');
+    let mut path = dir.join(format!("{name}.md"));
+    let mut n = 2;
+    while path.exists() { path = dir.join(format!("{name} ({n}).md")); n += 1 }
+    let quoted = |s: &str| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""));
+    let asked = if meeting.is_empty() { String::new() } else { format!("asked: {}\n", quoted(&format!("[[{meeting}]]"))) };
+    write_atomic(&path, format!("---\nquestions:\n  - {}\n{asked}---\n\n{answer}\n", quoted(&question)).as_bytes())?;
+    Ok(path)
+}
+
+/// Write the answer to an open question, leaving the rest of its file as it is.
+fn fill_in(open: &Entry, answer: &str) -> std::io::Result<()> {
+    let text = fs::read_to_string(&open.path)?;
+    let mut lines: Vec<&str> = text.lines().collect();
+    let at = open.line.min(lines.len());
+    lines.insert(at, answer);
+    if lines.get(at + 1).is_some_and(|next| !next.trim().is_empty()) { lines.insert(at + 1, "") }
+    write_atomic(&open.path, (lines.join("\n") + "\n").as_bytes())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Channel;
+
+    fn file(name: &str, text: &str) -> (tempfile::TempDir, PathBuf) {
+        let t = tempfile::tempdir().unwrap();
+        let p = t.path().join(name);
+        fs::write(&p, text).unwrap();
+        (t, p)
+    }
+    fn seg(by: &str, kind: Kind, text: &str) -> Segment {
+        serde_json::from_value(serde_json::json!({"at": 1.0, "chan": Channel::System, "speaker": by, "text": text, "kind": kind, "keep": true, "fixed": false})).unwrap()
+    }
+
+    #[test]
+    fn questions_in_the_metadata_make_the_whole_file_one_answer() {
+        let (_t, p) = file("Self-hosting.md", "---\ntags: [sales]\nquestions:\n  - \"Can we host it ourselves?\"\n  - 'Kan vi drifte det selv?'\n  - Is there an on-premises version?\nowner: Sam\n---\n\nYes, from the Team plan.\n\n## What about backups?\nYours to run.\n");
+        let e = read(&p);
+        assert_eq!(e.len(), 1);
+        assert_eq!(e[0].questions, ["Can we host it ourselves?", "Kan vi drifte det selv?", "Is there an on-premises version?"]);
+        assert_eq!(e[0].answer, "Yes, from the Team plan.\n\n## What about backups?\nYours to run.");
+        assert_eq!(e[0].link, "Self-hosting");
+        assert!(e[0].answered());
+    }
+
+    #[test]
+    fn metadata_may_hold_one_question_or_a_list_on_one_line() {
+        let (_t, p) = file("a.md", "---\nquestions: What does it cost?\n---\n99\n");
+        assert_eq!(read(&p)[0].questions, ["What does it cost?"]);
+        let (_t, p) = file("a.md", "---\nquestions: [\"Price, per seat?\", How much?]\n---\n99\n");
+        assert_eq!(read(&p)[0].questions, ["Price, per seat?", "How much?"]);
+        let (_t, p) = file("a.md", "---\r\nquestions:\r\n- How much?\r\n---\r\n99\r\n");
+        assert_eq!((read(&p)[0].questions[0].as_str(), read(&p)[0].answer.as_str()), ("How much?", "99"));
+    }
+
+    #[test]
+    fn headings_that_ask_something_each_have_their_own_answer() {
+        let (_t, p) = file("Pricing.md", "# Pricing\nintro\n\n## What does it cost?\n## Hva koster det?\n99 a month.\n### Discounts\n15% a year.\n\n## Is there a trial?\n\n# Legal\nnot an answer\n\n## Who owns the data?\n```\n# is this a question?\n```\nYou do.\n");
+        let e = read(&p);
+        assert_eq!(e.len(), 3);
+        assert_eq!(e[0].questions, ["What does it cost?", "Hva koster det?"]);
+        assert_eq!(e[0].answer, "99 a month.\n### Discounts\n15% a year.");
+        assert_eq!(e[0].link, "Pricing#What does it cost?");
+        assert_eq!(e[1].questions, ["Is there a trial?"]);
+        assert!(!e[1].answered());
+        assert_eq!(e[2].answer, "```\n# is this a question?\n```\nYou do.");
+    }
+
+    #[test]
+    fn otherwise_the_file_name_is_the_question() {
+        let (_t, p) = file("Notice period.md", "Three months.\n");
+        assert_eq!((read(&p)[0].questions[0].as_str(), read(&p)[0].answer.as_str()), ("Notice period", "Three months."));
+    }
+
+    #[test]
+    fn the_folder_is_read_with_its_subfolders_and_a_missing_one_is_empty() {
+        let t = tempfile::tempdir().unwrap();
+        fs::create_dir_all(t.path().join("Sales")).unwrap();
+        fs::write(t.path().join("Sales/a.md"), "x").unwrap();
+        fs::write(t.path().join("b.md"), "y").unwrap();
+        fs::write(t.path().join("c.txt"), "z").unwrap();
+        assert_eq!(folder(t.path()).len(), 2);
+        assert!(folder(&t.path().join("none")).is_empty());
+    }
+
+    #[test]
+    fn a_meetings_questions_come_with_what_was_said_next_by_somebody_else() {
+        let mut dropped = seg("Sam", Kind::Other, "Never mind that.");
+        dropped.keep = false;
+        let s = [seg("Kari", Kind::Question, "How long is the notice period?"), dropped, seg("Kari", Kind::Other, "I forget."),
+                 seg("Lina", Kind::Other, "Three months."), seg("Lina", Kind::Other, "From the first."), seg("Sam", Kind::Other, "Good."),
+                 seg("Sam", Kind::Question, "Do you support single sign-on?"), seg("Kari", Kind::Question, "And what does it cost then?"), seg("Sam", Kind::Other, "99.")];
+        let a = asked_in(&s);
+        assert_eq!(a.len(), 3);
+        assert_eq!((a[0].question.as_str(), a[0].by.as_str()), ("How long is the notice period?", "Kari"));
+        assert_eq!(a[0].said, Some(Said { by: "Lina".into(), text: "Three months. From the first.".into() }));
+        assert!(a[1].said.is_none(), "a new question is not an answer");
+        assert_eq!(a[2].said.as_ref().unwrap().text, "99.");
+    }
+
+    #[test]
+    fn a_dropped_question_is_not_listed_and_the_same_one_only_once() {
+        let mut dropped = seg("Kari", Kind::Question, "Is this thing on?");
+        dropped.keep = false;
+        let s = [dropped, seg("Kari", Kind::Question, "What does it cost?"), seg("Sam", Kind::Question, "what does it cost"), seg("Kari", Kind::Other, "99.")];
+        let a = asked_in(&s);
+        assert_eq!(a.len(), 1);
+        assert_eq!(a[0].said.as_ref().unwrap().text, "99.", "the answer given the second time counts");
+    }
+
+    #[test]
+    fn adding_writes_a_file_that_reads_back() {
+        let t = tempfile::tempdir().unwrap();
+        let dir = t.path().join("Q&A");
+        let p = add(&dir, "What's the \"list\" price / seat?", "99 a month.", "2026-12-17 Pricing sync").unwrap();
+        assert!(p.starts_with(&dir));
+        let e = read(&p);
+        assert_eq!((e[0].questions[0].as_str(), e[0].answer.as_str()), ("What's the \"list\" price / seat?", "99 a month."));
+        assert!(fs::read_to_string(&p).unwrap().contains("asked: \"[[2026-12-17 Pricing sync]]\""));
+    }
+
+    #[test]
+    fn adding_never_replaces_an_answer() {
+        let t = tempfile::tempdir().unwrap();
+        let p = add(t.path(), "How much?", "99", "m").unwrap();
+        let before = fs::read_to_string(&p).unwrap();
+        assert_eq!(add(t.path(), "how much", "5", "m").unwrap_err().kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read_to_string(&p).unwrap(), before);
+        // A different question that would get the same file name gets a file of its own.
+        fs::write(t.path().join("Who- me.md"), "---\nquestions: Something else?\n---\nkeep\n").unwrap();
+        let q = add(t.path(), "Who: me?", "you", "m").unwrap();
+        assert_ne!(q, t.path().join("Who- me.md"));
+        assert_eq!(read(&t.path().join("Who- me.md"))[0].answer, "keep");
+    }
+
+    #[test]
+    fn an_open_question_is_filled_in_where_it_stands() {
+        let t = tempfile::tempdir().unwrap();
+        let p = add(t.path(), "Single sign-on?", "", "m").unwrap();
+        assert!(!read(&p)[0].answered());
+        assert_eq!(add(t.path(), "Single sign-on?", "Yes.", "m2").unwrap(), p);
+        assert_eq!(read(&p)[0].answer, "Yes.");
+        let shared = t.path().join("Shared.md");
+        fs::write(&shared, "## Is there a trial?\n\n## Who owns it?\nYou do.\n").unwrap();
+        assert_eq!(add(t.path(), "Is there a trial?", "14 days.", "m").unwrap(), shared);
+        let e = read(&shared);
+        assert_eq!((e[0].answer.as_str(), e[1].answer.as_str()), ("14 days.", "You do."));
+    }
+}

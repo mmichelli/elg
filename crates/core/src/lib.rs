@@ -10,6 +10,7 @@ pub mod engine;
 pub mod summarize;
 pub mod trace;
 pub mod meeting;
+pub mod questions;
 pub mod shown;
 pub mod vault;
 pub mod voices;
