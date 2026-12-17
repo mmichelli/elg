@@ -120,8 +120,10 @@ PROPERTIES
     EditorIsUsers
     TickGrounded
     UserTickWins
-    CheckerTouchesOnlyBox
-    TicksKept
+    CheckerOnlySuggests
+    DecidedStaysDecided
+    ConfirmKeepsCitation
+    SuggestionsKept
 """
 
 def tlc(jar, work, goal, entries):

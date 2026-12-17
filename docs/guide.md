@@ -220,7 +220,8 @@ During a meeting the notes keep the keyboard and stay where they are:
   (an error, *Has the call ended?*) is a line at the lower edge of the window
   that does not move the notes or take the keyboard.
 - The app changes the text in the editor only to add what you asked for (a
-  loaded note, an earlier meeting) or to tick a checklist box. An older copy of the notes never comes
+  loaded note, an earlier meeting) or to note when a
+  checklist item may have been settled. An older copy of the notes never comes
   back over newer text.
 - Tab or Enter in the title goes to the notes.
 - A line that starts with `- [ ]` is a checklist item. **Ctrl+Enter** (⌘Return
@@ -228,12 +229,14 @@ During a meeting the notes keep the keyboard and stay where they are:
   an item. On Linux the line shows a real checkbox, in the notes and in a
   saved meeting: click it to tick or untick, and press Backspace right after
   it to take it away. The note itself stays plain Markdown.
-- When the checklist checker is installed, Elg ticks an item when the
-  meeting settles it, with who settled it and when (`✓ Lina 12:40`). In the saved note
-  that links to the line in the transcript. Enter after an item starts the next
-  one; Enter on an empty item ends the list. A tick never lands on the
-  line you are typing on: it waits until you move. A box you tick or untick
-  yourself is yours, and the checker leaves it alone from then on.
+- When the checklist checker is installed, Elg notes the moment an item may
+  have been settled, with who said it and when (`✓? Lina 12:40`). Only you
+  tick a box: do that and the moment stays (`✓ Lina 12:40`). If a later moment
+  fits, it takes the place of the first. Delete the suggestion and Elg leaves
+  that item alone, as it does with any box you tick or untick yourself. In the
+  saved note the moment links to the line in the transcript. A suggestion never
+  lands on the line you are typing on: it waits until you move.
+- Enter after an item starts the next one; Enter on an empty item ends the list.
 - On Mac and Windows, if the app's core stops, the window says so and keeps
   what you type in `unsaved-notes.md` in the app's data folder.
 

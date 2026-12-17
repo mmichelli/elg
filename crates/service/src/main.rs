@@ -26,9 +26,9 @@ struct Req {
     #[serde(default)] now: bool,
     /// A provider's API key, only with "set_writer"; absent leaves the kept one alone.
     #[serde(default)] key: Option<String>,
-    /// With "set_notes" and "set_line": the notepad line the cursor is on.  No tick lands there.
+    /// With "set_notes" and "set_line": the notepad line the cursor is on.  No suggestion lands there.
     #[serde(default)] line: Option<usize>,
-    /// With "set_notes": how many of the checker's ticks the app had shown ("ticks_made").
+    /// With "set_notes": how many of the checker's suggestions the app had shown ("ticks_made").
     #[serde(default)] seen_ticks: Option<u64>,
 }
 
@@ -116,9 +116,9 @@ impl App {
     /// The checker's answer about one turn.  True if the notes changed: the app then takes them.
     fn on_checked(&mut self, asked: Asked, verdict: Verdict) -> bool {
         let Some(s) = self.store.as_mut() else { return false };
-        let ticked = s.checked(&asked, &verdict).map(|t| !t.is_empty()).unwrap_or(false);
-        if ticked { self.notes_rev += 1 }
-        ticked
+        let suggested = s.checked(&asked, &verdict).map(|t| !t.is_empty()).unwrap_or(false);
+        if suggested { self.notes_rev += 1 }
+        suggested
     }
 
     fn elapsed(&self) -> f32 { self.base + self.since.map_or(0.0, |t| t.elapsed().as_secs_f32()) }
@@ -377,7 +377,7 @@ impl App {
                     let seen = r.seen_ticks.unwrap_or(s.ticks_made());
                     s.set_notes_seen(&text, seen).map_err(e)?;
                     let landed = !s.set_editing_line(r.line).map_err(e)?.is_empty();
-                    // A tick the app had not shown was kept, or one waiting for the cursor landed.
+                    // A suggestion the app had not shown was kept, or one waiting for the cursor landed.
                     if landed || s.meeting.notes != text { self.notes_rev += 1 }
                 }
             }
@@ -661,7 +661,7 @@ mod tests {
     }
 
     #[test]
-    fn a_tick_reaches_the_app_through_notes_rev() {
+    fn a_suggestion_reaches_the_app_through_notes_rev() {
         let t = tempfile::tempdir().unwrap();
         let (data, vault) = (t.path().join("data"), t.path().join("vault"));
         std::fs::create_dir_all(&vault).unwrap();
@@ -677,16 +677,19 @@ mod tests {
         // The user is on that line: nothing yet.
         assert!(!app.on_checked(asked, verdict));
         assert_eq!(app.state()["notes"], "- [ ] pricing\n");
-        // They move on: the tick lands and the app is told to take the notes.
+        // They move on: it lands and the app is told to take the notes.
         app.handle(req(json!({"id": 4, "cmd": "set_line", "line": 1}))).unwrap();
-        assert_eq!(app.state()["notes"], "- [x] pricing ✓ 00:01\n");
+        assert_eq!(app.state()["notes"], "- [ ] pricing ✓? 00:01\n");
         assert!(app.state()["notes_rev"].as_u64().unwrap() > rev);
-        // A copy typed before the app showed the tick does not undo it.
+        // A copy typed before the app showed it does not undo it.
         let rev = app.state()["notes_rev"].as_u64().unwrap();
         app.handle(req(json!({"id": 5, "cmd": "set_notes", "text": "- [ ] pricing\nnext\n", "line": 1, "seen_ticks": 0}))).unwrap();
-        assert_eq!(app.state()["notes"], "- [x] pricing ✓ 00:01\nnext\n");
+        assert_eq!(app.state()["notes"], "- [ ] pricing ✓? 00:01\nnext\n");
         assert!(app.state()["notes_rev"].as_u64().unwrap() > rev);
         assert_eq!(app.state()["ticks_made"], 1);
+        // Ctrl/Cmd+Enter on it confirms it.
+        app.handle(req(json!({"id": 6, "cmd": "toggle_line", "index": 0}))).unwrap();
+        assert_eq!(app.state()["notes"], "- [x] pricing ✓ 00:01\nnext\n");
     }
 
     #[test]

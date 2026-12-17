@@ -37,10 +37,12 @@
 (*      the user - can drop a line from the summary, or restore it.        *)
 (*   6. YOUR NOTES ARE YOURS - only the user changes the words of         *)
 (*      notepad lines, and they reach the saved note exactly as typed.     *)
-(*      The one thing the app may change is a task box: the checker may    *)
-(*      tick an open box the user has not touched, citing the segment      *)
-(*      that settled it.  A box the user set or cleared is theirs, and     *)
-(*      an automatic tick stays until the user changes it.  A note from the *)
+(*      The one thing the app may add is a suggestion: beside an open box  *)
+(*      the user has not decided about, the checker may note the segment   *)
+(*      that may have settled it, or a later one instead.  Only the user   *)
+(*      ticks a box.  Ticking one with a suggestion confirms it, and the   *)
+(*      segment stays cited; a line whose suggestion the user deleted gets *)
+(*      no other.  A note from the                                         *)
 (*      vault can be loaded into the notepad: that is a copy of the note   *)
 (*      as it is on disk at that moment.  The original is never changed,   *)
 (*      and later changes to either side do not reach the other.           *)
@@ -136,7 +138,7 @@
 (* It reads transcripts, so words spoken in a meeting could steer an       *)
 (* assistant into writing notes or changing settings in a way that sends   *)
 (* a meeting to a provider or speech to a service the user already set     *)
-(* up.  Nor the rule that a tick waits while the cursor is on its line.    *)
+(* up.  Nor the rule that a suggestion waits while the cursor is there.    *)
 (*                                                                         *)
 (* Abstractions: a chunk of audio is (channel, topic); a vault note is the *)
 (* one topic it is about; all model output is reduced to topics, kinds     *)
@@ -219,7 +221,7 @@ Segment == [chan : Channels, topic : Topics, kind : Kinds,
 Typed   == [at : 0..MaxChunks, topic : Topics,
             src : NoteIds \cup {Keyed, Carried},  \* where the line came from
             box : {"none", "open", "done"},     \* a Markdown task box, if any
-            tick : 0..MaxChunks,                \* the segment an automatic tick cites, or 0
+            tick : 0..MaxChunks,                \* the segment the checker cites for it, or 0
             yours : BOOLEAN]                    \* TRUE once the user set or cleared the box
 Line    == [speaker : Speakers, topic : Topics, kind : Kinds, keep : BOOLEAN]
 Export  == [mine : Seq(Typed), ai : SUBSET Topics, transcript : Seq(Line),
@@ -361,8 +363,8 @@ EdType(t) ==
 \* line anywhere, plain or a task (typed ticked, the box is the user's), a
 \* line's words rewritten, a line deleted.  Each shows at once and is on its
 \* way to the core, like typing.  Rewriting a task makes a new item: the
-\* box keeps its state, a done box is the user's, and an automatic tick no
-\* longer cites anything.
+\* box keeps its state, a done box is the user's, and the checker's
+\* suggestion no longer cites anything.
 Boxes == IF On("checklist") THEN {"none", "open", "done"} ELSE {"none"}
 Edited(e) ==
     /\ editor' = e
@@ -512,20 +514,23 @@ TogglePanel ==
     /\ UNCHANGED <<durable, facts, pending, shown, ask, summary, sent, editor, inflight, dialog>>
 
 \* --- the live checklist (6)(16) ---
-\* The checker judged that segment j settled open line i: the box is
-\* ticked, citing it.  Never a box the user set or cleared, and only once
-\* everything typed has been taken in.  (The cursor rule - a tick waits
-\* while the user is on that line - is not modelled.)
-AutoTick(i, j) ==
+\* The checker judged that segment j settled open line i: it is noted
+\* beside the line, in place of an earlier one.  The box stays open.  Never
+\* for a box the user decided about, and only once everything typed has been
+\* taken in.  (The cursor rule - a suggestion waits while the user is on
+\* that line - is not modelled.)
+Suggest(i, j) ==
     /\ phase # "idle" /\ inflight = <<>> /\ On("checklist")
     /\ i \in 1..Len(notes) /\ j \in 1..Len(transcript)
-    /\ notes[i].box = "open" /\ ~notes[i].yours
+    /\ notes[i].box = "open" /\ ~notes[i].yours /\ notes[i].tick # j
     /\ notes[i].topic \in transcript[j].settles
-    /\ notes' = [notes EXCEPT ![i].box = "done", ![i].tick = j]
+    /\ notes' = [notes EXCEPT ![i].tick = j]
     /\ UNCHANGED <<phase, audio, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
-\* The user ticks or unticks a box.  From then on it is theirs.
-Flip(l) == [l EXCEPT !.box = IF @ = "done" THEN "open" ELSE "done", !.tick = 0, !.yours = TRUE]
+\* The user ticks or unticks a box.  From then on it is theirs.  Ticking
+\* confirms what was suggested, and unticking takes it away.
+Flip(l) == IF l.box = "done" THEN [l EXCEPT !.box = "open", !.tick = 0, !.yours = TRUE]
+                             ELSE [l EXCEPT !.box = "done", !.yours = TRUE]
 
 ToggleBox(i) ==
     /\ On("checklist") /\ ~On("editor")
@@ -541,6 +546,16 @@ EdToggle(i) ==
     /\ inflight = <<>> /\ editor = notes
     /\ i \in 1..Len(editor) /\ editor[i].box # "none"
     /\ editor' = [editor EXCEPT ![i] = Flip(@)]
+    /\ inflight' = <<editor'>>
+    /\ UNCHANGED <<durable, volatile, sent, dialog>>
+
+\* (16) The user deletes a suggestion from its line: that line is theirs now.
+EdDismiss(i) ==
+    /\ On("checklist") /\ On("editor")
+    /\ phase # "idle"
+    /\ inflight = <<>> /\ editor = notes
+    /\ i \in 1..Len(editor) /\ editor[i].tick > 0
+    /\ editor' = [editor EXCEPT ![i].tick = 0, ![i].yours = TRUE]
     /\ inflight' = <<editor'>>
     /\ UNCHANGED <<durable, volatile, sent, dialog>>
 
@@ -747,9 +762,9 @@ EdTypes      == \/ \E t \in Topics : EdType(t)
                 \/ \E i \in 1..MaxNotes + 1, t \in Topics, b \in Boxes : EdInsert(i, t, b)
                 \/ \E i \in 1..MaxNotes, t \in Topics : EdRewrite(i, t)
                 \/ \E i \in 1..MaxNotes : EdDelete(i)
-EdToggles    == \E i \in 1..MaxNotes : EdToggle(i)
+EdToggles    == \E i \in 1..MaxNotes : EdToggle(i) \/ EdDismiss(i)
 UserToggles  == \E i \in 1..MaxNotes : ToggleBox(i)
-AutoTicks    == \E i \in 1..MaxNotes, j \in 1..MaxChunks : AutoTick(i, j)
+Suggestions    == \E i \in 1..MaxNotes, j \in 1..MaxChunks : Suggest(i, j)
 UserNotes    == \/ \E t \in Topics : TypeNote(t)
                 \/ \E n \in NoteIds : LoadNote(n)
                 \/ \E i \in 1..MaxNotes, t \in Topics : EditNote(i, t)
@@ -771,7 +786,7 @@ Next ==
     \/ UserPeople \/ UserForgets \/ FollowUps \/ BringIns \/ TogglePanel
     \/ StartEvents \/ Writes
     \/ EdTypes \/ Deliver \/ Adopt \/ Complain \/ Dismiss
-    \/ EdToggles \/ UserToggles \/ AutoTicks
+    \/ EdToggles \/ UserToggles \/ Suggestions
     \/ Prepare \/ Begin \/ Discard
     \/ Start \/ Stop \/ Resume \/ UserDrops \/ UserNotes \/ UserRelabels \/ UserLibEdits \/ UserEdits
     \/ \E q \in Topics : KeyPress(q)
@@ -919,11 +934,11 @@ KeepIsUsers ==
     [][ Save \/ UserDrops \/
         \A i \in 1..Len(transcript) : transcript'[i].keep = transcript[i].keep ]_vars
 
-\* (6) Only the user changes the notepad, except that the checker may tick
-\* a box - and then nothing but boxes changes.
+\* (6) Only the user changes the notepad, except that the checker may note
+\* a segment beside a line - and then no words change.
 NotesAreUsers ==
     [][notes' # notes => \/ UserNotes \/ UserToggles \/ FollowUps \/ StartEvents \/ BringIns \/ Save \/ Deliver
-                         \/ AutoTicks /\ Words(notes') = Words(notes)]_vars
+                         \/ Suggestions /\ Words(notes') = Words(notes)]_vars
 
 \* (16) What is on its way to the core is what the editor shows.
 InFlightIsTyped == inflight # <<>> => inflight[Len(inflight)] = editor
@@ -1087,7 +1102,7 @@ PanelIsAView ==
           \/ UNCHANGED <<durable, facts, pending, shown, ask, summary, sent, editor, inflight, dialog>> ]_vars
 
 \* (6) The live checklist.
-\* Every automatic tick cites a segment that exists and that the checker
+\* Every suggestion, confirmed or not, cites a segment that exists and that the checker
 \* judged settles what the line is about - also after the line was edited.
 TickGrounded ==
     [][ \A i \in 1..Len(notes') :
@@ -1101,18 +1116,30 @@ UserTickWins ==
           (notes[i].yours /\ i <= Len(notes') /\ notes'[i].box # notes[i].box)
             => UserToggles \/ Deliver ]_vars
 
-\* The checker changes a box and nothing else: no words, not the editor,
-\* not what is on its way from it.
-CheckerTouchesOnlyBox ==
-    [][ AutoTicks => /\ Words(notes') = Words(notes)
-                     /\ editor' = editor /\ inflight' = inflight ]_vars
+\* Where the user has decided, the checker says nothing more.
+DecidedStaysDecided ==
+    [][ Suggestions => \A i \in 1..Len(notes) : notes[i].yours => notes'[i] = notes[i] ]_vars
 
-\* An automatic tick is not lost: it stays until the user changes the box.
-\* (With "edit" the user may also move or delete the line itself.)
-TicksKept ==
+\* Ticking a line with a suggestion confirms it: the segment stays cited.
+ConfirmKeepsCitation ==
+    [][ \A i \in 1..Len(editor) :
+          (EdToggles /\ editor[i].box = "open" /\ editor'[i].box = "done")
+            => editor'[i].tick = editor[i].tick ]_vars
+
+\* Only the user ticks.  The checker notes a segment beside a line and
+\* changes nothing else: no box, no words, not the editor, not what is on
+\* its way from it.
+Boxed(ns) == [i \in DOMAIN ns |-> ns[i].box]
+CheckerOnlySuggests ==
+    [][ Suggestions => /\ Words(notes') = Words(notes) /\ Boxed(notes') = Boxed(notes)
+                       /\ editor' = editor /\ inflight' = inflight ]_vars
+
+\* A suggestion is not lost: it stays until a later one takes its place or
+\* the user decides.  (With "edit" the user may also move or delete the line.)
+SuggestionsKept ==
     [][ (On("edit") /\ Deliver) \/ \A i \in 1..Len(notes) :
           (notes[i].tick > 0 /\ i <= Len(notes'))
-            => notes'[i].tick = notes[i].tick \/ notes'[i].yours ]_vars
+            => notes'[i].tick = notes[i].tick \/ notes'[i].yours \/ Suggestions ]_vars
 
 (***************************** liveness **********************************)
 \* (4) Every key press gets its answer.

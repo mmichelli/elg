@@ -32,7 +32,7 @@ public sealed partial class MainWindow : Window
     private readonly TextBlock status = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12, Padding = new Thickness(8), Margin = new Thickness(0, 0, 150, 0) };
     private readonly ContentPresenter body = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly ContentPresenter footer = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
-    private readonly MarkdownBox notes = new() { PlaceholderText = "Type your notes, or what you want settled. Ctrl+Enter turns a line into a checkbox. Elg ticks it when the meeting settles it." };
+    private readonly MarkdownBox notes = new() { PlaceholderText = "Type your notes, or what you want settled. Ctrl+Enter turns a line into a checkbox. Elg notes when it may be settled. You tick it." };
     private readonly MarkdownBox savedText = new();
     private readonly TextBlock loadedFrom = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
     private readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -62,7 +62,7 @@ public sealed partial class MainWindow : Window
     private bool loading;
     // The request in which the core was last told the notes.
     private int sentNotes;
-    // The checker's ticks the editor has shown ("ticks_made"), and the line the cursor is on.
+    // How many of the checker's suggestions the editor has shown ("ticks_made"), and the line the cursor is on.
     private int seenTicks;
     private int? cursorLine;
 
@@ -164,14 +164,14 @@ public sealed partial class MainWindow : Window
         Grid.SetRow(split, 1); Root.Children.Add(split);
 
         notes.Edited += () => { if (!loading && IsOpen) PushNotes(); };
-        // No tick lands on the line being typed on: the core is told where the cursor is.
+        // No suggestion lands on the line being typed on: the core is told where the cursor is.
         notes.SelectionChanged += (_, _) =>
         {
             if (loading || !IsOpen) return;
             var (line, _) = LineAndColumn(notes.Text, notes.SelectionStart);
             if (line != cursorLine) { cursorLine = line; core.Send("set_line", new JsonObject { ["line"] = line }); }
         };
-        // Leaving the notes: no line is being typed on, so ticks held back for one land.
+        // Leaving the notes: no line is being typed on, so suggestions held back for one land.
         notes.LostFocus += (_, _) =>
         {
             if (!IsOpen || cursorLine is null) return;

@@ -8,8 +8,8 @@ SERVICE is elg-service, DEMO_ENGINE elg-engine-demo and
 DEMO_CHECKER elg-checker-demo (all built by cargo).  DEMO_CHECKER may be
 installed=MODELS_DIR instead: the real elg-checker beside SERVICE, with the
 judge downloaded to MODELS_DIR (scripts/get-models.sh puts it in checker-2/).  The scenario types an
-agenda, lets the checker tick it, unticks an item by hand, holds the cursor on
-a line while its tick arrives, stops while somebody is in the middle of a
+agenda, lets the checker suggest, confirms one by hand, holds the cursor on
+a line while its suggestion arrives, stops while somebody is in the middle of a
 sentence and asks to save at once.  It fails if the app misbehaves in a way
 it can see itself (the last sentence missing from the saved meeting); the
 trace is then checked with spec/trace.py.
@@ -55,7 +55,7 @@ def until(what, test, timeout=60):
         time.sleep(0.05)
     sys.exit(f"timed out waiting for {what}; notes were {state.get('notes')!r}")
 
-# The app's side of the notes: what it shows, and how many ticks it has shown.
+# The app's side of the notes: what it shows, and how many suggestions it has shown.
 shown = {"notes": "", "rev": 0, "ticks": 0}
 def adopt():
     if state.get("notes_rev", 0) != shown["rev"]:
@@ -72,23 +72,23 @@ type_notes(agenda, 4)
 time.sleep(1)
 assert state["phase"] == "ready" and not state["segments"], "the app listened before the meeting was started"
 send("begin")
-# The checker ticks "annual discount" when it is said (the demo's third line).
-until("the annual discount tick", lambda: "[x] annual discount ✓" in state.get("notes", ""))
+# The checker notes the moment "annual discount" is settled (the demo's third line).
+until("the annual discount suggestion", lambda: "[ ] annual discount ✓?" in state.get("notes", ""))
 adopt()
-# Typing goes on below; the app had shown the tick.
+# Typing goes on below; the app had shown it.
 type_notes(shown["notes"] + "Anna asks about the timeline\n", 5)
-# The cursor sits on "migration email" while it is said: its tick waits.
+# The cursor sits on "migration email" while it is said: its suggestion waits.
 send("set_line", line=2)
 until("the migration email turn", lambda: any("migration email" in s["text"] for s in state.get("segments", [])))
 time.sleep(0.5)
-assert "[ ] migration email" in state["notes"], "a tick landed on the line the cursor is on"
+assert "migration email ✓" not in state["notes"], "a suggestion landed on the line the cursor is on"
 send("set_line", line=5)
-until("the held tick to land", lambda: "[x] migration email ✓" in state.get("notes", ""))
+until("the held suggestion to land", lambda: "[ ] migration email ✓?" in state.get("notes", ""))
 adopt()
-# Ctrl/Cmd+Enter on the first item: the user unticks it, and it is theirs from now on.
+# Ctrl/Cmd+Enter on the first item: the user confirms it, and it is theirs from now on.
 send("toggle_line", index=1)
 adopt()
-assert "[ ] annual discount" in state["notes"], state["notes"]
+assert "[x] annual discount ✓ " in state["notes"], state["notes"]
 # Stop while somebody is in the middle of a sentence, and save straight away.
 said = len(state["segments"])
 until("somebody to start talking", lambda: (state.get("speaking") or {}).get("now") and len(state["segments"]) == said, timeout=40)

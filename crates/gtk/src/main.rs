@@ -9,7 +9,7 @@ mod settings;
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
-use elg_core::{clock, Asked, Checker, EngineEvent, Phase, Store, Ticked, Verdict, VaultIndex};
+use elg_core::{clock, Asked, Checker, EngineEvent, Phase, Store, Suggested, Verdict, VaultIndex};
 use serde::{Deserialize, Serialize};
 use std::{cell::{Cell, RefCell}, io::{BufRead, BufReader}, path::PathBuf, process::{Child, Stdio},
           rc::Rc, sync::{Arc, RwLock}, time::Instant};
@@ -444,13 +444,13 @@ impl Ui {
         }
     }
 
-    /// Put ticks the store made into the notepad: each changes one line,
+    /// Put the store's suggestions into the notepad: each changes one line,
     /// never the one being typed on, so the cursor stays where it is.
-    pub fn show_ticks(&self, ticked: Vec<Ticked>) {
-        if ticked.is_empty() { return }
+    pub fn show_suggestions(&self, suggested: Vec<Suggested>) {
+        if suggested.is_empty() { return }
         let b = self.notes.buffer();
         self.loading.set(true);
-        for t in ticked {
+        for t in suggested {
             let Some(mut start) = b.iter_at_line(t.line as i32) else { continue };
             let mut end = start;
             if !end.ends_line() { end.forward_to_line_end(); }
@@ -460,12 +460,12 @@ impl Ui {
         self.loading.set(false);
     }
 
-    /// The cursor moved: the store holds ticks back from that line, and lets go of the rest.
+    /// The cursor moved: the store holds suggestions back from that line, and lets go of the rest.
     pub fn cursor_moved(&self, line: Option<usize>) {
         if self.on_line.get() == line { return }
         self.on_line.set(line);
-        let ticked = self.store.borrow_mut().as_mut().and_then(|s| s.set_editing_line(line).ok()).unwrap_or_default();
-        self.show_ticks(ticked);
+        let suggested = self.store.borrow_mut().as_mut().and_then(|s| s.set_editing_line(line).ok()).unwrap_or_default();
+        self.show_suggestions(suggested);
     }
 
     /// The user ticks or unticks a line of the notepad (Ctrl+Enter, or a click on the box).
@@ -721,15 +721,15 @@ fn main() -> glib::ExitCode {
                 }
             }
         });
-        // The checker's answers: ticks land in the notepad.
+        // The checker's answers: its suggestions land in the notepad.
         let (vtx, vrx) = async_channel::unbounded::<(Asked, Verdict)>();
         *ui.verdicts.borrow_mut() = Some(vtx);
         let u = ui.clone();
         glib::spawn_future_local(async move {
             while let Ok((asked, verdict)) = vrx.recv().await {
                 u.flush_notes();
-                let ticked = u.store.borrow_mut().as_mut().and_then(|s| s.checked(&asked, &verdict).ok()).unwrap_or_default();
-                u.show_ticks(ticked);
+                let suggested = u.store.borrow_mut().as_mut().and_then(|s| s.checked(&asked, &verdict).ok()).unwrap_or_default();
+                u.show_suggestions(suggested);
                 pages::fill_transcript(&u);
             }
         });

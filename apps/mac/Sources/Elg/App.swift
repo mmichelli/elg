@@ -37,7 +37,7 @@ struct ContentView: View {
     @State private var sentNotes = ""
     @State private var sentId = 0
     @State private var seenRev = 0
-    // The checker's ticks the editor has shown, and the line the cursor is on.
+    // How many of the checker's suggestions the editor has shown, and the line the cursor is on.
     @State private var seenTicks = 0
     @State private var cursorLine: Int?
     @FocusState private var titleFocused: Bool
@@ -194,7 +194,7 @@ struct ContentView: View {
             })
                 .overlay(alignment: .topLeading) {
                     if notes.isEmpty {
-                        Text("Type your notes, or what you want settled.\n⌘Return turns a line into a checkbox. Elg ticks it when the meeting settles it.")
+                        Text("Type your notes, or what you want settled.\n⌘Return turns a line into a checkbox. Elg notes when it may be settled. You tick it.")
                             .font(.system(size: 15)).foregroundStyle(.secondary).padding(.horizontal, 5).padding(.top, 6).allowsHitTesting(false)
                     }
                 }

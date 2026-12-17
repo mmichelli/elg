@@ -276,7 +276,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     ui.notes.add_controller(focus);
     let u = ui.clone();
     crate::markdown::attach(&ui.notes, move |line| u.toggle_box(line));
-    crate::markdown::hint(&ui.notes, "Type your notes, or what you want settled.\nCtrl+Enter turns a line into a checkbox.\nElg ticks it when the meeting settles it.");
+    crate::markdown::hint(&ui.notes, "Type your notes, or what you want settled.\nCtrl+Enter turns a line into a checkbox.\nElg notes when it may be settled. You tick it.");
     // Tab in the title goes to the notes, like Enter: what is typed next must land there.
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);

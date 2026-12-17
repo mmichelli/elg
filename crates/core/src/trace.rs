@@ -34,13 +34,13 @@ impl Recorder {
 }
 
 /// The state the spec sees: the phase, each notepad line (its words, its
-/// box, the segment an automatic tick cites, whether the box is the user's)
+/// box, the segment the checker cites for it, whether the box is the user's)
 /// and each transcript segment.
 pub fn observe(m: &Meeting) -> Value {
     let phase = match m.phase { Phase::Idle => "idle", Phase::Ready => "ready", Phase::Recording => "recording", Phase::Stopped => "stopped" };
     let notes: Vec<Value> = checklist::lines_seen(&m.notes).into_iter().map(|(w, b, timed)| {
         let yours = b != "none" && m.user_boxes.contains(&w);
-        let tick = match (b, timed, yours, m.ticks.get(&w)) { ("done", true, false, Some(&seg)) => seg + 1, _ => 0 };
+        let tick = match (timed, m.ticks.get(&w)) { (true, Some(&seg)) => seg + 1, _ => 0 };
         json!({"w": w, "box": b, "tick": tick, "yours": yours})
     }).collect();
     let transcript: Vec<Value> = m.segments.iter().map(|s| {

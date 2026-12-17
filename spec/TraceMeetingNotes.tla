@@ -73,6 +73,7 @@ Typing(e) ==
     \/ \E i \in 1..MaxNotes, t \in Target(e) : EdRewrite(i, t) /\ Fits(editor', e)
     \/ \E i \in 1..MaxNotes : ~Fits(editor, e) /\ EdDelete(i)
     \/ \E i \in 1..MaxNotes : EdToggle(i) /\ editor'[i].box \in BoxesOf(editor[i].topic, e)
+    \/ \E i \in 1..MaxNotes : EdDismiss(i)
 
 Allowed(e) ==
     CASE e.ev = "start"   -> Start
@@ -80,14 +81,14 @@ Allowed(e) ==
       [] e.ev = "begin"   -> Begin
       [] e.ev = "discard" -> Discard
       \* speech in progress at the stop was captured before it
-      [] e.ev = "stop"    -> Stop \/ AutoTicks \/ Captures(e)
+      [] e.ev = "stop"    -> Stop \/ Suggestions \/ Captures(e)
       [] e.ev = "resume"  -> Resume
       [] e.ev = "heard"   -> Captures(e)
       [] e.ev = "segment" -> Transcribe
       [] e.ev = "nothing" -> Hush
       [] e.ev = "notes"   -> Typing(e)
-      [] e.ev = "tick"    -> AutoTicks
-      [] e.ev = "line"    -> AutoTicks
+      [] e.ev = "tick"    -> Suggestions
+      [] e.ev = "line"    -> Suggestions
       [] e.ev = "keep"    -> UserDrops
       [] e.ev = "save"    -> Save
       [] e.ev \in {"crash", "init"} -> Crash
