@@ -17,6 +17,12 @@
   --display: "Space Grotesk", system-ui, sans-serif;
   --body: "Inter", system-ui, sans-serif;
   --measure: 34rem; --wide: min(76rem, 100% - 3rem);
+  /* Backgrounds: one landscape per mood, the scenery kept to the edges so
+     text sits on plain sky.  Snow for light, night for navy, birch for
+     antler, fjord for the closing call to action. */
+  --bg-snow: url(img/bg-snow.webp); --bg-night: url(img/bg-night.webp);
+  --bg-birch: url(img/bg-birch.webp); --bg-fjord: url(img/bg-fjord.webp);
+  --veil: transparent;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -27,12 +33,13 @@
     --tick: #8FB1EA; --tick-wash: #22314D;
     --antler: #2A2219; --antler-ink: #F1E3CB; --brown: #D9A27A;
     --line: #2B3446;
+    --bg-snow: var(--bg-night); --veil: rgba(18, 14, 10, .8);
   }
 }
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--snow); color: var(--ink); font: 400 1.0625rem/1.6 var(--body); }
+body { overflow-x: clip; margin: 0; background: var(--snow); color: var(--ink); font: 400 1.0625rem/1.6 var(--body); }
 main, .bar, footer { width: var(--wide); margin-inline: auto; }
 a { color: var(--tick); text-underline-offset: .18em; }
 a:focus-visible, button:focus-visible { outline: 3px solid var(--tick); outline-offset: 3px; border-radius: 6px; }
@@ -61,7 +68,7 @@ code { font-size: .9em; background: var(--frost); padding: .05em .3em; border-ra
 .button:hover { background: var(--navy); color: var(--on-navy); }
 
 /* The opening: headline and moose side by side, then the product playing. */
-.hero { padding-top: clamp(1.5rem, 4vw, 3.5rem); }
+.hero { padding-block: clamp(1.5rem, 4vw, 3.5rem) clamp(3rem, 6vw, 5rem); background: var(--snow) var(--bg-snow) center bottom / 100% auto no-repeat; margin-top: -1px; }
 .hero-text { display: grid; grid-template-columns: 1.15fr .85fr; gap: 2rem 3rem; align-items: center; }
 h1 { font-size: clamp(2.6rem, 5.4vw, 4.6rem); line-height: 1; letter-spacing: -.04em; text-wrap: balance; }
 .lede { font-size: 1.2rem; line-height: 1.55; color: var(--muted); max-width: 32rem; margin-top: 1.5rem; }
@@ -123,11 +130,11 @@ h1 { font-size: clamp(2.6rem, 5.4vw, 4.6rem); line-height: 1; letter-spacing: -.
 .entry.first .entry-text { display: grid; grid-template-columns: auto 1fr 1fr; gap: 0 3rem; align-items: center; }
 .entry.first .entry-text .pose { grid-row: span 2; margin: 0; }
 .entry.first .entry-text h2 { grid-row: span 2; margin: 0; }
-.entry.navy, .entry.antler { width: auto; margin-inline: calc(50% - 50vw); padding-inline: calc(50vw - 50%); }
-.entry.navy { background: var(--navy-deep); color: var(--on-navy); }
+.bleed, .hero, .entry.navy, .entry.antler, .get-it { width: auto; margin-inline: calc(50% - 50vw); padding-inline: calc(50vw - 50%); }
+.entry.navy { background: var(--navy-deep) var(--bg-night) center bottom / 100% auto no-repeat; color: var(--on-navy); padding-block: clamp(4.5rem, 8vw, 7rem); }
 .entry.navy .entry-text p { color: var(--navy-muted); }
 .entry.navy .more-link a, .entry.navy .item .box { color: var(--on-navy); }
-.entry.antler { background: var(--antler); color: var(--antler-ink); }
+.entry.antler { background: linear-gradient(var(--veil), var(--veil)), var(--bg-birch) center / cover no-repeat, var(--antler); color: var(--antler-ink); padding-block: clamp(4.5rem, 8vw, 7rem); }
 .entry.antler .entry-text p { color: inherit; }
 .entry h2, .more h2, .steps h2, .download h2 { font-size: clamp(1.8rem, 3vw, 2.5rem); line-height: 1.08; letter-spacing: -.035em; text-wrap: balance; }
 .entry h2 { margin-bottom: 1.2rem; }
@@ -294,17 +301,6 @@ td:last-child { white-space: nowrap; color: var(--muted); }
   margin: 0 0 1rem; padding: 1.4rem 0 1.4rem 1.6rem; border-left: 4px solid var(--tick); color: var(--ink); }
 .cards.four { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
 .more > .more-link { margin-top: 1.6rem; }
-.promise { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; padding-block: 1rem 2rem; }
-.promise > div { border-top: 2px solid var(--ink); padding-top: 1rem; }
-.promise h3 { font-size: 1.5rem; letter-spacing: -.02em; margin-bottom: .3rem; }
-.promise p { color: var(--muted); margin: 0; }
-.get-it { display: flex; align-items: center; gap: 2.5rem; margin-block: 3rem 5rem; padding: 2.2rem 3rem; border-radius: 28px;
-  background: var(--navy-deep); color: var(--on-navy); }
-.get-it .pose { margin: 0; height: clamp(8rem, 12vw, 10rem); }
-.get-it h2 { font-size: clamp(1.8rem, 3vw, 2.5rem); letter-spacing: -.035em; margin-bottom: 1.2rem; }
-.get-it .get { margin: 0; }
-.get-it .button { background: var(--on-navy); color: var(--navy-deep); }
-.get-it .get a:not(.button) { color: var(--navy-muted); }
 .phases { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; padding-block: 2rem 4rem; }
 .phase { background: var(--paper); border-radius: 22px; padding: 1.8rem; box-shadow: 0 0 0 1px var(--line); }
 .phase:nth-child(2) { background: var(--navy-deep); color: var(--on-navy); box-shadow: none; }
@@ -323,6 +319,26 @@ td:last-child { white-space: nowrap; color: var(--muted); }
 .footer-h { font-weight: 600; color: var(--muted); font-size: .85rem; margin: 0 0 .3rem; }
 .entry.first .entry-text { margin-bottom: 2rem; }
 @media (max-width: 60rem) {
-  .promise, .phases, .footer-cols { grid-template-columns: 1fr; }
-  .get-it { flex-direction: column; align-items: flex-start; padding: 2rem; }
+  .phases, .footer-cols { grid-template-columns: 1fr; }
 }
+
+/* The demo, straight under the hero: the quote is the job, the window shows it done. */
+.watch { padding-block: clamp(2.5rem, 5vw, 4rem) clamp(4rem, 7vw, 6rem); }
+.watch-quote { font: 500 clamp(1.4rem, 2.6vw, 2rem)/1.25 var(--display); letter-spacing: -.02em; text-align: center; margin: 0 auto 2rem; max-width: 30ch; text-wrap: balance; }
+.watch .stage { max-width: 62rem; margin-inline: auto; }
+.watch > .more-link { text-align: center; }
+
+/* Closing: the fjord at dusk, with the three promises underneath the button. */
+.get-it { background: var(--navy-deep) var(--bg-fjord) center bottom / cover no-repeat; color: var(--on-navy);
+  padding-block: clamp(5rem, 10vw, 9rem) clamp(9rem, 16vw, 14rem); text-align: center; }
+.get-it-inner { max-width: 44rem; margin-inline: auto; }
+.get-it h2 { font-size: clamp(2.2rem, 4.5vw, 3.4rem); letter-spacing: -.035em; margin-bottom: 1.6rem; }
+.get-it .get { justify-content: center; margin: 0 0 2.5rem; }
+.get-it .button { background: var(--on-navy); color: var(--navy-deep); }
+.get-it .get a:not(.button) { color: var(--on-navy); }
+.promise { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem 2rem; color: var(--navy-muted); font-size: .98rem; }
+.promise strong { color: var(--on-navy); font-weight: 600; }
+footer { padding-top: 3rem; }
+/* The birch trunks stand at the sides: keep the text between them. */
+.entry.antler { padding-inline: max(calc(50vw - 50%), 13vw); }
+@media (max-width: 60rem) { .entry.antler { background-image: linear-gradient(color-mix(in srgb, var(--antler) 82%, transparent), color-mix(in srgb, var(--antler) 82%, transparent)), var(--bg-birch); } }

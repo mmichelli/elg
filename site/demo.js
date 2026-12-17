@@ -103,7 +103,7 @@ document.querySelectorAll(".lang").forEach(lang => {
 // The page is an agenda too: each section heading ticks as you read past it,
 // with the time since the page opened.
 (function () {
-  const heads = document.querySelectorAll(".entry h2, .more h2, .steps h2, .download h2");
+  const heads = document.querySelectorAll(".page-head ~ .more h2, .steps h2, .download h2");
   if (!heads.length) return;
   const opened = performance.now();
   const you = NO ? "deg" : "you";

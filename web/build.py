@@ -9,7 +9,7 @@ two never drift apart.  Edit here, not in site/*.html.
 import os
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site")
-V = "8"  # bump when style.css or demo.js changes, so browsers fetch them again
+V = "9"  # bump when style.css or demo.js changes, so browsers fetch them again
 REL = "https://github.com/mmichelli/elg/releases/latest/download/"
 
 SLUG = {
@@ -217,14 +217,10 @@ def home(lang):
   </div>
 </section>
 
-<section class="entry first">
-  <div class="entry-text">
-    {pose("agenda", "")}
-    <h2>{t("I've got five things to get through in half an hour.", "Vi har fem ting å rekke på en halvtime.")}</h2>
-    <p>{t("Put the agenda in, then just talk. Elg ticks off what gets settled, so nothing gets squeezed into the last two minutes.", "Skriv inn agendaen og bare snakk. Elg krysser av det som blir avgjort, så ingenting blir klemt inn de siste to minuttene.")}</p>
-    {more(lang, 'agenda', t('How the ticking works', 'Slik fungerer avkryssingen'))}
-  </div>
+<section class="watch">
+  <p class="watch-quote">{t("“I've got five things to get through in half an hour.”", "«Vi har fem ting å rekke på en halvtime.»")}</p>
   <div class="stage">{replay(lang)}</div>
+  {more(lang, 'agenda', t('How the ticking works', 'Slik fungerer avkryssingen'))}
 </section>
 
 <section class="entry navy">
@@ -263,22 +259,20 @@ def home(lang):
     (t("The weekly team meeting", "Det ukentlige teammøtet"), t("The same agenda every week, ticked off, with last week's decisions carried over.", "Samme agenda hver uke, krysset av, med forrige ukes beslutninger tatt med.")),
     (t("Client calls", "Kundemøter"), t("No bot joins the client's call, and you leave knowing who promised what.", "Ingen robot blir med i kundens møte, og du går derfra med hvem som lovet hva.")),
     (t("Board meetings", "Styremøter"), t("Each item ticked with the time and who settled it. A start on the minutes.", "Hver sak krysset av med tidspunkt og hvem som avgjorde den. En start på protokollen.")),
-    (t("Housing co-ops and clubs", "Borettslag og lag"), t("Evening meetings in Norwegian, free, with nobody needing an account.", "Kveldsmøter på norsk, gratis, uten at noen trenger en konto.")),
+    (t("Around one table", "Rundt ett bord"), t("Everyone in the same room, one laptop in the middle. Elg tells the voices apart.", "Alle i samme rom, én maskin midt på bordet. Elg skiller stemmene fra hverandre.")),
   ], "cards four")}
   {more(lang, 'uses', t('All use cases', 'Alle bruksområder'))}
 </section>
 
-<section class="promise">
-  <div><h3>{t("Free", "Gratis")}</h3><p>{t("No account, no subscription, no catch.", "Ingen konto, intet abonnement, ingen hake.")}</p></div>
-  <div><h3>{t("On your computer", "På din maskin")}</h3><p>{t("Your meetings never leave it unless you say so.", "Møtene forlater den aldri uten at du sier det.")}</p></div>
-  <div><h3>{t("Open source", "Åpen kildekode")}</h3><p>{t("Anyone can check what it does.", "Hvem som helst kan sjekke hva den gjør.")}</p></div>
-</section>
-
 <section class="get-it">
-  {pose("download", "")}
-  <div>
+  <div class="get-it-inner">
     <h2>{t("Try it in your next meeting", "Prøv den i neste møte")}</h2>
-    <p class="get"><a class="button" id="get" href="{url(lang, 'download')}">{t("Download Elg", "Last ned Elg")}</a><a href="{url(lang, 'download')}">{t("Mac, Windows and Linux, and how to set up", "Mac, Windows og Linux, og hvordan du kommer i gang")}</a></p>
+    <p class="get"><a class="button" id="get" href="{url(lang, 'download')}">{t("Download Elg", "Last ned Elg")}</a><a href="{url(lang, 'download')}">{t("Mac, Windows and Linux", "Mac, Windows og Linux")}</a></p>
+    <ul class="promise">
+      <li><strong>{t("Free.", "Gratis.")}</strong> {t("No account, no subscription.", "Ingen konto, intet abonnement.")}</li>
+      <li><strong>{t("On your computer.", "På din maskin.")}</strong> {t("Meetings never leave it unless you say so.", "Møtene forlater den aldri uten at du sier det.")}</li>
+      <li><strong>{t("Open source.", "Åpen kildekode.")}</strong> {t("Anyone can check what it does.", "Hvem som helst kan sjekke hva den gjør.")}</li>
+    </ul>
   </div>
 </section>"""
     return (t("Elg: talk through your agenda, Elg ticks it off", "Elg: snakk dere gjennom agendaen, Elg krysser av"),
@@ -477,17 +471,20 @@ def uses(lang):
         (t("International teams", "Internasjonale team"),
          t("Half the team speaks Norwegian, half English, and people switch. Each line comes out in its own language.", "Halve teamet snakker norsk, halve engelsk, og folk bytter. Hver linje kommer ut på sitt eget språk."),
          t("Two languages", "To språk")),
+        (t("Around one table", "Rundt ett bord"),
+         t("Everyone in the same room and one laptop on the table. Turn on \"Everyone is in the room\" and Elg tells the voices apart. Name each voice once.", "Alle i samme rom og én maskin på bordet. Slå på «Everyone is in the room», så skiller Elg stemmene. Gi hver stemme navn én gang."),
+         t("In the room", "I rommet")),
         (t("Stand-ups", "Morgenmøter"),
          t("Fifteen minutes, three questions each. The action items are picked out for you.", "Et kvarter, tre spørsmål hver. Oppgavene plukkes ut for deg."),
          t("Action items", "Oppgaver")),
     ]
     body = page_head(t("Where people use Elg", "Hvor folk bruker Elg"),
                      t("Any meeting with a list of things to get through.", "Alle møter med en liste over ting dere skal gjennom."), "uses") + f"""
-<section class="more">{cards([(h, p, a(url(lang, pg), f)) for (h, p, f), pg in zip(items, ["agenda", "private", "private", "agenda", "languages", "how", "languages", "agenda"])], "cards uses")}</section>
+<section class="more">{cards([(h, p, a(url(lang, pg), f)) for (h, p, f), pg in zip(items, ["agenda", "private", "private", "agenda", "languages", "how", "languages", "how", "agenda"])], "cards uses")}</section>
 <section class="more">
   <h2>{t("Where it's not the right tool", "Når den ikke passer")}</h2>
   {cards([
-    (t("A room full of people", "Et rom fullt av folk"), t("Everyone on your own microphone is written as you. Telling people apart works for those on the call.", "Alle på din egen mikrofon skrives som deg. Å skille folk fra hverandre virker for dem i samtalen.")),
+    (t("A loud room or a big hall", "Et støyende rom eller en stor sal"), t("Elg tells apart the voices around one table. Across a big hall, or with people talking over each other, it mixes them up.", "Elg skiller stemmene rundt ett bord. I en stor sal, eller når folk snakker i munnen på hverandre, blander den dem.")),
     (t("Word-perfect minutes", "Ordrett protokoll"), t("The transcript is good, not flawless. For anything legal, someone still reads it through.", "Transkripsjonen er god, men ikke feilfri. Til noe juridisk må noen fortsatt lese gjennom.")),
     (t("Intel Macs", "Intel-Mac"), t("The Mac version needs Apple silicon.", "Mac-versjonen krever Apple silicon.")),
   ])}

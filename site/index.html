@@ -15,7 +15,7 @@
 <link rel="icon" href="/img/favicon.png?v=2" sizes="32x32">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
 <link rel="preload" href="/fonts/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=8">
+<link rel="stylesheet" href="/style.css?v=9">
 </head>
 <body>
 
@@ -40,13 +40,8 @@
   </div>
 </section>
 
-<section class="entry first">
-  <div class="entry-text">
-    <img class="pose" src="/img/elg-agenda.webp" alt="" loading="lazy">
-    <h2>I've got five things to get through in half an hour.</h2>
-    <p>Put the agenda in, then just talk. Elg ticks off what gets settled, so nothing gets squeezed into the last two minutes.</p>
-    <p class="more-link"><a href="/agenda/">How the ticking works</a></p>
-  </div>
+<section class="watch">
+  <p class="watch-quote">“I've got five things to get through in half an hour.”</p>
   <div class="stage"><section class="demo window" data-src="/demo/demo.json" aria-label="A meeting, replayed">
   <p class="chrome"><span class="dots"><i></i><i></i><i></i></span><span class="rec"><span class="dot"></span>Listening</span></p>
   <div class="sheet notes">
@@ -61,6 +56,7 @@
     <button class="replay" id="replay" type="button">Replay</button>
   </div>
 </section></div>
+  <p class="more-link"><a href="/agenda/">How the ticking works</a></p>
 </section>
 
 <section class="entry navy">
@@ -111,21 +107,19 @@
 
 <section class="more">
   <h2>Made for the meetings you already have</h2>
-  <div class="cards four"><div><h3>The weekly team meeting</h3><p>The same agenda every week, ticked off, with last week's decisions carried over.</p></div><div><h3>Client calls</h3><p>No bot joins the client's call, and you leave knowing who promised what.</p></div><div><h3>Board meetings</h3><p>Each item ticked with the time and who settled it. A start on the minutes.</p></div><div><h3>Housing co-ops and clubs</h3><p>Evening meetings in Norwegian, free, with nobody needing an account.</p></div></div>
+  <div class="cards four"><div><h3>The weekly team meeting</h3><p>The same agenda every week, ticked off, with last week's decisions carried over.</p></div><div><h3>Client calls</h3><p>No bot joins the client's call, and you leave knowing who promised what.</p></div><div><h3>Board meetings</h3><p>Each item ticked with the time and who settled it. A start on the minutes.</p></div><div><h3>Around one table</h3><p>Everyone in the same room, one laptop in the middle. Elg tells the voices apart.</p></div></div>
   <p class="more-link"><a href="/use-cases/">All use cases</a></p>
 </section>
 
-<section class="promise">
-  <div><h3>Free</h3><p>No account, no subscription, no catch.</p></div>
-  <div><h3>On your computer</h3><p>Your meetings never leave it unless you say so.</p></div>
-  <div><h3>Open source</h3><p>Anyone can check what it does.</p></div>
-</section>
-
 <section class="get-it">
-  <img class="pose" src="/img/elg-download.webp" alt="" loading="lazy">
-  <div>
+  <div class="get-it-inner">
     <h2>Try it in your next meeting</h2>
-    <p class="get"><a class="button" id="get" href="/download/">Download Elg</a><a href="/download/">Mac, Windows and Linux, and how to set up</a></p>
+    <p class="get"><a class="button" id="get" href="/download/">Download Elg</a><a href="/download/">Mac, Windows and Linux</a></p>
+    <ul class="promise">
+      <li><strong>Free.</strong> No account, no subscription.</li>
+      <li><strong>On your computer.</strong> Meetings never leave it unless you say so.</li>
+      <li><strong>Open source.</strong> Anyone can check what it does.</li>
+    </ul>
   </div>
 </section>
 </main>
@@ -140,6 +134,6 @@
   <p class="fine">Elg is free and open source under the MIT licence. This site sets no cookies and runs no analytics.</p>
 </footer>
 
-<script src="/demo.js?v=8"></script>
+<script src="/demo.js?v=9"></script>
 </body>
 </html>
