@@ -28,14 +28,14 @@
 <link rel="alternate icon" href="/img/favicon.png?v=3" sizes="32x32">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png?v=3">
 <link rel="preload" href="/fonts/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=17">
+<link rel="stylesheet" href="/style.css?v=18">
 </head>
 <body>
 
 <header class="bar">
   <a class="brand" href="/no/"><img src="/img/elg-mark.svg?v=3" alt="" width="40" height="40"><span>Elg</span></a>
   <nav>
-    <a href="/no/bruk/">Bruk</a><a href="/no/slik-virker-det/">Slik virker det</a><a href="/no/personvern/">Personvern</a><a href="/no/sporsmal/">Spørsmål</a>
+    <a href="/no/bruk/">Bruk</a><a href="/no/slik-virker-det/">Slik virker det</a><a href="/no/assistent/">MCP</a><a href="/no/personvern/">Personvern</a><a href="/no/sporsmal/">Spørsmål</a>
     <a class="nav-get" href="/no/last-ned/">Last ned</a>
     <a class="lang-switch" href="/" hreflang="en" lang="en"><img class="flag" src="/img/flag-gb.svg" alt="" width="22" height="16">English</a>
   </nav>
@@ -91,7 +91,6 @@
     <h2>Jeg vil ha notatene der resten av notatene mine er.</h2>
     <p>Hvert møte blir et notat i Obsidian-hvelvet ditt, med personene lenket og hvert kryss pekende til øyeblikket det ble sagt.</p>
     <p class="more-link"><a href="/no/notater/">Slik ser notatene ut</a></p>
-    <p class="more-link"><a href="/no/assistent/">Spør assistenten din om dem</a></p>
   </div>
   <figure class="panel vault" aria-label="Møtet som et notat i Obsidian">
     <p class="vault-bar"><span class="dots"><i></i><i></i><i></i></span><span class="path">Møter / <b class="note-name"></b>.md</span></p>
@@ -119,6 +118,19 @@
   </figure>
 </section>
 
+<section class="entry">
+  <div class="entry-text">
+    <h2>Hva var det vi bestemte om det?</h2>
+    <p>Spør Claude. Elg har en egen MCP-server, så assistenten du allerede bruker kan slå opp i møtene dine. En modell på din egen maskin virker også.</p>
+    <p class="more-link"><a href="/no/assistent/">Koble til med MCP</a></p>
+  </div>
+  <figure class="panel chat">
+    <p class="panel-title">Assistenten din</p>
+    <ol><li class="mine">Hva bestemte vi om årsrabatten?</li><li>Femten prosent på årlige Team-planer, fra januar. Lena avgjorde det i <em>Prismøte</em>, 19 sekunder ut i møtet.</li><li class="mine">Og når møtes vi igjen?</li><li>Tirsdag den tjuende klokka ti. Lena sa at hun sender invitasjon.</li></ol>
+    <figcaption class="fine">Et eksempel. Ordene avhenger av assistenten du bruker.</figcaption>
+  </figure>
+</section>
+
 <section class="more wide">
   <h2>Laget for møtene du allerede har</h2>
   <div class="cards four"><div><h3>Det ukentlige teammøtet</h3><p>Samme agenda hver uke, krysset av, med forrige ukes beslutninger tatt med.</p></div><div><h3>Kundemøter</h3><p>Ingen robot blir med i kundens møte, og du går derfra med hvem som lovet hva.</p></div><div><h3>Styremøter</h3><p>Hver sak krysset av med tidspunkt og hvem som avgjorde den. En start på protokollen.</p></div><div><h3>Rundt ett bord</h3><p>Alle i samme rom, én maskin midt på bordet. Elg skiller stemmene fra hverandre.</p></div></div>
@@ -141,13 +153,13 @@
 <footer>
   <p class="motto">Alle ører. Ingenting går tapt. <span lang="en">All ears. Nothing missed.</span></p>
   <div class="footer-cols">
-    <div><p class="footer-h">Hva Elg er til</p><a href="/no/agenda/">Rekk gjennom agendaen</a><a href="/no/sprak/">Møt på to språk</a><a href="/no/notater/">Notater med notatene dine</a><a href="/no/personvern/">Ingen robot i møtet</a><a href="/no/assistent/">Spør assistenten din</a></div>
-    <div><p class="footer-h">Elg</p><a href="/no/bruk/">Bruk</a><a href="/no/slik-virker-det/">Slik virker det</a><a href="/no/personvern/">Personvern</a><a href="/no/sporsmal/">Spørsmål</a><a href="/no/last-ned/">Last ned</a></div>
+    <div><p class="footer-h">Hva Elg er til</p><a href="/no/agenda/">Rekk gjennom agendaen</a><a href="/no/sprak/">Møt på to språk</a><a href="/no/notater/">Notater med notatene dine</a><a href="/no/personvern/">Ingen robot i møtet</a><a href="/no/assistent/">Spør Claude om møtene</a></div>
+    <div><p class="footer-h">Elg</p><a href="/no/bruk/">Bruk</a><a href="/no/slik-virker-det/">Slik virker det</a><a href="/no/assistent/">MCP</a><a href="/no/personvern/">Personvern</a><a href="/no/sporsmal/">Spørsmål</a><a href="/no/last-ned/">Last ned</a></div>
     <div><p class="footer-h">Det med liten skrift</p><a href="/no/takk/">Takk til</a><a href="/no/etikk/">Ta notater ryddig</a><a href="/no/vilkar/">Vilkår</a><a href="https://github.com/mmichelli/elg">Kildekode</a><a href="https://github.com/mmichelli/elg/blob/main/docs/guide.md">Brukerveiledning</a></div>
   </div>
   <p class="fine">Elg er gratis og åpen kildekode, med MIT-lisens. Dette nettstedet setter ingen informasjonskapsler og har ingen sporing.</p>
 </footer>
 
-<script src="/demo.js?v=17"></script>
+<script src="/demo.js?v=18"></script>
 </body>
 </html>

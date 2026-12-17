@@ -9,7 +9,7 @@ two never drift apart.  Edit here, not in site/*.html.
 import os
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site")
-V = "17"  # bump when style.css or demo.js changes, so browsers fetch them again
+V = "18"  # bump when style.css or demo.js changes, so browsers fetch them again
 REL = "https://github.com/mmichelli/elg/releases/latest/download/"
 
 SLUG = {
@@ -18,10 +18,10 @@ SLUG = {
     "no": {"home": "no/", "agenda": "no/agenda/", "languages": "no/sprak/", "notes": "no/notater/", "private": "no/personvern/", "download": "no/last-ned/",
            "uses": "no/bruk/", "how": "no/slik-virker-det/", "why": "no/hvorfor/", "faq": "no/sporsmal/", "credits": "no/takk/", "terms": "no/vilkar/", "ethics": "no/etikk/", "assistant": "no/assistent/"},
 }
-NAV = {"en": [("uses", "Use cases"), ("how", "How it works"), ("private", "Privacy"), ("faq", "Questions")],
-       "no": [("uses", "Bruk"), ("how", "Slik virker det"), ("private", "Personvern"), ("faq", "Spørsmål")]}
-JOBS = {"en": [("agenda", "Get through the agenda"), ("languages", "Meet in two languages"), ("notes", "Notes with your notes"), ("private", "No bot in the call"), ("assistant", "Ask your assistant")],
-        "no": [("agenda", "Rekk gjennom agendaen"), ("languages", "Møt på to språk"), ("notes", "Notater med notatene dine"), ("private", "Ingen robot i møtet"), ("assistant", "Spør assistenten din")]}
+NAV = {"en": [("uses", "Use cases"), ("how", "How it works"), ("assistant", "MCP"), ("private", "Privacy"), ("faq", "Questions")],
+       "no": [("uses", "Bruk"), ("how", "Slik virker det"), ("assistant", "MCP"), ("private", "Personvern"), ("faq", "Spørsmål")]}
+JOBS = {"en": [("agenda", "Get through the agenda"), ("languages", "Meet in two languages"), ("notes", "Notes with your notes"), ("private", "No bot in the call"), ("assistant", "Ask Claude about your meetings")],
+        "no": [("agenda", "Rekk gjennom agendaen"), ("languages", "Møt på to språk"), ("notes", "Notater med notatene dine"), ("private", "Ingen robot i møtet"), ("assistant", "Spør Claude om møtene")]}
 CHECK = '<svg viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 5"/></svg>'
 
 
@@ -223,6 +223,22 @@ def desk_panel(lang):
   </figure>"""
 
 
+def chat_panel(lang):
+    t = (lambda en, no: en if lang == "en" else no)
+    chat = [
+        (True, t("What did we decide about the annual discount?", "Hva bestemte vi om årsrabatten?")),
+        (False, t("Fifteen percent off for annual Team plans, starting in January. Lena settled it in <em>Pricing sync</em>, 19 seconds in.", "Femten prosent på årlige Team-planer, fra januar. Lena avgjorde det i <em>Prismøte</em>, 19 sekunder ut i møtet.")),
+        (True, t("And when do we meet again?", "Og når møtes vi igjen?")),
+        (False, t("Tuesday the 20th at ten. Lena said she'd send the invite.", "Tirsdag den tjuende klokka ti. Lena sa at hun sender invitasjon.")),
+    ]
+    said = "".join(f'<li{" class=\"mine\"" if mine else ""}>{text}</li>' for mine, text in chat)
+    return f"""<figure class="panel chat">
+    <p class="panel-title">{t("Your assistant", "Assistenten din")}</p>
+    <ol>{said}</ol>
+    <figcaption class="fine">{t("An example. The wording depends on the assistant you use.", "Et eksempel. Ordene avhenger av assistenten du bruker.")}</figcaption>
+  </figure>"""
+
+
 def platforms(lang):
     t = (lambda en, no: en if lang == "en" else no)
     return f"""<ul class="platforms">
@@ -320,7 +336,6 @@ def home(lang):
     <h2>{t("I want the notes where the rest of my notes are.", "Jeg vil ha notatene der resten av notatene mine er.")}</h2>
     <p>{t("Every meeting is a note in your Obsidian vault, with the people linked and each tick pointing to the moment it was said.", "Hvert møte blir et notat i Obsidian-hvelvet ditt, med personene lenket og hvert kryss pekende til øyeblikket det ble sagt.")}</p>
     {more(lang, 'notes', t('What the notes look like', 'Slik ser notatene ut'))}
-    {more(lang, 'assistant', t('Ask your assistant about them', 'Spør assistenten din om dem'))}
   </div>
   {vault_panel(lang)}
 </section>
@@ -333,6 +348,15 @@ def home(lang):
     {more(lang, 'private', t('What stays on your computer', 'Hva som blir på maskinen din'))}
   </div>
   {desk_panel(lang)}
+</section>
+
+<section class="entry">
+  <div class="entry-text">
+    <h2>{t("What did we decide about that again?", "Hva var det vi bestemte om det?")}</h2>
+    <p>{t("Ask Claude. Elg comes with an MCP server, so the assistant you already use can look things up in your meetings. A model on your own computer works too.", "Spør Claude. Elg har en egen MCP-server, så assistenten du allerede bruker kan slå opp i møtene dine. En modell på din egen maskin virker også.")}</p>
+    {more(lang, 'assistant', t('Connect it over MCP', 'Koble til med MCP'))}
+  </div>
+  {chat_panel(lang)}
 </section>
 
 <section class="more wide">
@@ -463,13 +487,6 @@ def private(lang):
 
 def assistant(lang):
     t = (lambda en, no: en if lang == "en" else no)
-    chat = [
-        (True, t("What did we decide about the annual discount?", "Hva bestemte vi om årsrabatten?")),
-        (False, t("Fifteen percent off for annual Team plans, starting in January. Lena settled it in <em>Pricing sync</em>, 19 seconds in.", "Femten prosent på årlige Team-planer, fra januar. Lena avgjorde det i <em>Prismøte</em>, 19 sekunder ut i møtet.")),
-        (True, t("And when do we meet again?", "Og når møtes vi igjen?")),
-        (False, t("Tuesday the 20th at ten. Lena said she'd send the invite.", "Tirsdag den tjuende klokka ti. Lena sa at hun sender invitasjon.")),
-    ]
-    said = "".join(f'<li{" class=\"mine\"" if mine else ""}>{text}</li>' for mine, text in chat)
     body = page_head(t("Ask your assistant what you decided", "Spør assistenten hva dere bestemte"),
                      t("Elg comes with an MCP server, so Claude, or a model on your own computer, can look things up in your meetings.", "Elg har en egen MCP-server, så Claude, eller en modell på din egen maskin, kan slå opp i møtene dine."),
                      "assistant", t("Elg at the desk while a squirrel with a satchel fetches a notebook", "Elgen ved skrivebordet mens et ekorn med veske henter en notatbok")) + job(t("When someone asks what we agreed three weeks ago, I want to ask once and get the answer, not open six notes.", "Når noen spør hva vi ble enige om for tre uker siden, vil jeg spørre én gang og få svaret, ikke åpne seks notater.")) + f"""
@@ -478,11 +495,7 @@ def assistant(lang):
     <h2>{t("It finds the meeting for you", "Den finner møtet for deg")}</h2>
     <p>{t("Ask by person, by title, or by what was said. The assistant reads the notes or the transcript and answers from those.", "Spør etter person, tittel eller det som ble sagt. Assistenten leser notatene eller transkripsjonen og svarer ut fra dem.")}</p>
   </div>
-  <figure class="panel chat">
-    <p class="panel-title">{t("Your assistant", "Assistenten din")}</p>
-    <ol>{said}</ol>
-    <figcaption class="fine">{t("An example. The wording depends on the assistant you use.", "Et eksempel. Ordene avhenger av assistenten du bruker.")}</figcaption>
-  </figure>
+  {chat_panel(lang)}
 </section>
 <section class="more">
   <h2>{t("What it can do", "Hva den kan gjøre")}</h2>
