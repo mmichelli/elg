@@ -97,7 +97,7 @@ def shell(lang, page, body):
 <meta property="og:title" content="{title}">
 <meta property="og:description" content="{desc}">
 <meta property="og:url" content="{SITE}{url(lang, page)}">
-<meta property="og:image" content="{SITE}/img/share/{page}-{lang}.jpg?v=3">
+<meta property="og:image" content="{SITE}/img/share/{page}-{lang}.jpg?v=4">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -253,10 +253,16 @@ def pose(name, alt, cls="pose"):
 
 
 def scene(name, alt="", eager=False):
-    """A drawn scene in the cabin: by day, or by lamplight in dark mode."""
-    day, evening = (f"/img/{name}-{when}.webp?v=3" for when in ("day", "evening"))
+    """A drawn scene: by day, or by night in dark mode.  Some move a little,
+    for visitors who haven't asked for less motion."""
+    day, evening = (f"/img/{name}-{when}.webp?v=4" for when in ("day", "evening"))
+    moving = ""
+    if os.path.exists(os.path.join(ROOT, "img", f"{name}-day-moving.webp")):
+        calm = "(prefers-reduced-motion: no-preference)"
+        moving = (f'<source srcset="/img/{name}-evening-moving.webp?v=4" media="{calm} and (prefers-color-scheme: dark)">'
+                  f'<source srcset="/img/{name}-day-moving.webp?v=4" media="{calm}">')
     load = "" if eager else ' loading="lazy"'
-    return (f'<picture class="scene"><source srcset="{evening}" media="(prefers-color-scheme: dark)">'
+    return (f'<picture class="scene">{moving}<source srcset="{evening}" media="(prefers-color-scheme: dark)">'
             f'<img src="{day}" alt="{alt}" width="1200" height="896"{load}></picture>')
 
 

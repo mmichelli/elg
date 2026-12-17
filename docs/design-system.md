@@ -38,6 +38,13 @@ What gives them their charm, so a new one belongs:
   hedgehog, squirrel, puffin, magpie, owl. Nobody looks at the viewer.
 - **One small joke.** The hedgehog on a stack of books, the magpie at the
   window, two birds talking at once.
+- **Elg is always the same Elg.** Draw him from the front page's picture, not
+  from memory: one white light at the upper left of each eye, cream tummy,
+  navy headphones. Check every scene side by side before it goes out.
+- **A little life.** The front page, languages, privacy and assistant scenes
+  move: a tick and a note, birds talking, a magpie peeking, a tail. One small
+  thing at a time, with long rests. `web/animate.py` puts the frames together;
+  people who ask for less motion get the still.
 - **Night is only a colour.** Blue-grey wall, navy outside, the characters as
   clear as by day. No lamplight, glow or dark corners.
 - No text or logos, on screens and laptop lids too. Boxes tick from the top.
