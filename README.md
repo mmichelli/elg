@@ -36,7 +36,7 @@ what's left while there's still time to get to it.
 
 <p align="center"><img src="site/img/guide/ticked.webp" width="640" alt="A meeting in Elg, with the first item on the agenda ticked off"></p>
 
-<p align="center"><sub>The pictures show the newest Linux app. The checkboxes come with the next release.</sub></p>
+<p align="center"><sub>The pictures are from the Linux app. On Mac and Windows a box is shown as <code>- [ ]</code>.</sub></p>
 
 Elg doesn't catch everything, and if it's unsure it leaves the box open. Tick
 or untick a line yourself with **Ctrl+Enter** (**⌘Return** on a Mac), and Elg
