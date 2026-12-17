@@ -22,14 +22,24 @@ a friendly moose, and plenty of plain space for words. The tokens live in
 Space Grotesk 500/700 for headings, Inter 400/600 for everything else.
 Headings in sentence case, tight tracking (`-.035em`), balanced wrapping.
 
-## The hero
+## Scenes
 
-One finished scene: the moose at a desk in a log cabin, on a call, ticking
-off the agenda. `cabin-day` in light mode, `cabin-evening` in dark mode. The
-words sit beside it on the plain page ground, never on top of it.
+Every page that isn't small print opens on one finished drawing from the same
+log cabin: the front page is `cabin`, the others `scene-agenda`, `scene-how`
+and so on. Each comes as `-day` for light mode and `-evening`, the same
+picture by lamplight, for dark mode. The words sit beside it on the plain page
+ground, never on top of it. Credits and terms open with words only.
 
-The moose belongs to the room: feet on the floor, a shadow under the desk.
-Never put a cut-out moose on top of a landscape in the hero; it floats.
+The moose belongs to the room: feet on the floor, a soft shadow, one clear
+thing happening. No text in a drawing. Never put a cut-out moose on top of a
+landscape; it floats.
+
+## Page parts
+
+- **The job**: one centred sentence in the words of the person who has it.
+- **A heading on the left, the details beside it** for short facts. No boxes.
+- **Rows** for lists where each thing has a note or a link at the end.
+- **Night band** for the middle of a story, **fjord** to close the page.
 
 ## Backgrounds
 
@@ -58,10 +68,10 @@ nature, a plain flat sky in the band colour, scenery in the bottom fifth.
 
 ## The moose
 
-One character, many poses (`site/img/elg-*.webp`): with the agenda, with two flags, reading notes, at a laptop with a padlock,
-listening, downloading, thanking. Cut out on transparency, never boxed,
-with no colour left over at the edges from the cut-out.
-A pose leads a section; one per section at most.
+One character everywhere: round muzzle, pale palmate antlers, navy headphones.
+Three small cut-outs (`site/img/elg-*.webp`: languages, notes, private) lead
+sections on the front page, one per section, with no colour left over at the
+edges from the cut-out.
 
 ## The mark
 

@@ -1,5 +1,5 @@
-/* Elg's site.  The page is laid out like a meeting: each section heading is
-   an agenda item, and it ticks itself as you read past it (demo.js).
+/* Elg's site.  Every page opens on a drawn scene from the same cabin, by day
+   or by lamplight; the words sit beside it on the plain page.
    Colours from the mascot: snow, headphone navy, antler, moose brown. */
 
 @font-face { font-family: "Space Grotesk"; font-weight: 500; font-display: swap; src: url(fonts/space-grotesk-500.woff2) format("woff2"); }
@@ -76,13 +76,10 @@ code { font-size: .9em; background: var(--frost); padding: .05em .3em; border-ra
 h1 { font-size: clamp(2.6rem, 5.4vw, 4.6rem); line-height: 1; letter-spacing: -.04em; text-wrap: balance; }
 .lede { font-size: 1.2rem; line-height: 1.55; color: var(--muted); max-width: 32rem; margin-top: 1.5rem; }
 .get { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.2rem; margin: 2rem 0 0; }
-/* The hero is one finished scene: the moose sits in a room, so nothing is cut out or layered. */
-.hero-scene img { display: block; width: 100%; height: auto; border-radius: 28px; }
+/* One finished drawing: the moose sits in a room, so nothing is cut out or layered. */
+.scene img { display: block; width: 100%; height: auto; border-radius: 28px; }
 .stage { position: relative; }
 .pose { display: block; width: auto; height: clamp(8rem, 13vw, 11rem); margin-bottom: 1.5rem; }
-.head-pose { height: clamp(12rem, 20vw, 17rem); margin: 0; justify-self: end; }
-.download-head { display: flex; align-items: end; justify-content: space-between; gap: 2rem; }
-.download-head .pose { margin: 0 0 1rem; }
 @media (prefers-color-scheme: dark) { .pose { filter: brightness(.94); } }
 
 /* An app window: the notepad and the transcript side by side. */
@@ -126,34 +123,18 @@ h1 { font-size: clamp(2.6rem, 5.4vw, 4.6rem); line-height: 1; letter-spacing: -.
 .replay { font: 600 .9rem var(--body); color: var(--ink); background: var(--frost); border: 0; border-radius: 999px; padding: .5rem 1.1rem; cursor: pointer; flex: none; }
 .replay:hover { background: var(--tick-wash); color: var(--tick); }
 
-/* Sections are agenda items.  The box before each heading ticks as you pass it. */
 .entry, .more, .steps, .download { padding-block: clamp(3.5rem, 6.5vw, 5.5rem); }
 .entry { display: grid; grid-template-columns: .9fr 1.1fr; gap: 2.5rem 4.5rem; align-items: center; }
 .entry.flip .entry-text { order: 2; }
-.entry.first { display: block; padding-block: clamp(3rem, 6vw, 5rem) 2rem; }
-.entry.first .entry-text { display: grid; grid-template-columns: auto 1fr 1fr; gap: 0 3rem; align-items: center; }
-.entry.first .entry-text .pose { grid-row: span 2; margin: 0; }
-.entry.first .entry-text h2 { grid-row: span 2; margin: 0; }
-.bleed, .entry.navy, .entry.antler, .get-it { width: auto; margin-inline: calc(50% - 50vw); padding-inline: calc(50vw - 50%); }
+.entry.navy, .entry.antler, .phase.night, .get-it { width: auto; margin-inline: calc(50% - 50vw); padding-inline: calc(50vw - 50%); }
 .entry.navy { background: var(--sky-night) var(--bg-night) center bottom / var(--scenery) no-repeat; color: var(--on-navy); padding-block: clamp(4.5rem, 8vw, 7rem) clamp(7rem, 13vw, 11rem); }
 .entry.navy .entry-text p { color: var(--navy-muted); }
-.entry.navy .more-link a, .entry.navy .item .box { color: var(--on-navy); }
+.entry.navy .more-link a { color: var(--on-navy); }
 .entry.antler { background: var(--sky-birch) var(--bg-birch) center bottom / var(--scenery) no-repeat; color: var(--antler-ink); padding-block: clamp(4.5rem, 8vw, 7rem) var(--birch-room, clamp(8rem, 15vw, 12rem)); }
 .entry.antler .entry-text p { color: inherit; }
 .entry h2, .more h2, .steps h2, .download h2 { font-size: clamp(1.8rem, 3vw, 2.5rem); line-height: 1.08; letter-spacing: -.035em; text-wrap: balance; }
 .entry h2 { margin-bottom: 1.2rem; }
 .entry-text p { max-width: var(--measure); font-size: 1.1rem; }
-.item { display: grid; grid-template-columns: auto 1fr; column-gap: .9rem; }
-.item > .box { width: 1.3rem; height: 1.3rem; margin-top: .35em; border-radius: 7px; border-color: currentColor; opacity: .55; }
-.item > .box svg { width: 1.1rem; height: 1.1rem; }
-.item.done > .box { opacity: 1; }
-.item .when { grid-column: 2; font: 600 .9rem var(--body); letter-spacing: 0; margin-top: .5rem; }
-.entry.navy .item.done > .box { background: var(--on-navy); border-color: var(--on-navy); }
-.entry.navy .item.done > .box svg { stroke: var(--navy-deep); }
-.entry.navy .item .when { color: var(--navy-muted); }
-.entry.antler .item.done > .box { background: var(--antler-ink); border-color: var(--antler-ink); }
-.entry.antler .item.done > .box svg { stroke: var(--antler); }
-.entry.antler .item .when { color: var(--brown); }
 .more-link { margin: 1.4rem 0 0; font-weight: 600; }
 .more-link a { text-decoration: none; border-bottom: 2px solid currentColor; padding-bottom: .1rem; }
 
@@ -215,23 +196,32 @@ h1 { font-size: clamp(2.6rem, 5.4vw, 4.6rem); line-height: 1; letter-spacing: -.
 .chips .new { background: none; box-shadow: inset 0 0 0 1.5px var(--line); color: var(--muted); }
 .chips-note { margin: 0 1.5rem; }
 
-/* Pages other than the front. */
-.page-head { padding-block: clamp(2rem, 5vw, 4rem) 1rem; display: grid; grid-template-columns: 1fr auto; gap: 2rem; align-items: end; }
-.page-head h1 { font-size: clamp(2.4rem, 5vw, 4.2rem); max-width: 16ch; }
-.page-head .lede { margin-top: 1.5rem; }
-.wide-demo { margin-top: clamp(2rem, 5vw, 4rem); }
+/* Pages other than the front: the same opening as the hero, a size down. */
+.page-head { padding-block: clamp(1rem, 2.5vw, 2rem) clamp(2rem, 4vw, 3.5rem); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); gap: 2.5rem clamp(2rem, 4vw, 4rem); align-items: center; }
+.page-head h1 { font-size: clamp(2.4rem, 4.6vw, 3.9rem); line-height: 1.03; }
+.page-head.plain { display: block; padding-block: clamp(2.5rem, 6vw, 5rem) 1rem; }
+/* The job, in the words of the person who has it. */
+.job { font: 500 clamp(1.35rem, 2.3vw, 1.8rem)/1.35 var(--display); letter-spacing: -.02em; text-align: center; text-wrap: balance;
+  max-width: 46rem; margin: 0 auto; padding-block: clamp(2rem, 4vw, 3rem); }
+.wide-demo { max-width: 62rem; margin-inline: auto; }
 
-/* Short facts: tiles of different weight, not a row of identical cards. */
-.more h2, .steps h2, .download h2 { margin-bottom: 2.2rem; }
-.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; }
-.facts > div { background: var(--paper); border-radius: 22px; padding: 1.6rem 1.6rem 1.7rem; box-shadow: 0 0 0 1px var(--line); }
-.facts > div:first-child { background: var(--tick-wash); box-shadow: none; }
-.facts h3, .steps h3 { font-size: 1.2rem; letter-spacing: -.01em; line-height: 1.25; margin: 0 0 .6rem; }
-.facts p, .steps li p { color: var(--muted); font-size: .98rem; margin: 0; }
-.facts p a { color: inherit; }
+/* A heading on the left, the details beside it. */
+.more:not(.wide), .phase { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr); gap: 2rem clamp(2rem, 5vw, 5rem); align-items: start; }
+.steps h2, .download h2, .more.wide h2 { margin-bottom: 2.2rem; }
+.facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 2.4rem 3rem; }
+.facts dt, .steps h3, .rows h3 { font: 700 1.2rem/1.25 var(--display); letter-spacing: -.01em; margin: 0 0 .5rem; }
+.facts dd, .steps li p, .rows p { color: var(--muted); margin: 0; }
+
+/* One thing per row, with a short note or a link at the end. */
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr) minmax(0, 1fr); gap: .5rem clamp(1.5rem, 3vw, 3rem); padding-block: 1.6rem; border-top: 1px solid var(--line); }
+.rows li:last-child { border-bottom: 1px solid var(--line); }
+.rows h3 { margin: 0; }
+.rows .row-note { color: var(--ink); font-size: .95rem; }
+.rows .row-note a { font-weight: 600; }
 
 .steps ol { list-style: none; counter-reset: step; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 2rem 2.5rem; }
-.steps li { counter-increment: step; border-top: 2px solid var(--ink); padding-top: 1rem; }
+.steps li { counter-increment: step; }
 .steps li::before { content: counter(step); display: block; font: 700 2.6rem/1 var(--display); letter-spacing: -.04em; color: var(--tick); margin-bottom: .8rem; }
 
 .platforms { list-style: none; margin: 0 0 2rem; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
@@ -244,14 +234,9 @@ h1 { font-size: clamp(2.6rem, 5.4vw, 4.6rem); line-height: 1; letter-spacing: -.
 footer { border-top: 1px solid var(--line); padding-block: 2.5rem 3.5rem; }
 .motto { font: 700 1.5rem var(--display); letter-spacing: -.02em; }
 .motto span { color: var(--muted); font-weight: 500; margin-left: .5rem; }
-.footer-nav { display: flex; flex-wrap: wrap; gap: .4rem 1.4rem; font-weight: 600; font-size: .95rem; }
-.footer-nav a { color: var(--ink); text-decoration: none; }
-.footer-nav a:hover { color: var(--tick); }
 
 @media (max-width: 60rem) {
-  .hero-text, .entry, .entry.first .entry-text, .desk, .platforms, .page-head { grid-template-columns: 1fr; }
-  .head-pose { justify-self: start; height: 10rem; }
-  .entry.first .entry-text h2 { grid-row: auto; }
+  .hero-text, .entry, .desk, .platforms, .page-head, .more:not(.wide), .phase, .rows li { grid-template-columns: 1fr; }
   .entry.flip .entry-text { order: 0; }
   .window { grid-template-columns: 1fr; }
   .notes { border-right: 0; border-bottom: 1px solid var(--line); height: auto; }
@@ -267,21 +252,13 @@ footer { border-top: 1px solid var(--line); padding-block: 2.5rem 3.5rem; }
 }
 
 /* The quieter pages: use cases, jobs, questions, credits, terms. */
-.footer-more { font-weight: 500; margin-top: -.4rem; }
-.footer-more a { color: var(--muted); }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1rem; }
 .cards > div { background: var(--paper); border-radius: 22px; padding: 1.7rem; box-shadow: 0 0 0 1px var(--line); display: flex; flex-direction: column; }
 .cards h3 { font-size: 1.3rem; letter-spacing: -.015em; line-height: 1.2; margin-bottom: .7rem; }
 .cards p { color: var(--muted); margin: 0; }
 .cards p a { color: var(--tick); }
 .card-foot { margin-top: auto !important; padding-top: 1.1rem; font: 600 .85rem var(--body); color: var(--tick) !important; }
-.jobs > div:nth-child(3n+1) { background: var(--navy-deep); box-shadow: none; }
-.jobs > div:nth-child(3n+1) h3 { color: var(--on-navy); }
-.jobs > div:nth-child(3n+1) p { color: var(--navy-muted); }
-.jobs > div:nth-child(3n+1) .card-foot { color: var(--on-navy) !important; }
-.jobs .card-foot { font-weight: 500; font-size: .92rem; border-top: 1px solid var(--line); margin-top: 1.2rem !important; }
-.jobs > div:nth-child(3n+1) .card-foot { border-color: rgb(255 255 255 / .15); }
-.faq { max-width: 50rem; padding-block: 2rem 6rem; }
+.faq { max-width: 50rem; margin-inline: auto; padding-block: 1rem clamp(4rem, 8vw, 7rem); }
 .faq details { border-bottom: 1px solid var(--line); }
 .faq summary { font: 700 1.3rem var(--display); letter-spacing: -.015em; padding: 1.3rem 2.5rem 1.3rem 0; cursor: pointer; list-style: none; position: relative; }
 .faq summary::-webkit-details-marker { display: none; }
@@ -295,34 +272,25 @@ td { padding: .85rem 1.3rem; border-bottom: 1px solid var(--line); vertical-alig
 tr:last-child td { border-bottom: 0; }
 td:first-child { font-weight: 600; }
 td:first-child a { color: var(--ink); }
-td:last-child { white-space: nowrap; color: var(--muted); }
+td:last-child { color: var(--muted); }
+td:nth-child(n+3):last-child { white-space: nowrap; }
 .table-note { margin-top: 1rem; }
 
-/* The restructure: job statements, the front page's closing strips, the
-   before/during/after page, and a footer in three groups. */
-.job { font: 500 clamp(1.25rem, 2.2vw, 1.6rem)/1.4 var(--display); letter-spacing: -.01em; max-width: 46rem;
-  margin: 0 0 1rem; padding: 1.4rem 0 1.4rem 1.6rem; border-left: 4px solid var(--tick); color: var(--ink); }
 .cards.four { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
 .more > .more-link { margin-top: 1.6rem; }
-.phases { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; padding-block: 2rem 4rem; }
-.phase { background: var(--paper); border-radius: 22px; padding: 1.8rem; box-shadow: 0 0 0 1px var(--line); }
-.phase:nth-child(2) { background: var(--navy-deep); color: var(--on-navy); box-shadow: none; }
-.phase:nth-child(2) p { color: var(--navy-muted); }
-.phase .pose { height: 8rem; margin-bottom: 1rem; }
-.phase h2 { font-size: 2rem; letter-spacing: -.035em; margin-bottom: 1rem; }
-.phase ul { list-style: none; margin: 0; padding: 0; }
-.phase li { padding: .9rem 0; border-top: 1px solid var(--line); }
-.phase:nth-child(2) li { border-color: rgb(255 255 255 / .14); }
-.phase h3 { font-size: 1.1rem; margin-bottom: .3rem; }
-.phase p { color: var(--muted); margin: 0; font-size: .97rem; }
+.more .card-foot { max-width: var(--measure); padding-top: 1.4rem; color: var(--muted) !important; font-weight: 400; }
+/* Before, during, after: three stretches of one meeting, the middle one at night. */
+.phase { padding-block: clamp(3rem, 5.5vw, 4.5rem); }
+.phase h2 { font-size: clamp(2.2rem, 4vw, 3.2rem); line-height: 1; letter-spacing: -.035em; }
+.phase.night { background: var(--sky-night) var(--bg-night) center bottom / var(--scenery) no-repeat; color: var(--on-navy); padding-block: clamp(4rem, 7vw, 6rem) clamp(8rem, 14vw, 12rem); }
+.phase.night dd { color: var(--navy-muted); }
 .footer-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 16rem)); gap: 2rem; margin: 1.5rem 0 2rem; }
 .footer-cols > div { display: flex; flex-direction: column; gap: .45rem; }
 .footer-cols a { color: var(--ink); text-decoration: none; font-weight: 500; }
 .footer-cols a:hover { color: var(--tick); }
 .footer-h { font-weight: 600; color: var(--muted); font-size: .85rem; margin: 0 0 .3rem; }
-.entry.first .entry-text { margin-bottom: 2rem; }
 @media (max-width: 60rem) {
-  .phases, .footer-cols { grid-template-columns: 1fr; }
+  .footer-cols { grid-template-columns: 1fr; }
 }
 
 /* The demo, straight under the hero: the quote is the job, the window shows it done. */
