@@ -1,98 +1,100 @@
 {
  "title": "Pricing sync",
  "agenda": [
-  "Annual discount for the Team plan",
-  "Who writes the migration email",
-  "Free trial length",
-  "Date for the next review"
+  "The annual discount",
+  "The migration email",
+  "The free trial",
+  "The next review"
  ],
  "turns": [
   {
    "at": 4,
    "who": "Lena",
    "said": "Okay, let's start with the annual discount. Last time we were stuck between fifteen and twenty percent.",
-   "ticks": [],
-   "kind": "other"
+   "notes": [
+    0
+   ],
+   "kind": "decision"
   },
   {
    "at": 11,
    "who": "Tomas",
    "said": "Sales says twenty closes more deals, but finance would rather not go above fifteen.",
-   "ticks": [],
+   "notes": [],
    "kind": "other"
   },
   {
    "at": 19,
    "who": "Lena",
    "said": "Then let's settle it: fifteen percent off for annual Team plans, starting in January.",
-   "ticks": [
-    0
-   ],
+   "notes": [],
    "kind": "decision"
   },
   {
    "at": 27,
    "who": "Tomas",
    "said": "Agreed. I'll update the pricing page.",
-   "ticks": [],
-   "kind": "decision"
+   "notes": [],
+   "kind": "other"
   },
   {
    "at": 34,
    "who": "Lena",
    "said": "Next, the migration email. Somebody has to write it before the switch.",
-   "ticks": [],
+   "notes": [
+    1
+   ],
    "kind": "other"
   },
   {
    "at": 41,
    "who": "Anna",
    "said": "I can do it. I'll have a draft for you both by Thursday.",
-   "ticks": [
-    1
-   ],
+   "notes": [],
    "kind": "action"
   },
   {
    "at": 49,
    "who": "Lena",
    "said": "Great. And the free trial, should it stay at fourteen days or go to thirty?",
-   "ticks": [],
+   "notes": [
+    2
+   ],
    "kind": "question"
   },
   {
    "at": 57,
    "who": "Tomas",
    "said": "I'd lean towards thirty, but I want to see the conversion numbers first.",
-   "ticks": [],
+   "notes": [],
    "kind": "other"
   },
   {
    "at": 65,
    "who": "Anna",
    "said": "Let's take the trial question next week, when we have the numbers.",
-   "ticks": [],
+   "notes": [],
    "kind": "other"
   },
   {
    "at": 72,
    "who": "Lena",
    "said": "Fine. Last thing, when do we meet again to review all of this?",
-   "ticks": [],
+   "notes": [],
    "kind": "question"
   },
   {
    "at": 79,
    "who": "Tomas",
    "said": "How about Tuesday the 20th at ten?",
-   "ticks": [],
+   "notes": [],
    "kind": "question"
   },
   {
    "at": 84,
    "who": "Lena",
    "said": "Tuesday the 20th at ten it is. I'll send the invite.",
-   "ticks": [],
+   "notes": [],
    "kind": "decision"
   }
  ]

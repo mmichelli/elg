@@ -40,7 +40,7 @@ who was speaking, and when.
 
 You can see what's left while there's still time to get to it.
 
-<p align="center"><img src="site/img/guide/ticked.webp" width="640" alt="A meeting in Elg, with the first item on the agenda ticked off"></p>
+<p align="center"><img src="site/img/guide/ticked.webp" width="640" alt="A meeting in Elg: three agenda items marked with who spoke and when, and the answer to a question that was just asked"></p>
 
 <p align="center"><sub>The pictures are from the Linux app. On Mac and Windows a box is shown as <code>- [ ]</code>.</sub></p>
 

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Elg: møteblokken som krysser av agendaen</title>
-<meta name="description" content="En gratis møteblokk for Mac, Windows og Linux. Ta med agendaen, så krysser Elg av hvert punkt når dere blir enige. Norsk, engelsk eller begge, på din egen maskin.">
+<title>Elg: møteblokken som følger med i agendaen</title>
+<meta name="description" content="En gratis møteblokk for Mac, Windows og Linux. Ta med agendaen, så noterer Elg hvem som snakket og når dere kom til hvert punkt. Norsk, engelsk eller begge, på din egen maskin.">
 <link rel="canonical" href="https://elg.michelli.no/no/">
 <link rel="alternate" hreflang="en" href="https://elg.michelli.no/">
 <link rel="alternate" hreflang="no" href="https://elg.michelli.no/no/">
@@ -13,14 +13,14 @@
 <meta property="og:site_name" content="Elg">
 <meta property="og:locale" content="nb_NO">
 <meta property="og:locale:alternate" content="en_GB">
-<meta property="og:title" content="Elg: møteblokken som krysser av agendaen">
-<meta property="og:description" content="En gratis møteblokk for Mac, Windows og Linux. Ta med agendaen, så krysser Elg av hvert punkt når dere blir enige. Norsk, engelsk eller begge, på din egen maskin.">
+<meta property="og:title" content="Elg: møteblokken som følger med i agendaen">
+<meta property="og:description" content="En gratis møteblokk for Mac, Windows og Linux. Ta med agendaen, så noterer Elg hvem som snakket og når dere kom til hvert punkt. Norsk, engelsk eller begge, på din egen maskin.">
 <meta property="og:url" content="https://elg.michelli.no/no/">
 <meta property="og:image" content="https://elg.michelli.no/img/share/home-no.jpg?v=5">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Snakk dere gjennom agendaen. Elg krysser av.">
+<meta property="og:image:alt" content="Snakk dere gjennom agendaen. Elg følger med.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#F5F6F3" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#12161E" media="(prefers-color-scheme: dark)">
@@ -28,7 +28,7 @@
 <link rel="alternate icon" href="/img/favicon.png?v=3" sizes="32x32">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png?v=3">
 <link rel="preload" href="/fonts/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=25">
+<link rel="stylesheet" href="/style.css?v=26">
 </head>
 <body>
 
@@ -45,11 +45,11 @@
 <section class="hero">
   <div class="hero-text">
     <div class="hero-copy">
-    <h1>Snakk dere gjennom agendaen. Elg krysser&nbsp;av.</h1>
-      <p class="lede">Skriv ned det dere skal gjennom. Elg lytter med, og når noe blir bestemt, ser du det krysset av, med hvem som sa det og når.</p>
+    <h1>Snakk dere gjennom agendaen. Elg følger&nbsp;med.</h1>
+      <p class="lede">Skriv ned det dere skal gjennom. Elg lytter med og skriver ved hvert punkt hvem som snakket og når dere kom til det. Du krysser av selv.</p>
       <p class="get"><a class="button get-here" href="/no/last-ned/">Last ned Elg</a><span class="fine">Gratis. Kjører på din egen maskin.</span></p>
     </div>
-    <picture class="scene"><source srcset="/img/cabin-evening-moving.webp?v=5" media="(prefers-reduced-motion: no-preference) and (prefers-color-scheme: dark)"><source srcset="/img/cabin-day-moving.webp?v=5" media="(prefers-reduced-motion: no-preference)"><source srcset="/img/cabin-evening.webp?v=5" media="(prefers-color-scheme: dark)"><img src="/img/cabin-day.webp?v=5" alt="Elgen ved et skrivebord, i en videosamtale med en rev, en hare og en ugle, mens den krysser av på en papiragenda og noterer hvem som avgjorde det: Lina 2:20" width="1200" height="896"></picture>
+    <picture class="scene"><source srcset="/img/cabin-evening-moving.webp?v=5" media="(prefers-reduced-motion: no-preference) and (prefers-color-scheme: dark)"><source srcset="/img/cabin-day-moving.webp?v=5" media="(prefers-reduced-motion: no-preference)"><source srcset="/img/cabin-evening.webp?v=5" media="(prefers-color-scheme: dark)"><img src="/img/cabin-day.webp?v=5" alt="Elgen ved et skrivebord med en papiragenda og en penn, i en videosamtale med en rev, en hare og en ugle" width="1200" height="896"></picture>
   </div>
 </section>
 
@@ -65,11 +65,11 @@
     <ol class="transcript" id="transcript" aria-live="polite"></ol>
   </div>
   <div class="demo-foot">
-    <p class="fine">Et kort prismøte, spilt av. Elg krysset av. <a href="https://github.com/mmichelli/elg/tree/main/site/demo">Slik laget vi dette</a></p>
+    <p class="fine">Et kort prismøte, spilt av. 💬 er det Elg skrev, bommene også. Boksene krysser du av selv. <a href="https://github.com/mmichelli/elg/tree/main/site/demo">Slik laget vi dette</a></p>
     <button class="replay" id="replay" type="button">Spill av igjen</button>
   </div>
 </section></div>
-  <p class="more-link"><a href="/no/agenda/">Slik fungerer avkryssingen</a></p>
+  <p class="more-link"><a href="/no/agenda/">Slik virker agendaen</a></p>
 </section>
 
 <section class="entry navy">
@@ -89,7 +89,7 @@
   <div class="entry-text">
     <img class="pose" src="/img/elg-notes.webp?v=2" alt="" loading="lazy">
     <h2>Jeg vil ha notatene der resten av notatene mine er.</h2>
-    <p>Hvert møte blir et notat i Obsidian-hvelvet ditt, med personene lenket og hvert kryss pekende til øyeblikket det ble sagt.</p>
+    <p>Hvert møte blir et notat i Obsidian-hvelvet ditt, med personene lenket. Tidspunktet ved hvert punkt peker til det øyeblikket i transkripsjonen.</p>
     <p class="more-link"><a href="/no/notater/">Slik ser notatene ut</a></p>
   </div>
   <figure class="panel vault" aria-label="Møtet som et notat i Obsidian">
@@ -134,7 +134,7 @@
 <section class="entry flip">
   <div class="entry-text">
     <h2>De spør alltid om det, og jeg har aldri svaret for hånden.</h2>
-    <p>Samle spørsmål og svar i en mappe. Når noen stiller ett av dem i et møte, dukker svaret opp.</p>
+    <p>Samle spørsmål og svar i en mappe. Når noen stiller ett av dem i et møte, viser én stille linje deg starten på svaret.</p>
     <p class="more-link"><a href="/no/svar/">Slik virker svarene</a></p>
   </div>
   <figure class="panel answer" role="img" aria-label="Kari spør om de kan kjøre det selv, og svaret fra spørsmålsmappen dukker opp i Elg">
@@ -145,14 +145,14 @@
     <div class="came-up">
       <p class="q">Kan vi drifte det selv?</p>
       <p>Ja, fra Team-planen og oppover. Det tar omtrent en dag å sette opp, og vi hjelper til første gang.</p>
-      <p class="do"><span>Åpne</span><span>Lenke i notatene</span></p>
+      <p class="do"><span>Åpne</span><span>Lenke</span><span>×</span></p>
     </div>
   </figure>
 </section>
 
 <section class="more wide">
   <h2>Laget for møtene du allerede har</h2>
-  <div class="cards four"><div><h3>Det ukentlige teammøtet</h3><p>Samme agenda hver uke, krysset av, med forrige ukes beslutninger tatt med.</p></div><div><h3>Kundemøter</h3><p>Ingen robot blir med i kundens møte, og du går derfra med hvem som lovet hva.</p></div><div><h3>Styremøter</h3><p>Hver sak krysset av med tidspunkt og hvem som avgjorde den. En start på protokollen.</p></div><div><h3>Rundt ett bord</h3><p>Alle i samme rom, én maskin midt på bordet. Elg skiller stemmene fra hverandre.</p></div></div>
+  <div class="cards four"><div><h3>Det ukentlige teammøtet</h3><p>Samme agenda hver uke, med forrige ukes beslutninger og oppgaver allerede i notatene.</p></div><div><h3>Kundemøter</h3><p>Ingen robot blir med i kundens møte, og du går derfra med hvem som lovet hva.</p></div><div><h3>Styremøter</h3><p>Ved hver sak står det hvem som snakket og når dere kom til den. En start på protokollen.</p></div><div><h3>Rundt ett bord</h3><p>Alle i samme rom, én maskin midt på bordet. Elg skiller stemmene fra hverandre.</p></div></div>
   <p class="more-link"><a href="/no/bruk/">Alle bruksområder</a></p>
 </section>
 
@@ -179,6 +179,6 @@
   <p class="fine">Elg er gratis og åpen kildekode, med MIT-lisens. Dette nettstedet setter ingen informasjonskapsler og har ingen sporing.</p>
 </footer>
 
-<script src="/demo.js?v=25"></script>
+<script src="/demo.js?v=26"></script>
 </body>
 </html>

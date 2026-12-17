@@ -1,7 +1,9 @@
-// Replays a meeting that was run through Elg's checklist model by
-// demo/make.py.  The ticks come from that file; nothing here decides them.
+// Replays a meeting that was run through Elg's checklist models by
+// demo/make.py.  The moment noted beside an item comes from that file; nothing
+// here decides it.  The boxes are the visitor's to tick, as in the app.
 const NO = document.documentElement.lang === "no";
 const clock = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+const hhmm = s => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
 
 (async function () {
@@ -21,12 +23,19 @@ function replay(demo, meeting) {
   const check = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 5"/></svg>';
   let timers = [];
   demo.querySelector("#demo-title").textContent = meeting.title;
+  agendaEl.innerHTML = meeting.agenda.map(item =>
+    `<li><label><input type="checkbox"><span class="box">${check}</span><span>${esc(item)}</span></label><span class="when"></span></li>`).join("");
+  // Ticking a line turns its mark from talked about to done, as the app does.
+  const mark = li => {
+    li.classList.toggle("noted", !!li.dataset.note);
+    li.querySelector(".when").textContent = li.dataset.note ? `${li.querySelector("input").checked ? "✓" : "💬"} ${li.dataset.note}` : "";
+  };
+  agendaEl.addEventListener("change", e => mark(e.target.closest("li")));
 
   function reset() {
     timers.forEach(clearTimeout); timers = [];
     talkEl.innerHTML = "";
-    agendaEl.innerHTML = meeting.agenda.map(item =>
-      `<li><span class="box">${check}</span><span>${esc(item)}</span><span class="when"></span></li>`).join("");
+    for (const li of agendaEl.children) { delete li.dataset.note; li.querySelector("input").checked = false; mark(li); }
   }
   function say(turn) {
     const li = document.createElement("li");
@@ -35,11 +44,11 @@ function replay(demo, meeting) {
     li.querySelector(".said").textContent = turn.said;
     talkEl.append(li);
     talkEl.scrollTop = talkEl.scrollHeight;
-    if (turn.ticks.length) li.classList.add("settled");
-    for (const i of turn.ticks) {
+    if (turn.notes.length) li.classList.add("came");
+    for (const i of turn.notes) {
       const item = agendaEl.children[i];
-      item.classList.add("done");
-      item.querySelector(".when").textContent = `✓ ${clock(turn.at)}, ${turn.who}`;
+      item.dataset.note = `${turn.who} ${hhmm(turn.at)}`;
+      mark(item);
     }
   }
   function play() {
@@ -61,19 +70,18 @@ function note(panel, m) {
   const t = NO
     ? { notes: "Notater", dec: "Beslutninger og oppgaver", ppl: "Deltakere", tr: "Transkripsjon", transcript: "transkripsjon", kinds: { decision: "Beslutning", action: "Oppgave", question: "Spørsmål" } }
     : { notes: "Notes", dec: "Decisions and action items", ppl: "People", tr: "Transcript", transcript: "transcript", kinds: { decision: "Decision", action: "Action", question: "Question" } };
-  const hhmm = s => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.round(s % 60)).padStart(2, "0")}`;
   const people = [...new Set(m.turns.map(x => x.who))];
-  const ticked = {};
-  m.turns.forEach(x => x.ticks.forEach(i => { if (!(i in ticked)) ticked[i] = x; }));
+  const noted = {};
+  m.turns.forEach(x => x.notes.forEach(i => { if (!(i in noted)) noted[i] = x; }));
   const wl = s => `<a class="wl" href="#" tabindex="-1">${esc(s)}</a>`;
   let h = `<h3>${esc(m.title)}</h3><p class="meta">2026-12-03, ${Math.ceil(m.turns[m.turns.length - 1].at / 60)} min</p>`;
   h += `<p class="meta">${t.ppl}: ${people.map(wl).join(", ")}</p><p class="meta">${t.tr}: ${wl(m.title + " " + t.transcript)}</p>`;
   h += `<h4>${t.notes}</h4><ul>` + m.agenda.map((a, i) => {
-    const x = ticked[i];
-    return `<li><span class="cb${x ? " on" : ""}"></span><span>${esc(a)}${x ? ` ✓ ${wl(hhmm(x.at))}` : ""}</span></li>`;
+    const x = noted[i];
+    return `<li><span class="cb"></span><span>${esc(a)}${x ? ` 💬 ${wl(x.who + " " + hhmm(x.at))}` : ""}</span></li>`;
   }).join("") + "</ul>";
-  // Only the lines that settled an agenda item, so the picture shows what the ticks rest on.
-  const picked = m.turns.filter(x => x.ticks.length && t.kinds[x.kind]);
+  // The lines the checker called a decision or an action.
+  const picked = m.turns.filter(x => x.kind === "decision" || x.kind === "action");
   if (picked.length) h += `<h4>${t.dec}</h4><ul>` + picked.map(x =>
     `<li><span><span class="k">${t.kinds[x.kind]}:</span> ${esc(x.said)} <span class="src">(<b>${esc(x.who)}</b>, ${hhmm(x.at)})</span></span></li>`).join("") + "</ul>";
   panel.querySelector(".note").innerHTML = h;

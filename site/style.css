@@ -104,19 +104,22 @@ h1 { font-size: clamp(2.6rem, 5.4vw, 4.6rem); line-height: 1; letter-spacing: -.
   display: grid; place-items: center; transition: background-color .25s, border-color .25s; flex: none; }
 .box svg { width: 1rem; height: 1rem; stroke: #fff; stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round;
   stroke-dasharray: 20; stroke-dashoffset: 20; }
-.done .box { background: var(--tick); border-color: var(--tick); }
-.done .box svg { stroke-dashoffset: 0; transition: stroke-dashoffset .45s .1s ease-out; }
+.agenda li { position: relative; }
+.agenda label { display: contents; cursor: pointer; }
+.agenda input { position: absolute; left: 0; top: .75rem; width: 1.35rem; height: 1.35rem; margin: 0; opacity: 0; cursor: pointer; }
+.agenda input:checked + .box { background: var(--tick); border-color: var(--tick); }
+.agenda input:checked + .box svg { stroke-dashoffset: 0; transition: stroke-dashoffset .45s .1s ease-out; }
+.agenda input:focus-visible + .box { outline: 2px solid var(--tick); outline-offset: 2px; }
 @media (prefers-color-scheme: dark) { .box svg { stroke: #12161E; } }
 .when { grid-column: 2; color: var(--tick); font-size: .85rem; font-weight: 600; opacity: 0; transition: opacity .3s .35s; }
-.done .when { opacity: 1; }
+.noted .when { opacity: 1; }
 
 .transcript { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; scroll-behavior: smooth; scrollbar-width: thin; }
 .transcript li { display: grid; grid-template-columns: 4.5rem 1fr; gap: .1rem .8rem; padding: .55rem .7rem; border-radius: 12px; margin-bottom: .15rem; transition: background-color .4s; }
 .transcript .who { font-weight: 600; font-size: .9rem; }
 .transcript .at { grid-column: 1; grid-row: 2; color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
 .transcript .said { grid-column: 2; grid-row: 1 / span 2; }
-.transcript .settled { background: var(--tick-wash); }
-.transcript .settled .said::after { content: " ✓"; color: var(--tick); font-weight: 600; }
+.transcript .came { background: var(--tick-wash); }
 
 .demo-foot { grid-column: 1 / -1; display: flex; gap: 1.5rem; align-items: center; justify-content: space-between; padding: .9rem 1.2rem; border-top: 1px solid var(--line); }
 .demo-foot p { margin: 0; }

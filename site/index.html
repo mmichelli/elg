@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Elg: the meeting notepad that ticks off your agenda</title>
-<meta name="description" content="A free meeting notepad for Mac, Windows and Linux. Bring the agenda and Elg ticks each item as you settle it. English, Norwegian or both, on your own computer.">
+<title>Elg: the meeting notepad that keeps your place in the agenda</title>
+<meta name="description" content="A free meeting notepad for Mac, Windows and Linux. Bring the agenda, and Elg notes who was speaking and when the talk came to each item. English, Norwegian or both, on your own computer.">
 <link rel="canonical" href="https://elg.michelli.no/">
 <link rel="alternate" hreflang="en" href="https://elg.michelli.no/">
 <link rel="alternate" hreflang="no" href="https://elg.michelli.no/no/">
@@ -13,14 +13,14 @@
 <meta property="og:site_name" content="Elg">
 <meta property="og:locale" content="en_GB">
 <meta property="og:locale:alternate" content="nb_NO">
-<meta property="og:title" content="Elg: the meeting notepad that ticks off your agenda">
-<meta property="og:description" content="A free meeting notepad for Mac, Windows and Linux. Bring the agenda and Elg ticks each item as you settle it. English, Norwegian or both, on your own computer.">
+<meta property="og:title" content="Elg: the meeting notepad that keeps your place in the agenda">
+<meta property="og:description" content="A free meeting notepad for Mac, Windows and Linux. Bring the agenda, and Elg notes who was speaking and when the talk came to each item. English, Norwegian or both, on your own computer.">
 <meta property="og:url" content="https://elg.michelli.no/">
 <meta property="og:image" content="https://elg.michelli.no/img/share/home-en.jpg?v=5">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Talk through your agenda. Elg ticks it off.">
+<meta property="og:image:alt" content="Talk through your agenda. Elg keeps your place.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#F5F6F3" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#12161E" media="(prefers-color-scheme: dark)">
@@ -28,7 +28,7 @@
 <link rel="alternate icon" href="/img/favicon.png?v=3" sizes="32x32">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png?v=3">
 <link rel="preload" href="/fonts/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=25">
+<link rel="stylesheet" href="/style.css?v=26">
 </head>
 <body>
 
@@ -45,11 +45,11 @@
 <section class="hero">
   <div class="hero-text">
     <div class="hero-copy">
-    <h1>Talk through your agenda. Elg ticks it&nbsp;off.</h1>
-      <p class="lede">Write down what you need to get through. Elg listens along, and when something gets decided you see it ticked off, with who said it and when.</p>
+    <h1>Talk through your agenda. Elg keeps your&nbsp;place.</h1>
+      <p class="lede">Write down what you need to get through. Elg listens along and writes beside each item who was speaking and when you came to it. You tick it off.</p>
       <p class="get"><a class="button get-here" href="/download/">Download Elg</a><span class="fine">Free. Runs on your own computer.</span></p>
     </div>
-    <picture class="scene"><source srcset="/img/cabin-evening-moving.webp?v=5" media="(prefers-reduced-motion: no-preference) and (prefers-color-scheme: dark)"><source srcset="/img/cabin-day-moving.webp?v=5" media="(prefers-reduced-motion: no-preference)"><source srcset="/img/cabin-evening.webp?v=5" media="(prefers-color-scheme: dark)"><img src="/img/cabin-day.webp?v=5" alt="Elg the moose at a desk, on a video call with a fox, a hare and an owl, ticking off a paper agenda and noting who settled it: Lina 2:20" width="1200" height="896"></picture>
+    <picture class="scene"><source srcset="/img/cabin-evening-moving.webp?v=5" media="(prefers-reduced-motion: no-preference) and (prefers-color-scheme: dark)"><source srcset="/img/cabin-day-moving.webp?v=5" media="(prefers-reduced-motion: no-preference)"><source srcset="/img/cabin-evening.webp?v=5" media="(prefers-color-scheme: dark)"><img src="/img/cabin-day.webp?v=5" alt="Elg the moose at a desk with a paper agenda and a pen, on a video call with a fox, a hare and an owl" width="1200" height="896"></picture>
   </div>
 </section>
 
@@ -65,11 +65,11 @@
     <ol class="transcript" id="transcript" aria-live="polite"></ol>
   </div>
   <div class="demo-foot">
-    <p class="fine">A short pricing meeting, played back. Elg did the ticking. <a href="https://github.com/mmichelli/elg/tree/main/site/demo">How we made this</a></p>
+    <p class="fine">A short pricing meeting, played back. The 💬 is what Elg wrote, misses included. You tick the boxes. <a href="https://github.com/mmichelli/elg/tree/main/site/demo">How we made this</a></p>
     <button class="replay" id="replay" type="button">Replay</button>
   </div>
 </section></div>
-  <p class="more-link"><a href="/agenda/">How the ticking works</a></p>
+  <p class="more-link"><a href="/agenda/">How the agenda works</a></p>
 </section>
 
 <section class="entry navy">
@@ -89,7 +89,7 @@
   <div class="entry-text">
     <img class="pose" src="/img/elg-notes.webp?v=2" alt="" loading="lazy">
     <h2>I want the notes where the rest of my notes are.</h2>
-    <p>Every meeting is a note in your Obsidian vault, with the people linked and each tick pointing to the moment it was said.</p>
+    <p>Every meeting is a note in your Obsidian vault, with the people linked and the time beside each agenda item pointing to that moment in the transcript.</p>
     <p class="more-link"><a href="/notes/">What the notes look like</a></p>
   </div>
   <figure class="panel vault" aria-label="The meeting as a note in Obsidian">
@@ -134,7 +134,7 @@
 <section class="entry flip">
   <div class="entry-text">
     <h2>They always ask me that, and I never have the answer handy.</h2>
-    <p>Keep questions and answers in a folder. When someone asks one of them in a meeting, the answer comes up.</p>
+    <p>Keep questions and answers in a folder. When someone asks one of them in a meeting, one quiet line shows you the start of the answer.</p>
     <p class="more-link"><a href="/answers/">How the answers work</a></p>
   </div>
   <figure class="panel answer" role="img" aria-label="Kari asks about running it themselves, and the answer from the Q&amp;A folder comes up in Elg">
@@ -145,14 +145,14 @@
     <div class="came-up">
       <p class="q">Can we host it ourselves?</p>
       <p>Yes, from the Team plan and up. Setting it up takes about a day, and we help with the first one.</p>
-      <p class="do"><span>Open</span><span>Link in my notes</span></p>
+      <p class="do"><span>Open</span><span>Link</span><span>×</span></p>
     </div>
   </figure>
 </section>
 
 <section class="more wide">
   <h2>Made for the meetings you already have</h2>
-  <div class="cards four"><div><h3>The weekly team meeting</h3><p>The same agenda every week, ticked off, with last week's decisions carried over.</p></div><div><h3>Client calls</h3><p>No bot joins the client's call, and you leave knowing who promised what.</p></div><div><h3>Board meetings</h3><p>Each item ticked with the time and who settled it. A start on the minutes.</p></div><div><h3>Around one table</h3><p>Everyone in the same room, one laptop in the middle. Elg tells the voices apart.</p></div></div>
+  <div class="cards four"><div><h3>The weekly team meeting</h3><p>The same agenda every week, with last week's decisions and action items already in your notes.</p></div><div><h3>Client calls</h3><p>No bot joins the client's call, and you leave knowing who promised what.</p></div><div><h3>Board meetings</h3><p>Beside each item, who was speaking and when you came to it. A start on the minutes.</p></div><div><h3>Around one table</h3><p>Everyone in the same room, one laptop in the middle. Elg tells the voices apart.</p></div></div>
   <p class="more-link"><a href="/use-cases/">All use cases</a></p>
 </section>
 
@@ -179,6 +179,6 @@
   <p class="fine">Elg is free and open source under the MIT licence. This site sets no cookies and runs no analytics.</p>
 </footer>
 
-<script src="/demo.js?v=25"></script>
+<script src="/demo.js?v=26"></script>
 </body>
 </html>

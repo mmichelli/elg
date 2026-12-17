@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>En møteagenda som viser hva som er avgjort | Elg</title>
-<meta name="description" content="Skriv agendaen som en sjekkliste og snakk som vanlig. Elg krysser av hvert punkt når møtet avgjør det, med hvem som sa det og når. Gratis, på din egen maskin.">
+<title>En møteagenda som viser hvor dere er | Elg</title>
+<meta name="description" content="Skriv agendaen som en sjekkliste og snakk som vanlig. Elg skriver ved hvert punkt hvem som snakket og når dere kom til det. Du krysser av selv. Gratis, på din egen maskin.">
 <link rel="canonical" href="https://elg.michelli.no/no/agenda/">
 <link rel="alternate" hreflang="en" href="https://elg.michelli.no/agenda/">
 <link rel="alternate" hreflang="no" href="https://elg.michelli.no/no/agenda/">
@@ -13,8 +13,8 @@
 <meta property="og:site_name" content="Elg">
 <meta property="og:locale" content="nb_NO">
 <meta property="og:locale:alternate" content="en_GB">
-<meta property="og:title" content="En møteagenda som viser hva som er avgjort | Elg">
-<meta property="og:description" content="Skriv agendaen som en sjekkliste og snakk som vanlig. Elg krysser av hvert punkt når møtet avgjør det, med hvem som sa det og når. Gratis, på din egen maskin.">
+<meta property="og:title" content="En møteagenda som viser hvor dere er | Elg">
+<meta property="og:description" content="Skriv agendaen som en sjekkliste og snakk som vanlig. Elg skriver ved hvert punkt hvem som snakket og når dere kom til det. Du krysser av selv. Gratis, på din egen maskin.">
 <meta property="og:url" content="https://elg.michelli.no/no/agenda/">
 <meta property="og:image" content="https://elg.michelli.no/img/share/agenda-no.jpg?v=5">
 <meta property="og:image:type" content="image/jpeg">
@@ -28,7 +28,7 @@
 <link rel="alternate icon" href="/img/favicon.png?v=3" sizes="32x32">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png?v=3">
 <link rel="preload" href="/fonts/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=25">
+<link rel="stylesheet" href="/style.css?v=26">
 </head>
 <body>
 
@@ -42,7 +42,7 @@
 </header>
 
 <main>
-<section class="page-head"><div><h1>Agendaen som henger med</h1><p class="lede">Skriv agendaen som en sjekkliste. Snakk som dere pleier. Hvert punkt krysses av når møtet avgjør det.</p></div><picture class="scene"><source srcset="/img/scene-agenda-evening.webp?v=5" media="(prefers-color-scheme: dark)"><img src="/img/scene-agenda-day.webp?v=5" alt="Elgen krysser av på en stor papiragenda mens et pinnsvin holder en ekstra penn" width="1200" height="896"></picture></section><p class="job">Når vi har fem ting å rekke på en halvtime, vil jeg se hva som er avgjort og hva som står igjen, så det siste punktet ikke får to stressede minutter.</p>
+<section class="page-head"><div><h1>Agendaen som henger med</h1><p class="lede">Skriv agendaen som en sjekkliste. Snakk som dere pleier. Elg skriver ved hvert punkt når dere kom til det, og hvem som snakket.</p></div><picture class="scene"><source srcset="/img/scene-agenda-evening.webp?v=5" media="(prefers-color-scheme: dark)"><img src="/img/scene-agenda-day.webp?v=5" alt="Elgen med en penn ved en stor papiragenda mens et pinnsvin holder en ekstra penn" width="1200" height="896"></picture></section><p class="job">Når vi har fem ting å rekke på en halvtime, vil jeg se hvor langt vi har kommet og hva som står igjen, så det siste punktet ikke får to stressede minutter.</p>
 <section class="wide-demo stage"><section class="demo window" data-src="/demo/demo-no.json" aria-label="Et møte, spilt av">
   <p class="chrome"><span class="dots"><i></i><i></i><i></i></span><span class="rec"><span class="dot"></span>Lytter</span></p>
   <div class="sheet notes">
@@ -53,7 +53,7 @@
     <ol class="transcript" id="transcript" aria-live="polite"></ol>
   </div>
   <div class="demo-foot">
-    <p class="fine">Et kort prismøte, spilt av. Elg krysset av. <a href="https://github.com/mmichelli/elg/tree/main/site/demo">Slik laget vi dette</a></p>
+    <p class="fine">Et kort prismøte, spilt av. 💬 er det Elg skrev, bommene også. Boksene krysser du av selv. <a href="https://github.com/mmichelli/elg/tree/main/site/demo">Slik laget vi dette</a></p>
     <button class="replay" id="replay" type="button">Spill av igjen</button>
   </div>
 </section></section>
@@ -61,13 +61,13 @@
   <h2>Slik går det for seg</h2>
   <ol>
     <li><h3>Før møtet</h3><p>Skriv agendaen, ett punkt per linje. Starter du fra kalenderen, er tittel og deltakere fylt ut.</p></li>
-    <li><h3>Mens dere snakker</h3><p>Når dere blir enige om noe, krysses punktet av, med tidspunkt og hvem som sa det.</p></li>
-    <li><h3>Etterpå</h3><p>Klikk på et kryss for å hoppe til øyeblikket i transkripsjonen.</p></li>
+    <li><h3>Mens dere snakker</h3><p>Når dere kommer til et punkt, skriver Elg ved siden av hvem som snakket og når, slik: <code>💬 Lena 00:34</code>. Du krysser av når det er ferdig.</p></li>
+    <li><h3>Etterpå</h3><p>I det lagrede notatet tar tidspunktet ved et punkt deg til det øyeblikket i transkripsjonen.</p></li>
   </ol>
 </section>
 <section class="more">
   <h2>Greit å vite</h2>
-  <dl class="facts"><div><dt>Du har siste ord</dt><dd>Krysser du av eller fjerner et kryss selv, lar Elg den boksen være resten av møtet.</dd></div><div><dt>Usikker betyr urørt</dt><dd>Er det uklart om noe ble avgjort, står boksen åpen. Et glemt kryss er lettere å rette enn et feil kryss.</dd></div><div><dt>Ikke mens du skriver</dt><dd>Et kryss havner aldri på linjen du skriver på. Det venter til du går videre.</dd></div><div><dt>Beslutninger, oppgaver, spørsmål</dt><dd>Replikker som avgjør noe eller deler ut en oppgave plukkes ut til notatene, også når de ikke står på agendaen.</dd></div><div><dt>Oppfølging</dt><dd>Start et oppfølgingsmøte, så ligger beslutninger og oppgaver fra sist allerede i notatene.</dd></div><div><dt>Tastaturet først</dt><dd>Ctrl+Enter (⌘Retur på Mac) krysser av eller fjerner krysset på linjen du står på.</dd></div></dl>
+  <dl class="facts"><div><dt>Du krysser av</dt><dd>Elg krysser aldri av en boks. Klikk på den, eller trykk Ctrl+Enter (⌘Retur på Mac) på linjen.</dd></div><div><dt>Den får ikke med seg alt</dt><dd>I testene våre på ekte samtaler fikk den med seg omtrent to av tre punkter, og den kan være tidlig eller sen. Den gjør det dårlig når alle punktene handler om det samme.</dd></div><div><dt>Ikke mens du skriver</dt><dd>Merket havner aldri på linjen du skriver på. Det venter til du går videre.</dd></div><div><dt>Bare første gang</dt><dd>Elg tar vare på det første øyeblikket dere kom til et punkt. Kommer dere tilbake til det senere, endres ingenting.</dd></div><div><dt>Beslutninger, oppgaver, spørsmål</dt><dd>Replikker som avgjør noe eller deler ut en oppgave plukkes ut til notatene, også når de ikke står på agendaen.</dd></div><div><dt>Oppfølging</dt><dd>Start et oppfølgingsmøte, så ligger beslutninger og oppgaver fra sist allerede i notatene.</dd></div><div><dt>Tastene du er vant til</dt><dd>Velg Standard, VS Code, Vim eller Emacs for notatblokken i Settings. Tab og Shift+Tab rykker et listepunkt inn og ut i alle sammen.</dd></div></dl>
 </section>
 <section class="get-it">
   <div class="get-it-inner">
@@ -92,6 +92,6 @@
   <p class="fine">Elg er gratis og åpen kildekode, med MIT-lisens. Dette nettstedet setter ingen informasjonskapsler og har ingen sporing.</p>
 </footer>
 
-<script src="/demo.js?v=25"></script>
+<script src="/demo.js?v=26"></script>
 </body>
 </html>

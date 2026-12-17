@@ -1,23 +1,71 @@
 {
-  "title": "Prismøte",
-  "agenda": [
-    "Årsrabatt på Team-planen",
-    "Hvem skriver e-posten om flyttingen",
-    "Lengde på prøveperioden",
-    "Dato for neste gjennomgang"
-  ],
-  "turns": [
-    {"at": 4,   "who": "Lena",  "said": "Ok, vi starter med årsrabatten. Sist ble vi stående mellom femten og tjue prosent."},
-    {"at": 11,  "who": "Tomas", "said": "Salg mener tjue gir flere avtaler, men økonomi vil helst ikke over femten."},
-    {"at": 19,  "who": "Lena",  "said": "Da bestemmer vi det: femten prosent på årlig Team-plan, fra januar."},
-    {"at": 27,  "who": "Tomas", "said": "Enig. Jeg oppdaterer prissiden."},
-    {"at": 34,  "who": "Lena",  "said": "Så e-posten om flyttingen. Noen må skrive den før vi bytter."},
-    {"at": 41,  "who": "Anna",  "said": "Jeg kan ta den. Dere får et utkast innen torsdag."},
-    {"at": 49,  "who": "Lena",  "said": "Flott. Og prøveperioden, skal den være fjorten dager eller tretti?"},
-    {"at": 57,  "who": "Tomas", "said": "Jeg heller mot tretti, men jeg vil se konverteringstallene først."},
-    {"at": 65,  "who": "Anna",  "said": "La oss ta prøveperioden neste uke, når vi har tallene."},
-    {"at": 72,  "who": "Lena",  "said": "Greit. Siste punkt, når møtes vi for å gå gjennom alt dette?"},
-    {"at": 79,  "who": "Tomas", "said": "Hva med tirsdag den tjuende klokka ti?"},
-    {"at": 84,  "who": "Lena",  "said": "Tirsdag den tjuende klokka ti, da. Jeg sender invitasjon."}
-  ]
+ "title": "Prismøte",
+ "agenda": [
+  "Årsrabatten på Team-planen",
+  "E-posten om flyttingen",
+  "Lengden på prøveperioden",
+  "Neste gjennomgang"
+ ],
+ "turns": [
+  {
+   "at": 4,
+   "who": "Lena",
+   "said": "Ok, vi starter med årsrabatten. Sist ble vi stående mellom femten og tjue prosent."
+  },
+  {
+   "at": 11,
+   "who": "Tomas",
+   "said": "Salg mener tjue gir flere avtaler, men økonomi vil helst ikke over femten."
+  },
+  {
+   "at": 19,
+   "who": "Lena",
+   "said": "Da bestemmer vi det: femten prosent på årlig Team-plan, fra januar."
+  },
+  {
+   "at": 27,
+   "who": "Tomas",
+   "said": "Enig. Jeg oppdaterer prissiden."
+  },
+  {
+   "at": 34,
+   "who": "Lena",
+   "said": "Så e-posten om flyttingen. Noen må skrive den før vi bytter."
+  },
+  {
+   "at": 41,
+   "who": "Anna",
+   "said": "Jeg kan ta den. Dere får et utkast innen torsdag."
+  },
+  {
+   "at": 49,
+   "who": "Lena",
+   "said": "Flott. Og prøveperioden, skal den være fjorten dager eller tretti?"
+  },
+  {
+   "at": 57,
+   "who": "Tomas",
+   "said": "Jeg heller mot tretti, men jeg vil se konverteringstallene først."
+  },
+  {
+   "at": 65,
+   "who": "Anna",
+   "said": "La oss ta prøveperioden neste uke, når vi har tallene."
+  },
+  {
+   "at": 72,
+   "who": "Lena",
+   "said": "Greit. Siste punkt, når møtes vi for å gå gjennom alt dette?"
+  },
+  {
+   "at": 79,
+   "who": "Tomas",
+   "said": "Hva med tirsdag den tjuende klokka ti?"
+  },
+  {
+   "at": 84,
+   "who": "Lena",
+   "said": "Tirsdag den tjuende klokka ti, da. Jeg sender invitasjon."
+  }
+ ]
 }
