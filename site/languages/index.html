@@ -14,21 +14,21 @@
 <link rel="alternate" hreflang="no" href="https://elg.michelli.no/no/sprak/">
 <link rel="icon" href="/img/favicon.png">
 <link rel="preload" href="/fonts/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=7">
+<link rel="stylesheet" href="/style.css?v=8">
 </head>
 <body>
 
 <header class="bar">
   <a class="brand" href="/"><img src="/img/elg-icon.png" alt="" width="36" height="36"><span>Elg</span></a>
   <nav>
-    <a href="/agenda/">Agenda</a><a href="/languages/" aria-current="page">Languages</a><a href="/notes/">Notes</a><a href="/private/">Privacy</a>
+    <a href="/use-cases/">Use cases</a><a href="/how-it-works/">How it works</a><a href="/private/">Privacy</a><a href="/faq/">Questions</a>
     <a class="nav-get" href="/download/">Download</a>
     <a class="lang-switch" href="/no/sprak/" hreflang="no" lang="no"><img class="flag" src="/img/flag-no.svg" alt="" width="22" height="16">Norsk</a>
   </nav>
 </header>
 
 <main>
-<section class="page-head"><div><h1>Norwegian, English, or both at once</h1><p class="lede">Each line is written in the language it was said in, even when people switch mid-meeting.</p></div><img class="pose head-pose" src="/img/elg-languages.webp" alt="" loading="lazy"></section>
+<section class="page-head"><div><h1>Norwegian, English, or both at once</h1><p class="lede">Each line is written in the language it was said in, even when people switch mid-meeting.</p></div><img class="pose head-pose" src="/img/elg-languages.webp" alt="" loading="lazy"></section><p class="job">When the meeting drifts between Norwegian and English, I want a transcript I can read, not one that forces everything into one language.</p>
 <section class="entry navy">
   <div class="entry-text">
     <h2>Switching is fine</h2>
@@ -43,26 +43,19 @@
   <h2>Under the hood</h2>
   <div class="facts"><div><h3>Norwegian from the National Library</h3><p>Norwegian goes to NB-Whisper, trained by the National Library on Norwegians actually talking.</p></div><div><h3>25 European languages</h3><p>English and 24 others go to Parakeet, a fast speech model that runs well on an ordinary laptop.</p></div><div><h3>A laugh won't switch it</h3><p>A speaker only changes language when Elg is sure, so a laugh or a short "ok" stays put.</p></div><div><h3>Close behind</h3><p>Lines show up a couple of seconds after they're said, not at the end of the meeting.</p></div></div>
 </section>
-<section class="entry flip">
-  <div class="entry-text">
-    <h2>Who said what</h2>
-    <p>Your microphone is you. Everyone else on the call is told apart by voice. Name a voice once, and next time Elg puts the name on by itself, about a second and a half after they start talking.</p>
-  </div>
-  <figure class="panel people" aria-hidden="true">
-    <p class="panel-title">In this meeting</p>
-    <ul class="chips"><li class="me">Me</li><li class="talking">Kari</li><li>Sam</li><li>Ola</li><li class="new">+</li></ul>
-    <p class="fine chips-note">Kari is talking. Elg knew her voice from last week.</p>
-  </figure>
-</section>
+
 </main>
 
 <footer>
   <p class="motto">All ears. Nothing missed. <span lang="no">Alle ører. Ingenting går tapt.</span></p>
-  <p class="footer-nav"><a href="/agenda/">Agenda</a><a href="/languages/">Languages</a><a href="/notes/">Notes</a><a href="/private/">Privacy</a><a href="/download/">Download</a><a href="https://github.com/mmichelli/elg">Source</a><a href="https://github.com/mmichelli/elg/blob/main/docs/guide.md">User guide</a></p>
-  <p class="footer-nav footer-more"><a href="/use-cases/">Use cases</a><a href="/why/">Why Elg</a><a href="/faq/">Questions</a><a href="/credits/">Credits</a><a href="/terms/">Terms</a></p>
+  <div class="footer-cols">
+    <div><p class="footer-h">What Elg is for</p><a href="/agenda/">Get through the agenda</a><a href="/languages/">Meet in two languages</a><a href="/notes/">Notes with your notes</a><a href="/private/">No bot in the call</a></div>
+    <div><p class="footer-h">Elg</p><a href="/use-cases/">Use cases</a><a href="/how-it-works/">How it works</a><a href="/private/">Privacy</a><a href="/faq/">Questions</a><a href="/download/">Download</a></div>
+    <div><p class="footer-h">Fine print</p><a href="/credits/">Credits</a><a href="/terms/">Terms</a><a href="https://github.com/mmichelli/elg">Source</a><a href="https://github.com/mmichelli/elg/blob/main/docs/guide.md">User guide</a></div>
+  </div>
   <p class="fine">Elg is free and open source under the MIT licence. This site sets no cookies and runs no analytics.</p>
 </footer>
 
-<script src="/demo.js?v=7"></script>
+<script src="/demo.js?v=8"></script>
 </body>
 </html>

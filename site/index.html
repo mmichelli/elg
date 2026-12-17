@@ -14,14 +14,14 @@
 <link rel="alternate" hreflang="no" href="https://elg.michelli.no/no/">
 <link rel="icon" href="/img/favicon.png">
 <link rel="preload" href="/fonts/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=7">
+<link rel="stylesheet" href="/style.css?v=8">
 </head>
 <body>
 
 <header class="bar">
   <a class="brand" href="/"><img src="/img/elg-icon.png" alt="" width="36" height="36"><span>Elg</span></a>
   <nav>
-    <a href="/agenda/">Agenda</a><a href="/languages/">Languages</a><a href="/notes/">Notes</a><a href="/private/">Privacy</a>
+    <a href="/use-cases/">Use cases</a><a href="/how-it-works/">How it works</a><a href="/private/">Privacy</a><a href="/faq/">Questions</a>
     <a class="nav-get" href="/download/">Download</a>
     <a class="lang-switch" href="/no/" hreflang="no" lang="no"><img class="flag" src="/img/flag-no.svg" alt="" width="22" height="16">Norsk</a>
   </nav>
@@ -33,12 +33,20 @@
     <div class="hero-copy">
     <h1>Your agenda ticks itself off while you&nbsp;talk.</h1>
       <p class="lede">Write down what you need to get through. Elg listens along, and when something gets decided you see it ticked off, with who said it and when.</p>
-      <p class="get"><a class="button" id="get" href="/download/">Download Elg</a><span class="fine">Free. Runs on your own computer.</span></p>
+      <p class="get"><a class="button get-here" href="/download/">Download Elg</a><span class="fine">Free. Runs on your own computer.</span></p>
     </div>
     <img class="hero-moose" src="/img/elg-desk.webp" alt="Elg the moose, in headphones, on a video call with an agenda on a clipboard" width="616" height="588">
   </div>
-  <div class="stage">
-    <section class="demo window" data-src="/demo/demo.json" aria-label="A meeting, replayed">
+</section>
+
+<section class="entry first">
+  <div class="entry-text">
+    <img class="pose" src="/img/elg-agenda.webp" alt="" loading="lazy">
+    <h2>I've got five things to get through in half an hour.</h2>
+    <p>Put the agenda in, then just talk. Elg ticks off what gets settled, so nothing gets squeezed into the last two minutes.</p>
+    <p class="more-link"><a href="/agenda/">How the ticking works</a></p>
+  </div>
+  <div class="stage"><section class="demo window" data-src="/demo/demo.json" aria-label="A meeting, replayed">
   <p class="chrome"><span class="dots"><i></i><i></i><i></i></span><span class="rec"><span class="dot"></span>Listening</span></p>
   <div class="sheet notes">
     <p class="sheet-title" id="demo-title"></p>
@@ -51,17 +59,7 @@
     <p class="fine">A short pricing meeting, played back. Elg did the ticking. <a href="https://github.com/mmichelli/elg/tree/main/site/demo">How we made this</a></p>
     <button class="replay" id="replay" type="button">Replay</button>
   </div>
-</section>
-  </div>
-</section>
-
-<section class="entry first">
-  <div class="entry-text">
-    <img class="pose" src="/img/elg-agenda.webp" alt="" loading="lazy">
-    <h2>I've got five things to get through in half an hour.</h2>
-    <p>Put the agenda in, then just talk. Elg ticks off what gets settled, so nothing gets squeezed into the last two minutes.</p>
-    <p class="more-link"><a href="/agenda/">How the ticking works</a></p>
-  </div>
+</section></div>
 </section>
 
 <section class="entry navy">
@@ -111,28 +109,36 @@
 </section>
 
 <section class="more">
-  <h2>And the small things</h2>
-  <div class="facts"><div><h3>Ready when the call is</h3><p>Starts from your calendar, or offers itself when Zoom or Teams opens the mic.</p></div><div><h3>Learns voices</h3><p>Name someone once and Elg knows them next time.</p></div><div><h3>Follow-ups</h3><p>Last time's decisions are already in your notes.</p></div><div><h3>A summary that only quotes</h3><p>Real lines, with who said them and when.</p></div></div>
+  <h2>Made for the meetings you already have</h2>
+  <div class="cards four"><div><h3>The weekly team meeting</h3><p>The same agenda every week, ticked off, with last week's decisions carried over.</p></div><div><h3>Client calls</h3><p>No bot joins the client's call, and you leave knowing who promised what.</p></div><div><h3>Board meetings</h3><p>Each item ticked with the time and who settled it. A start on the minutes.</p></div><div><h3>Housing co-ops and clubs</h3><p>Evening meetings in Norwegian, free, with nobody needing an account.</p></div></div>
+  <p class="more-link"><a href="/use-cases/">All use cases</a></p>
 </section>
 
-<section class="download" id="download">
-  <div class="download-head"><h2>Download</h2><img class="pose" src="/img/elg-download.webp" alt="" loading="lazy"></div>
-  <ul class="platforms">
-    <li data-os="mac"><a class="button" href="https://github.com/mmichelli/elg/releases/latest/download/Elg.dmg">Mac</a><span class="fine">macOS 14.6 or later, Apple silicon. Drag Elg to Applications. It isn't signed by Apple yet, so the first time, right-click it and choose Open.</span></li>
-    <li data-os="windows"><a class="button" href="https://github.com/mmichelli/elg/releases/latest/download/Elg-Setup.exe">Windows</a><span class="fine">Installs for you alone, no administrator needed. It isn't code-signed yet, so Windows asks you to confirm.</span></li>
-    <li data-os="linux"><a class="button" href="https://github.com/mmichelli/elg/releases/latest/download/elg-linux-x86_64.tar.gz">Linux</a><span class="fine">x86-64. Unpack and run <code>install.sh</code>. Needs GTK 4 and libadwaita, and follows your theme.</span></li>
-  </ul>
-  <p>Then click <b>Get the models</b>: a one-time download of about 3 GB. <a href="/download/">Setting up</a></p>
+<section class="promise">
+  <div><h3>Free</h3><p>No account, no subscription, no catch.</p></div>
+  <div><h3>On your computer</h3><p>Your meetings never leave it unless you say so.</p></div>
+  <div><h3>Open source</h3><p>Anyone can check what it does.</p></div>
+</section>
+
+<section class="get-it">
+  <img class="pose" src="/img/elg-download.webp" alt="" loading="lazy">
+  <div>
+    <h2>Try it in your next meeting</h2>
+    <p class="get"><a class="button" id="get" href="/download/">Download Elg</a><a href="/download/">Mac, Windows and Linux, and how to set up</a></p>
+  </div>
 </section>
 </main>
 
 <footer>
   <p class="motto">All ears. Nothing missed. <span lang="no">Alle ører. Ingenting går tapt.</span></p>
-  <p class="footer-nav"><a href="/agenda/">Agenda</a><a href="/languages/">Languages</a><a href="/notes/">Notes</a><a href="/private/">Privacy</a><a href="/download/">Download</a><a href="https://github.com/mmichelli/elg">Source</a><a href="https://github.com/mmichelli/elg/blob/main/docs/guide.md">User guide</a></p>
-  <p class="footer-nav footer-more"><a href="/use-cases/">Use cases</a><a href="/why/">Why Elg</a><a href="/faq/">Questions</a><a href="/credits/">Credits</a><a href="/terms/">Terms</a></p>
+  <div class="footer-cols">
+    <div><p class="footer-h">What Elg is for</p><a href="/agenda/">Get through the agenda</a><a href="/languages/">Meet in two languages</a><a href="/notes/">Notes with your notes</a><a href="/private/">No bot in the call</a></div>
+    <div><p class="footer-h">Elg</p><a href="/use-cases/">Use cases</a><a href="/how-it-works/">How it works</a><a href="/private/">Privacy</a><a href="/faq/">Questions</a><a href="/download/">Download</a></div>
+    <div><p class="footer-h">Fine print</p><a href="/credits/">Credits</a><a href="/terms/">Terms</a><a href="https://github.com/mmichelli/elg">Source</a><a href="https://github.com/mmichelli/elg/blob/main/docs/guide.md">User guide</a></div>
+  </div>
   <p class="fine">Elg is free and open source under the MIT licence. This site sets no cookies and runs no analytics.</p>
 </footer>
 
-<script src="/demo.js?v=7"></script>
+<script src="/demo.js?v=8"></script>
 </body>
 </html>
