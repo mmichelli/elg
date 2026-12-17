@@ -10,6 +10,8 @@ use std::{cell::{Cell, RefCell}, rc::Rc, sync::OnceLock};
 /// Room for a checkbox to the left of its words, and for each step of indent.
 const BOX_ROOM: i32 = 30;
 const STEP: i32 = 12;
+/// What the floating bar covers at the bottom of the page.
+const BAR: i32 = 90;
 
 fn patterns() -> &'static [(Regex, &'static str, usize); 5] {
     static P: OnceLock<[(Regex, &'static str, usize); 5]> = OnceLock::new();
@@ -41,13 +43,26 @@ pub fn attach(view: &gtk::TextView, toggle: impl Fn(i32) + 'static) {
     let line = Rc::new(Cell::new(-1));
     let boxes = attach_boxes(view, Rc::new(toggle));
     let (l, x) = (line.clone(), boxes.clone());
-    b.connect_changed(move |_| { l.set(cursor_line(&x.view.buffer())); restyle(&x.view); x.place_soon() });
+    b.connect_changed(move |_| { l.set(cursor_line(&x.view.buffer())); restyle(&x.view); x.place_soon(); keep_above_the_bar(&x.view) });
     b.connect_cursor_position_notify(move |b| {
         leave_the_marker(b);
         let now = cursor_line(b);
-        if now != line.get() { line.set(now); restyle(&boxes.view); boxes.place_soon() }
+        if now != line.get() { line.set(now); restyle(&boxes.view); boxes.place_soon(); keep_above_the_bar(&boxes.view) }
     });
     restyle(view);
+}
+
+/// The line being typed on stays clear of the floating bar.  A cursor that
+/// isn't on screen is left alone: ticking a box must not move the page.
+fn keep_above_the_bar(view: &gtk::TextView) {
+    let view = view.clone();
+    glib::idle_add_local_once(move || {
+        let Some(bar) = view.vadjustment().filter(|_| view.has_focus()) else { return };
+        let (cursor, shown) = (view.cursor_locations(None).0, view.visible_rect());
+        let bottom = shown.y() + shown.height();
+        let hidden = cursor.y() + cursor.height() + BAR - bottom;
+        if hidden > 0 && cursor.y() < bottom { bar.set_value(bar.value() + f64::from(hidden)) }
+    });
 }
 
 /// Where a line starts and ends, without its line break.
@@ -277,8 +292,11 @@ fn restyle(view: &gtk::TextView) {
             for m in re.find_iter(line) {
                 if taken.iter().any(|(a, z)| m.start() < *z && *a < m.end()) { continue }
                 taken.push((m.start(), m.end()));
-                tag(name, m.start() + width, m.end() - width);
-                marker(m.start(), m.start() + width);
+                // `[[note|name]]` reads as its name.
+                let alias = if *name == "link" { m.as_str().find('|').map(|at| at + 1) } else { None };
+                let words = m.start() + alias.unwrap_or(*width);
+                tag(name, words, m.end() - width);
+                marker(m.start(), words);
                 marker(m.end() - width, m.end());
             }
         }

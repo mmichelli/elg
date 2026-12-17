@@ -133,7 +133,9 @@ public sealed class MarkdownBox : RichEditBox
                         var (from, to) = (m.Index, m.Index + m.Length);
                         if (taken.Any(t => from < t.Item2 && t.Item1 < to)) continue;
                         taken.Add((from, to));
-                        var inner = Part(from + width, to - width);
+                        // `[[note|name]]` reads as its name.
+                        var words = from + (kind == "link" && m.Value.Contains('|') ? m.Value.IndexOf('|') + 1 : width);
+                        var inner = Part(words, to - width);
                         switch (kind)
                         {
                             case "bold": inner.Bold = FormatEffect.On; break;
@@ -141,7 +143,7 @@ public sealed class MarkdownBox : RichEditBox
                             case "code": inner.Name = "Consolas"; break;
                             default: inner.ForegroundColor = accent; break;
                         }
-                        Marker(from, from + width);
+                        Marker(from, words);
                         Marker(to - width, to);
                     }
                 }

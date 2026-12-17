@@ -135,7 +135,11 @@ struct MarkdownEditor: NSViewRepresentable {
                         let r = m.range
                         if r.length <= 2 * width || taken.contains(where: { NSIntersectionRange($0, r).length > 0 }) { continue }
                         taken.append(r)
-                        let inner = NSRange(location: r.location + width, length: r.length - 2 * width)
+                        // `[[note|name]]` reads as its name.
+                        let bar = kind == "link" ? text.range(of: "|", range: r).location : NSNotFound
+                        let opening = bar == NSNotFound ? width : bar + 1 - r.location
+                        let inner = NSRange(location: r.location + opening, length: r.length - opening - width)
+                        if inner.length == 0 { continue }
                         let current = (storage.attribute(.font, at: inner.location, effectiveRange: nil) as? NSFont) ?? base
                         switch kind {
                         case "bold": storage.addAttribute(.font, value: NSFontManager.shared.convert(current, toHaveTrait: .boldFontMask), range: inner)
@@ -143,7 +147,7 @@ struct MarkdownEditor: NSViewRepresentable {
                         case "code": storage.addAttribute(.font, value: NSFont.monospacedSystemFont(ofSize: current.pointSize - 1, weight: .regular), range: inner)
                         default: storage.addAttribute(.foregroundColor, value: NSColor.controlAccentColor, range: inner)
                         }
-                        marker(NSRange(location: r.location, length: width), in: line)
+                        marker(NSRange(location: r.location, length: opening), in: line)
                         marker(NSRange(location: r.location + r.length - width, length: width), in: line)
                     }
                 }
