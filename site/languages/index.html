@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elg: Norwegian, English, or both at once</title>
+<meta name="description" content="Elg transcribes each line in the language it was said in, with the National Library's model for Norwegian.">
+<meta property="og:title" content="Elg: Norwegian, English, or both at once">
+<meta property="og:description" content="Elg transcribes each line in the language it was said in, with the National Library's model for Norwegian.">
+<meta property="og:image" content="https://elg.michelli.no/img/elg-hero.jpg">
+<meta property="og:url" content="https://elg.michelli.no/languages/">
+<link rel="canonical" href="https://elg.michelli.no/languages/">
+<link rel="alternate" hreflang="en" href="https://elg.michelli.no/languages/">
+<link rel="alternate" hreflang="no" href="https://elg.michelli.no/no/sprak/">
+<link rel="icon" href="/img/favicon.png">
+<link rel="preload" href="/fonts/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css?v=5">
+</head>
+<body>
+
+<header class="bar">
+  <a class="brand" href="/"><img src="/img/elg-icon.png" alt="" width="36" height="36"><span>Elg</span></a>
+  <nav>
+    <a href="/agenda/">Agenda</a><a href="/languages/" aria-current="page">Languages</a><a href="/notes/">Notes</a><a href="/private/">Privacy</a>
+    <a class="nav-get" href="/download/">Download</a>
+    <a class="lang-switch" href="/no/sprak/" hreflang="no" lang="no"><img class="flag" src="/img/flag-no.svg" alt="" width="22" height="16">Norsk</a>
+  </nav>
+</header>
+
+<main>
+<section class="page-head"><h1>Norwegian, English, or both at once</h1><p class="lede">Each line is written in the language it was said in, even when people switch mid-meeting.</p></section>
+<section class="entry">
+  <div class="entry-text">
+    <h2>Switching is fine</h2>
+    <p>You tell Elg which languages your meetings use. It checks each stretch of speech and only picks from those, so a mixed meeting doesn't come out in the wrong language.</p>
+  </div>
+  <figure class="panel lang" aria-label="A transcript that switches between Norwegian and English">
+    <p class="panel-title">Budget check-in <span class="flags"><img class="flag" src="/img/flag-no.svg" alt="" width="22" height="16"><img class="flag" src="/img/flag-gb.svg" alt="" width="22" height="16"></span></p>
+    <ol class="lines"><li><span class="who">Kari</span><img class="flag" src="/img/flag-no.svg" alt="Norwegian" width="22" height="16"><span class="said" lang="no">Skal vi ta budsjettet først?</span></li><li><span class="who">Sam</span><img class="flag" src="/img/flag-gb.svg" alt="English" width="22" height="16"><span class="said" lang="en">Sure, budget first. We're about forty thousand over on travel.</span></li><li><span class="who">Kari</span><img class="flag" src="/img/flag-no.svg" alt="Norwegian" width="22" height="16"><span class="said" lang="no">Førti tusen? Da må vi kutte noe før jul.</span></li><li><span class="who">Sam</span><img class="flag" src="/img/flag-gb.svg" alt="English" width="22" height="16"><span class="said" lang="en">The Oslo offsite is the big one. We could do it online.</span></li><li class="aside"><span class="who">Kari</span><img class="flag" src="/img/flag-no.svg" alt="Norwegian" width="22" height="16"><span class="said" lang="no">Ok.<span class="note">still Norwegian</span></span></li><li><span class="who">Kari</span><img class="flag" src="/img/flag-no.svg" alt="Norwegian" width="22" height="16"><span class="said" lang="no">Ola, kan du sjekke hva vi sparer på det?</span></li><li><span class="who">Ola</span><img class="flag" src="/img/flag-no.svg" alt="Norwegian" width="22" height="16"><span class="said" lang="no">Ja, jeg har tallene til fredag.</span></li></ol>
+  </figure>
+</section>
+<section class="more">
+  <h2>Under the hood</h2>
+  <div class="facts"><div><h3>Norwegian from the National Library</h3><p>Norwegian goes to NB-Whisper, trained by the National Library on Norwegians actually talking.</p></div><div><h3>25 European languages</h3><p>English and 24 others go to Parakeet, a fast speech model that runs well on an ordinary laptop.</p></div><div><h3>A laugh won't switch it</h3><p>A speaker only changes language when Elg is sure, so a laugh or a short "ok" stays put.</p></div><div><h3>Close behind</h3><p>Lines show up a couple of seconds after they're said, not at the end of the meeting.</p></div></div>
+</section>
+<section class="entry flip">
+  <div class="entry-text">
+    <h2>Who said what</h2>
+    <p>Your microphone is you. Everyone else on the call is told apart by voice. Name a voice once, and next time Elg puts the name on by itself, about a second and a half after they start talking.</p>
+  </div>
+  <figure class="panel people" aria-hidden="true">
+    <p class="panel-title">In this meeting</p>
+    <ul class="chips"><li class="me">Me</li><li class="talking">Kari</li><li>Sam</li><li>Ola</li><li class="new">+</li></ul>
+    <p class="fine chips-note">Kari is talking. Elg knew her voice from last week.</p>
+  </figure>
+</section>
+</main>
+
+<footer>
+  <p class="motto">All ears. Nothing missed. <span lang="no">Alle ører. Ingenting går tapt.</span></p>
+  <p class="footer-nav"><a href="/agenda/">Agenda</a><a href="/languages/">Languages</a><a href="/notes/">Notes</a><a href="/private/">Privacy</a><a href="/download/">Download</a><a href="https://github.com/mmichelli/elg">Source</a><a href="https://github.com/mmichelli/elg/blob/main/docs/guide.md">User guide</a></p>
+  <p class="fine">Elg is free and open source under the MIT licence.</p>
+</footer>
+
+<script src="/demo.js?v=5"></script>
+</body>
+</html>

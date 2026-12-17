@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elg: agendaen krysser seg av mens dere snakker</title>
+<meta name="description" content="En gratis møteblokk som kjører på din egen maskin. Ta med agendaen, så krysser Elg av hvert punkt når møtet avgjør det. Norsk, engelsk eller begge deler.">
+<meta property="og:title" content="Elg: agendaen krysser seg av mens dere snakker">
+<meta property="og:description" content="En gratis møteblokk som kjører på din egen maskin. Ta med agendaen, så krysser Elg av hvert punkt når møtet avgjør det. Norsk, engelsk eller begge deler.">
+<meta property="og:image" content="https://elg.michelli.no/img/elg-hero.jpg">
+<meta property="og:url" content="https://elg.michelli.no/no/">
+<link rel="canonical" href="https://elg.michelli.no/no/">
+<link rel="alternate" hreflang="en" href="https://elg.michelli.no/">
+<link rel="alternate" hreflang="no" href="https://elg.michelli.no/no/">
+<link rel="icon" href="/img/favicon.png">
+<link rel="preload" href="/fonts/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css?v=5">
+</head>
+<body>
+
+<header class="bar">
+  <a class="brand" href="/no/"><img src="/img/elg-icon.png" alt="" width="36" height="36"><span>Elg</span></a>
+  <nav>
+    <a href="/no/agenda/">Agenda</a><a href="/no/sprak/">Språk</a><a href="/no/notater/">Notater</a><a href="/no/personvern/">Personvern</a>
+    <a class="nav-get" href="/no/last-ned/">Last ned</a>
+    <a class="lang-switch" href="/" hreflang="en" lang="en"><img class="flag" src="/img/flag-gb.svg" alt="" width="22" height="16">English</a>
+  </nav>
+</header>
+
+<main>
+<section class="hero">
+  <div class="hero-text">
+    <h1>Agendaen krysser seg av mens dere&nbsp;snakker.</h1>
+    <p class="lede">Skriv ned det dere skal gjennom. Elg lytter med, og når noe blir bestemt, ser du det krysset av, med hvem som sa det og når.</p>
+    <p class="get"><a class="button" id="get" href="/no/last-ned/">Last ned Elg</a><span class="fine">Gratis. Kjører på din egen maskin.</span></p>
+  </div>
+  <div class="hero-art">
+    <img class="moose" src="/img/elg-hero.webp" alt="Elgen med hodetelefoner i en videosamtale, med agendaen på et skriveark" width="634" height="612">
+    <div class="mini" aria-hidden="true"><p class="mini-title">Mandagsmøte</p><ul><li class="done"><span class="box"><svg viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 5"/></svg></span>Hvem tar support i juli<span class="when">✓ 4:12, Kari</span></li><li class="done"><span class="box"><svg viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 5"/></svg></span>Nye kontorstoler<span class="when">✓ 9:40, Ola</span></li><li><span class="box"></span>Dato for sommerfesten</li></ul></div>
+  </div>
+</section>
+
+<section class="entry wide">
+  <div class="entry-text">
+    <h2>Vi har fem ting å rekke på en halvtime.</h2>
+    <div><p>Skriv inn agendaen og bare snakk. Elg krysser av det som blir avgjort, så ingenting blir klemt inn de siste to minuttene.</p>
+    <p class="more-link"><a href="/no/agenda/">Slik fungerer avkryssingen</a></p></div>
+  </div>
+  <section class="demo" data-src="/demo/demo-no.json" aria-label="Et møte, spilt av">
+  <div class="sheet notes">
+    <p class="sheet-title" id="demo-title"></p>
+    <ul class="agenda" id="agenda"></ul>
+  </div>
+  <div class="sheet talk">
+    <ol class="transcript" id="transcript" aria-live="polite"></ol>
+  </div>
+  <div class="demo-foot">
+    <p class="fine">Et kort prismøte, spilt av. Elg krysset av. <a href="https://github.com/mmichelli/elg/tree/main/site/demo">Slik laget vi dette</a></p>
+    <button class="replay" id="replay" type="button">Spill av igjen</button>
+  </div>
+</section>
+</section>
+
+<section class="entry">
+  <div class="entry-text">
+    <h2>Halve møtet er på engelsk.</h2>
+    <p>Det blir transkripsjonen også. Hver linje skrives på språket den ble sagt på, og et kjapt «ok» bringer den ikke ut av kurs.</p>
+    <p class="more-link"><a href="/no/sprak/">Språk og stemmer</a></p>
+  </div>
+  <figure class="panel lang" aria-label="En transkripsjon som veksler mellom norsk og engelsk">
+    <p class="panel-title">Budsjettprat <span class="flags"><img class="flag" src="/img/flag-no.svg" alt="" width="22" height="16"><img class="flag" src="/img/flag-gb.svg" alt="" width="22" height="16"></span></p>
+    <ol class="lines"><li><span class="who">Kari</span><img class="flag" src="/img/flag-no.svg" alt="Norsk" width="22" height="16"><span class="said" lang="no">Skal vi ta budsjettet først?</span></li><li><span class="who">Sam</span><img class="flag" src="/img/flag-gb.svg" alt="Engelsk" width="22" height="16"><span class="said" lang="en">Sure, budget first. We're about forty thousand over on travel.</span></li><li><span class="who">Kari</span><img class="flag" src="/img/flag-no.svg" alt="Norsk" width="22" height="16"><span class="said" lang="no">Førti tusen? Da må vi kutte noe før jul.</span></li><li><span class="who">Sam</span><img class="flag" src="/img/flag-gb.svg" alt="Engelsk" width="22" height="16"><span class="said" lang="en">The Oslo offsite is the big one. We could do it online.</span></li><li class="aside"><span class="who">Kari</span><img class="flag" src="/img/flag-no.svg" alt="Norsk" width="22" height="16"><span class="said" lang="no">Ok.<span class="note">fortsatt norsk</span></span></li><li><span class="who">Kari</span><img class="flag" src="/img/flag-no.svg" alt="Norsk" width="22" height="16"><span class="said" lang="no">Ola, kan du sjekke hva vi sparer på det?</span></li><li><span class="who">Ola</span><img class="flag" src="/img/flag-no.svg" alt="Norsk" width="22" height="16"><span class="said" lang="no">Ja, jeg har tallene til fredag.</span></li></ol>
+  </figure>
+</section>
+
+<section class="entry flip">
+  <div class="entry-text">
+    <h2>Jeg vil ha notatene der resten av notatene mine er.</h2>
+    <p>Hvert møte blir et notat i Obsidian-hvelvet ditt, med personene lenket og hvert kryss pekende til øyeblikket det ble sagt.</p>
+    <p class="more-link"><a href="/no/notater/">Slik ser notatene ut</a></p>
+  </div>
+  <figure class="panel vault" aria-label="Møtet som et notat i Obsidian">
+    <p class="vault-bar"><span class="dots"><i></i><i></i><i></i></span><span class="path">Møter / <b class="note-name"></b>.md</span></p>
+    <div class="note"></div>
+  </figure>
+</section>
+
+<section class="entry">
+  <div class="entry-text">
+    <h2>Jobben slipper ikke inn notatroboter i møtene.</h2>
+    <p>Elg blir ikke med i samtalen. Alt skjer på din egen maskin, og lyden lagres ikke.</p>
+    <p class="more-link"><a href="/no/personvern/">Hva som blir på maskinen din</a></p>
+  </div>
+  <figure class="panel desk" aria-label="En videosamtale med Elg ved siden av, alt på denne maskinen">
+    <div class="call">
+      <span class="tile">KH</span><span class="tile">SL</span><span class="tile">OB</span><span class="tile me">Deg</span>
+      <p class="call-bar"><i></i><i></i><i class="hang"></i></p>
+    </div>
+    <div class="side">
+      <p class="rec"><span class="dot"></span>Lytter</p>
+      <dl><div><dt>Tale til tekst</dt><dd>Denne maskinen</dd></div><div><dt>Notater</dt><dd>Denne maskinen</dd></div><div><dt>Lyd</dt><dd>Lagres ikke</dd></div><div><dt>Skytjenester</dt><dd class="off">Av</dd></div></dl>
+      <p class="bot">Ingen andre ble med i samtalen.</p>
+    </div>
+  </figure>
+</section>
+
+<section class="more">
+  <h2>Og de små tingene</h2>
+  <div class="facts"><div><h3>Klar når samtalen starter</h3><p>Starter fra kalenderen, eller tilbyr seg når Zoom eller Teams tar mikrofonen.</p></div><div><h3>Lærer stemmer</h3><p>Gi noen et navn én gang, så kjenner Elg dem igjen neste gang.</p></div><div><h3>Oppfølging</h3><p>Beslutningene fra sist ligger allerede i notatene.</p></div><div><h3>Et sammendrag som bare siterer</h3><p>Ekte replikker, med hvem som sa dem og når.</p></div></div>
+</section>
+
+<section class="download" id="download">
+  <h2>Last ned</h2>
+  <ul class="platforms">
+    <li data-os="mac"><a class="button" href="https://github.com/mmichelli/elg/releases/latest/download/Elg.dmg">Mac</a><span class="fine">macOS 14.6 eller nyere, Apple silicon. Dra Elg til Programmer. Den er ikke signert av Apple ennå, så første gang høyreklikker du og velger Åpne.</span></li>
+    <li data-os="windows"><a class="button" href="https://github.com/mmichelli/elg/releases/latest/download/Elg-Setup.exe">Windows</a><span class="fine">Installeres bare for deg, uten administrator. Den er ikke kodesignert ennå, så Windows ber deg bekrefte.</span></li>
+    <li data-os="linux"><a class="button" href="https://github.com/mmichelli/elg/releases/latest/download/elg-linux-x86_64.tar.gz">Linux</a><span class="fine">x86-64. Pakk ut og kjør <code>install.sh</code>. Trenger GTK 4 og libadwaita, og følger temaet ditt.</span></li>
+  </ul>
+  <p>Klikk så <b>Hent modellene</b>: en engangsnedlasting på rundt 3 GB. <a href="/no/last-ned/">Komme i gang</a></p>
+</section>
+</main>
+
+<footer>
+  <p class="motto">Alle ører. Ingenting går tapt. <span lang="en">All ears. Nothing missed.</span></p>
+  <p class="footer-nav"><a href="/no/agenda/">Agenda</a><a href="/no/sprak/">Språk</a><a href="/no/notater/">Notater</a><a href="/no/personvern/">Personvern</a><a href="/no/last-ned/">Last ned</a><a href="https://github.com/mmichelli/elg">Kildekode</a><a href="https://github.com/mmichelli/elg/blob/main/docs/guide.md">Brukerveiledning</a></p>
+  <p class="fine">Elg er gratis og åpen kildekode, med MIT-lisens.</p>
+</footer>
+
+<script src="/demo.js?v=5"></script>
+</body>
+</html>

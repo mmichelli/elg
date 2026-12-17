@@ -1,28 +1,33 @@
-// Replays demo/demo.json: a meeting run through Elg's checklist model by
+// Replays a meeting that was run through Elg's checklist model by
 // demo/make.py.  The ticks come from that file; nothing here decides them.
+const NO = document.documentElement.lang === "no";
+const clock = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+
 (async function () {
-  const agendaEl = document.getElementById("agenda");
-  const talkEl = document.getElementById("transcript");
-  const replay = document.getElementById("replay");
+  const demo = document.querySelector(".demo");
+  const vaults = document.querySelectorAll(".vault");
+  if (!demo && !vaults.length) return;
+  let meeting;
+  try { meeting = await (await fetch(NO ? "/demo/demo-no.json" : "/demo/demo.json")).json(); } catch { return; }
+  vaults.forEach(v => note(v, meeting));
+  if (demo) replay(demo, meeting);
+})();
+
+function replay(demo, meeting) {
+  const agendaEl = demo.querySelector("#agenda"), talkEl = demo.querySelector("#transcript");
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const SPEED = 3;           // the meeting plays three times faster than it was spoken
-  let meeting;
-  const src = document.querySelector(".demo").dataset.src || "demo/demo.json";
-  try { meeting = await (await fetch(src)).json(); } catch { return; }
-  note(meeting);
-  document.getElementById("demo-title").textContent = meeting.title;
-
-  const clock = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
   const check = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 5"/></svg>';
   let timers = [];
+  demo.querySelector("#demo-title").textContent = meeting.title;
 
   function reset() {
     timers.forEach(clearTimeout); timers = [];
     talkEl.innerHTML = "";
     agendaEl.innerHTML = meeting.agenda.map(item =>
-      `<li><span class="box">${check}</span><span>${item}</span><span class="when"></span></li>`).join("");
+      `<li><span class="box">${check}</span><span>${esc(item)}</span><span class="when"></span></li>`).join("");
   }
-
   function say(turn) {
     const li = document.createElement("li");
     li.innerHTML = `<span class="who"></span><span class="at">${clock(turn.at)}</span><span class="said"></span>`;
@@ -35,72 +40,62 @@
       const item = agendaEl.children[i];
       item.classList.add("done");
       item.querySelector(".when").textContent = `✓ ${clock(turn.at)}, ${turn.who}`;
-      item.setAttribute("aria-label", `${meeting.agenda[i]}: ticked at ${clock(turn.at)}`);
     }
   }
-
   function play() {
     reset();
     if (still) { meeting.turns.forEach(say); return; }
     const start = meeting.turns[0].at;
     for (const turn of meeting.turns) timers.push(setTimeout(() => say(turn), (turn.at - start) * 1000 / SPEED + 600));
   }
-
-  replay.addEventListener("click", play);
+  demo.querySelector("#replay").addEventListener("click", play);
   // Start when the demo comes into view, once.
   new IntersectionObserver((entries, seen) => {
     if (entries.some(e => e.isIntersecting)) { seen.disconnect(); play(); }
-  }, { threshold: 0.35 }).observe(document.querySelector(".demo"));
+  }, { threshold: 0.35 }).observe(demo);
   reset();
-})();
+}
 
 // The same meeting, as the note Elg writes into the vault (crates/core/src/meeting.rs, render).
-function note(m) {
-  const el = document.getElementById("note");
-  if (!el) return;
-  const t = (document.documentElement.lang === "no")
-    ? { notes: "Notater", dec: "Beslutninger og oppgaver", ppl: "Deltakere", tr: "Transkripsjon", kinds: { decision: "Beslutning", action: "Oppgave", question: "Spørsmål" }, min: "min", transcript: "transkripsjon" }
-    : { notes: "Notes", dec: "Decisions and action items", ppl: "People", tr: "Transcript", kinds: { decision: "Decision", action: "Action", question: "Question" }, min: "min", transcript: "transcript" };
-  const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
-  const clock = s => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+function note(panel, m) {
+  const t = NO
+    ? { notes: "Notater", dec: "Beslutninger og oppgaver", ppl: "Deltakere", tr: "Transkripsjon", transcript: "transkripsjon", kinds: { decision: "Beslutning", action: "Oppgave", question: "Spørsmål" } }
+    : { notes: "Notes", dec: "Decisions and action items", ppl: "People", tr: "Transcript", transcript: "transcript", kinds: { decision: "Decision", action: "Action", question: "Question" } };
+  const hhmm = s => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.round(s % 60)).padStart(2, "0")}`;
   const people = [...new Set(m.turns.map(x => x.who))];
   const ticked = {};
   m.turns.forEach(x => x.ticks.forEach(i => { if (!(i in ticked)) ticked[i] = x; }));
-  const last = m.turns[m.turns.length - 1].at;
   const wl = s => `<a class="wl" href="#" tabindex="-1">${esc(s)}</a>`;
-  let h = `<h3>${esc(m.title)}</h3><p class="meta">2026-12-03 · ${Math.ceil(last / 60)} ${t.min}</p>`;
+  let h = `<h3>${esc(m.title)}</h3><p class="meta">2026-12-03, ${Math.ceil(m.turns[m.turns.length - 1].at / 60)} min</p>`;
   h += `<p class="meta">${t.ppl}: ${people.map(wl).join(", ")}</p><p class="meta">${t.tr}: ${wl(m.title + " " + t.transcript)}</p>`;
   h += `<h4>${t.notes}</h4><ul>` + m.agenda.map((a, i) => {
     const x = ticked[i];
-    return `<li><span class="cb${x ? " on" : ""}"></span><span>${esc(a)}${x ? ` ✓ ${wl(clock(x.at))}` : ""}</span></li>`;
+    return `<li><span class="cb${x ? " on" : ""}"></span><span>${esc(a)}${x ? ` ✓ ${wl(hhmm(x.at))}` : ""}</span></li>`;
   }).join("") + "</ul>";
-  const picked = m.turns.filter(x => t.kinds[x.kind]);
+  // Only the lines that settled an agenda item, so the picture shows what the ticks rest on.
+  const picked = m.turns.filter(x => x.ticks.length && t.kinds[x.kind]);
   if (picked.length) h += `<h4>${t.dec}</h4><ul>` + picked.map(x =>
-    `<li><span>- <span class="k">${t.kinds[x.kind]}:</span> ${esc(x.said)} <span class="src">(<b>${esc(x.who)}</b>, ${clock(x.at)})</span></span></li>`).join("") + "</ul>";
-  el.innerHTML = h;
+    `<li><span><span class="k">${t.kinds[x.kind]}:</span> ${esc(x.said)} <span class="src">(<b>${esc(x.who)}</b>, ${hhmm(x.at)})</span></span></li>`).join("") + "</ul>";
+  panel.querySelector(".note").innerHTML = h;
+  panel.querySelector(".note-name").textContent = m.title;
 }
 
 // The two-language transcript shows its lines one by one, once, when seen.
-(function () {
-  const lang = document.querySelector(".lang");
-  if (!lang) return;
-  const lines = [...lang.querySelectorAll(".lines li")];
+document.querySelectorAll(".lang").forEach(lang => {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) { lang.classList.add("shown"); return; }
-  lines.forEach((li, i) => li.style.transitionDelay = `${i * 0.55}s`);
+  lang.querySelectorAll(".lines li").forEach((li, i) => li.style.transitionDelay = `${i * 0.55}s`);
   new IntersectionObserver((e, seen) => {
     if (e.some(x => x.isIntersecting)) { seen.disconnect(); lang.classList.add("shown"); }
   }, { threshold: 0.4 }).observe(lang);
-})();
+});
 
 // The download for this computer is the one filled in.
 (function () {
   const ua = navigator.userAgent;
   const os = /Mac/.test(ua) ? "mac" : /Win/.test(ua) ? "windows" : /Linux|X11/.test(ua) ? "linux" : "";
-  const mine = document.querySelector(`.platforms [data-os="${os}"]`);
-  if (!mine) return;
-  mine.classList.add("yours");
-  const label = { mac: "Download for Mac", windows: "Download for Windows", linux: "Download for Linux" }[os];
+  document.querySelectorAll(`.platforms [data-os="${os}"]`).forEach(li => li.classList.add("yours"));
   const get = document.getElementById("get");
-  get.textContent = label;
-  get.href = mine.querySelector("a").href;
+  if (!get || !os) return;
+  get.textContent = NO ? { mac: "Last ned for Mac", windows: "Last ned for Windows", linux: "Last ned for Linux" }[os]
+                       : { mac: "Download for Mac", windows: "Download for Windows", linux: "Download for Linux" }[os];
 })();

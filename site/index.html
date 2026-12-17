@@ -4,26 +4,26 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Elg: your agenda ticks itself off while you talk</title>
-<meta name="description" content="A free meeting notepad that runs on your computer. You bring the agenda; Elg listens and ticks each item when the meeting settles it. English, Norwegian, or both. Saved to your Obsidian vault.">
+<meta name="description" content="A free meeting notepad that runs on your computer. Bring the agenda; Elg ticks each item when the meeting settles it. English, Norwegian, or both.">
 <meta property="og:title" content="Elg: your agenda ticks itself off while you talk">
-<meta property="og:description" content="A free meeting notepad that runs on your computer. All ears. Nothing missed.">
+<meta property="og:description" content="A free meeting notepad that runs on your computer. Bring the agenda; Elg ticks each item when the meeting settles it. English, Norwegian, or both.">
 <meta property="og:image" content="https://elg.michelli.no/img/elg-hero.jpg">
 <meta property="og:url" content="https://elg.michelli.no/">
 <link rel="canonical" href="https://elg.michelli.no/">
-<link rel="alternate" hreflang="no" href="https://elg.michelli.no/no/">
 <link rel="alternate" hreflang="en" href="https://elg.michelli.no/">
-<link rel="icon" href="img/favicon.png">
-<link rel="preload" href="fonts/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="alternate" hreflang="no" href="https://elg.michelli.no/no/">
+<link rel="icon" href="/img/favicon.png">
+<link rel="preload" href="/fonts/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css?v=5">
 </head>
 <body>
 
 <header class="bar">
-  <a class="brand" href="./"><img src="img/elg-icon.png" alt="" width="36" height="36"><span>Elg</span></a>
+  <a class="brand" href="/"><img src="/img/elg-icon.png" alt="" width="36" height="36"><span>Elg</span></a>
   <nav>
-    <a class="lang-switch" href="no/" hreflang="no" lang="no"><img src="img/flag-no.svg" alt="" width="22" height="16">Norsk</a>
-    <a href="#download">Download</a>
-    <a href="https://github.com/mmichelli/elg">Source</a>
+    <a href="/agenda/">Agenda</a><a href="/languages/">Languages</a><a href="/notes/">Notes</a><a href="/private/">Privacy</a>
+    <a class="nav-get" href="/download/">Download</a>
+    <a class="lang-switch" href="/no/" hreflang="no" lang="no"><img class="flag" src="/img/flag-no.svg" alt="" width="22" height="16">Norsk</a>
   </nav>
 </header>
 
@@ -32,36 +32,30 @@
   <div class="hero-text">
     <h1>Your agenda ticks itself off while you&nbsp;talk.</h1>
     <p class="lede">Write down what you need to get through. Elg listens along, and when something gets decided you see it ticked off, with who said it and when.</p>
-    <p class="get"><a class="button" id="get" href="#download">Download Elg</a><span class="fine">Free. Runs on your own computer.</span></p>
+    <p class="get"><a class="button" id="get" href="/download/">Download Elg</a><span class="fine">Free. Runs on your own computer.</span></p>
   </div>
   <div class="hero-art">
-    <img class="moose" src="img/elg-hero.webp" alt="Elg the moose, in headphones, on a video call with an agenda on a clipboard" width="634" height="612">
-    <div class="mini" aria-hidden="true">
-      <p class="mini-title">Monday planning</p>
-      <ul>
-        <li class="done"><span class="box"><svg viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 5"/></svg></span>Who covers support in July<span class="when">✓ 4:12, Kari</span></li>
-        <li class="done"><span class="box"><svg viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 5"/></svg></span>New office chairs<span class="when">✓ 9:40, Ola</span></li>
-        <li><span class="box"></span>Summer party date</li>
-      </ul>
-    </div>
+    <img class="moose" src="/img/elg-hero.webp" alt="Elg the moose, in headphones, on a video call with an agenda on a clipboard" width="634" height="612">
+    <div class="mini" aria-hidden="true"><p class="mini-title">Monday planning</p><ul><li class="done"><span class="box"><svg viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 5"/></svg></span>Who covers support in July<span class="when">✓ 4:12, Kari</span></li><li class="done"><span class="box"><svg viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 5"/></svg></span>New office chairs<span class="when">✓ 9:40, Ola</span></li><li><span class="box"></span>Summer party date</li></ul></div>
   </div>
 </section>
 
 <section class="entry wide">
   <div class="entry-text">
     <h2>I've got five things to get through in half an hour.</h2>
-    <p>Put the agenda in, then just talk. Elg ticks off what gets settled, so nothing gets squeezed into the last two minutes.</p>
+    <div><p>Put the agenda in, then just talk. Elg ticks off what gets settled, so nothing gets squeezed into the last two minutes.</p>
+    <p class="more-link"><a href="/agenda/">How the ticking works</a></p></div>
   </div>
-  <section class="demo" aria-label="A meeting, replayed">
+  <section class="demo" data-src="/demo/demo.json" aria-label="A meeting, replayed">
   <div class="sheet notes">
-    <p class="sheet-title" id="demo-title">Pricing sync</p>
+    <p class="sheet-title" id="demo-title"></p>
     <ul class="agenda" id="agenda"></ul>
   </div>
   <div class="sheet talk">
     <ol class="transcript" id="transcript" aria-live="polite"></ol>
   </div>
   <div class="demo-foot">
-    <p class="fine" id="demo-note">A short pricing meeting, played back. Elg did the ticking. <a href="https://github.com/mmichelli/elg/tree/main/site/demo">How we made this</a></p>
+    <p class="fine">A short pricing meeting, played back. Elg did the ticking. <a href="https://github.com/mmichelli/elg/tree/main/site/demo">How we made this</a></p>
     <button class="replay" id="replay" type="button">Replay</button>
   </div>
 </section>
@@ -71,18 +65,11 @@
   <div class="entry-text">
     <h2>Half the meeting is in Norwegian.</h2>
     <p>So is the transcript. Each line is written in the language it was said in, and a quick "ok" won't confuse it.</p>
+    <p class="more-link"><a href="/languages/">Languages and voices</a></p>
   </div>
   <figure class="panel lang" aria-label="A transcript that switches between Norwegian and English">
-    <p class="panel-title">Budget check-in <span class="flags"><img class="flag" src="img/flag-no.svg" alt="" width="22" height="16"><img class="flag" src="img/flag-gb.svg" alt="" width="22" height="16"></span></p>
-    <ol class="lines" id="lang-lines">
-      <li><span class="who">Kari</span><img class="flag" src="img/flag-no.svg" alt="Norwegian" width="22" height="16"><span class="said">Skal vi ta budsjettet først?</span></li>
-      <li><span class="who">Sam</span><img class="flag" src="img/flag-gb.svg" alt="English" width="22" height="16"><span class="said">Sure, budget first. We're about forty thousand over on travel.</span></li>
-      <li><span class="who">Kari</span><img class="flag" src="img/flag-no.svg" alt="Norwegian" width="22" height="16"><span class="said">Førti tusen? Da må vi kutte noe før jul.</span></li>
-      <li><span class="who">Sam</span><img class="flag" src="img/flag-gb.svg" alt="English" width="22" height="16"><span class="said">The Oslo offsite is the big one. We could do it online.</span></li>
-      <li class="aside"><span class="who">Kari</span><img class="flag" src="img/flag-no.svg" alt="Norwegian" width="22" height="16"><span class="said">Ok.<span class="note">still Norwegian</span></span></li>
-      <li><span class="who">Kari</span><img class="flag" src="img/flag-no.svg" alt="Norwegian" width="22" height="16"><span class="said">Ola, kan du sjekke hva vi sparer på det?</span></li>
-      <li><span class="who">Ola</span><img class="flag" src="img/flag-no.svg" alt="Norwegian" width="22" height="16"><span class="said">Ja, jeg har tallene til fredag.</span></li>
-    </ol>
+    <p class="panel-title">Budget check-in <span class="flags"><img class="flag" src="/img/flag-no.svg" alt="" width="22" height="16"><img class="flag" src="/img/flag-gb.svg" alt="" width="22" height="16"></span></p>
+    <ol class="lines"><li><span class="who">Kari</span><img class="flag" src="/img/flag-no.svg" alt="Norwegian" width="22" height="16"><span class="said" lang="no">Skal vi ta budsjettet først?</span></li><li><span class="who">Sam</span><img class="flag" src="/img/flag-gb.svg" alt="English" width="22" height="16"><span class="said" lang="en">Sure, budget first. We're about forty thousand over on travel.</span></li><li><span class="who">Kari</span><img class="flag" src="/img/flag-no.svg" alt="Norwegian" width="22" height="16"><span class="said" lang="no">Førti tusen? Da må vi kutte noe før jul.</span></li><li><span class="who">Sam</span><img class="flag" src="/img/flag-gb.svg" alt="English" width="22" height="16"><span class="said" lang="en">The Oslo offsite is the big one. We could do it online.</span></li><li class="aside"><span class="who">Kari</span><img class="flag" src="/img/flag-no.svg" alt="Norwegian" width="22" height="16"><span class="said" lang="no">Ok.<span class="note">still Norwegian</span></span></li><li><span class="who">Kari</span><img class="flag" src="/img/flag-no.svg" alt="Norwegian" width="22" height="16"><span class="said" lang="no">Ola, kan du sjekke hva vi sparer på det?</span></li><li><span class="who">Ola</span><img class="flag" src="/img/flag-no.svg" alt="Norwegian" width="22" height="16"><span class="said" lang="no">Ja, jeg har tallene til fredag.</span></li></ol>
   </figure>
 </section>
 
@@ -90,10 +77,11 @@
   <div class="entry-text">
     <h2>I want the notes where the rest of my notes are.</h2>
     <p>Every meeting is a note in your Obsidian vault, with the people linked and each tick pointing to the moment it was said.</p>
+    <p class="more-link"><a href="/notes/">What the notes look like</a></p>
   </div>
-  <figure class="panel vault" aria-label="The pricing meeting as a note in Obsidian">
-    <p class="vault-bar"><span class="dots"><i></i><i></i><i></i></span><span class="path">Meetings / <b id="note-name">Pricing sync</b>.md</span></p>
-    <div class="note" id="note"></div>
+  <figure class="panel vault" aria-label="The meeting as a note in Obsidian">
+    <p class="vault-bar"><span class="dots"><i></i><i></i><i></i></span><span class="path">Meetings / <b class="note-name"></b>.md</span></p>
+    <div class="note"></div>
   </figure>
 </section>
 
@@ -101,6 +89,7 @@
   <div class="entry-text">
     <h2>My company won't let a note&#8209;taker bot into our calls.</h2>
     <p>Elg doesn't join the call. Everything happens on your laptop, and the audio isn't kept.</p>
+    <p class="more-link"><a href="/private/">What stays on your computer</a></p>
   </div>
   <figure class="panel desk" aria-label="A video call with Elg beside it, everything on this computer">
     <div class="call">
@@ -109,12 +98,7 @@
     </div>
     <div class="side">
       <p class="rec"><span class="dot"></span>Listening</p>
-      <dl>
-        <div><dt>Speech to text</dt><dd>This computer</dd></div>
-        <div><dt>Notes</dt><dd>This computer</dd></div>
-        <div><dt>Audio</dt><dd>Not kept</dd></div>
-        <div><dt>Cloud services</dt><dd class="off">Off</dd></div>
-      </dl>
+      <dl><div><dt>Speech to text</dt><dd>This computer</dd></div><div><dt>Notes</dt><dd>This computer</dd></div><div><dt>Audio</dt><dd>Not kept</dd></div><div><dt>Cloud services</dt><dd class="off">Off</dd></div></dl>
       <p class="bot">No one else joined the call.</p>
     </div>
   </figure>
@@ -122,12 +106,7 @@
 
 <section class="more">
   <h2>And the small things</h2>
-  <div class="more-grid">
-    <div><h3>Ready when the call is</h3><p>Starts from your calendar, or offers itself when Zoom or Teams opens the mic.</p></div>
-    <div><h3>Learns voices</h3><p>Name someone once and Elg knows them next time.</p></div>
-    <div><h3>Follow-ups</h3><p>Last time's decisions are already in your notes.</p></div>
-    <div><h3>A summary that only quotes</h3><p>Real lines, with who said them and when.</p></div>
-  </div>
+  <div class="facts"><div><h3>Ready when the call is</h3><p>Starts from your calendar, or offers itself when Zoom or Teams opens the mic.</p></div><div><h3>Learns voices</h3><p>Name someone once and Elg knows them next time.</p></div><div><h3>Follow-ups</h3><p>Last time's decisions are already in your notes.</p></div><div><h3>A summary that only quotes</h3><p>Real lines, with who said them and when.</p></div></div>
 </section>
 
 <section class="download" id="download">
@@ -135,17 +114,18 @@
   <ul class="platforms">
     <li data-os="mac"><a class="button" href="https://github.com/mmichelli/elg/releases/latest/download/Elg.dmg">Mac</a><span class="fine">macOS 14.6 or later, Apple silicon. Drag Elg to Applications. It isn't signed by Apple yet, so the first time, right-click it and choose Open.</span></li>
     <li data-os="windows"><a class="button" href="https://github.com/mmichelli/elg/releases/latest/download/Elg-Setup.exe">Windows</a><span class="fine">Installs for you alone, no administrator needed. It isn't code-signed yet, so Windows asks you to confirm.</span></li>
-    <li data-os="linux"><a class="button" href="https://github.com/mmichelli/elg/releases/latest/download/elg-linux-x86_64.tar.gz">Linux</a><span class="fine">x86-64. Unpack and run <code>install.sh</code>; needs GTK 4 and libadwaita. Follows your theme, Omarchy included. On Arch, build the package from <code>packaging/arch</code>.</span></li>
+    <li data-os="linux"><a class="button" href="https://github.com/mmichelli/elg/releases/latest/download/elg-linux-x86_64.tar.gz">Linux</a><span class="fine">x86-64. Unpack and run <code>install.sh</code>. Needs GTK 4 and libadwaita, and follows your theme.</span></li>
   </ul>
-  <p>The first time you open Elg, it asks where your Obsidian vault is. Then click <b>Get the models</b>. It's a one-time download of about 3 GB, so maybe not on hotel wifi.</p>
+  <p>Then click <b>Get the models</b>: a one-time download of about 3 GB. <a href="/download/">Setting up</a></p>
 </section>
 </main>
 
 <footer>
   <p class="motto">All ears. Nothing missed. <span lang="no">Alle ører. Ingenting går tapt.</span></p>
-  <p class="fine">Elg is free and open source under the MIT licence. <a href="https://github.com/mmichelli/elg">Source, guide and issues on GitHub.</a></p>
+  <p class="footer-nav"><a href="/agenda/">Agenda</a><a href="/languages/">Languages</a><a href="/notes/">Notes</a><a href="/private/">Privacy</a><a href="/download/">Download</a><a href="https://github.com/mmichelli/elg">Source</a><a href="https://github.com/mmichelli/elg/blob/main/docs/guide.md">User guide</a></p>
+  <p class="fine">Elg is free and open source under the MIT licence.</p>
 </footer>
 
-<script src="demo.js?v=3"></script>
+<script src="/demo.js?v=5"></script>
 </body>
 </html>

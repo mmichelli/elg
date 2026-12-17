@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elg: the agenda that keeps up with you</title>
+<meta name="description" content="Write the agenda as a checklist and Elg ticks each item when the meeting settles it, with who said it and when.">
+<meta property="og:title" content="Elg: the agenda that keeps up with you">
+<meta property="og:description" content="Write the agenda as a checklist and Elg ticks each item when the meeting settles it, with who said it and when.">
+<meta property="og:image" content="https://elg.michelli.no/img/elg-hero.jpg">
+<meta property="og:url" content="https://elg.michelli.no/agenda/">
+<link rel="canonical" href="https://elg.michelli.no/agenda/">
+<link rel="alternate" hreflang="en" href="https://elg.michelli.no/agenda/">
+<link rel="alternate" hreflang="no" href="https://elg.michelli.no/no/agenda/">
+<link rel="icon" href="/img/favicon.png">
+<link rel="preload" href="/fonts/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css?v=5">
+</head>
+<body>
+
+<header class="bar">
+  <a class="brand" href="/"><img src="/img/elg-icon.png" alt="" width="36" height="36"><span>Elg</span></a>
+  <nav>
+    <a href="/agenda/" aria-current="page">Agenda</a><a href="/languages/">Languages</a><a href="/notes/">Notes</a><a href="/private/">Privacy</a>
+    <a class="nav-get" href="/download/">Download</a>
+    <a class="lang-switch" href="/no/agenda/" hreflang="no" lang="no"><img class="flag" src="/img/flag-no.svg" alt="" width="22" height="16">Norsk</a>
+  </nav>
+</header>
+
+<main>
+<section class="page-head"><h1>The agenda that keeps up with you</h1><p class="lede">Write the agenda as a checklist. Talk as you normally would. Each item ticks when the meeting settles it.</p></section>
+<section class="wide-demo"><section class="demo" data-src="/demo/demo.json" aria-label="A meeting, replayed">
+  <div class="sheet notes">
+    <p class="sheet-title" id="demo-title"></p>
+    <ul class="agenda" id="agenda"></ul>
+  </div>
+  <div class="sheet talk">
+    <ol class="transcript" id="transcript" aria-live="polite"></ol>
+  </div>
+  <div class="demo-foot">
+    <p class="fine">A short pricing meeting, played back. Elg did the ticking. <a href="https://github.com/mmichelli/elg/tree/main/site/demo">How we made this</a></p>
+    <button class="replay" id="replay" type="button">Replay</button>
+  </div>
+</section></section>
+<section class="steps">
+  <h2>How it goes</h2>
+  <ol>
+    <li><h3>Before the call</h3><p>Type the agenda, one item per line. Starting from your calendar fills in the title and the people.</p></li>
+    <li><h3>While you talk</h3><p>When something is agreed, the item ticks, with the time and who said it.</p></li>
+    <li><h3>Afterwards</h3><p>Click a tick to jump to the moment it happened in the transcript.</p></li>
+  </ol>
+</section>
+<section class="more">
+  <h2>Good to know</h2>
+  <div class="facts"><div><h3>You have the last word</h3><p>Tick or untick anything yourself and Elg leaves that box alone for the rest of the meeting.</p></div><div><h3>Unsure means untouched</h3><p>If it isn't clear something was settled, the box stays open. A missed tick is easier to fix than a wrong one.</p></div><div><h3>Not while you type</h3><p>A tick never lands on the line you're typing on. It waits until you move.</p></div><div><h3>Decisions, actions, questions</h3><p>Lines that decide something or hand out a task are picked out for the notes, even when they're not on the agenda.</p></div><div><h3>Follow-ups</h3><p>Start a follow-up and last time's decisions and action items are already in your notes.</p></div><div><h3>Keyboard first</h3><p>Ctrl+Enter (⌘Return on a Mac) ticks or unticks the line you're on.</p></div></div>
+</section>
+</main>
+
+<footer>
+  <p class="motto">All ears. Nothing missed. <span lang="no">Alle ører. Ingenting går tapt.</span></p>
+  <p class="footer-nav"><a href="/agenda/">Agenda</a><a href="/languages/">Languages</a><a href="/notes/">Notes</a><a href="/private/">Privacy</a><a href="/download/">Download</a><a href="https://github.com/mmichelli/elg">Source</a><a href="https://github.com/mmichelli/elg/blob/main/docs/guide.md">User guide</a></p>
+  <p class="fine">Elg is free and open source under the MIT licence.</p>
+</footer>
+
+<script src="/demo.js?v=5"></script>
+</body>
+</html>

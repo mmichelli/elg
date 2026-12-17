@@ -49,7 +49,12 @@ code { font-size: .9em; background: var(--side); padding: .05em .3em; border-rad
 .brand img { border-radius: 9px; }
 .bar nav { display: flex; gap: 1.5rem; }
 .bar nav a { color: var(--ink); text-decoration: none; font-weight: 600; font-size: .95rem; }
-.bar nav a:hover { color: var(--accent); }
+.bar nav a:hover, .bar nav a[aria-current] { color: var(--accent); }
+.bar nav { align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.nav-get { background: var(--accent); color: var(--on-accent) !important; padding: .45rem .9rem; border-radius: 9px; }
+.footer-nav { display: flex; flex-wrap: wrap; gap: .4rem 1.4rem; font-weight: 600; font-size: .95rem; }
+.footer-nav a { color: var(--ink); text-decoration: none; }
+@media (max-width: 44rem) { .bar { flex-direction: column; align-items: flex-start; gap: .8rem; } .bar nav { justify-content: flex-start; gap: .4rem 1.1rem; } }
 
 /* The opening: what it does, said once, with the moose on the call. */
 .hero { display: grid; grid-template-columns: 1.15fr .85fr; gap: 3rem; align-items: center; padding-block: 3rem 2.5rem; }
@@ -118,6 +123,7 @@ h1 { font-size: clamp(2.4rem, 5.2vw, 4.1rem); line-height: 1.04; max-width: 13ch
 .entry.wide { grid-template-columns: 1fr; border-top: 0; padding-top: 3rem; }
 .entry.wide .entry-text { display: grid; grid-template-columns: .9fr 1.1fr; gap: 0 4rem; }
 .entry.wide .entry-text { align-items: end; }
+.entry.wide .entry-text p { margin-bottom: 0; }
 .entry h2 { font-size: clamp(1.6rem, 2.6vw, 2.1rem); color: var(--brown); margin-bottom: 1.1rem; text-wrap: balance; }
 .entry-text p { max-width: var(--measure); }
 .entry-text p:last-child { margin-bottom: 0; }
@@ -179,12 +185,34 @@ h1 { font-size: clamp(2.4rem, 5.2vw, 4.1rem); line-height: 1.04; max-width: 13ch
 .side dd.off { color: var(--muted); }
 .bot { margin: auto 0 0; padding-top: .8rem; color: var(--muted); font-size: .82rem; }
 
+/* Pages other than the front: a heading, then pictures and short facts. */
+.page-head { padding-block: 3.5rem 2.5rem; max-width: 46rem; }
+.page-head h1 { font-size: clamp(2.2rem, 4.6vw, 3.4rem); max-width: 20ch; }
+.wide-demo { padding-bottom: 3rem; }
+.more-link { margin: .9rem 0 0; font-weight: 600; }
+.more-link a { text-decoration: none; }
+.more-link a::after { content: " ›"; }
+.more-link a:hover { text-decoration: underline; }
+.steps { padding-block: 4rem 1rem; border-top: 1px solid var(--line); }
+.steps h2 { font-size: 2rem; margin-bottom: 1.5rem; }
+.steps ol { list-style: none; counter-reset: step; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 2rem 2.5rem; }
+.steps li { counter-increment: step; }
+.steps li::before { content: counter(step); display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%;
+  background: var(--tick-wash); color: var(--accent); font: 700 1rem var(--display); margin-bottom: .8rem; }
+.people { padding-bottom: 1.2rem; }
+.chips { list-style: none; display: flex; flex-wrap: wrap; gap: .5rem; margin: .4rem 1.4rem .9rem; padding: 0; }
+.chips li { padding: .35rem .9rem; border-radius: 999px; background: var(--side); font-weight: 600; font-size: .92rem; }
+.chips .me { background: var(--tick-wash); color: var(--accent); }
+.chips .talking { background: var(--tick); color: var(--on-accent); box-shadow: 0 0 0 4px var(--tick-wash); }
+.chips .new { background: none; box-shadow: inset 0 0 0 1.5px var(--line); color: var(--muted); }
+.chips-note { margin: 0 1.4rem; }
+
 /* The small things. */
 .more { padding-block: 4.5rem 1rem; border-top: 1px solid var(--line); }
 .more h2, .download h2 { font-size: 2rem; margin-bottom: 1.5rem; }
-.more-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2rem; }
-.more h3 { font: 700 1.1rem var(--display); margin: 0 0 .5rem; line-height: 1.25; }
-.more p { color: var(--muted); font-size: .95rem; margin: 0; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 2rem 2.5rem; }
+.facts h3, .steps h3 { font: 700 1.1rem var(--display); margin: 0 0 .5rem; line-height: 1.25; }
+.facts p, .steps li p { color: var(--muted); font-size: .95rem; margin: 0; }
 
 .download { padding-block: 4.5rem 4rem; }
 .platforms { list-style: none; margin: 0 0 1.5rem; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; }
@@ -203,7 +231,6 @@ footer { border-top: 1px solid var(--line); padding-block: 2rem 3rem; }
   .entry.flip .entry-text { order: 0; }
   .entry.wide .entry-text h2 { grid-row: auto; }
   .entry { padding-block: 3rem; }
-  .more-grid { grid-template-columns: 1fr 1fr; }
   .moose { margin-inline: auto; }
   .notes { height: auto; }
   .talk { height: 20rem; }
