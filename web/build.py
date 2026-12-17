@@ -14,9 +14,9 @@ REL = "https://github.com/mmichelli/elg/releases/latest/download/"
 
 SLUG = {
     "en": {"home": "", "agenda": "agenda/", "languages": "languages/", "notes": "notes/", "private": "private/", "download": "download/",
-           "uses": "use-cases/", "how": "how-it-works/", "why": "why/", "faq": "faq/", "credits": "credits/", "terms": "terms/"},
+           "uses": "use-cases/", "how": "how-it-works/", "why": "why/", "faq": "faq/", "credits": "credits/", "terms": "terms/", "ethics": "ethics/"},
     "no": {"home": "no/", "agenda": "no/agenda/", "languages": "no/sprak/", "notes": "no/notater/", "private": "no/personvern/", "download": "no/last-ned/",
-           "uses": "no/bruk/", "how": "no/slik-virker-det/", "why": "no/hvorfor/", "faq": "no/sporsmal/", "credits": "no/takk/", "terms": "no/vilkar/"},
+           "uses": "no/bruk/", "how": "no/slik-virker-det/", "why": "no/hvorfor/", "faq": "no/sporsmal/", "credits": "no/takk/", "terms": "no/vilkar/", "ethics": "no/etikk/"},
 }
 NAV = {"en": [("uses", "Use cases"), ("how", "How it works"), ("private", "Privacy"), ("faq", "Questions")],
        "no": [("uses", "Bruk"), ("how", "Slik virker det"), ("private", "Personvern"), ("faq", "Spørsmål")]}
@@ -79,7 +79,7 @@ def shell(lang, page, title, desc, body):
   <div class="footer-cols">
     <div><p class="footer-h">{t("What Elg is for", "Hva Elg er til")}</p>{"".join(f'<a href="{url(lang, p)}">{n}</a>' for p, n in JOBS[lang])}</div>
     <div><p class="footer-h">Elg</p>{"".join(f'<a href="{url(lang, p)}">{n}</a>' for p, n in NAV[lang])}<a href="{url(lang, 'download')}">{t("Download", "Last ned")}</a></div>
-    <div><p class="footer-h">{t("Fine print", "Det med liten skrift")}</p><a href="{url(lang, 'credits')}">{t("Credits", "Takk til")}</a><a href="{url(lang, 'terms')}">{t("Terms", "Vilkår")}</a><a href="https://github.com/mmichelli/elg">{t("Source", "Kildekode")}</a><a href="https://github.com/mmichelli/elg/blob/main/docs/guide.md">{t("User guide", "Brukerveiledning")}</a></div>
+    <div><p class="footer-h">{t("Fine print", "Det med liten skrift")}</p><a href="{url(lang, 'credits')}">{t("Credits", "Takk til")}</a><a href="{url(lang, 'ethics')}">{t("Taking notes fairly", "Ta notater ryddig")}</a><a href="{url(lang, 'terms')}">{t("Terms", "Vilkår")}</a><a href="https://github.com/mmichelli/elg">{t("Source", "Kildekode")}</a><a href="https://github.com/mmichelli/elg/blob/main/docs/guide.md">{t("User guide", "Brukerveiledning")}</a></div>
   </div>
   <p class="fine">{t("Elg is free and open source under the MIT licence. This site sets no cookies and runs no analytics.", "Elg er gratis og åpen kildekode, med MIT-lisens. Dette nettstedet setter ingen informasjonskapsler og har ingen sporing.")}</p>
 </footer>
@@ -388,7 +388,7 @@ def private(lang):
     (t("Audio stays in memory", "Lyden blir i minnet"), t("Sound is held only until it's turned into text. It's never written to disk.", "Lyden holdes bare til den er gjort om til tekst. Den skrives aldri til disk.")),
     (t("The network, once", "Nettet, én gang"), t("Elg goes online to download its models the first time, and sends nothing. After that it works offline.", "Elg går på nett for å laste ned modellene første gang, og sender ingenting. Etter det virker den uten nett.")),
     (t("Cloud is your choice", "Skyen er ditt valg"), t("You can have a service do the transcribing or the notes. It's off until you switch it on, and the home screen says so while it's on.", "Du kan la en tjeneste ta transkriberingen eller notatene. Det er av til du slår det på, og hjemskjermen sier fra så lenge det er på.")),
-    (t("Runs next to your call", "Går ved siden av samtalen"), t("It's built to run beside Zoom or Teams on an ordinary laptop without slowing the call down.", "Den er laget for å gå ved siden av Zoom eller Teams på en vanlig bærbar uten å gjøre samtalen treg.")),
+    (t("Runs next to your call", "Går ved siden av samtalen"), t("It's built to run beside Zoom, Teams or Google Meet on an ordinary laptop without slowing the call down.", "Den er laget for å gå ved siden av Zoom, Teams eller Google Meet på en vanlig bærbar uten å gjøre samtalen treg.")),
     (t("Open source", "Åpen kildekode"), t("Every line of Elg is on GitHub, so anyone can check what it does.", "Hver linje i Elg ligger på GitHub, så hvem som helst kan sjekke hva den gjør.")),
   ])}
 </section>
@@ -417,7 +417,7 @@ def download(lang):
     <li><h3>{t("Pick your vault", "Velg hvelvet ditt")}</h3><p>{t("The first time you open Elg, it asks where your Obsidian vault is. Any folder works.", "Første gang du åpner Elg, spør den hvor Obsidian-hvelvet ditt er. Alle mapper fungerer.")}</p></li>
     <li><h3>{t("Get the models", "Hent modellene")}</h3><p>{t("A one-time download of about 3 GB. Maybe not on hotel wifi.", "En engangsnedlasting på rundt 3 GB. Kanskje ikke på hotell-wifi.")}</p></li>
     <li><h3>{t("Say which languages", "Velg språk")}</h3><p>{t("In Settings, list the languages your meetings use. English and Norwegian is a good start.", "I Innstillinger lister du språkene møtene dine bruker. Norsk og engelsk er en god start.")}</p></li>
-    <li><h3>{t("Start a meeting", "Start et møte")}</h3><p>{t("Type the agenda, then talk. When Zoom or Teams starts, Elg offers to take notes.", "Skriv agendaen og snakk. Når Zoom eller Teams starter, tilbyr Elg å ta notater.")}</p></li>
+    <li><h3>{t("Start a meeting", "Start et møte")}</h3><p>{t("Type the agenda, then talk. When Zoom, Teams or Google Meet starts, Elg offers to take notes.", "Skriv agendaen og snakk. Når Zoom, Teams eller Google Meet starter, tilbyr Elg å ta notater.")}</p></li>
   </ol>
 </section>
 <section class="more">
@@ -634,6 +634,76 @@ def terms(lang):
     return (t("Elg: terms of use", "Elg: vilkår for bruk"), t("Elg's terms in plain words: MIT licence, no warranty, model licences, and telling people you take notes.", "Elgs vilkår med vanlige ord: MIT-lisens, ingen garanti, modellisenser og å si fra at du tar notater."), body)
 
 
+def ethics(lang):
+    t = (lambda en, no: en if lang == "en" else no)
+    L = lambda href, text: a(href, text)
+    rules = cards([
+        (t("Ask first", "Spør først"),
+         t("Say at the start that Elg is taking notes and that it keeps text, not sound. Say it again when someone joins late. If anyone says no, don't use it.",
+           "Si fra i starten at Elg tar notater, og at den tar vare på tekst, ikke lyd. Si det igjen når noen kommer sent. Sier noen nei, la være."),
+         t("In Elg: put a line at the top of the notepad, so the saved note says who was told.", "I Elg: skriv en linje øverst i notatblokken, så står det i notatet hvem som fikk beskjed.")),
+        (t("Stop when it isn't right", "Stopp når det ikke passer"),
+         t("A personal matter, a health question, something said off the record: stop, and start again when you're back on the agenda.",
+           "En personlig sak, et helsespørsmål, noe som sies uoffisielt: stopp, og start igjen når dere er tilbake på agendaen."),
+         t("In Elg: Stop, then Resume. Nothing in between is heard. × takes a line out of the notes.", "I Elg: Stopp, så Fortsett. Ingenting i mellom blir hørt. × tar en linje ut av notatene.")),
+        (t("Share notes only with the room's say-so", "Del notater bare når rommet sier ja"),
+         t("The people in the meeting decide who else reads what they said. Send to the people who were there, and ask before you send further.",
+           "De som var i møtet bestemmer hvem andre som får lese det de sa. Send til dem som var der, og spør før du sender videre."),
+         t("In Elg: notes are a file on your computer. Elg sends them nowhere.", "I Elg: notatene er en fil på maskinen din. Elg sender dem ingen steder.")),
+        (t("Keep the transcript to yourself", "Behold transkripsjonen selv"),
+         t("A word-for-word transcript holds half-sentences and asides nobody meant to put on record. Share the summary and the decisions instead.",
+           "En ordrett transkripsjon har halve setninger og sidebemerkninger ingen mente skulle stå skrevet. Del sammendraget og beslutningene i stedet."),
+         t("In Elg: the summary and the ticked agenda are separate from the transcript.", "I Elg: sammendraget og den avkryssede agendaen står for seg, atskilt fra transkripsjonen.")),
+        (t("Forget voices you shouldn't keep", "Glem stemmer du ikke bør beholde"),
+         t("A named voice lets Elg recognise someone next time. Only name a voice with that person's agreement, and forget it when they leave or ask.",
+           "En navngitt stemme lar Elg kjenne igjen noen neste gang. Gi en stemme navn bare når personen sier ja, og glem den når de slutter eller ber om det."),
+         t("In Elg: Settings, Voices the app remembers, Forget.", "I Elg: Settings, Voices the app remembers, Forget (appen er på engelsk).")),
+    ])
+    harder = cards([
+        (t("People who can't easily say no", "Folk som vanskelig kan si nei"),
+         t("Someone you manage, a job candidate, a patient, a client in trouble. A yes from them is weak. Think twice, or take notes by hand.",
+           "Noen du er leder for, en jobbsøker, en pasient, en kunde i en vanskelig situasjon. Et ja fra dem er svakt. Tenk deg om, eller skriv for hånd.")),
+        (t("Sensitive meetings", "Sensitive møter"),
+         t("Health, HR and disciplinary meetings, legal advice, union business, therapy. Leave Elg off unless your organisation has looked at it and said yes.",
+           "Helse, personalsaker og disiplinærmøter, juridiske råd, fagforeningssaker, terapi. La Elg være av, med mindre virksomheten din har vurdert det og sagt ja.")),
+        (t("Check before you act", "Sjekk før du handler"),
+         t("A name on the wrong line puts words in someone's mouth. Read who said what, and treat a ticked item as a draft until people confirm it.",
+           "Et navn på feil linje legger ord i munnen på noen. Les hvem som sa hva, og se på et avkrysset punkt som et utkast til folk har bekreftet det.")),
+        (t("Copies are copies", "Kopier er kopier"),
+         t("A synced folder, a cloud transcription service or an AI assistant reading your meetings all hand the text to someone else. Choose them on purpose, and keep sensitive meetings local.",
+           "En synkronisert mappe, en transkripsjonstjeneste i skyen eller en KI-assistent som leser møtene dine, gir alle teksten til noen andre. Velg dem med vilje, og hold sensitive møter lokalt.")),
+        (t("At work, check the rules", "På jobben: sjekk reglene"),
+         t("Datatilsynet sees many breaches from staff transcribing meetings with tools their employer hasn't approved. Ask first. Employers rolling Elg out need a reason, must consult employee representatives and tell staff in advance, and must never use it to watch or rate people.",
+           "Datatilsynet ser mange avvik der ansatte transkriberer møter med verktøy arbeidsgiveren ikke har godkjent. Spør først. Arbeidsgivere som tar i bruk Elg trenger en saklig grunn, må drøfte det med tillitsvalgte og si fra på forhånd, og må aldri bruke det til å overvåke eller vurdere folk.")),
+        (t("Only meetings you're in", "Bare møter du er med i"),
+         t("Never use Elg to capture a conversation you're not part of. In Norway that can be a crime.",
+           "Bruk aldri Elg til å fange opp en samtale du ikke er med i. I Norge kan det være straffbart.")),
+    ])
+    law = table([t("Where", "Hvor"), t("What it means for you", "Hva det betyr for deg")], [
+        (t("Norway", "Norge"), t("Recording a conversation between others, or a closed meeting you're not in, is a crime (", "Å ta opp en samtale mellom andre, eller et lukket møte du ikke er med i, er straffbart (") + L("https://lovdata.no/lov/2005-05-20-28/§205", "straffeloven § 205") + t("). Datatilsynet says recording a meeting is usually not private use, so you should tell people and get their agreement first (", "). Datatilsynet sier at opptak av møter som regel ikke er privat bruk, så du bør si fra og få samtykke på forhånd (") + L("https://www.datatilsynet.no/personvern-pa-ulike-omrader/overvaking-og-sporing/lydopptak/privatpersoners-lydopptak/", "Datatilsynet") + ")."),
+        (t("EU and EEA", "EU og EØS"), t("A transcript is personal data, so ", "En transkripsjon er personopplysninger, så ") + L("https://eur-lex.europa.eu/eli/reg/2016/679/oj", "GDPR") + t(" applies outside purely private use: tell people, keep only what you need, and delete on request.", " gjelder utenfor rent privat bruk: si fra, behold bare det du trenger, og slett når noen ber om det.")),
+        (t("Voices", "Stemmer"), t("A voice used to recognise a person is biometric data. The ", "En stemme som brukes til å kjenne igjen en person er biometriske opplysninger. ") + L("https://www.edpb.europa.eu/system/files/2021-07/edpb_guidelines_202102_on_vva_v2.0_adopted_en.pdf", t("European data protection board", "Personvernrådet i EU")) + t(" says that needs the person's explicit consent.", " sier at det krever personens uttrykkelige samtykke.")),
+        (t("EU AI Act", "EUs KI-forordning"), t("AI that reads emotions at work or in school is banned (", "KI som leser følelser på jobb eller i skolen er forbudt (") + L("https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-5", t("article 5", "artikkel 5")) + t("). Elg has no mood or sentiment features, and won't.", "). Elg har ingen funksjoner for humør eller stemning, og får det ikke.")),
+        (t("United States", "USA"), t("Some states, such as California, need everyone's consent to record a private conversation. Illinois treats voiceprints as biometric data. Follow the strictest rule of anyone on the call.", "Noen delstater, som California, krever samtykke fra alle for å ta opp en privat samtale. Illinois regner stemmeavtrykk som biometriske opplysninger. Følg den strengeste regelen blant dem som er med.")),
+    ])
+    design = facts([
+        (t("No sound is kept", "Ingen lyd blir lagret"), t("Audio exists only while Elg turns it into text, and is deleted when the meeting is saved.", "Lyden finnes bare mens Elg gjør den om til tekst, og slettes når møtet lagres.")),
+        (t("No bot joins", "Ingen robot blir med"), t("Nobody is surprised by an extra guest in the call. That makes telling people your job, so do it.", "Ingen blir overrasket av en ekstra gjest i møtet. Da er det din jobb å si fra, så gjør det.")),
+        (t("Nothing trains a model", "Ingenting trener en modell"), t("What's said in your meetings never leaves your computer to train anything.", "Det som sies i møtene dine forlater aldri maskinen din for å trene noe.")),
+        (t("Voices only by your hand", "Stemmer bare når du gir navn"), t("Elg tells voices apart within a meeting. It keeps a voice for next time only when you name it.", "Elg skiller stemmer innenfor et møte. Den tar vare på en stemme til neste gang bare når du gir den et navn.")),
+    ])
+    body = page_head(t("Taking notes fairly", "Ta notater på en ryddig måte"),
+                     t("Elg writes down what other people say. Here's how to do it so they'd be glad you did.", "Elg skriver ned det andre sier. Slik gjør du det så de er glade for at du gjorde det."), "listening") + f"""
+<section class="more"><h2>{t("Five rules", "Fem regler")}</h2>{rules}</section>
+<section class="more"><h2>{t("The harder cases", "De vanskelige tilfellene")}</h2>{harder}</section>
+<section class="more"><h2>{t("What the law says, briefly", "Hva loven sier, kort")}</h2>{law}
+<p class="card-foot">{t("This is a summary to help you think, not legal advice. When it matters, ask someone who knows your situation.", "Dette er et sammendrag til hjelp, ikke juridisk rådgivning. Når det betyr noe, spør noen som kjenner situasjonen din.")}</p></section>
+<section class="more"><h2>{t("What Elg does by design", "Hva Elg gjør med vilje")}</h2>{design}</section>"""
+    return (t("Elg: taking notes fairly", "Elg: ta notater på en ryddig måte"),
+            t("How to take meeting notes with Elg fairly: ask first, stop when it isn't right, don't share without consent, and forget voices you shouldn't keep.",
+              "Slik tar du møtenotater med Elg på en ryddig måte: spør først, stopp når det ikke passer, ikke del uten samtykke, og glem stemmer du ikke bør beholde."), body)
+
+
 def how(lang):
     t = (lambda en, no: en if lang == "en" else no)
     def phase(title, img, items):
@@ -643,7 +713,7 @@ def how(lang):
                      t("Before, during and after, in the order you'll meet it.", "Før, under og etter, i den rekkefølgen du møter det."), "listening") + f"""
 <section class="phases">
   {phase(t("Before", "Før"), "agenda", [
-    (t("Start from the calendar", "Start fra kalenderen"), t("The meeting's title and people are filled in. When Zoom or Teams opens the mic, Elg offers to take notes.", "Møtets tittel og deltakere er fylt ut. Når Zoom eller Teams tar mikrofonen, tilbyr Elg å ta notater.")),
+    (t("Start from the calendar", "Start fra kalenderen"), t("The meeting's title and people are filled in. When Zoom, Teams or Google Meet opens the mic, Elg offers to take notes.", "Møtets tittel og deltakere er fylt ut. Når Zoom, Teams eller Google Meet tar mikrofonen, tilbyr Elg å ta notater.")),
     (t("Write the agenda", "Skriv agendaen"), t("One item per line. A follow-up starts with last time's decisions and action items already there.", "Ett punkt per linje. Et oppfølgingsmøte starter med beslutningene og oppgavene fra sist.")),
   ])}
   {phase(t("During", "Under"), "listening", [
@@ -675,7 +745,7 @@ def how(lang):
 
 
 PAGES = {"home": home, "agenda": agenda, "languages": languages, "notes": notes, "private": private, "download": download,
-         "uses": uses, "how": how, "faq": faq, "credits": credits, "terms": terms}
+         "uses": uses, "how": how, "faq": faq, "credits": credits, "terms": terms, "ethics": ethics}
 
 def forward(lang, page, to):
     path = os.path.join(ROOT, SLUG[lang][page], "index.html")
