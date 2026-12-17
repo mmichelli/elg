@@ -1,7 +1,7 @@
 //! Markdown shown formatted while you type.  The text in the editor stays
 //! plain Markdown; this only changes how it looks.  The markers (`##`, `**`)
 //! are hidden except on the line the cursor is on.  `- [ ] ` is always hidden:
-//! a real checkbox stands in its place.
+//! a real checkbox stands in its place, as a bullet does for a list's dash.
 use elg_core::checklist::{box_mark, toggle_line, BoxMark};
 use gtk::{glib, prelude::*};
 use regex::Regex;
@@ -39,16 +39,15 @@ pub fn attach(view: &gtk::TextView, toggle: impl Fn(i32) + 'static) {
     b.create_tag(Some("mark"), &[("foreground-rgba", &grey)]);
     b.create_tag(Some("hide"), &[("invisible", &true)]);
     let line = Rc::new(Cell::new(-1));
-    let l = line.clone();
-    let base = view.left_margin();
-    b.connect_changed(move |b| { l.set(cursor_line(b)); restyle(b, base) });
+    let boxes = attach_boxes(view, Rc::new(toggle));
+    let (l, x) = (line.clone(), boxes.clone());
+    b.connect_changed(move |_| { l.set(cursor_line(&x.view.buffer())); restyle(&x.view); x.place_soon() });
     b.connect_cursor_position_notify(move |b| {
         leave_the_marker(b);
         let now = cursor_line(b);
-        if now != line.get() { line.set(now); restyle(b, base) }
+        if now != line.get() { line.set(now); restyle(&boxes.view); boxes.place_soon() }
     });
-    restyle(&b, base);
-    attach_boxes(view, Rc::new(toggle));
+    restyle(view);
 }
 
 /// Where a line starts and ends, without its line break.
@@ -112,13 +111,21 @@ pub fn toggle(b: &gtk::TextBuffer, line: i32) {
     b.end_user_action();
 }
 
-/// The checkboxes over a text view, reused as lines come and go.
-struct Boxes { view: gtk::TextView, made: RefCell<Vec<(gtk::CheckButton, Rc<Cell<i32>>)>>, placing: Cell<bool>, due: Cell<bool>, toggle: Rc<dyn Fn(i32)> }
+/// Where a list line's dash is, if it is one without a box.
+fn dash(line: &str) -> Option<usize> {
+    let at = line.len() - line.trim_start().len();
+    let item = line[at..].starts_with("- ") || line[at..].starts_with("* ");
+    (item && box_mark(line).is_none()).then_some(at)
+}
 
-fn attach_boxes(view: &gtk::TextView, toggle: Rc<dyn Fn(i32)>) {
-    let boxes = Rc::new(Boxes { view: view.clone(), made: RefCell::default(), placing: Cell::new(false), due: Cell::new(false), toggle: toggle.clone() });
-    let x = boxes.clone();
-    view.buffer().connect_changed(move |_| x.place_soon());
+/// How wide text is in the editor's own font.
+fn width(view: &gtk::TextView, text: &str) -> i32 { view.create_pango_layout(Some(text)).pixel_size().0 }
+
+/// The checkboxes and bullets over a text view, reused as lines come and go.
+struct Boxes { view: gtk::TextView, bullets: RefCell<Vec<gtk::Label>>, made: RefCell<Vec<(gtk::CheckButton, Rc<Cell<i32>>)>>, placing: Cell<bool>, due: Cell<bool>, toggle: Rc<dyn Fn(i32)> }
+
+fn attach_boxes(view: &gtk::TextView, toggle: Rc<dyn Fn(i32)>) -> Rc<Boxes> {
+    let boxes = Rc::new(Boxes { view: view.clone(), bullets: RefCell::default(), made: RefCell::default(), placing: Cell::new(false), due: Cell::new(false), toggle: toggle.clone() });
     // Lines move when the width changes and as GTK measures a long note.
     for bar in [view.hadjustment(), view.vadjustment()].into_iter().flatten() {
         let x = boxes.clone();
@@ -141,6 +148,7 @@ fn attach_boxes(view: &gtk::TextView, toggle: Rc<dyn Fn(i32)>) {
         glib::Propagation::Proceed
     });
     view.add_controller(keys);
+    boxes
 }
 
 impl Boxes {
@@ -170,6 +178,29 @@ impl Boxes {
             self.view.move_overlay(check, self.view.left_margin() + indent(words), place.y() + (place.height() - size) / 2);
         }
         self.placing.set(false);
+        self.place_bullets(&text);
+    }
+
+    /// A bullet over each hidden dash.  The cursor's line shows its dash instead.
+    fn place_bullets(&self, text: &str) {
+        let b = self.view.buffer();
+        let here = cursor_line(&b);
+        let dashes: Vec<(i32, usize, &str)> = text.split('\n').enumerate()
+            .filter_map(|(n, l)| Some((n as i32, dash(l)?, l))).filter(|(n, ..)| *n != here).collect();
+        let mut bullets = self.bullets.borrow_mut();
+        while bullets.len() < dashes.len() {
+            let bullet = gtk::Label::builder().label("\u{2022}").can_target(false).css_classes(["dim-label"]).build();
+            self.view.add_overlay(&bullet, 0, 0);
+            bullets.push(bullet);
+        }
+        for (k, bullet) in bullets.iter().enumerate() {
+            let Some((n, at, line)) = dashes.get(k) else { bullet.set_visible(false); continue };
+            let Some(words) = b.iter_at_line_index(*n, *at as i32 + 2) else { continue };
+            let place = self.view.cursor_locations(Some(&words)).0;
+            bullet.set_visible(true);
+            let size = bullet.measure(gtk::Orientation::Vertical, -1).1;
+            self.view.move_overlay(bullet, self.view.left_margin() + indent(line), place.y() + (place.height() - size) / 2);
+        }
     }
 
     fn make(self: &Rc<Self>) {
@@ -202,10 +233,11 @@ fn indent(line: &str) -> i32 {
 
 fn cursor_line(b: &gtk::TextBuffer) -> i32 { b.iter_at_mark(&b.get_insert()).line() }
 
-fn restyle(b: &gtk::TextBuffer, base: i32) {
+fn restyle(view: &gtk::TextView) {
+    let (b, base) = (view.buffer(), view.left_margin());
     let (start, end) = b.bounds();
     b.remove_all_tags(&start, &end);
-    let here = cursor_line(b);
+    let here = cursor_line(&b);
     let text = b.text(&start, &end, true).to_string();
     for (n, line) in text.split('\n').enumerate() {
         let n = n as i32;
@@ -229,9 +261,16 @@ fn restyle(b: &gtk::TextBuffer, base: i32) {
         } else if line.starts_with("> ") {
             tag("quote", 0, line.len());
             marker(0, 2);
-        } else if boxed.is_none() {
-            let indent = line.len() - line.trim_start().len();
-            if line[indent..].starts_with("- ") || line[indent..].starts_with("* ") { tag("mark", indent, indent + 1) }
+        } else if let Some(at) = dash(line) {
+            // The words stay in place when the dash is hidden, and wrapped lines start below them.
+            let (before, mark) = (width(view, &line[..at]), width(view, &line[at..at + 2]));
+            // A negative indent is how much further in the wrapped lines start than the first.
+            let dash_at = base + indent(line) - before;
+            let (margin, back) = if n == here { (dash_at, -before - mark) } else { (dash_at + mark, -before) };
+            let name = format!("list-{margin}-{back}");
+            if b.tag_table().lookup(&name).is_none() { b.create_tag(Some(&name), &[("left-margin", &margin), ("indent", &back)]); }
+            tag(&name, 0, line.len());
+            marker(at, at + 2);
         }
         let mut taken: Vec<(usize, usize)> = vec![];
         for (re, name, width) in patterns() {
@@ -243,5 +282,17 @@ fn restyle(b: &gtk::TextBuffer, base: i32) {
                 marker(m.end() - width, m.end());
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bullet_stands_for_a_dash_but_not_for_a_box() {
+        assert_eq!(dash("- one"), Some(0));
+        assert_eq!(dash("  * two"), Some(2));
+        for line in ["- [ ] task", "-5 degrees", "--- ", "words - more", "**bold**", "-", ""] { assert_eq!(dash(line), None, "{line}"); }
     }
 }
