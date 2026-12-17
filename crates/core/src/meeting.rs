@@ -1,7 +1,7 @@
-use crate::{checker::{Asked, Verdict}, checklist, clock, engine::EngineEvent, write_atomic};
+use crate::{checker::{Asked, Verdict}, checklist, clock, engine::EngineEvent, questions::Entry, write_atomic};
 use serde::{Deserialize, Serialize};
 use crate::voices::{Signature, VoiceBook};
-use std::{collections::BTreeMap, fmt, fs, path::{Path, PathBuf}};
+use std::{collections::BTreeMap, fmt, fs, path::{Path, PathBuf}, time::{Duration, Instant}};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -68,10 +68,10 @@ pub struct Meeting {
     /// Checklist items whose box the user set or cleared: the checker never touches them again.
     #[serde(default)]
     pub user_boxes: Vec<String>,
-    /// Checklist items the checker says may be settled, and the segment it cites for each.
+    /// Checklist items that were talked about, and the segment where each first came up.
     #[serde(default)]
     pub ticks: BTreeMap<String, usize>,
-    /// Suggestions held back while the user is on that line: the item and its segment.
+    /// Moments held back while the user is on that line: the item and its segment.
     #[serde(default)]
     pub waiting: Vec<(String, usize)>,
     /// Pieces of speech captured, and how many of them the engine has answered
@@ -93,19 +93,22 @@ pub struct Meeting {
     /// when the meeting starts, so changing them mid-meeting changes nothing.
     #[serde(default)]
     pub in_room: bool,
+    /// The questions whose answer came up in this meeting already: each does so once (spec: offered).
+    #[serde(default)]
+    pub offered: Vec<String>,
 }
 
 /// A notepad line the checker noted a moment on: its index and its new text, so an
 /// app can change that one line and nothing else.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Suggested { pub line: usize, pub text: String }
+pub struct Noted { pub line: usize, pub text: String }
 
 impl Meeting {
     fn idle() -> Self {
         Meeting { phase: Phase::Idle, title: String::new(), date: String::new(), notes: String::new(),
                   loaded_from: vec![], segments: vec![], elapsed: 0.0, voices: BTreeMap::new(), names: BTreeMap::new(), people: vec![],
                   user_boxes: vec![], ticks: BTreeMap::new(), waiting: vec![],
-                  captured: 0, answered: 0, flushing: vec![], unheard: vec![], in_room: false }
+                  captured: 0, answered: 0, flushing: vec![], unheard: vec![], in_room: false, offered: vec![] }
     }
     /// Indexes of the first `upto` segments that belong in a summary.
     pub fn summary(&self, upto: usize) -> Vec<usize> {
@@ -149,21 +152,29 @@ pub struct Store {
     pending: Option<(String, f32)>,
     /// Who was in each saved meeting, remembered until the file changes.
     people_cache: std::cell::RefCell<std::collections::HashMap<PathBuf, (std::time::SystemTime, Vec<String>)>>,
-    /// The notepad line the user is on, as the app last said: no suggestion lands there.
+    /// The notepad line the user is on, as the app last said: nothing is noted there.
     editing_line: Option<usize>,
-    /// How many suggestions the checker has made, and the latest for each item, by that count.
+    /// How many moments were noted, and the one for each item, by that count.
     made: u64,
     made_at: std::collections::HashMap<String, u64>,
+    /// The answer on screen, to a question that was just asked, and since when (spec: hint).
+    hint: Option<(Entry, Instant)>,
     /// Where the changes the spec sees are recorded, if anywhere (`ELG_TRACE`).
     trace: std::cell::RefCell<crate::trace::Recorder>,
     /// What the change being made is, in the spec's terms, for the record.
     ev: std::cell::Cell<&'static str>,
 }
 
-/// The moment noted beside an item: who may have settled it, once they have a name, and when.
+/// The moment noted beside an item: who spoke, once they have a name, and when.
 fn cite(s: &Segment) -> String {
     if citable(&s.speaker) { format!("{} {}", s.speaker, clock(s.at)) } else { clock(s.at) }
 }
+
+/// How long an answer stays on screen when nobody puts it away.
+const HINT_STAYS: Duration = Duration::from_secs(60);
+/// How much of the talk before a turn the checker is given: so many turns, and so many characters.
+const TURNS_BEFORE: usize = 7;
+const CHARS_BEFORE: usize = 900;
 
 /// Whether a name can stand beside an item: these characters would break the link the saved note makes of it.
 fn citable(name: &str) -> bool { !anonymous(name) && !name.contains(['[', ']', '|', '\n']) }
@@ -185,7 +196,7 @@ impl Store {
             .and_then(|b| serde_json::from_slice::<Meeting>(&b).ok())
             .unwrap_or_else(Meeting::idle);
         if meeting.phase == Phase::Recording { meeting.phase = Phase::Stopped }
-        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, talking: None, pending: None, people_cache: Default::default(), editing_line: None, made: 0, made_at: Default::default(), trace: Default::default(), ev: std::cell::Cell::new("unlabelled") };
+        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, talking: None, pending: None, people_cache: Default::default(), editing_line: None, made: 0, made_at: Default::default(), hint: None, trace: Default::default(), ev: std::cell::Cell::new("unlabelled") };
         s.persist()?;
         let mut s = s;
         if let Some(path) = std::env::var_os("ELG_TRACE") { let _ = s.trace_to(Path::new(&path)); }
@@ -321,13 +332,13 @@ impl Store {
         let last = self.meeting.segments.last().map_or(0.0, |s| s.at);
         self.meeting.elapsed = self.meeting.elapsed.max(last);
         self.meeting.phase = Phase::Stopped;
-        (self.talking, self.pending) = (None, None);
+        (self.talking, self.pending, self.hint) = (None, None, None);
         // Speech in progress is captured audio: the engine finishes it before the meeting is saved.
         for chan in [Channel::System, Channel::Mic] {
             if self.meeting.unheard.contains(&chan) { self.meeting.captured += 1; self.meeting.flushing.push(chan) }
         }
         self.meeting.unheard.clear();
-        // Nobody is typing any more: suggestions that were waiting for the cursor land now.
+        // Nobody is typing any more: what was waiting for the cursor lands now.
         self.move_to_line(None)?;
         self.persist()
     }
@@ -352,28 +363,28 @@ impl Store {
     /// The user typed in the notepad (spec: TypeNote / EditNote / ToggleBox).
     pub fn set_notes(&mut self, markdown: &str) -> Result<()> { self.set_notes_seen(markdown, self.made) }
 
-    /// The same, from an app that had shown the first `seen` suggestions when
+    /// The same, from an app that had shown the first `seen` moments when
     /// it sent this.  One that is only missing because the app had not shown
-    /// it yet is kept (spec: SuggestionsKept).  A box the user changed, or
-    /// whose suggestion they deleted, is theirs from now on (spec: UserTickWins).
+    /// it yet is kept (spec: MentionsKept).  A box the user changed, or
+    /// whose moment they deleted, is theirs from now on (spec: UserTickWins).
     pub fn set_notes_seen(&mut self, markdown: &str, seen: u64) -> Result<()> {
         self.doing("notes");
         self.open_meeting()?;
         let mut text = markdown.to_string();
         let (before, after) = (checklist::items(&self.meeting.notes), checklist::items(&text));
         for words in checklist::user_changes(&self.meeting.notes, &text) {
-            // A tick that confirms the suggestion still cites what was said.
+            // A box that is ticked still cites what was said.
             let cited = self.meeting.ticks.get(&words).and_then(|&seg| self.meeting.segments.get(seg)).map(cite);
             let confirms = cited.is_some() && after.iter().any(|i| i.words == words && i.done && i.at == cited);
             self.belongs_to_user(&words, confirms);
         }
-        let suggested: Vec<(String, usize)> = self.meeting.ticks.iter().filter(|(w, _)| !self.meeting.user_boxes.contains(w)).map(|(w, &seg)| (w.clone(), seg)).collect();
-        for (words, seg) in suggested {
+        let noted: Vec<(String, usize)> = self.meeting.ticks.iter().filter(|(w, _)| !self.meeting.user_boxes.contains(w)).map(|(w, &seg)| (w.clone(), seg)).collect();
+        for (words, seg) in noted {
             let at = |items: &[checklist::Item]| items.iter().find(|i| i.words == words && !i.done).map(|i| i.at.clone());
             let (Some(Some(_)), Some(now)) = (at(&before), at(&after)) else { continue };
             if self.made_at.get(&words).is_some_and(|&r| r > seen) {
                 let Some(segment) = self.meeting.segments.get(seg) else { continue };
-                if let Some((_, again)) = checklist::suggest(&text, &words, &cite(segment)) { text = again }
+                if let Some((_, again)) = checklist::note_talk(&text, &words, &cite(segment)) { text = again }
             } else if now.is_none() {
                 self.belongs_to_user(&words, false);
             }
@@ -383,80 +394,109 @@ impl Store {
     }
 
     /// The user decided about this item: the checker never touches it again.
-    /// `cited`: what the checker noted for it stands, since they confirmed it.
+    /// `cited`: the moment noted for it stands, since they ticked it as it was.
     fn belongs_to_user(&mut self, words: &str, cited: bool) {
         if !self.meeting.user_boxes.iter().any(|w| w == words) { self.meeting.user_boxes.push(words.into()) }
         self.meeting.waiting.retain(|(w, _)| w != words);
         if !cited { self.meeting.ticks.remove(words); }
     }
 
-    /// How many suggestions the checker has made so far; an app passes back what it has shown.
+    /// How many moments were noted so far; an app passes back what it has shown.
     pub fn ticks_made(&self) -> u64 { self.made }
 
-    /// What was said just before line `seg` of the transcript ("" for the first).
+    /// What was said just before line `seg` of the transcript, a line for each
+    /// turn: the last few, cut from the start when they are long.
     pub fn said_before(&self, seg: usize) -> String {
-        seg.checked_sub(1).and_then(|i| self.meeting.segments.get(i)).map(|s| s.text.clone()).unwrap_or_default()
+        let upto = seg.min(self.meeting.segments.len());
+        let turns: Vec<String> = self.meeting.segments[upto.saturating_sub(TURNS_BEFORE)..upto].iter().map(|s| s.text.replace('\n', " ")).collect();
+        let said = turns.join("\n");
+        let cut = said.char_indices().rev().nth(CHARS_BEFORE - 1).map_or(0, |(i, _)| i);
+        said[cut..].to_string()
     }
 
-    /// The open checklist items the checker may still say something about, each once.
+    /// The open checklist items that have not come up yet, each once.
     pub fn open_items(&self) -> Vec<String> {
+        let items = checklist::items(&self.meeting.notes);
+        let came_up = |words: &String| self.meeting.waiting.iter().any(|(w, _)| w == words) || items.iter().any(|i| i.words == *words && !i.done && i.at.is_some());
         let mut v: Vec<String> = vec![];
-        for i in checklist::items(&self.meeting.notes) {
-            if !i.done && !self.meeting.user_boxes.contains(&i.words) && !v.contains(&i.words) { v.push(i.words) }
+        for i in &items {
+            if !i.done && !self.meeting.user_boxes.contains(&i.words) && !v.contains(&i.words) && !came_up(&i.words) { v.push(i.words.clone()) }
         }
         v
     }
 
-    /// Note beside `words` that `seg` may have settled it: `None` when there
+    /// Note beside `words` that they were talked about in `seg`: `None` when there
     /// is nothing to note, `Some(None)` when it has to wait for the user to leave the line.
-    fn try_suggest(&mut self, words: &str, seg: usize) -> Option<Option<Suggested>> {
+    fn try_note(&mut self, words: &str, seg: usize) -> Option<Option<Noted>> {
         if self.meeting.user_boxes.iter().any(|w| w == words) { return None }
         let at = cite(self.meeting.segments.get(seg)?);
-        let (line, notes) = checklist::suggest(&self.meeting.notes, words, &at)?;
+        let (line, notes) = checklist::note_talk(&self.meeting.notes, words, &at)?;
         if self.editing_line == Some(line) { return Some(None) }
         let text = notes.lines().nth(line).unwrap_or_default().trim_end_matches('\r').to_string();
         self.meeting.notes = notes;
         self.meeting.ticks.insert(words.to_string(), seg);
         self.made += 1;
         self.made_at.insert(words.to_string(), self.made);
-        Some(Some(Suggested { line, text }))
+        Some(Some(Noted { line, text }))
     }
 
-    /// Apply what the checker said about one turn (spec: Suggest).  Only the
-    /// user ticks a box: an item it says is settled gets that moment beside
-    /// it, in place of an earlier one.  An answer about a turn that is not in
-    /// this meeting any more is ignored.
-    pub fn checked(&mut self, asked: &Asked, verdict: &Verdict) -> Result<Vec<Suggested>> {
+    /// Apply what the checker said about one turn (spec: Mention, Offer).
+    /// Only the user ticks a box: an item that comes up for the first time
+    /// gets that moment beside it.  An answer about a turn that is not in this
+    /// meeting any more is ignored.
+    pub fn checked(&mut self, asked: &Asked, verdict: &Verdict) -> Result<Vec<Noted>> {
         if self.meeting.phase == Phase::Idle || self.meeting.segments.get(asked.seg).map(|s| &s.text) != Some(&asked.turn) { return Ok(vec![]) }
         if let Some(kind) = verdict.kind { self.meeting.segments[asked.seg].kind = kind }
         let mut done = vec![];
         self.doing("tick");
-        let judged: Vec<String> = verdict.settled.iter().filter_map(|&i| asked.items.get(i)).cloned().collect();
+        let judged: Vec<String> = verdict.about.iter().filter_map(|&i| asked.items.get(i)).cloned().collect();
         for words in &judged {
-            self.meeting.waiting.retain(|(w, _)| w != words);
-            match self.try_suggest(words, asked.seg) {
+            if self.meeting.waiting.iter().any(|(w, _)| w == words) { continue }
+            match self.try_note(words, asked.seg) {
                 Some(Some(s)) => done.push(s),
                 Some(None) => self.meeting.waiting.push((words.clone(), asked.seg)),
                 None => {}
             }
         }
         if !judged.is_empty() { self.record(Some((asked.seg + 1, judged))) }
+        if let Some(entry) = verdict.answer.and_then(|i| asked.known.get(i)) { self.offer(asked.seg, entry) }
         self.persist()?;
         Ok(done)
     }
 
-    /// The user is on notepad line `line` now (or on none).  Suggestions that
+    /// Bring up the answer to a question that was just asked (spec: Offer):
+    /// while the meeting is on, for the last thing said, once for each question.
+    fn offer(&mut self, seg: usize, entry: &Entry) {
+        let m = &mut self.meeting;
+        let just_asked = m.phase == Phase::Recording && seg + 1 == m.segments.len() && m.segments[seg].kind == Kind::Question;
+        if !just_asked || !entry.answered() || m.offered.contains(&entry.questions[0]) { return }
+        m.offered.push(entry.questions[0].clone());
+        self.hint = Some((entry.clone(), Instant::now()));
+    }
+    /// The answer to show beside the meeting right now, if any.  It goes away by itself.
+    pub fn hint(&self) -> Option<&Entry> { self.hint.as_ref().filter(|(_, since)| since.elapsed() < HINT_STAYS).map(|(e, _)| e) }
+    /// The user has seen it, or opened it (spec: PutAway).
+    pub fn put_away(&mut self) { self.hint = None }
+    /// The folder of questions and answers now holds `entries`: an answer that
+    /// is gone from it goes from the screen too.
+    pub fn answers_changed(&mut self, entries: &[Entry]) {
+        if let Some((shown, since)) = self.hint.take() {
+            self.hint = entries.iter().find(|e| e.answered() && e.questions[0] == shown.questions[0]).map(|e| (e.clone(), since));
+        }
+    }
+
+    /// The user is on notepad line `line` now (or on none).  Moments that
     /// were waiting for them to leave a line land; returns those.
-    pub fn set_editing_line(&mut self, line: Option<usize>) -> Result<Vec<Suggested>> {
+    pub fn set_editing_line(&mut self, line: Option<usize>) -> Result<Vec<Noted>> {
         self.doing("line");
         self.move_to_line(line)
     }
-    fn move_to_line(&mut self, line: Option<usize>) -> Result<Vec<Suggested>> {
+    fn move_to_line(&mut self, line: Option<usize>) -> Result<Vec<Noted>> {
         self.editing_line = line;
         if self.meeting.waiting.is_empty() { return Ok(vec![]) }
         let (mut done, mut still) = (vec![], vec![]);
         for (words, seg) in std::mem::take(&mut self.meeting.waiting) {
-            match self.try_suggest(&words, seg) {
+            match self.try_note(&words, seg) {
                 Some(Some(s)) => done.push(s),
                 Some(None) => still.push((words, seg)),
                 None => {}
@@ -961,9 +1001,9 @@ mod tests {
     }
 
     fn asked(s: &Store, seg: usize, items: &[&str]) -> crate::checker::Asked {
-        crate::checker::Asked { seg, turn: s.meeting.segments[seg].text.clone(), items: items.iter().map(|i| i.to_string()).collect() }
+        crate::checker::Asked { seg, turn: s.meeting.segments[seg].text.clone(), items: items.iter().map(|i| i.to_string()).collect(), known: Default::default() }
     }
-    fn settled(which: &[usize]) -> crate::checker::Verdict { crate::checker::Verdict { settled: which.to_vec(), kind: None } }
+    fn about(which: &[usize]) -> crate::checker::Verdict { crate::checker::Verdict { about: which.to_vec(), ..Default::default() } }
 
     fn recorded(path: &Path) -> Vec<serde_json::Value> {
         fs::read_to_string(path).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect()
@@ -978,7 +1018,7 @@ mod tests {
         s.start("Sync").unwrap();
         s.set_notes("# Agenda\n- [ ] pricing\n- [ ] roadmap").unwrap();
         s.engine_event(seg(Channel::System, "", "Pricing is settled.")).unwrap();
-        s.checked(&asked(&s, 0, &["pricing", "roadmap"]), &settled(&[0])).unwrap();
+        s.checked(&asked(&s, 0, &["pricing", "roadmap"]), &about(&[0])).unwrap();
         s.set_notes("# Agenda\n- [x] pricing ✓ 00:01\n- [x] roadmap").unwrap();
         s.stop().unwrap();
         s.save().unwrap();
@@ -992,7 +1032,7 @@ mod tests {
             {"w": "roadmap", "box": "open", "tick": 0, "yours": false}]));
         assert_eq!(r[3]["transcript"], serde_json::json!([{"w": "Pricing is settled.", "chan": "system", "keep": true}]));
         // The checker's judgement comes with the suggestion it caused; segments count from 1, as in the spec.
-        assert_eq!((r[4]["seg"].clone(), r[4]["settles"].clone()), (serde_json::json!(1), serde_json::json!(["pricing"])));
+        assert_eq!((r[4]["seg"].clone(), r[4]["about"].clone()), (serde_json::json!(1), serde_json::json!(["pricing"])));
         assert_eq!(r[4]["notes"][1], serde_json::json!({"w": "pricing", "box": "open", "tick": 1, "yours": false}));
         // The user confirmed it: theirs, and still citing that segment.
         assert_eq!(r[5]["notes"][1], serde_json::json!({"w": "pricing", "box": "done", "tick": 1, "yours": true}));
@@ -1093,7 +1133,7 @@ mod tests {
         // A judgement is recorded even when it ticks nothing.
         s.set_notes("- [x] pricing").unwrap();
         s.engine_event(seg(Channel::System, "", "Pricing is settled.")).unwrap();
-        s.checked(&asked(&s, 0, &["pricing"]), &settled(&[0])).unwrap();
+        s.checked(&asked(&s, 0, &["pricing"]), &about(&[0])).unwrap();
         assert_eq!(recorded(&file).last().unwrap()["ev"], "tick");
     }
 
@@ -1111,18 +1151,18 @@ mod tests {
         assert_eq!((r[2]["ev"].clone(), r[2]["phase"].clone()), (serde_json::json!("crash"), serde_json::json!("stopped")));
     }
 
-    /// A meeting with these notes where `Pricing is settled.` was said and judged to settle `words`.
-    fn suggested(d: &Path, v: &Path, notes: &str, words: &str) -> Store {
+    /// A meeting with these notes where `Pricing is settled.` was said and judged to be about `words`.
+    fn noted(d: &Path, v: &Path, notes: &str, words: &str) -> Store {
         let mut s = Store::open(d, v).unwrap();
         s.start("Sync").unwrap();
         s.set_notes(notes).unwrap();
         s.engine_event(seg(Channel::System, "", "Pricing is settled.")).unwrap();
-        s.checked(&asked(&s, 0, &[words]), &settled(&[0])).unwrap();
+        s.checked(&asked(&s, 0, &[words]), &about(&[0])).unwrap();
         s
     }
 
     #[test]
-    fn a_verdict_suggests_the_moment_and_leaves_the_box_open() {
+    fn a_verdict_notes_the_moment_and_leaves_the_box_open() {
         let (_t, d, v) = dirs();
         let mut s = Store::open(&d, &v).unwrap();
         s.start("Sync").unwrap();
@@ -1130,23 +1170,23 @@ mod tests {
         assert_eq!(s.open_items(), ["pricing", "roadmap"]);
         s.engine_event(seg(Channel::System, "", "Pricing stays as it is.")).unwrap();
         let a = asked(&s, 0, &["pricing", "roadmap"]);
-        assert_eq!(s.checked(&a, &settled(&[0])).unwrap(), vec![Suggested { line: 1, text: "- [ ] pricing ✓? 00:01".into() }]);
-        assert_eq!(s.meeting.notes, "## Agenda\n- [ ] pricing ✓? 00:01\n- [ ] roadmap\n");
-        // It is still open, so a later turn can be the one that settles it.
-        assert_eq!(s.open_items(), ["pricing", "roadmap"]);
+        assert_eq!(s.checked(&a, &about(&[0])).unwrap(), vec![Noted { line: 1, text: "- [ ] pricing 💬 00:01".into() }]);
+        assert_eq!(s.meeting.notes, "## Agenda\n- [ ] pricing 💬 00:01\n- [ ] roadmap\n");
+        // That is when it first came up, and it stays so: the checker is not asked about it again.
+        assert_eq!(s.open_items(), ["roadmap"]);
         s.engine_event(seg(Channel::System, "Lina", "So pricing is done.")).unwrap();
-        s.checked(&asked(&s, 1, &["pricing"]), &settled(&[0])).unwrap();
-        assert_eq!(s.meeting.notes, "## Agenda\n- [ ] pricing ✓? Lina 00:01\n- [ ] roadmap\n");
+        assert!(s.checked(&asked(&s, 1, &["pricing"]), &about(&[0])).unwrap().is_empty());
+        assert_eq!(s.meeting.notes, "## Agenda\n- [ ] pricing 💬 00:01\n- [ ] roadmap\n");
         // Kept across a crash, like everything else in the meeting.
         drop(s);
-        assert_eq!(Store::open(&d, &v).unwrap().meeting.ticks.get("pricing"), Some(&1));
+        assert_eq!(Store::open(&d, &v).unwrap().meeting.ticks.get("pricing"), Some(&0));
     }
 
     #[test]
-    fn confirming_a_suggestion_keeps_what_it_cites() {
+    fn ticking_keeps_the_moment_and_what_it_cites() {
         let (_t, d, v) = dirs();
-        let mut s = suggested(&d, &v, "- [ ] pricing\n", "pricing");
-        s.set_notes(&checklist::toggle_line("- [ ] pricing ✓? 00:01")).unwrap();
+        let mut s = noted(&d, &v, "- [ ] pricing\n", "pricing");
+        s.set_notes(&checklist::toggle_line("- [ ] pricing 💬 00:01")).unwrap();
         assert_eq!(s.meeting.notes, "- [x] pricing ✓ 00:01");
         assert_eq!(s.meeting.ticks.get("pricing"), Some(&0));
         assert!(s.open_items().is_empty());
@@ -1158,61 +1198,57 @@ mod tests {
     #[test]
     fn the_checker_never_touches_a_box_the_user_decided_about() {
         let (_t, d, v) = dirs();
-        let mut s = suggested(&d, &v, "- [ ] pricing\n- [ ] roadmap\n", "pricing");
+        let mut s = noted(&d, &v, "- [ ] pricing\n- [ ] roadmap\n", "pricing");
         // The user disagrees and deletes the suggestion: it does not come back.
         s.set_notes("- [ ] pricing\n- [ ] roadmap\n").unwrap();
         assert_eq!(s.open_items(), ["roadmap"]);
         s.engine_event(seg(Channel::System, "", "Pricing, again.")).unwrap();
-        assert!(s.checked(&asked(&s, 1, &["pricing"]), &settled(&[0])).unwrap().is_empty());
+        assert!(s.checked(&asked(&s, 1, &["pricing"]), &about(&[0])).unwrap().is_empty());
         // And one the user ticked by hand is theirs too.
         s.set_notes("- [ ] pricing\n- [x] roadmap\n").unwrap();
         s.set_notes("- [ ] pricing\n- [ ] roadmap\n").unwrap();
-        assert!(s.checked(&asked(&s, 1, &["roadmap"]), &settled(&[0])).unwrap().is_empty());
+        assert!(s.checked(&asked(&s, 1, &["roadmap"]), &about(&[0])).unwrap().is_empty());
         assert_eq!(s.meeting.notes, "- [ ] pricing\n- [ ] roadmap\n");
     }
 
     #[test]
-    fn a_suggestion_waits_while_the_cursor_is_on_its_line() {
+    fn a_moment_waits_while_the_cursor_is_on_its_line() {
         let (_t, d, v) = dirs();
         let mut s = Store::open(&d, &v).unwrap();
         s.start("Sync").unwrap();
         s.set_notes("- [ ] pricing\n- [ ] roadmap\n").unwrap();
         s.set_editing_line(Some(0)).unwrap();
         for who in ["", "Lina"] { s.engine_event(seg(Channel::System, who, "Pricing is settled.")).unwrap() }
-        for i in [0, 1] { assert!(s.checked(&asked(&s, i, &["pricing"]), &settled(&[0])).unwrap().is_empty()) }
+        for i in [0, 1] { assert!(s.checked(&asked(&s, i, &["pricing"]), &about(&[0])).unwrap().is_empty()) }
         assert_eq!(s.meeting.notes, "- [ ] pricing\n- [ ] roadmap\n");
         assert!(s.set_editing_line(Some(0)).unwrap().is_empty());
-        // The latest of those that waited lands.
-        assert_eq!(s.set_editing_line(Some(1)).unwrap(), vec![Suggested { line: 0, text: "- [ ] pricing ✓? Lina 00:01".into() }]);
+        // The first of those that waited lands.
+        assert_eq!(s.open_items(), ["roadmap"], "it is known when pricing came up");
+        assert_eq!(s.set_editing_line(Some(1)).unwrap(), vec![Noted { line: 0, text: "- [ ] pricing 💬 00:01".into() }]);
         assert!(s.set_editing_line(None).unwrap().is_empty());
     }
 
     #[test]
-    fn a_suggestion_still_waiting_lands_when_the_meeting_stops() {
+    fn a_moment_still_waiting_lands_when_the_meeting_stops() {
         let (_t, d, v) = dirs();
         let mut s = Store::open(&d, &v).unwrap();
         s.start("Sync").unwrap();
         s.set_notes("- [ ] budget").unwrap();
         s.set_editing_line(Some(0)).unwrap();
         s.engine_event(seg(Channel::System, "", "The budget is agreed.")).unwrap();
-        assert!(s.checked(&asked(&s, 0, &["budget"]), &settled(&[0])).unwrap().is_empty());
+        assert!(s.checked(&asked(&s, 0, &["budget"]), &about(&[0])).unwrap().is_empty());
         s.stop().unwrap();
-        assert_eq!(s.meeting.notes, "- [ ] budget ✓? 00:01");
+        assert_eq!(s.meeting.notes, "- [ ] budget 💬 00:01");
         assert!(s.meeting.waiting.is_empty());
     }
 
     #[test]
-    fn a_typed_copy_from_before_a_suggestion_does_not_undo_it() {
+    fn a_typed_copy_from_before_a_moment_does_not_undo_it() {
         let (_t, d, v) = dirs();
-        let mut s = suggested(&d, &v, "- [ ] pricing\n", "pricing");
+        let mut s = noted(&d, &v, "- [ ] pricing\n", "pricing");
         // The app typed on before it had shown the suggestion.
         s.set_notes_seen("- [ ] pricing\nnext\n", 0).unwrap();
-        assert_eq!(s.meeting.notes, "- [ ] pricing ✓? 00:01\nnext\n");
-        // Nor does a copy that shows an earlier one.
-        s.engine_event(seg(Channel::System, "Lina", "Yes, pricing is settled.")).unwrap();
-        s.checked(&asked(&s, 1, &["pricing"]), &settled(&[0])).unwrap();
-        s.set_notes_seen("- [ ] pricing ✓? 00:01\nnext\n", 1).unwrap();
-        assert_eq!(s.meeting.notes, "- [ ] pricing ✓? Lina 00:01\nnext\n");
+        assert_eq!(s.meeting.notes, "- [ ] pricing 💬 00:01\nnext\n");
         // Once it has shown it, deleting it is the user's.
         s.set_notes_seen("- [ ] pricing\nnext\n", s.ticks_made()).unwrap();
         assert_eq!(s.meeting.notes, "- [ ] pricing\nnext\n");
@@ -1222,13 +1258,110 @@ mod tests {
     #[test]
     fn two_items_alike_keep_their_own_boxes() {
         let (_t, d, v) = dirs();
-        let mut s = suggested(&d, &v, "- [ ] pricing\n- [ ] pricing\n", "pricing");
+        let mut s = noted(&d, &v, "- [ ] pricing\n- [ ] pricing\n", "pricing");
         // Typing elsewhere leaves both as they are.
-        s.set_notes("- [ ] pricing ✓? 00:01\n- [ ] pricing\nmore\n").unwrap();
-        assert_eq!(s.open_items(), ["pricing"]);
-        // A copy from before puts back one suggestion, not two.
+        s.set_notes("- [ ] pricing 💬 00:01\n- [ ] pricing\nmore\n").unwrap();
+        assert!(s.open_items().is_empty(), "the second is the same item: it came up too");
+        // A copy from before puts back one moment, not two.
         s.set_notes_seen("- [ ] pricing\n- [ ] pricing\nmore\nx\n", 0).unwrap();
-        assert_eq!(s.meeting.notes, "- [ ] pricing ✓? 00:01\n- [ ] pricing\nmore\nx\n");
+        assert_eq!(s.meeting.notes, "- [ ] pricing 💬 00:01\n- [ ] pricing\nmore\nx\n");
+    }
+
+    #[test]
+    fn the_checker_is_given_the_talk_before_a_turn() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Sync").unwrap();
+        for i in 0..12 { s.engine_event(seg(Channel::System, "", &format!("Turn {i}."))).unwrap() }
+        assert_eq!(s.said_before(0), "");
+        assert_eq!(s.said_before(2), "Turn 0.\nTurn 1.");
+        assert_eq!(s.said_before(11), "Turn 4.\nTurn 5.\nTurn 6.\nTurn 7.\nTurn 8.\nTurn 9.\nTurn 10.");
+        // A long monologue is cut from its start.
+        s.engine_event(seg(Channel::System, "", &"å".repeat(2000))).unwrap();
+        s.engine_event(seg(Channel::System, "", "And then?")).unwrap();
+        assert_eq!(s.said_before(13), "å".repeat(900));
+    }
+
+    /// What the folder of questions and answers holds, for a question asked as the last turn.
+    fn known(d: &Path) -> std::sync::Arc<Vec<crate::questions::Entry>> {
+        let qa = d.join("qa");
+        crate::questions::add(&qa, "Can we run it ourselves?", "Yes, from the Team plan.", "").unwrap();
+        crate::questions::add(&qa, "What does it cost?", "", "").unwrap();
+        std::sync::Arc::new(crate::questions::folder(&qa))
+    }
+    fn asks(s: &mut Store, known: &std::sync::Arc<Vec<crate::questions::Entry>>, said: &str, about: &str) -> bool {
+        s.engine_event(seg(Channel::System, "", said)).unwrap();
+        let a = crate::checker::Asked { known: known.clone(), ..asked(s, s.meeting.segments.len() - 1, &[]) };
+        let kind = if said.ends_with('?') { Kind::Question } else { Kind::Other };
+        s.checked(&a, &crate::checker::Verdict { kind: Some(kind), answer: known.iter().position(|e| e.questions[0] == about), ..Default::default() }).unwrap();
+        s.hint().is_some()
+    }
+
+    #[test]
+    fn a_question_that_has_an_answer_brings_it_up_once() {
+        let (_t, d, v) = dirs();
+        let (known, ours) = (known(&d), "Can we run it ourselves?");
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Sync").unwrap();
+        assert!(!asks(&mut s, &known, "What would it cost us?", "What does it cost?"), "nobody has answered that one");
+        assert!(!asks(&mut s, &known, "We could run it ourselves.", ours), "a remark is not a question");
+        assert!(asks(&mut s, &known, "Is it possible to host it ourselves?", ours));
+        assert_eq!(s.hint().unwrap().answer, "Yes, from the Team plan.");
+        assert_eq!(s.meeting.notes, "", "nothing is written in the notes");
+        s.put_away();
+        assert!(!asks(&mut s, &known, "So can we host it?", ours), "once in a meeting is enough");
+        // Also after a crash; the next meeting starts afresh.
+        drop(s);
+        let mut s = Store::open(&d, &v).unwrap();
+        s.resume().unwrap();
+        assert!(!asks(&mut s, &known, "Can we host it?", ours));
+        s.stop().unwrap();
+        s.save().unwrap();
+        s.start("Next").unwrap();
+        assert!(asks(&mut s, &known, "Can we host it?", ours));
+    }
+
+    #[test]
+    fn an_answer_goes_away_with_the_recording_or_with_the_answer() {
+        let (_t, d, v) = dirs();
+        let (known, ours) = (known(&d), "Can we run it ourselves?");
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Sync").unwrap();
+        assert!(asks(&mut s, &known, "Can we host it?", ours));
+        s.answers_changed(&known);
+        assert!(s.hint().is_some());
+        s.answers_changed(&[]);
+        assert!(s.hint().is_none(), "it was taken out of the folder");
+        s.stop().unwrap();
+        s.save().unwrap();
+        s.start("Next").unwrap();
+        assert!(asks(&mut s, &known, "Can we host it?", ours));
+        s.stop().unwrap();
+        assert!(s.hint().is_none());
+    }
+
+    #[test]
+    fn an_answer_goes_away_by_itself() {
+        let (_t, d, v) = dirs();
+        let known = known(&d);
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Sync").unwrap();
+        assert!(asks(&mut s, &known, "Can we host it?", "Can we run it ourselves?"));
+        s.hint.as_mut().unwrap().1 -= HINT_STAYS;
+        assert!(s.hint().is_none());
+    }
+
+    #[test]
+    fn an_answer_that_comes_late_is_not_shown() {
+        let (_t, d, v) = dirs();
+        let known = known(&d);
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Sync").unwrap();
+        s.engine_event(seg(Channel::System, "", "Can we host it?")).unwrap();
+        let a = crate::checker::Asked { known: known.clone(), ..asked(&s, 0, &[]) };
+        s.engine_event(seg(Channel::System, "", "Right, next point.")).unwrap();
+        s.checked(&a, &crate::checker::Verdict { kind: Some(Kind::Question), answer: Some(0), ..Default::default() }).unwrap();
+        assert!(s.hint().is_none());
     }
 
     #[test]
@@ -1238,7 +1371,7 @@ mod tests {
         s.start("Sync").unwrap();
         s.engine_event(seg(Channel::System, "", "Hmm, right.")).unwrap();
         assert_eq!(s.meeting.segments[0].kind, Kind::Other);
-        let verdict = crate::checker::Verdict { settled: vec![], kind: Some(Kind::Decision) };
+        let verdict = crate::checker::Verdict { kind: Some(Kind::Decision), ..Default::default() };
         s.checked(&asked(&s, 0, &[]), &verdict).unwrap();
         assert_eq!(s.meeting.segments[0].kind, Kind::Decision);
     }
@@ -1253,12 +1386,12 @@ mod tests {
         let late = asked(&s, 0, &["pricing"]);
         s.stop().unwrap();
         s.save().unwrap();
-        assert!(s.checked(&late, &settled(&[0])).unwrap().is_empty());
+        assert!(s.checked(&late, &about(&[0])).unwrap().is_empty());
         s.start("Two").unwrap();
         s.set_notes("- [ ] pricing\n").unwrap();
         s.engine_event(seg(Channel::System, "", "Something else.")).unwrap();
-        assert!(s.checked(&late, &settled(&[0])).unwrap().is_empty());
-        assert!(s.checked(&asked(&s, 0, &["pricing"]), &settled(&[3])).unwrap().is_empty());
+        assert!(s.checked(&late, &about(&[0])).unwrap().is_empty());
+        assert!(s.checked(&asked(&s, 0, &["pricing"]), &about(&[3])).unwrap().is_empty());
         assert_eq!(s.meeting.notes, "- [ ] pricing\n");
     }
 
@@ -1269,19 +1402,19 @@ mod tests {
         s.start("Sync").unwrap();
         s.set_notes("- [ ] pricing\n- [ ] roadmap\n- [ ] hiring\n").unwrap();
         for said in ["Pricing is settled.", "Roadmap too.", "And hiring."] { s.engine_event(seg(Channel::System, "", said)).unwrap() }
-        s.checked(&asked(&s, 0, &["pricing"]), &settled(&[0])).unwrap();
-        s.checked(&asked(&s, 1, &["roadmap"]), &settled(&[0])).unwrap();
-        // The user confirms one, and edits another's words: the moment stays there, without a link.
-        s.checked(&asked(&s, 2, &["hiring"]), &settled(&[0])).unwrap();
-        let typed = s.meeting.notes.replace("[ ] pricing ✓?", "[x] pricing ✓").replace("hiring ✓", "hiring now ✓");
+        s.checked(&asked(&s, 0, &["pricing"]), &about(&[0])).unwrap();
+        s.checked(&asked(&s, 1, &["roadmap"]), &about(&[0])).unwrap();
+        // The user ticks one, and edits another's words: the moment stays there, without a link.
+        s.checked(&asked(&s, 2, &["hiring"]), &about(&[0])).unwrap();
+        let typed = s.meeting.notes.replace("[ ] pricing 💬", "[x] pricing ✓").replace("hiring 💬", "hiring now 💬");
         s.set_notes(&typed).unwrap();
         s.stop().unwrap();
         let p = s.save().unwrap();
         let stem = p.file_stem().unwrap().to_str().unwrap().to_string();
         let note = fs::read_to_string(&p).unwrap();
         assert!(note.contains(&format!("- [x] pricing ✓ [[{stem} transcript#^t-0001|00:01]]")), "{note}");
-        assert!(note.contains(&format!("- [ ] roadmap ✓? [[{stem} transcript#^t-0001-2|00:01]]")), "{note}");
-        assert!(note.contains("- [ ] hiring now ✓? 00:01\n"), "{note}");
+        assert!(note.contains(&format!("- [ ] roadmap 💬 [[{stem} transcript#^t-0001-2|00:01]]")), "{note}");
+        assert!(note.contains("- [ ] hiring now 💬 00:01\n"), "{note}");
         let said = fs::read_to_string(transcript_path(&p)).unwrap();
         assert!(said.contains("Pricing is settled. ^t-0001\n"), "{said}");
         assert!(said.contains("Roadmap too. ^t-0001-2\n"), "{said}");
@@ -1289,7 +1422,7 @@ mod tests {
     }
 
     #[test]
-    fn a_suggestion_says_who_settled_it_once_they_have_a_name() {
+    fn a_moment_says_who_spoke_once_they_have_a_name() {
         let (_t, d, v) = dirs();
         let mut s = Store::open(&d, &v).unwrap();
         s.start("Sync").unwrap();
@@ -1297,8 +1430,8 @@ mod tests {
         s.engine_event(seg(Channel::System, "Lina", "Pricing is settled.")).unwrap();
         s.engine_event(seg(Channel::Mic, "", "So is the roadmap.")).unwrap();
         s.engine_event(seg(Channel::System, "Speaker 1", "And hiring.")).unwrap();
-        for (i, words) in ["pricing", "roadmap", "hiring"].into_iter().enumerate() { s.checked(&asked(&s, i, &[words]), &settled(&[0])).unwrap(); }
-        assert_eq!(s.meeting.notes, "- [ ] pricing ✓? Lina 00:01\n- [ ] roadmap ✓? Me 00:01\n- [ ] hiring ✓? 00:01\n");
+        for (i, words) in ["pricing", "roadmap", "hiring"].into_iter().enumerate() { s.checked(&asked(&s, i, &[words]), &about(&[0])).unwrap(); }
+        assert_eq!(s.meeting.notes, "- [ ] pricing 💬 Lina 00:01\n- [ ] roadmap 💬 Me 00:01\n- [ ] hiring 💬 00:01\n");
         // The saved note has the names as they are known by then.
         s.relabel(0, "Line", false).unwrap();
         s.stop().unwrap();

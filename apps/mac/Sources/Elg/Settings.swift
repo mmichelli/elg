@@ -17,6 +17,8 @@ struct Transcriber: Codable {
     var questions_folder = ""
     /// "" for Elg's own colours, "computer" for the Mac's.
     var colours = ""
+    /// Whose keys the notepad knows: "", "vscode", "vim" or "emacs".
+    var editor = ""
     /// "" for the models on this Mac, "openai" for OpenAI or a service like it.
     var service = ""
     var service_model = ""
@@ -119,6 +121,14 @@ struct SettingsView: View {
                         Text("This Mac").tag("computer")
                     } label: { Text("Colours"); Text("Light or dark follows the Mac.") }
                 }
+                Section("Writing") {
+                    Picker(selection: $t.editor) {
+                        Text("Standard").tag("")
+                        Text("VS Code").tag("vscode")
+                        Text("Vim").tag("vim")
+                        Text("Emacs").tag("emacs")
+                    } label: { Text("Keys in the notes"); Text("The keys your hands know from another editor.") }
+                }
                 Section {
                     TextField("Languages spoken", text: $languages, prompt: Text("e.g. en, no (empty for any)")).onSubmit(save)
                     Picker("Microphone", selection: $t.microphone) {
@@ -181,6 +191,7 @@ struct SettingsView: View {
             }
         }
         .onChange(of: t.colours) { _, _ in save() }
+        .onChange(of: t.editor) { _, _ in save() }
         .onChange(of: t.microphone) { _, _ in save() }
         .onChange(of: t.system_audio) { _, _ in save() }
         .onChange(of: t.tell_speakers_apart) { _, _ in save() }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Download the models the app needs, once: speech (about 900 MB), telling
-# languages apart (86 MB), the checklist judge (about 550 MB) and the one
+# languages apart (86 MB), the checklist and questions (about 575 MB) and the one
 # that writes the notes (about 1.6 GB).  With "any" as second argument, for
 # meetings in languages other than English, also Norwegian speech (375 MB)
 # and the one that writes notes in other languages (2.5 GB).
@@ -27,17 +27,20 @@ fetch() { # release folder file sha256
   echo "$4  $2/$3.part" | shasum -a 256 -c - >/dev/null || { rm -f "$2/$3.part"; echo "$2/$3: wrong checksum" >&2; exit 1; }
   mv "$2/$3.part" "$2/$3"
 }
-# The checklist judge: it ticks agenda items as the meeting settles them.  It
-# runs here whoever transcribes.
-fetch checker-2 checker-2 judge-tokenizer.json 084ad8ee5b669fffbb68687976f431035903b78c49e31f66fdce58282e157610
-fetch checker-2 checker-2 judge.onnx.data 9c11ea97eebdf177c1e9eb9698adfa59e15f01ba7d8a1c40ed745f9597b48b99
-fetch checker-2 checker-2 judge.onnx 422aa8351fe025c827963d91ee69b797403aef1e61479cdc3f74e4763bab7751
+# The checklist and questions: which agenda item the talk has come to, and
+# which question you have an answer to.  They run here whoever transcribes.
+fetch meaning-1 meaning-1 tokenizer.json 794764476bf529c8802b8153ebf942a8b33998c15181144ef2d6eeb6ec47202f
+fetch meaning-1 meaning-1 talk.onnx 340c224c4663ca545b0a48cc93731fbcaeca6e167813cb4b4b5e4c7d4088723b
+fetch meaning-1 meaning-1 ask.onnx 791f12d7e5dea7a71d7541604316899da48d1e3fbefed10e5d34d33666004f8b
+fetch meaning-1 meaning-1 heads.json 2e43844b9fd8acb37d326a3931bc04af12978e0fbae36e8ff34b09474c9c8260
+# The models of earlier versions are not used any more.
+rm -rf checker checker-2
 # Telling languages apart, so each turn goes to the model for its language.
 fetch languages-1 lang-id lang-id-labels.txt ce47fc9a94ffb272516546e879f9c132cc95863a1d26864fbed05ef95980773a
 fetch languages-1 lang-id lang-id.onnx bb1cc555e03058bdfee5a5273c3719fd567ca5517a397db8977716abb53cc18c
 # "light": a service transcribes and writes the notes, so only the models
 # above (finding speech, telling voices and languages apart, the checklist
-# judge) are needed here.
+# and questions) are needed here.
 if [ "${2:-}" = light ]; then echo "Models are in $DIR"; exit 0; fi
 if [ ! -f "$ASR/tokens.txt" ]; then
   curl -fL -o asr.tar.bz2 "$BASE/asr-models/$ASR.tar.bz2"

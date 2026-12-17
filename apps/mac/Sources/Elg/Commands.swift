@@ -14,6 +14,8 @@ final class Keys: ObservableObject {
     private var bindings: [KeyBinding] = []
     private var first: String?
     private var monitor: Any?
+    /// The keys of the editor the user chose, in the notes.
+    let editing = Editing()
 
     func take(_ result: ReplyResult) {
         bindings = result.keys ?? []
@@ -23,12 +25,22 @@ final class Keys: ObservableObject {
 
     func listen(_ run: @escaping (String) -> Void) {
         guard monitor == nil else { return }
+        editing.run = run
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            // A sheet or a panel over the window has keys of its own.
-            guard let self, let window = event.window, window.attachedSheet == nil, window.sheetParent == nil, !(window is NSPanel),
-                  let key = Keys.name(event) else { return event }
-            return self.press(key, run) ? nil : event
+            guard let self else { return event }
+            return self.take(event, run)
         }
+    }
+
+    /// Nil when the key was taken: by the chosen editor's keys in the notes, or by a command.
+    private func take(_ event: NSEvent, _ run: @escaping (String) -> Void) -> NSEvent? {
+        // A sheet or a panel over the window has keys of its own.
+        guard let window = event.window, window.attachedSheet == nil, window.sheetParent == nil, !(window is NSPanel),
+              let key = Keys.name(event) else { return event }
+        // A key that waited for the core's answer is looked at again, then goes where it was going.
+        let again: (NSEvent) -> Void = { [weak self] waited in if let self, let passed = self.take(waited, run) { passed.window?.sendEvent(passed) } }
+        if first == nil, editing.press(event, named: key, again: again) { return nil }
+        return press(key, run) ? nil : event
     }
 
     /// True if the key was a command's, or on its way to one.

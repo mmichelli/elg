@@ -1,11 +1,11 @@
 //! Markdown task lines in the notepad (`- [ ] ask about pricing`): finding
-//! them, noting when one may have been settled, and telling which boxes the user changed.  Plain text
+//! them, noting when one was talked about, and telling which boxes the user changed.  Plain text
 //! functions; the rules about who may tick what live in [`crate::Store`].
 
 use std::collections::BTreeMap;
 
 /// One task line.  `line` is its index in the notes (0-based); `words` is
-/// what it says, without the box and without `at`: who may have settled it
+/// what it says, without the box and without `at`: who talked about it
 /// and when (`Lina 12:40`), as the checker noted after it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Item { pub line: usize, pub words: String, pub done: bool, pub at: Option<String> }
@@ -50,14 +50,16 @@ fn is_clock(s: &str) -> bool {
     s.split_once(':').is_some_and(|(m, s)| digits(m) && digits(s) && s.len() == 2)
 }
 
-/// What stands before the moment an item was settled, and before one the checker only suggests.
+/// What stands before the moment of an item the user ticked, and of one that was only talked about.
 const SETTLED: &str = " ✓ ";
-const SUGGESTED: &str = " ✓? ";
+const TALKED: &str = " 💬 ";
+/// How Elg 0.2 wrote that: notes written then still read the same.
+const TALKED_BEFORE: &str = " ✓? ";
 
-/// The moment noted at the end of a line (` ✓? 12:40`, ` ✓ Lina 12:40` or
+/// The moment noted at the end of a line (` 💬 12:40`, ` ✓ Lina 12:40` or
 /// ` ✓ [[...]]`), if any: where it starts, and the moment itself.
 fn moment(rest: &str) -> Option<(usize, &str)> {
-    let (start, mark) = [SETTLED, SUGGESTED].into_iter().filter_map(|m| Some((rest.rfind(m)?, m))).max()?;
+    let (start, mark) = [SETTLED, TALKED, TALKED_BEFORE].into_iter().filter_map(|m| Some((rest.rfind(m)?, m))).max()?;
     let at = rest[start + mark.len()..].trim_end();
     let clock = at.rsplit(' ').next().is_some_and(is_clock);
     let link = at.starts_with("[[") && at.ends_with("]]");
@@ -107,24 +109,20 @@ pub fn user_changes(before: &str, after: &str) -> Vec<String> {
     changed
 }
 
-/// Note after the first open item that says `words` that it may have been
-/// settled `at` that moment, in place of an earlier guess.  The box stays
-/// open.  Returns its line and the new notes; every other byte stays as it
-/// was.  `None` when there is no such item, or it says so already.
-pub fn suggest(notes: &str, words: &str, at: &str) -> Option<(usize, String)> {
+/// Note after the first open item that says `words` that it was talked about
+/// `at` that moment.  The box stays open.  Returns its line and the new
+/// notes; every other byte stays as it was.  `None` when there is no such
+/// item, or it has a moment already: the first one stays.
+pub fn note_talk(notes: &str, words: &str, at: &str) -> Option<(usize, String)> {
+    if items(notes).iter().any(|i| i.words == words && !i.done && i.at.is_some()) { return None }
     let mut found = None;
     let mut out = String::with_capacity(notes.len() + 12);
     for (i, (content, end)) in lines(notes).enumerate() {
         match task(content) {
             Some(t) if found.is_none() && !t.done && words_of(t.rest) == words => {
-                let end = match moment(t.rest) {
-                    Some((_, noted)) if noted == at => return None,
-                    Some((start, _)) => start,
-                    None => t.rest.len(),
-                };
                 found = Some(i);
-                out.push_str(content[..content.len() - t.rest.len() + end].trim_end());
-                out.push_str(&format!("{SUGGESTED}{at}"));
+                out.push_str(content.trim_end());
+                out.push_str(&format!("{TALKED}{at}"));
             }
             _ => out.push_str(content),
         }
@@ -201,7 +199,7 @@ pub fn link_ticks(notes: &str, links: &BTreeMap<String, String>) -> String {
             let (start, at) = moment(t.rest)?;
             let link = links.get(words_of(t.rest))?;
             if at.starts_with("[[") { return None }
-            let mark = if t.done { SETTLED } else { SUGGESTED };
+            let mark = if t.done { SETTLED } else { TALKED };
             Some(format!("{}{mark}{link}", &content[..content.len() - t.rest.len() + start]))
         });
         out.push_str(linked.as_deref().unwrap_or(content));
@@ -224,35 +222,43 @@ mod tests {
 
     #[test]
     fn words_leave_out_the_tick_time_and_link() {
-        let notes = "- [x] pricing ✓ 12:40\n- [ ] budget ✓? Anna Berg 102:40\n- [x] roadmap ✓ [[2026-12-16 Sync transcript#^t-1240|12:40]]\n- [x] a ✓ mark the user typed\n";
+        let notes = "- [x] pricing ✓ 12:40\n- [ ] budget 💬 Anna Berg 102:40\n- [x] roadmap ✓ [[2026-12-16 Sync transcript#^t-1240|12:40]]\n- [x] a ✓ mark the user typed\n";
         let words: Vec<String> = items(notes).into_iter().map(|i| i.words).collect();
         assert_eq!(words, ["pricing", "budget", "roadmap", "a ✓ mark the user typed"]);
     }
 
     #[test]
-    fn a_suggestion_leaves_the_box_open_and_adds_the_moment() {
+    fn the_moment_is_added_and_the_box_stays_open() {
         let notes = "Intro\r\n- [ ] pricing\r\n- [ ] roadmap";
-        assert_eq!(suggest(notes, "pricing", "12:40"), Some((1, "Intro\r\n- [ ] pricing ✓? 12:40\r\n- [ ] roadmap".to_string())));
-        assert_eq!(suggest(notes, "roadmap", "Lina 00:05"), Some((2, "Intro\r\n- [ ] pricing\r\n- [ ] roadmap ✓? Lina 00:05".to_string())));
-        assert_eq!(suggest("  1. [ ] budget  \n", "budget", "01:00"), Some((0, "  1. [ ] budget ✓? 01:00\n".to_string())));
+        assert_eq!(note_talk(notes, "pricing", "12:40"), Some((1, "Intro\r\n- [ ] pricing 💬 12:40\r\n- [ ] roadmap".to_string())));
+        assert_eq!(note_talk(notes, "roadmap", "Lina 00:05"), Some((2, "Intro\r\n- [ ] pricing\r\n- [ ] roadmap 💬 Lina 00:05".to_string())));
+        assert_eq!(note_talk("  1. [ ] budget  \n", "budget", "01:00"), Some((0, "  1. [ ] budget 💬 01:00\n".to_string())));
     }
 
     #[test]
-    fn a_later_suggestion_takes_the_place_of_an_earlier_one() {
-        assert_eq!(suggest("- [ ] pricing ✓? 01:00\n", "pricing", "Lina 02:00"), Some((0, "- [ ] pricing ✓? Lina 02:00\n".to_string())));
-        assert_eq!(suggest("- [ ] pricing ✓? 01:00\n", "pricing", "01:00"), None);
+    fn a_moment_noted_by_an_older_elg_is_still_one() {
+        let old = "- [ ] pricing ✓? Lina 12:40\n";
+        assert_eq!((items(old)[0].words.as_str(), items(old)[0].at.as_deref()), ("pricing", Some("Lina 12:40")));
+        assert_eq!(note_talk(old, "pricing", "13:00"), None);
+        assert_eq!(toggle_line(old.trim_end()), "- [x] pricing ✓ Lina 12:40");
     }
 
     #[test]
-    fn a_suggestion_goes_to_the_first_open_one_of_those_alike() {
+    fn the_first_moment_stays() {
+        assert_eq!(note_talk("- [ ] pricing 💬 01:00\n", "pricing", "Lina 02:00"), None);
+        assert_eq!(note_talk("- [ ] pricing 💬 01:00\n- [ ] pricing\n", "pricing", "02:00"), None);
+    }
+
+    #[test]
+    fn the_moment_goes_to_the_first_open_one_of_those_alike() {
         let notes = "- [x] pricing\n- [ ] pricing\n- [ ] pricing\n";
-        assert_eq!(suggest(notes, "pricing", "02:00"), Some((1, "- [x] pricing\n- [ ] pricing ✓? 02:00\n- [ ] pricing\n".to_string())));
+        assert_eq!(note_talk(notes, "pricing", "02:00"), Some((1, "- [x] pricing\n- [ ] pricing 💬 02:00\n- [ ] pricing\n".to_string())));
     }
 
     #[test]
-    fn nothing_is_suggested_for_a_done_or_missing_item() {
+    fn nothing_is_noted_for_a_done_or_missing_item() {
         for (notes, words) in [("- [x] pricing\n", "pricing"), ("- [ ] pricing\n", "roadmap"), ("pricing\n", "pricing")] {
-            assert_eq!(suggest(notes, words, "01:00"), None, "{notes}");
+            assert_eq!(note_talk(notes, words, "01:00"), None, "{notes}");
         }
     }
 
@@ -278,7 +284,7 @@ mod tests {
         assert_eq!(toggle_line("- [ ] pricing"), "- [x] pricing");
         assert_eq!(toggle_line("  1. [X] budget"), "  1. [ ] budget");
         // Ticking an item with a suggested moment confirms it, and unticking takes the moment away.
-        assert_eq!(toggle_line("- [ ] pricing ✓? Lina 12:40"), "- [x] pricing ✓ Lina 12:40");
+        assert_eq!(toggle_line("- [ ] pricing 💬 Lina 12:40"), "- [x] pricing ✓ Lina 12:40");
         assert_eq!(toggle_line("- [x] pricing ✓ 12:40"), "- [ ] pricing");
         assert_eq!(toggle_line("- [x] pricing ✓ Lina 12:40"), "- [ ] pricing");
         assert_eq!(toggle_line("- a bullet"), "- [ ] a bullet");
@@ -321,8 +327,8 @@ mod tests {
     #[test]
     fn a_tick_follows_the_speaker_of_its_line() {
         let said = BTreeMap::from([("t-0019".to_string(), "Lina".to_string())]);
-        let note = "- [x] a ✓ [[S transcript#^t-0019|00:19]]\n- [x] b ✓ [[S transcript#^t-0019|Speaker 1 00:19]]\n- [ ] c ✓? [[S transcript#^t-0019|00:19]]\nsee [[S transcript#^t-0019|00:19]]\n";
-        assert_eq!(name_ticks(note, &said), "- [x] a ✓ [[S transcript#^t-0019|Lina 00:19]]\n- [x] b ✓ [[S transcript#^t-0019|Lina 00:19]]\n- [ ] c ✓? [[S transcript#^t-0019|Lina 00:19]]\nsee [[S transcript#^t-0019|00:19]]\n");
+        let note = "- [x] a ✓ [[S transcript#^t-0019|00:19]]\n- [x] b ✓ [[S transcript#^t-0019|Speaker 1 00:19]]\n- [ ] c 💬 [[S transcript#^t-0019|00:19]]\nsee [[S transcript#^t-0019|00:19]]\n";
+        assert_eq!(name_ticks(note, &said), "- [x] a ✓ [[S transcript#^t-0019|Lina 00:19]]\n- [x] b ✓ [[S transcript#^t-0019|Lina 00:19]]\n- [ ] c 💬 [[S transcript#^t-0019|Lina 00:19]]\nsee [[S transcript#^t-0019|00:19]]\n");
     }
 
     #[test]
@@ -331,6 +337,6 @@ mod tests {
         let notes = "- [x] pricing ✓ 00:01\n- [x] roadmap ✓ 00:02\n- [x] hiring\n";
         assert_eq!(link_ticks(notes, &links), "- [x] pricing ✓ [[Sync transcript#^t-0001|00:01]]\n- [x] roadmap ✓ 00:02\n- [x] hiring\n");
         // One nobody confirmed stays open and a question.
-        assert_eq!(link_ticks("- [ ] pricing ✓? 00:01\n", &links), "- [ ] pricing ✓? [[Sync transcript#^t-0001|00:01]]\n");
+        assert_eq!(link_ticks("- [ ] pricing 💬 00:01\n", &links), "- [ ] pricing 💬 [[Sync transcript#^t-0001|00:01]]\n");
     }
 }

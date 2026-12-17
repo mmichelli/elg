@@ -41,12 +41,12 @@ def load(path):
     for i, e in enumerate(log):
         notes = [{"w": word(n["w"]), "box": n["box"], "tick": n["tick"], "yours": n["yours"]} for n in e["notes"]]
         transcript = [{"w": word(t["w"]), "chan": t["chan"], "keep": t["keep"]} for t in e["transcript"]]
-        settles = [word(s) for s in e.get("settles", [])]
+        settles = [word(s) for s in e.get("about", [])]
         topics |= {n["w"] for n in notes} | {t["w"] for t in transcript} | set(settles)
         if e.get("seg"):
-            judged.append({"w": transcript[e["seg"] - 1]["w"], "settles": sorted(set(settles))})
+            judged.append({"w": transcript[e["seg"] - 1]["w"], "about": sorted(set(settles))})
         entries.append({"ev": e["ev"], "phase": e["phase"], "captured": e["captured"], "answered": e["answered"],
-                        "notes": notes, "transcript": transcript, "seg": e.get("seg", 0), "settles": settles})
+                        "notes": notes, "transcript": transcript, "seg": e.get("seg", 0), "about": settles})
     # What each captured chunk held: the answers come in the order the chunks were captured
     # (the engine's contract), so the n-th chunk of a meeting is its n-th answer - a segment's
     # words, or none.  A chunk never answered was lost; the spec has no step that loses one.
@@ -70,12 +70,12 @@ def load(path):
     topics |= {c["topic"] for e in entries for c in e["audio"]}
     # One segment, several judgements (asked again after an edit): it settles all of them.
     merged = {}
-    for j in judged: merged.setdefault(j["w"], set()).update(j["settles"])
-    judgements = [{"w": w, "settles": sorted(s)} for w, s in merged.items()]
+    for j in judged: merged.setdefault(j["w"], set()).update(j["about"])
+    judgements = [{"w": w, "about": sorted(s)} for w, s in merged.items()]
     return log, entries, judgements, topics
 
 def module(entries, judgements, topics):
-    js = ", ".join(f'[w |-> {tla(j["w"])}, settles |-> {{{", ".join(tla(s) for s in j["settles"])}}}]' for j in judgements)
+    js = ", ".join(f'[w |-> {tla(j["w"])}, about |-> {{{", ".join(tla(s) for s in j["about"])}}}]' for j in judgements)
     return ("---- MODULE TraceData ----\n"
             f"TraceTopics == {{{', '.join(tla(t) for t in sorted(topics))}}}\n"
             f"Judgements == <<{js}>>\n"
@@ -120,10 +120,10 @@ PROPERTIES
     EditorIsUsers
     TickGrounded
     UserTickWins
-    CheckerOnlySuggests
+    CheckerOnlyNotes
     DecidedStaysDecided
     ConfirmKeepsCitation
-    SuggestionsKept
+    MentionsKept
 """
 
 def tlc(jar, work, goal, entries):

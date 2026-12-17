@@ -97,6 +97,15 @@ public sealed class MarkdownBox : RichEditBox
         set { Document.SetText(TextSetOptions.None, value ?? ""); contentChanged = false; Restyle(); }
     }
 
+    /// Put `with` where the characters `from..to` are, as an edit of the user's own.
+    public void Replace(int from, int to, string with)
+    {
+        Document.GetRange(from, to).SetText(TextSetOptions.None, with);
+        contentChanged = false;
+        Restyle();
+        Edited?.Invoke();
+    }
+
     public int SelectionStart
     {
         get => Document.Selection.StartPosition;

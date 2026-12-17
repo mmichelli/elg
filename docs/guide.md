@@ -6,10 +6,11 @@ is and how to install it, see the [README](../README.md).
 ## Transcription
 
 The models are not bundled. **Get the models** on the home screen downloads
-them from their publishers (the speech models from GitHub, the notes model
-from Hugging Face). Apart from a calendar address, if you set one, this is the
-only time the app uses the network, and it sends nothing. The same script can
-be run by hand:
+them (from GitHub, and the notes model from Hugging Face). Nothing about your
+meetings leaves the computer. The app goes online to download the models, when
+you ask it to, and to read a calendar address if you gave one. If you yourself
+chose an outside service to transcribe or to write the notes, the speech or
+the notes go to that service. The same script can be run by hand:
 
     scripts/get-models.sh            # Linux and Mac
     scripts\get-models.ps1           # Windows
@@ -220,8 +221,8 @@ During a meeting the notes keep the keyboard and stay where they are:
   (an error, *Has the call ended?*) is a line at the lower edge of the window
   that does not move the notes or take the keyboard.
 - The app changes the text in the editor only to add what you asked for (a
-  loaded note, an earlier meeting) or to note when a
-  checklist item may have been settled. An older copy of the notes never comes
+  loaded note, an earlier meeting, a link to an answer) or to write beside an
+  agenda item when the talk came to it. An older copy of the notes never comes
   back over newer text.
 - Tab or Enter in the title goes to the notes.
 - A line that starts with `- [ ]` is a checklist item. **Ctrl+Enter** (⌘Return
@@ -229,16 +230,161 @@ During a meeting the notes keep the keyboard and stay where they are:
   an item. On Linux the line shows a real checkbox, in the notes and in a
   saved meeting: click it to tick or untick, and press Backspace right after
   it to take it away. The note itself stays plain Markdown.
-- When the checklist checker is installed, Elg notes the moment an item may
-  have been settled, with who said it and when (`✓? Lina 12:40`). Only you
-  tick a box: do that and the moment stays (`✓ Lina 12:40`). If a later moment
-  fits, it takes the place of the first. Delete the suggestion and Elg leaves
-  that item alone, as it does with any box you tick or untick yourself. In the
-  saved note the moment links to the line in the transcript. A suggestion never
-  lands on the line you are typing on: it waits until you move.
 - Enter after an item starts the next one; Enter on an empty item ends the list.
 - On Mac and Windows, if the app's core stops, the window says so and keeps
   what you type in `unsaved-notes.md` in the app's data folder.
+
+## The agenda
+
+Write the agenda as a checklist. While people talk, Elg writes beside each
+item the moment the talk came to it: who was speaking, and when.
+
+    - [ ] The migration email 💬 Lena 00:34
+
+- That is all Elg does to the agenda. It never ticks a box. You tick: press
+  Ctrl+Enter (⌘Return on a Mac) on the line, or on Linux click the box.
+- Only the first moment is kept.
+- The note never lands on the line you are typing on. It waits until you move.
+- In the saved note, the time beside an item points to that moment in the
+  transcript.
+- Notes saved by the previous version may carry a `✓?` mark. It is still read.
+
+It does not catch every item: about two of three in our tests on real
+conversations. It can be early or late, and it is poor in meetings where every
+item is about the same thing. A turn that says an item's own words is always
+noted.
+
+This and the answers below use two models that come with **Get the models**,
+about 575 MB in all (279 MB each, and a vocabulary they share):
+[multilingual-e5-base](https://huggingface.co/intfloat/multilingual-e5-base)
+(MIT) and
+[paraphrase-multilingual-mpnet-base-v2](https://huggingface.co/sentence-transformers/paraphrase-multilingual-mpnet-base-v2)
+(Apache 2.0). They are unchanged apart from being converted to ONNX in 8 bits,
+and Elg fits a few weights on top.
+[The release that holds them](https://github.com/mmichelli/elg/releases/tag/meaning-1)
+says how well they do.
+
+## Questions and answers in the meeting
+
+A folder `Q&A` in the vault, next to `Meetings`, holds notes that are questions
+with their answers. *Questions and answers* in Settings names another folder
+inside the vault. The question is the note's title, and the answer is the
+note's text. When you want several wordings, put them in the front matter:
+
+    ---
+    question: [What does it cost?, How much is it a month?]
+    ---
+    1 200 kr a month for each user.
+
+When someone in the meeting asks a question you have an answer to, one quiet
+line appears above the bar at the bottom: the question and the start of the
+answer.
+
+- **Open** (Ctrl+Shift+O, ⇧⌘O on a Mac) opens the note.
+- **Link** (Ctrl+Shift+L, ⇧⌘L) puts `[[the note]]` in your notes where the
+  cursor is.
+- **×** takes the line away. It also goes by itself after a minute.
+
+There is one line at a time, and only when the match is strong. Each answer
+comes up at most once in a meeting. The line never moves your notes or takes
+the keyboard.
+
+After the meeting, the saved meeting offers **Questions and answers**: the
+questions that were asked. Add the ones worth keeping to the folder (you can
+change the answer first), or add one of your own.
+
+## Keys
+
+**Show all commands** (Ctrl+Shift+P, ⇧⌘P on a Mac) lists everything the app
+can do, with its keys. Type a few letters to find a command. On a Mac, read ⌘
+for Ctrl in this table.
+
+| Command | Name in the keymap file | Key |
+| --- | --- | --- |
+| Show all commands | `palette` | Ctrl+Shift+P |
+| New meeting | `new` | Ctrl+N |
+| Start or stop the meeting | `start-stop` | Ctrl+Shift+S |
+| Resume the meeting | `resume` | |
+| Save the meeting now | `save` | |
+| Close the meeting | `close-meeting` | |
+| Look up in your vault | `lookup` | Ctrl+Shift+Space |
+| Start from a note | `load` | Ctrl+L |
+| Summary so far | `summary` | Ctrl+M |
+| Show or hide the transcript | `transcript` | Ctrl+T |
+| Open the answer that came up | `answer-open` | Ctrl+Shift+O |
+| Link the answer in your notes | `answer-link` | Ctrl+Shift+L |
+| Write the notes again | `write` | |
+| Settings | `settings` | Ctrl+, |
+| Change the keys | `keymap` | |
+| Show or hide the list of meetings | `sidebar` | F9 |
+| Choose your vault folder | `vault` | |
+| Download the speech models | `models` | |
+
+### Your own keys
+
+**Change the keys** opens `keymap.json` (on Linux in `~/.config/elg`, on Mac
+and Windows in the app's data folder). It is written as in VS Code:
+
+    [
+      { "key": "ctrl+k ctrl+t", "command": "transcript" },
+      { "key": "ctrl+m", "command": "-summary" }
+    ]
+
+- Later lines win. A `-` before a command lets go of that key. A command keeps
+  its own key until you do that, or give the key to another command.
+- A key is one key, or two after each other. `mod` means Ctrl, or Cmd on a Mac.
+- A letter alone is for typing: hold Ctrl, Alt or Cmd with it. A function key
+  can stand alone.
+- Comments and a comma after the last line are fine. If a line is wrong, the
+  app says which, and the rest still works.
+
+### Keys in the notes
+
+**Settings → Keys in the notes** is *Standard*, *VS Code*, *Vim* or *Emacs*.
+While the notes have the cursor, the chosen style's keys come before the app's
+own shortcuts: with Emacs, Ctrl+N goes down a line and does not start a
+meeting.
+
+Every style has Tab and Shift+Tab to move a list item in and out.
+
+**VS Code.** Alt+Up and Alt+Down move the line. Shift+Alt+Up and
+Shift+Alt+Down copy it. Ctrl+Shift+K deletes it. Ctrl+] and Ctrl+[ move it in
+and out (⌘ for Ctrl on a Mac).
+
+**Emacs.**
+
+| Keys | What they do |
+| --- | --- |
+| Ctrl+A, Ctrl+E | Start and end of the line |
+| Ctrl+F, Ctrl+B, Ctrl+N, Ctrl+P | Forward, back, down, up |
+| Alt+F, Alt+B | A word forward, a word back |
+| Alt+<, Alt+> | Start and end of the notes |
+| Ctrl+Space, Ctrl+G | Set the mark, so that moving selects, and let go of it |
+| Ctrl+K, Ctrl+W | Cut to the end of the line, cut what is selected |
+| Alt+D, Alt+Backspace | Cut a word forward, a word back |
+| Alt+W, Ctrl+Y | Copy what is selected, paste |
+| Ctrl+D, Ctrl+O, Ctrl+T | Delete a character, open a line, swap two characters |
+| Alt+U, Alt+L, Alt+C | The word in capitals, in small letters, with a capital first |
+| Ctrl+/, Alt+X | Undo, show all commands |
+
+**Vim.** The notes start in Normal mode, and the mode (Normal, Insert or
+Visual) is shown at the top of the window.
+
+| Keys | What they do |
+| --- | --- |
+| `i` `a` `I` `A` `o` `O` | Start typing. Escape or Ctrl+[ goes back to Normal |
+| `v` `V` | Select, by character or by line. `o` goes to the other end |
+| `h` `j` `k` `l`, the arrows, `w` `b` `e` `W` `B` `E` | Move by character, line and word |
+| `0` `^` `_` `$`, Home, End, `gg` `G`, `{` `}` | Ends of the line, of the notes, and paragraphs |
+| `f` `t` `F` `T`, then `;` `,` | To a letter on the line, and again |
+| Enter, `+` `-`, Ctrl+D, Ctrl+U | Lines down and up, and 15 lines at a time |
+| `d` `c` `y` `>` `<` | Delete, change, copy, move in and out: with a motion (`dw`), twice for the line (`dd`), or on a selection |
+| `iw` `aw` `ip` `ap`, `i"` `i'` `` i` `` `i*`, `i(` `i[` `i{` `i<` | Text objects after an operator or in Visual (`ciw`, `da(`) |
+| `x` `X` `s` `D` `C` `S` `Y` `p` `P` `r` `~` `J` | The usual short forms: delete a character, paste, replace, join lines |
+| `.` `u` Ctrl+R `:` | Repeat the last change, undo, redo, show all commands |
+
+A count works before a command, an operator or a motion (`3w`, `2dd`, `d2w`).
+There are no registers, no search, no ex commands and no macros.
 
 ## Transcriber settings and multilingual meetings
 
@@ -264,7 +410,7 @@ on Mac and `%LOCALAPPDATA%\Elg\data` on Windows.
       "auto_start": false
     }
 
-- `languages` – the languages spoken in your meetings. Empty means any. With
+- `languages`: the languages spoken in your meetings. Empty means any. With
   one language, detection is switched off. With several, each stretch of
   speech is checked and the detector may only choose among the ones you
   listed, which is what keeps a mixed meeting from being tagged wrongly. A
@@ -273,20 +419,20 @@ on Mac and `%LOCALAPPDATA%\Elg\data` on Windows.
   People can switch language mid-meeting; each line is transcribed in the
   language it was spoken in, and the saved transcript marks the language of
   each line when there was more than one.
-- `model` – speech-model folder to prefer. Left empty, the main model
+- `model`: speech-model folder to prefer. Left empty, the main model
   (Parakeet v3, 25 European languages) is used where it knows the language,
   NB-Whisper (`nb-whisper-small`) for Norwegian, and the Whisper model for
   anything else. Put a larger Whisper folder in the models folder for better
   results in those languages. A model is loaded the first time a meeting
   needs it, not before.
-- `microphone`, `system_audio` – part of a device name; `"off"` for
+- `microphone`, `system_audio`: part of a device name; `"off"` for
   `system_audio` transcribes the microphone only.
-- `tell_speakers_apart` – set to `false` for one-to-one calls.
-- `echo_cancelling` – when you listen on loudspeakers, the others' voices
+- `tell_speakers_apart`: set to `false` for one-to-one calls.
+- `echo_cancelling`: when you listen on loudspeakers, the others' voices
   reach your microphone too. The app notices this (the microphone gets loud
   in step with what is played) and then cancels them out, so they are not
   written down a second time as you. With headphones it does nothing.
-- `noise_removal` – turns down steady background noise on the microphone.
+- `noise_removal`: turns down steady background noise on the microphone.
   Off by default: in our tests the speech model was as accurate or better on
   the untouched microphone.
 
@@ -296,7 +442,7 @@ Your microphone is always "Me". People on the call are told apart by voice.
 Under the meeting title is a row with the people in the meeting: add their
 names once with **+** (several at a time, separated by commas). While someone
 talks, their name lights up. When a voice the app does not know yet is
-talking, click that person's name (or press Ctrl 1–9, ⌘ 1–9 on Mac): their
+talking, click that person's name (or press Ctrl 1 to 9, ⌘ 1 to 9 on a Mac): their
 lines get the name for the rest of the meeting, and the app keeps their voice
 signature in `voices.json` in its data folder, so next time it lights up their
 name by itself about a second and a half after they start talking. Naming a

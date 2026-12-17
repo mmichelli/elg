@@ -15,6 +15,8 @@ const CSS: &str = "
 .voice-hint { color: @accent_color; font-weight: 600; margin: 0 6px; }
 .floatbar { background: @popover_bg_color; border-radius: 999px; padding: 5px; box-shadow: 0 6px 24px alpha(black, 0.16), 0 0 0 1px alpha(currentColor, 0.08); }
 .floatbar button { padding: 4px 16px; font-weight: 500; }
+.answer { border-radius: 18px; padding: 8px 8px 8px 18px; }
+.answer button { padding: 4px 10px; }
 .key { font-size: 0.78em; font-weight: 400; opacity: 0.6; }
 .stop { color: @destructive_color; }
 .transcript { border-left: 1px solid alpha(currentColor, 0.1); }
@@ -136,7 +138,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     home_page.append(&gtk::ScrolledWindow::builder().child(&home_list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     let start = with_key_of(pill("New meeting", ""), "new"); start.set_action_name(Some("win.new")); start.remove_css_class("flat"); start.add_css_class("suggested-action");
     let vault_btn = pill("Vault folder…", "Choose your Obsidian vault"); vault_btn.set_action_name(Some("win.vault"));
-    let models_btn = pill("Get the models", "Download the models that write the transcript, tick the agenda and write the notes (about 3 GB, once). Without them a meeting is your typed notes only.");
+    let models_btn = pill("Get the models", "Download the models that write the transcript, follow the agenda and write the notes (about 3 GB, once). Without them a meeting is your typed notes only.");
     models_btn.set_action_name(Some("win.models"));
     let settings_btn = with_key_of(pill("Settings", "Vault, languages, microphone, remembered voices"), "settings"); settings_btn.set_action_name(Some("win.settings"));
     let home = floating(&column(&home_page, 720), &[&vault_btn, &settings_btn, &models_btn, &start]);
@@ -178,12 +180,15 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     stopped_bar.append(&with_key(plain("Resume", "Keep recording", "win.resume"), "Ctrl Z"));
     let save = plain("Save now", "", "win.save"); save.remove_css_class("flat"); save.add_css_class("suggested-action");
     stopped_bar.append(&save);
-    let footer = gtk::Stack::builder().hhomogeneous(false).halign(gtk::Align::Center).valign(gtk::Align::End).margin_bottom(22).css_classes(["floatbar"]).build();
+    let footer = gtk::Stack::builder().hhomogeneous(false).halign(gtk::Align::Center).css_classes(["floatbar"]).build();
     footer.add_named(&ready_bar, Some("ready"));
     footer.add_named(&rec_bar, Some("recording"));
     footer.add_named(&stopped_bar, Some("stopped"));
     let notes_side = gtk::Overlay::builder().child(&column(&pad, 720)).hexpand(true).build();
-    notes_side.add_overlay(&footer);
+    let answer = crate::answer::line();
+    let below = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).valign(gtk::Align::End).halign(gtk::Align::Center).margin_bottom(22).build();
+    below.append(&answer.all); below.append(&footer);
+    notes_side.add_overlay(&below);
     // The live transcript, beside the notes when asked for.
     let transcript = gtk::Box::new(gtk::Orientation::Vertical, 14);
     transcript.set_margin_top(18); transcript.set_margin_bottom(24); transcript.set_margin_start(18); transcript.set_margin_end(18);
@@ -233,6 +238,8 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     stack.add_named(&summary, Some("summary"));
     stack.add_named(&saved, Some("saved"));
 
+    let mode = gtk::Label::builder().css_classes(["caption", "dim-label"]).visible(false).build();
+    header.pack_end(&mode);
     let toasts = adw::ToastOverlay::new();
     toasts.set_child(Some(&stack));
     let view = adw::ToolbarView::new();
@@ -265,13 +272,13 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
 
     let ui = Rc::new(Ui {
         win, toasts, split, stack, title, status, sidebar, vault_label, notes, loaded_from, footer, stopped_text, people, people_text, add_label, people_key: RefCell::new(String::new()),
-        summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, home_people, saved_people, asked_row, asked_text, home_open, home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), asked_ended: Cell::new(false), just_recorded: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None),
+        mode, summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, home_people, saved_people, asked_row, asked_text, home_open, home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), asked_ended: Cell::new(false), just_recorded: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None),
         store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), config: RefCell::new(load_config()),
         engine: RefCell::new(None), engine_in: RefCell::new(None), draining: Cell::new(None), engines: Cell::new(0),
         after_drain: Cell::new(crate::AfterDrain::Nothing), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
         countdown: Cell::new(0), countdown_timer: RefCell::new(None), summary_upto: Cell::new(0),
         said_btn: said.clone(), saved_path: RefCell::new(None), sidebar_paths: RefCell::new(vec![]), loading: Cell::new(false),
-        checker: RefCell::new(None), verdicts: RefCell::new(None), on_line: Cell::new(None),
+        checker: RefCell::new(None), verdicts: RefCell::new(None), answer, on_line: Cell::new(None),
     });
 
     let u = ui.clone();
@@ -290,7 +297,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     ui.notes.add_controller(focus);
     let u = ui.clone();
     crate::markdown::attach(&ui.notes, move |line| u.toggle_box(line));
-    crate::markdown::hint(&ui.notes, "Type your notes, or what you want settled.\nCtrl+Enter turns a line into a checkbox.\nElg notes when it may be settled. You tick it.");
+    crate::markdown::hint(&ui.notes, "Type your notes, or what you want to get through.\nCtrl+Enter turns a line into a checkbox.\nElg notes when it comes up. You tick it.");
     // Tab in the title goes to the notes, like Enter: what is typed next must land there.
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);

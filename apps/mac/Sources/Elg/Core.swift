@@ -52,11 +52,17 @@ struct AppState: Decodable {
     var vault: String?
     /// The questions in the vault that nobody has answered yet.
     var open_questions: [OpenQuestion]?
+    /// The keys the notepad asks the core about.
+    var editor: EditorKeys?
+    /// The answer to a question that was just asked, while it is up.
+    var answer: Answer?
     /// Whether to offer a folder for questions and answers.
     var offer_questions: Bool?
     /// Whose colours to wear: "" is Elg's, "computer" the Mac's.
     var colours: String?
 }
+/// A question from the vault that was just asked, the first line of its answer, and where that is.
+struct Answer: Decodable { let question: String; let text: String; let path: String; let link: String }
 /// A piece of a note's line as it is shown: without the Markdown marks.
 struct Run: Decodable { let text: String; let bold: Bool }
 struct Hit: Decodable, Identifiable {
@@ -64,7 +70,7 @@ struct Hit: Decodable, Identifiable {
     /// One file may answer several questions, each with a link of its own.
     var id: String { path + link }
 }
-struct ReplyResult: Decodable { var hits: [Hit]?; var questions: [AskedQuestion]?; var text: String?; var saved: String?; var renamed: Int?; var writer: WrittenBy?; var has_key: Bool?; var has_speech_key: Bool?; var speakers: [String]?; var transcript: String?; var transcriber: Transcriber?; var inputs: [String]?; var keys: [KeyBinding]?; var shown: [String: String]?; var wrong: [String]?; var commands: [Command]?; var path: String? }
+struct ReplyResult: Decodable { var hits: [Hit]?; var questions: [AskedQuestion]?; var text: String?; var saved: String?; var renamed: Int?; var writer: WrittenBy?; var has_key: Bool?; var has_speech_key: Bool?; var speakers: [String]?; var transcript: String?; var transcriber: Transcriber?; var inputs: [String]?; var keys: [KeyBinding]?; var shown: [String: String]?; var wrong: [String]?; var commands: [Command]?; var path: String?; var edit: KeyEdit? }
 struct Reply: Decodable {
     var id: Int?; var ok: Bool?; var error: String?; var event: String?; var state: AppState?; var result: ReplyResult?
 }
@@ -87,6 +93,7 @@ final class Core: ObservableObject {
     private var waiting: [Int: (Reply) -> Void] = [:]
 
     init() {
+        keys.editing.core = self
         // Writing to a core that has stopped must fail quietly, not end the app.
         signal(SIGPIPE, SIG_IGN)
         let p = Process()
@@ -148,8 +155,8 @@ final class Core: ObservableObject {
     }
 
     /// Tell the core what the notes are; returns the number of that request.
-    /// `line` is the notepad line the cursor is on (no suggestion lands there); `seen` is how
-    /// many of the checker's suggestions the editor had shown (`ticks_made`) when it was typed.
+    /// `line` is the notepad line the cursor is on (nothing is noted there); `seen` is how
+    /// many of the moments beside items the editor had shown (`ticks_made`) when it was typed.
     func sendNotes(_ text: String, line: Int?, seen: Int) -> Int {
         let id = nextId
         send("set_notes", ["text": text, "line": line.map { $0 as Any } ?? NSNull(), "seen_ticks": seen])

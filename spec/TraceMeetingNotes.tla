@@ -37,9 +37,9 @@ State(e) == [phase |-> e.phase, captured |-> e.captured, answered |-> e.answered
              notes |-> e.notes, transcript |-> e.transcript]
 
 \* The checker's real judgements stand in for the model's (A9): a segment
-\* may settle what the checker said it settles.
+\* may be about what the checker said it is about.
 TraceJudged(t) == IF \E j \in DOMAIN Judgements : Judgements[j].w = t
-                  THEN {Judgements[j].settles : j \in {i \in DOMAIN Judgements : Judgements[i].w = t}}
+                  THEN {Judgements[j].about : j \in {i \in DOMAIN Judgements : Judgements[i].w = t}}
                   ELSE {{}}
 
 \* The words a notes entry ends with: the only words typing could have
@@ -81,14 +81,14 @@ Allowed(e) ==
       [] e.ev = "begin"   -> Begin
       [] e.ev = "discard" -> Discard
       \* speech in progress at the stop was captured before it
-      [] e.ev = "stop"    -> Stop \/ Suggestions \/ Captures(e)
+      [] e.ev = "stop"    -> Stop \/ Mentions \/ Captures(e)
       [] e.ev = "resume"  -> Resume
       [] e.ev = "heard"   -> Captures(e)
       [] e.ev = "segment" -> Transcribe
       [] e.ev = "nothing" -> Hush
       [] e.ev = "notes"   -> Typing(e)
-      [] e.ev = "tick"    -> Suggestions
-      [] e.ev = "line"    -> Suggestions
+      [] e.ev = "tick"    -> Mentions
+      [] e.ev = "line"    -> Mentions
       [] e.ev = "keep"    -> UserDrops
       [] e.ev = "save"    -> Save
       [] e.ev \in {"crash", "init"} -> Crash

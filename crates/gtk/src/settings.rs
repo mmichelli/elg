@@ -1,6 +1,7 @@
 //! Settings: where the vault is, how meetings are transcribed, and the
 //! voices the app remembers.  Changes are kept as they are made and used
 //! from the next time a recording starts.
+use elg_core::editing::Style;
 use crate::{load_config, Ui};
 use adw::prelude::*;
 use gtk::glib;
@@ -30,6 +31,13 @@ pub fn open(ui: &Rc<Ui>) {
     let colours = adw::ComboRow::builder().title("Colours").subtitle("Light or dark follows the computer.")
         .model(&gtk::StringList::new(&["Elg", "This computer"])).selected((now.colours == "computer") as u32).build();
     group.add(&colours);
+    page.add(&group);
+
+    let group = adw::PreferencesGroup::builder().title("Writing").build();
+    let styles = Style::ALL.map(|(_, _, name)| name);
+    let editor = adw::ComboRow::builder().title("Keys in the notes").subtitle("The keys your hands know from another editor.")
+        .model(&gtk::StringList::new(&styles)).selected(Style::ALL.iter().position(|s| s.1 == now.editor).unwrap_or(0) as u32).build();
+    group.add(&editor);
     page.add(&group);
 
     let group = adw::PreferencesGroup::builder().title("Transcription").description("Used from the next time a recording starts.").build();
@@ -68,7 +76,7 @@ pub fn open(ui: &Rc<Ui>) {
 
     let save = {
         let (ui, data, names) = (ui.clone(), data.clone(), names.clone());
-        let (colours, questions, calendar, offer, at_once) = (colours.clone(), questions.clone(), calendar.clone(), offer.clone(), at_once.clone());
+        let (editor, colours, questions, calendar, offer, at_once) = (editor.clone(), colours.clone(), questions.clone(), calendar.clone(), offer.clone(), at_once.clone());
         let (by_service, service_about, service_key, service_model, service_address) = (by_service.clone(), service_about.clone(), service_key.clone(), service_model.clone(), service_address.clone());
         let (languages, microphone, listen, apart, room, echo, noise) = (languages.clone(), microphone.clone(), listen.clone(), apart.clone(), room.clone(), echo.clone(), noise.clone());
         let kept = now.clone();
@@ -80,6 +88,7 @@ pub fn open(ui: &Rc<Ui>) {
                 system_audio: if !listen.is_active() { "off".into() } else if kept.system_audio == "off" { String::new() } else { kept.system_audio.clone() },
                 tell_speakers_apart: apart.is_active(), in_room: room.is_active(), echo_cancelling: echo.is_active(), noise_removal: noise.is_active(), auto_start: at_once.is_active(), questions_folder: questions.text().trim().to_string(), questions_declined: kept.questions_declined,
                 colours: if colours.selected() == 1 { "computer".into() } else { String::new() },
+                editor: Style::ALL[editor.selected() as usize].1.into(),
                 calendar: calendar.text().trim().to_string(), offer_on_call: offer.is_active(),
                 service: if by_service.selected() == 1 { "openai".into() } else { String::new() },
                 service_model: service_model.text().trim().to_string(), service_address: service_address.text().trim().to_string(),
@@ -87,6 +96,7 @@ pub fn open(ui: &Rc<Ui>) {
             for row in [service_about.upcast_ref::<gtk::Widget>(), service_key.upcast_ref(), service_model.upcast_ref(), service_address.upcast_ref()] { row.set_visible(!t.local()) }
             if let Err(e) = t.save(&data) { ui.toast(&format!("Could not save the settings: {e}")); return }
             crate::colours::wear();
+            crate::editing::follow(&ui);
             let typed = service_key.text();
             if !typed.is_empty() {
                 match elg_core::engine::set_speech_key(&data, &typed) {
@@ -102,6 +112,7 @@ pub fn open(ui: &Rc<Ui>) {
     };
     let s = save.clone(); languages.connect_apply(move |_| s());
     let s = save.clone(); microphone.connect_selected_notify(move |_| s());
+    let s = save.clone(); editor.connect_selected_notify(move |_| s());
     let s = save.clone(); colours.connect_selected_notify(move |_| s());
     let s = save.clone(); questions.connect_apply(move |_| s());
     let s = save.clone(); calendar.connect_apply(move |_| s());

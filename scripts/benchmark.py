@@ -12,7 +12,7 @@ call.  Reported:
     last word was spoken to when its text arrived
   - the engine's processor use (in cores, averaged over the run) and its
     peak memory
-  - with --checker (elg-checker), how long the checklist judge takes for
+  - with --checker (elg-checker), how long the checklist checker takes for
     each sentence against a five-item agenda, and its peak memory
 
 A free test meeting: the AMI Meeting Corpus (CC BY 4.0), e.g.
@@ -88,11 +88,11 @@ def engine_run(engine, models, wav, seconds):
 
 def checker_run(checker, models, segments):
     agenda = ["budget", "the remote control design", "who does the user interface", "next meeting", "project timeline"]
-    p = subprocess.Popen([checker, "--models", os.path.join(models, "checker-2")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    p = subprocess.Popen([checker, "--models", os.path.join(models, "meaning-1")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     watch, times = Watch(p.pid), []
     for i, turn in enumerate(segments):
         t = time.time()
-        p.stdin.write(json.dumps({"id": i + 1, "turn": turn, "lang": "", "items": agenda}) + "\n"); p.stdin.flush()
+        p.stdin.write(json.dumps({"id": i + 1, "before": "\n".join(segments[max(0, i - 7):i])[-900:], "turn": turn, "lang": "", "items": agenda}) + "\n"); p.stdin.flush()
         p.stdout.readline()
         times.append(time.time() - t)
     p.stdin.close(); p.wait(); watch.done = True
@@ -112,7 +112,7 @@ def main():
     print(f"engine: {cores:.2f} cores on average, {peak:.0f} MB at most")
     if checker:
         times, cpeak = checker_run(checker, models, segments)
-        print(f"checklist judge: {statistics.median(times) * 1000:.0f} ms per sentence against 5 items typically, {pct(times, 0.95) * 1000:.0f} ms for 19 in 20; {cpeak:.0f} MB at most")
+        print(f"checklist checker: {statistics.median(times) * 1000:.0f} ms per sentence against 5 items typically, {pct(times, 0.95) * 1000:.0f} ms for 19 in 20; {cpeak:.0f} MB at most")
 
 if __name__ == "__main__":
     main()

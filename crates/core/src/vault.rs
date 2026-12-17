@@ -88,6 +88,8 @@ impl VaultIndex {
     pub fn len(&self) -> usize { self.docs.len() }
     pub fn is_empty(&self) -> bool { self.docs.is_empty() }
 
+    /// The questions in the folder, with their answers.
+    pub fn questions(&self) -> &[Entry] { &self.questions }
     /// The questions in the folder that have no answer yet.
     pub fn open_questions(&self) -> impl Iterator<Item = &Entry> { self.questions.iter().filter(|e| !e.answered()) }
 

@@ -32,7 +32,7 @@ public sealed partial class MainWindow : Window
     private readonly TextBlock status = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12, Padding = new Thickness(8), Margin = new Thickness(0, 0, 150, 0) };
     private readonly ContentPresenter body = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly ContentPresenter footer = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
-    private readonly MarkdownBox notes = new() { PlaceholderText = "Type your notes, or what you want settled. Ctrl+Enter turns a line into a checkbox. Elg notes when it may be settled. You tick it." };
+    private readonly MarkdownBox notes = new() { PlaceholderText = "Type your notes, or what you want to get through. Ctrl+Enter turns a line into a checkbox. Elg notes when it comes up. You tick it." };
     private readonly MarkdownBox savedText = new();
     private readonly TextBlock loadedFrom = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
     private readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -62,7 +62,7 @@ public sealed partial class MainWindow : Window
     private bool loading;
     // The request in which the core was last told the notes.
     private int sentNotes;
-    // How many of the checker's suggestions the editor has shown ("ticks_made"), and the line the cursor is on.
+    // How many of the moments beside items the editor has shown ("ticks_made"), and the line the cursor is on.
     private int seenTicks;
     private int? cursorLine;
 
@@ -83,6 +83,11 @@ public sealed partial class MainWindow : Window
     }
     // What the app has to say during a meeting: never a dialog, which would take the keyboard from the notes.
     private readonly InfoBar trouble = new() { IsOpen = false, IsClosable = true, Severity = InfoBarSeverity.Warning };
+    // The answer to a question that was just asked: one quiet line over the notes' lower edge.  It leaves them and the keyboard alone.
+    private readonly Border answer = new() { Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Stretch, MaxWidth = 640,
+        CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(14, 8, 8, 8), Margin = new Thickness(0, 0, 0, 12) };
+    // Vim's mode, when its keys are the chosen ones.
+    private readonly TextBlock mode = new() { FontSize = 12, Opacity = 0.65, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel bars = new() { Spacing = 6 };
     private bool askedEnded;   // once in a meeting is enough
     private static readonly string Rescue = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Elg", "unsaved-notes.md");
@@ -139,6 +144,7 @@ public sealed partial class MainWindow : Window
         var caption = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
         if (File.Exists(icon)) caption.Children.Add(new Image { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(icon)), Width = 16, Height = 16 });
         caption.Children.Add(new TextBlock { Text = "Elg", FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+        caption.Children.Add(mode);
         drag.Children.Add(caption);
         Grid.SetColumn(drag, 1); bar.Children.Add(drag);
         // Beside the part that drags the window: hovering does nothing there.
@@ -164,14 +170,14 @@ public sealed partial class MainWindow : Window
         Grid.SetRow(split, 1); Root.Children.Add(split);
 
         notes.Edited += () => { if (!loading && IsOpen) PushNotes(); };
-        // No suggestion lands on the line being typed on: the core is told where the cursor is.
+        // Nothing is noted on the line being typed on: the core is told where the cursor is.
         notes.SelectionChanged += (_, _) =>
         {
             if (loading || !IsOpen) return;
             var (line, _) = LineAndColumn(notes.Text, notes.SelectionStart);
             if (line != cursorLine) { cursorLine = line; core.Send("set_line", new JsonObject { ["line"] = line }); }
         };
-        // Leaving the notes: no line is being typed on, so suggestions held back for one land.
+        // Leaving the notes: no line is being typed on, so what was held back for one lands.
         notes.LostFocus += (_, _) =>
         {
             if (!IsOpen || cursorLine is null) return;
@@ -551,6 +557,8 @@ public sealed partial class MainWindow : Window
             savedWhere.Text = nowWriting != savedPath ? (savedPath == savedNote ? "Meetings\\" : "Meetings\\Transcripts\\") + Path.GetFileName(savedPath) : words == 0 ? "Writing the notes: reading the meeting…" : $"Writing the notes: {words} words so far…";
         }
 
+        FillAnswer();
+        mode.Text = core.State["editor"]?["mode"]?.GetValue<string>() ?? "";
         if (!changed) return;
         FillOffer();
         if (view == "summary") { body.Content = SummaryPage(); }
@@ -613,7 +621,7 @@ public sealed partial class MainWindow : Window
         else if (view == "home" && (core.State["missing_models"]?.GetValue<bool>() == true || core.Text("models") == "downloading"))
         {
             var busy = core.Text("models") == "downloading";
-            var get = Plain(busy ? "Downloading the models…" : "Get the models", "Download the models that write the transcript, tick the agenda and write the notes (about 3 GB, once). Without them a meeting is your typed notes only.", () => core.Send("get_models"));
+            var get = Plain(busy ? "Downloading the models…" : "Get the models", "Download the models that write the transcript, follow the agenda and write the notes (about 3 GB, once). Without them a meeting is your typed notes only.", () => core.Send("get_models"));
             get.IsEnabled = !busy;
             footer.Content = FloatBar(Plain("Settings", "Vault, languages, microphone, remembered voices", () => Settings(), key: KeyOf("settings")), get, Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "", () => NewMeeting(), accent: true, key: KeyOf("new")));
         }
@@ -719,6 +727,7 @@ public sealed partial class MainWindow : Window
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         if (bars.Children.Count == 0) { bars.Children.Add(ended); bars.Children.Add(trouble); }
         Detach(bars); Grid.SetRow(bars, 4); g.Children.Add(bars); held[bars] = g;
+        Detach(answer); Grid.SetRow(answer, 3); Canvas.SetZIndex(answer, 1); g.Children.Add(answer); held[answer] = g;
         Detach(title); g.Children.Add(title); held[title] = g;
         var top = new Grid();
         top.ColumnDefinitions.Add(new ColumnDefinition());
@@ -899,6 +908,40 @@ public sealed partial class MainWindow : Window
         return b;
     }
 
+    private string answerShown = "";
+    /// Show the answer the core has up now, or none.
+    private void FillAnswer()
+    {
+        var now = core.State["answer"] is { } up && core.Phase == "recording" ? up : null;
+        answer.Visibility = now is null ? Visibility.Collapsed : Visibility.Visible;
+        var key = now?.ToJsonString() ?? "";
+        if (now is null || key == answerShown) return;
+        answerShown = key;
+        answer.Background = (Brush)Application.Current.Resources["AcrylicInAppFillColorDefaultBrush"];
+        answer.BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"];
+        var said = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        said.Children.Add(new TextBlock { Text = now["question"]!.GetValue<string>(), FontSize = 12, Opacity = 0.7, TextTrimming = TextTrimming.CharacterEllipsis });
+        said.Children.Add(new TextBlock { Text = now["text"]!.GetValue<string>(), TextTrimming = TextTrimming.CharacterEllipsis });
+        var row = new Grid { ColumnSpacing = 4 };
+        row.ColumnDefinitions.Add(new ColumnDefinition());
+        row.Children.Add(said);
+        var buttons = new[]
+        {
+            Plain("Open", "Open the answer", () => Run("answer-open"), key: KeyOf("answer-open")),
+            Plain("Link", "Link to it in your notes", () => Run("answer-link"), key: KeyOf("answer-link")),
+            Plain("×", "Put it away", () => core.Send("put_away")),
+        };
+        foreach (var button in buttons)
+        {
+            // A click leaves the cursor where it is, in the notes.
+            button.AllowFocusOnInteraction = false;
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(button, row.ColumnDefinitions.Count - 1);
+            row.Children.Add(button);
+        }
+        answer.Child = row;
+    }
+
     private FrameworkElement RecordingBar()
     {
         var stop = Plain("Stop", "Stop recording", Stop, key: KeyOf("start-stop"));
@@ -1028,6 +1071,13 @@ public sealed partial class MainWindow : Window
         panel.Children.Add(colours);
         panel.Children.Add(Small("Light or dark follows the PC. A change is shown the next time Elg starts."));
 
+        panel.Children.Add(Head("Writing"));
+        var editors = new[] { "", "vscode", "vim", "emacs" };
+        var editor = new ComboBox { Header = "Keys in the notes", HorizontalAlignment = HorizontalAlignment.Stretch,
+            ItemsSource = new List<string> { "Standard", "VS Code", "Vim", "Emacs" }, SelectedIndex = Math.Max(0, Array.IndexOf(editors, Str("editor"))) };
+        panel.Children.Add(editor);
+        panel.Children.Add(Small("The keys your hands know from another editor."));
+
         panel.Children.Add(Head("Transcription"));
         panel.Children.Add(Small("Used from the next time a recording starts."));
         var languages = new TextBox { Header = "Languages spoken", PlaceholderText = "e.g. en, no (empty for any)",
@@ -1133,7 +1183,7 @@ public sealed partial class MainWindow : Window
             ["system_audio"] = listen.IsOn ? keptSystem : "off",
             ["tell_speakers_apart"] = apart.IsOn, ["in_room"] = room.IsOn, ["echo_cancelling"] = echo.IsOn, ["noise_removal"] = noise.IsOn,
             ["calendar"] = calendar.Text.Trim(), ["offer_on_call"] = offerOn.IsOn, ["auto_start"] = atOnce.IsOn, ["questions_folder"] = questions.Text.Trim(),
-            ["colours"] = colours.SelectedIndex == 1 ? "computer" : "",
+            ["colours"] = colours.SelectedIndex == 1 ? "computer" : "", ["editor"] = editors[Math.Max(0, editor.SelectedIndex)],
             ["service"] = byService.SelectedIndex == 1 ? "openai" : "", ["service_model"] = serviceModel.Text.Trim(), ["service_address"] = serviceAddress.Text.Trim(),
         };
         var keep = new JsonObject { ["text"] = settings.ToJsonString() };
@@ -1227,10 +1277,15 @@ public sealed partial class MainWindow : Window
             if (hit["folder"]!.GetValue<string>() == "Meetings") OpenSaved(path); else _ = OpenNote(path);
             return;
         }
-        var line = $"{hit["words"]!.GetValue<string>()} ([[{hit["link"]!.GetValue<string>()}]])";
+        InsertInNotes($"{hit["words"]!.GetValue<string>()} ([[{hit["link"]!.GetValue<string>()}]])");
+    }
+
+    /// Put `words` where the cursor is in the notes.
+    private void InsertInNotes(string words)
+    {
         var at = notes.SelectionStart;
-        notes.Text = notes.Text.Insert(at, line);
-        notes.SelectionStart = at + line.Length;
+        notes.Text = notes.Text.Insert(at, words);
+        notes.SelectionStart = at + words.Length;
         notes.Focus(FocusState.Programmatic);
         PushNotes();
     }

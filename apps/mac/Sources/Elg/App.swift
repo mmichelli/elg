@@ -40,7 +40,7 @@ struct ContentView: View {
     @State private var sentNotes = ""
     @State private var sentId = 0
     @State private var seenRev = 0
-    // How many of the checker's suggestions the editor has shown, and the line the cursor is on.
+    // How many of the moments beside items the editor has shown, and the line the cursor is on.
     @State private var seenTicks = 0
     @State private var cursorLine: Int?
     @FocusState private var titleFocused: Bool
@@ -65,6 +65,10 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.ground.ignoresSafeArea())
                 .toolbar {
                     ToolbarItem(placement: .principal) { titleView }
+                    ToolbarItem(placement: .primaryAction) {
+                        // Vim's mode, when its keys are the chosen ones.
+                        if let mode = core.state.editor?.mode, !mode.isEmpty { Text(mode).font(.caption).foregroundStyle(.secondary) }
+                    }
                     ToolbarItem(placement: .primaryAction) { status }
                     ToolbarItem(placement: .primaryAction) {
                         if open, screen == .meeting {
@@ -150,6 +154,8 @@ struct ContentView: View {
         case "save": if phase == "stopped" { save() }
         case "close-meeting": if phase == "ready" { close() }
         case "lookup": if phase != "none" { lookup = .lookup }
+        case "answer-open": if let answer = core.state.answer { openNote(answer.path); core.send("put_away") }
+        case "answer-link": if let answer = core.state.answer { insert("[[\(answer.link)]]"); core.send("put_away") }
         case "load": if open { screen = .meeting; lookup = .load }
         case "summary": if open { summarize() }
         case "transcript": if open { screen = .meeting; showTranscript.toggle() }
@@ -163,6 +169,14 @@ struct ContentView: View {
         }
     }
 
+    /// Put `words` where the cursor is in the notes, or at their end when it is elsewhere.
+    func insert(_ words: String) {
+        if let view = NSApp.keyWindow?.firstResponder as? NSTextView, view.isEditable, view.delegate is MarkdownEditor.Coordinator {
+            view.insertText(words, replacementRange: view.selectedRange())
+        } else {
+            notes += (notes.isEmpty || notes.hasSuffix("\n") ? "" : "\n") + words
+        }
+    }
     func begin() { push(); core.send("begin") }
     func stop() { push(); core.send("stop") }
     func resume() { countdown = 0; core.send("resume") }
@@ -232,7 +246,7 @@ struct ContentView: View {
             })
                 .overlay(alignment: .topLeading) {
                     if notes.isEmpty {
-                        Text("Type your notes, or what you want settled.\n⌘Return turns a line into a checkbox. Elg notes when it may be settled. You tick it.")
+                        Text("Type your notes, or what you want to get through.\n⌘Return turns a line into a checkbox. Elg notes when it comes up. You tick it.")
                             .font(.system(size: 15)).foregroundStyle(.secondary).padding(.horizontal, 5).padding(.top, 6).allowsHitTesting(false)
                     }
                 }
@@ -247,6 +261,7 @@ struct ContentView: View {
         // the notes do not move and keep the keyboard.
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
+                if phase == "recording", let answer = core.state.answer { AnswerLine(answer: answer, run: run) }
                 CallEndedBanner { push(); core.send("stop") }
                 if let message = core.message {
                     HStack(spacing: 10) {
@@ -499,7 +514,7 @@ struct Home: View {
             if hasVault && (core.state.missing_models == true || core.state.models == "downloading") {
                 let busy = core.state.models == "downloading"
                 Button(busy ? "Downloading the models…" : "Get the models") { core.send("get_models") }.disabled(busy)
-                    .help("Download the models that write the transcript, tick the agenda and write the notes (about 3 GB, once). Without them a meeting is your typed notes only.")
+                    .help("Download the models that write the transcript, follow the agenda and write the notes (about 3 GB, once). Without them a meeting is your typed notes only.")
             }
             if hasVault {
                 Button(action: newMeeting) {

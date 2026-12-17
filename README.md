@@ -1,11 +1,11 @@
 <h1 align="center">Elg</h1>
 
-<p align="center"><b>Talk through your agenda. Elg ticks it off.</b></p>
+<p align="center"><b>Talk through your agenda. Elg notes when you got to each item.</b></p>
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="site/img/cabin-evening.webp">
-    <img src="site/img/cabin-day.webp" width="640" alt="Elg, a moose with headphones, on a video call with a fox, a hare and an owl, ticking off a paper agenda">
+    <img src="site/img/cabin-day.webp" width="640" alt="Elg, a moose with headphones, on a video call with a fox, a hare and an owl, with a paper agenda">
   </picture>
 </p>
 
@@ -31,18 +31,27 @@ Write the agenda as a checklist, then talk as you normally would:
 - [ ] date for the next review
 ```
 
-When the meeting settles an item, Elg ticks it and adds the time. You can see
-what's left while there's still time to get to it.
+While people talk, Elg writes beside each item the moment the talk came to it:
+who was speaking, and when.
+
+```markdown
+- [ ] pricing for the enterprise tier 💬 Lena 00:34
+```
+
+You can see what's left while there's still time to get to it.
 
 <p align="center"><img src="site/img/guide/ticked.webp" width="640" alt="A meeting in Elg, with the first item on the agenda ticked off"></p>
 
 <p align="center"><sub>The pictures are from the Linux app. On Mac and Windows a box is shown as <code>- [ ]</code>.</sub></p>
 
-Elg doesn't catch everything, and if it's unsure it leaves the box open. Tick
-or untick a line yourself with **Ctrl+Enter** (**⌘Return** on a Mac), and Elg
-leaves that box alone from then on.
+That is all Elg does to the agenda. It never ticks a box. You do, with
+**Ctrl+Enter** (**⌘Return** on a Mac) on the line. On Linux you can also click the box.
 
-[How the ticking works](https://elg.michelli.no/agenda/)
+It doesn't catch every item: about two of three in our tests on real
+conversations. It can be early or late, and it does poorly in a meeting where
+every item is about the same thing.
+
+[How the agenda works](https://elg.michelli.no/agenda/)
 
 ## "Half the meeting is in Norwegian"
 
@@ -66,9 +75,9 @@ Notes from a Norwegian meeting are written in Norwegian.
 ## "I want the notes where the rest of my notes are"
 
 When you stop, the meeting is saved as a Markdown note in your vault. It has
-your agenda with its ticks, the people as links, and the decisions and action
-items. The transcript is in a file beside it, and the time on each tick links
-to the line where it was said.
+your agenda as you left it, the people as links, and the decisions and action
+items. The transcript is in a file beside it, and the time beside an agenda
+item links to that moment in it.
 
 <p align="center"><img src="site/img/guide/saved.webp" width="640" alt="A saved meeting in Elg, with the written notes and the people who were there"></p>
 
@@ -108,13 +117,14 @@ provider.
 ## "Let me get back to you on that"
 
 Some questions come up again and again: the price, the notice period, whether
-you can host it yourself. Keep them in a folder in your vault, with their
-answers. When someone asks one in a meeting, the answer comes up in Elg, where
-only you see it. Open it, put a link in your notes, or keep talking and it goes
-away.
+you can host it yourself. Keep each one as a note in the `Q&A` folder of your
+vault: the question is the title, the answer is the text. When someone asks one
+in a meeting, a line with the answer comes up in Elg, where only you see it.
+Open the note, put a link to it in your notes, or keep talking and it goes away
+after a minute.
 
-When the meeting is over, Elg lists the questions that were asked and what was
-said in reply. You pick the ones worth keeping.
+When the meeting is over, Elg lists the questions that were asked. You add the
+ones worth keeping to the folder.
 
 [How the answers work](https://elg.michelli.no/answers/)
 
@@ -125,6 +135,10 @@ calendar, and the meeting starts with its title and people filled in. Name a
 voice on the call once, and Elg recognises it next time. Everything you type is
 saved as you go, so if the computer crashes, the meeting is there when you open
 Elg again.
+
+Every command can be found by typing: **Ctrl+Shift+P** (**⇧⌘P** on a Mac). You
+can give the commands your own keys, and the notes can answer to the keys you
+know from VS Code, Vim or Emacs.
 
 ## Get it
 

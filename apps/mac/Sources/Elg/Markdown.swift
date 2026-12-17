@@ -37,7 +37,7 @@ struct MarkdownEditor: NSViewRepresentable {
         guard let view = scroll.documentView as? NSTextView else { return }
         if view.isEditable != editable { view.isEditable = editable }
         guard view.string != text else { return }
-        // The core changed the text (a suggestion, a loaded note): the cursor keeps its line and column.
+        // The core changed the text (a moment noted, a loaded note): the cursor keeps its line and column.
         let (line, column) = Coordinator.lineAndColumn(view.string, view.selectedRange().location)
         context.coordinator.updating = true
         view.string = text
@@ -81,7 +81,7 @@ struct MarkdownEditor: NSViewRepresentable {
         }
         static let listLine = try! NSRegularExpression(pattern: "^(\\s*)([-*+]|\\d{1,3}\\.) (\\[[ xX]\\] )?(.*)$")
 
-        // Leaving the editor: no line is being typed on, so suggestions held back for one land.
+        // Leaving the editor: no line is being typed on, so what was held back for one lands.
         func textDidEndEditing(_ notification: Notification) { parent.onLine?(nil) }
 
         // Moving to another line shows that line's markers and hides the old line's.

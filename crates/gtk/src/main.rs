@@ -2,7 +2,9 @@
 //! other GNOME application and follows the system's light or dark style.
 mod colours;
 mod commands;
+mod editing;
 mod markdown;
+mod answer;
 mod lookup;
 mod pages;
 mod questions;
@@ -10,7 +12,7 @@ mod settings;
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
-use elg_core::{clock, Asked, Checker, EngineEvent, Phase, Store, Suggested, Verdict, VaultIndex};
+use elg_core::{clock, Asked, Checker, EngineEvent, Noted, Phase, Store, Verdict, VaultIndex};
 use serde::{Deserialize, Serialize};
 use std::{cell::{Cell, RefCell}, io::{BufRead, BufReader}, path::PathBuf, process::{Child, Stdio},
           rc::Rc, sync::{Arc, RwLock}, time::Instant};
@@ -46,6 +48,8 @@ pub struct Ui {
     pub sidebar: gtk::ListBox,
     pub vault_label: gtk::Label,
     pub notes: gtk::TextView,
+    /// Vim's mode, when its keys are the chosen ones.
+    pub mode: gtk::Label,
     pub loaded_from: gtk::Label,
     pub footer: gtk::Stack,
     pub stopped_text: gtk::Label,
@@ -119,6 +123,8 @@ pub struct Ui {
     /// The checklist checker while a meeting is recorded, and where its answers go.
     pub checker: RefCell<Option<Checker>>,
     pub verdicts: RefCell<Option<async_channel::Sender<(Asked, Verdict)>>>,
+    /// The line for the answer to a question that was just asked.
+    pub answer: answer::Line,
     /// The notepad line the cursor was last on, as the store was told.
     pub on_line: Cell<Option<usize>>,
 }
@@ -211,6 +217,7 @@ impl Ui {
         if let Some(tx) = self.verdicts.borrow().clone() {
             *self.checker.borrow_mut() = elg_core::checker::find(&glib::user_data_dir().join("elg").join("models"))
                 .and_then(|c| Checker::start(c, move |a, v| { let _ = tx.send_blocking((a, v)); }).ok());
+            self.tell_questions();
         }
         let Some(cmd) = self.config.borrow().engine.clone() else { return };
         let done = self.store.borrow().as_ref().map_or(0, |s| s.meeting.segments.len());
@@ -230,6 +237,12 @@ impl Ui {
             }
             Err(e) => self.toast(&format!("Could not start transcription: {e}")),
         }
+    }
+    /// The checker learns which questions have an answer; one that is gone goes from the screen too.
+    fn tell_questions(&self) {
+        let Ok(index) = self.index.read() else { return };
+        if let Some(s) = self.store.borrow_mut().as_mut() { s.answers_changed(index.questions()) }
+        if let Some(c) = self.checker.borrow_mut().as_mut() { c.know(index.questions()) }
     }
     /// Kill the engine: what it had not answered yet is lost.
     fn stop_engine(&self) {
@@ -445,13 +458,13 @@ impl Ui {
         }
     }
 
-    /// Put the store's suggestions into the notepad: each changes one line,
+    /// Put the moments the store noted into the notepad: each changes one line,
     /// never the one being typed on, so the cursor stays where it is.
-    pub fn show_suggestions(&self, suggested: Vec<Suggested>) {
-        if suggested.is_empty() { return }
+    pub fn show_noted(&self, noted: Vec<Noted>) {
+        if noted.is_empty() { return }
         let b = self.notes.buffer();
         self.loading.set(true);
-        for t in suggested {
+        for t in noted {
             let Some(mut start) = b.iter_at_line(t.line as i32) else { continue };
             let mut end = start;
             if !end.ends_line() { end.forward_to_line_end(); }
@@ -461,12 +474,12 @@ impl Ui {
         self.loading.set(false);
     }
 
-    /// The cursor moved: the store holds suggestions back from that line, and lets go of the rest.
+    /// The cursor moved: the store notes nothing on that line, and lets go of the rest.
     pub fn cursor_moved(&self, line: Option<usize>) {
         if self.on_line.get() == line { return }
         self.on_line.set(line);
-        let suggested = self.store.borrow_mut().as_mut().and_then(|s| s.set_editing_line(line).ok()).unwrap_or_default();
-        self.show_suggestions(suggested);
+        let noted = self.store.borrow_mut().as_mut().and_then(|s| s.set_editing_line(line).ok()).unwrap_or_default();
+        self.show_noted(noted);
     }
 
     /// The user ticks or unticks a line of the notepad (Ctrl+Enter, or a click on the box).
@@ -573,7 +586,9 @@ impl Ui {
         glib::spawn_future_local(async move {
             let read = gio::spawn_blocking(move || { let fresh = VaultIndex::build(&root, &questions); *index.write().unwrap() = fresh; });
             let home = ui.stack.visible_child_name().is_some_and(|page| page == "home");
-            if read.await.is_ok() && home { ui.refresh() }
+            if read.await.is_err() { return }
+            ui.tell_questions();
+            if home { ui.refresh() }
         });
     }
 
@@ -652,6 +667,9 @@ fn main() -> glib::ExitCode {
         add("save", |u| u.save_now());
         add("summary", |u| pages::show_summary(u, true));
         add("lookup", |u| lookup::open(u, lookup::Mode::Lookup));
+        add("answer-open", answer::open);
+        add("answer-link", answer::link);
+        add("answer-away", |u| { answer::take(u); });
         add("load", |u| { if u.phase() == Phase::Idle { u.toast("Start a meeting first") } else { lookup::open(u, lookup::Mode::Load) } });
         // Ctrl+1..9: the person at that place in the row is the one talking.
         for n in 1..=9usize {
@@ -725,15 +743,16 @@ fn main() -> glib::ExitCode {
                 }
             }
         });
-        // The checker's answers: its suggestions land in the notepad.
+        // The checker's answers: what it noted lands in the notepad, and an answer above the bar.
         let (vtx, vrx) = async_channel::unbounded::<(Asked, Verdict)>();
         *ui.verdicts.borrow_mut() = Some(vtx);
         let u = ui.clone();
         glib::spawn_future_local(async move {
             while let Ok((asked, verdict)) = vrx.recv().await {
                 u.flush_notes();
-                let suggested = u.store.borrow_mut().as_mut().and_then(|s| s.checked(&asked, &verdict).ok()).unwrap_or_default();
-                u.show_suggestions(suggested);
+                let noted = u.store.borrow_mut().as_mut().and_then(|s| s.checked(&asked, &verdict).ok()).unwrap_or_default();
+                u.show_noted(noted);
+                answer::show(&u);
                 pages::fill_transcript(&u);
             }
         });
@@ -743,6 +762,7 @@ fn main() -> glib::ExitCode {
         let ticks = Cell::new(0u32);
         glib::timeout_add_seconds_local(1, move || {
             if u.phase() == Phase::Recording { u.refresh() }
+            answer::show(&u);
             // An engine that has not finished half a minute after the stop is not going to.
             if u.draining.get().is_some_and(|t| t.elapsed() > std::time::Duration::from_secs(30)) {
                 if let Some(c) = u.engine.borrow_mut().as_mut() { let _ = c.kill(); }

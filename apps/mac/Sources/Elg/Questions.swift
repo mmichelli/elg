@@ -119,3 +119,27 @@ struct QuestionsOffer: View {
         if panel.runModal() == .OK, let folder = panel.url { core.send("questions_folder", ["path": folder.path]) }
     }
 }
+
+/// The answer to a question that was just asked: one quiet line over the
+/// lower edge.  It leaves the notes and the keyboard alone, and goes by itself.
+struct AnswerLine: View {
+    @EnvironmentObject var core: Core
+    @EnvironmentObject var keys: Keys
+    let answer: Answer
+    let run: (String) -> Void
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(answer.question).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(answer.text).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Open") { run("answer-open") }.help("Open the answer \(keys.shown["answer-open"] ?? "")")
+            Button("Link") { run("answer-link") }.help("Link to it in your notes \(keys.shown["answer-link"] ?? "")")
+            Button { core.send("put_away") } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).help("Put it away").accessibilityLabel("Put it away")
+        }
+        .focusable(false)
+        .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 8)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+    }
+}

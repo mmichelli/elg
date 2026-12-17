@@ -8,10 +8,14 @@
 //!   -> {"id":1,"cmd":"open","data_dir":"...","vault":"...","engine":"path --flag"}
 //!   <- {"id":1,"ok":true,"state":{...}}
 //!   <- {"event":"changed","state":{...}}            (unasked, after engine output)
+use elg_core::editing::{Editing, Style};
 use elg_core::{clock, keys, write_atomic, Asked, Checker, EngineEvent, Hit, Kind, Phase, Store, Verdict, VaultIndex};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{io::{BufRead, BufReader, Write}, path::PathBuf, process::{Child, Stdio}, sync::mpsc, thread, time::{Duration, Instant, UNIX_EPOCH}};
+
+/// Whether "mod" in a key is Cmd.
+const MAC: bool = cfg!(target_os = "macos");
 
 #[derive(Deserialize)]
 struct Req {
@@ -28,8 +32,10 @@ struct Req {
     #[serde(default)] key: Option<String>,
     /// With "set_notes" and "set_line": the notepad line the cursor is on.  No suggestion lands there.
     #[serde(default)] line: Option<usize>,
-    /// With "set_notes": how many of the checker's suggestions the app had shown ("ticks_made").
+    /// With "set_notes": how many of the moments beside items the app had shown ("ticks_made").
     #[serde(default)] seen_ticks: Option<u64>,
+    /// With "edit_key": the two ends of the selection, the cursor's last, in UTF-16 units; "key" is the key.
+    #[serde(default)] anchor: usize, #[serde(default)] at: usize,
 }
 
 /// A meeting from the system's own calendar, as the app read it: times in seconds since 1970.
@@ -54,11 +60,15 @@ struct App {
     /// Counts the times the notes changed by something other than typing: a loaded note, a
     /// follow-up, a meeting found again at start.  Only then does an app replace what its editor shows.
     notes_rev: u64,
+    /// How the notepads answer to keys, as the user chose.
+    editing: Editing,
     events: Vec<elg_core::calendar::Event>, events_age: u32,
     /// Today's meetings from the calendar file, and from the system's calendar; `events` is both.
     from_file: Vec<elg_core::calendar::Event>, from_system: Vec<elg_core::calendar::Event>,
     /// The checklist checker, while a meeting is being recorded and one is installed.
     checker: Option<Checker>,
+    /// The app was told of an answer to show.
+    answer_up: bool,
     /// The engine was asked to stop and is finishing what it heard: since when, and the
     /// requests that wait for it (save, resume, start).  `engines` tells one engine's end from the next.
     draining: Option<Instant>, waiting: Vec<Req>, engine_in: Option<std::process::ChildStdin>, engines: u32,
@@ -93,7 +103,7 @@ impl App {
     fn new(tx: mpsc::Sender<Msg>) -> App {
         App { store: None, index: VaultIndex::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0,
               data_dir: PathBuf::new(), engine_given: false, models: "missing", writing: None, job: 0, notes_from: 0, notes_rev: 0,
-              events: vec![], events_age: 0, from_file: vec![], from_system: vec![], checker: None,
+              editing: Editing::default(), events: vec![], events_age: 0, from_file: vec![], from_system: vec![], checker: None, answer_up: false,
               draining: None, waiting: vec![], engine_in: None, engines: 0 }
     }
 
@@ -113,15 +123,39 @@ impl App {
         true
     }
 
-    /// The checker's answer about one turn.  True if the notes changed: the app then takes them.
+    /// Read the vault again.  The checker learns which questions have an
+    /// answer now, and an answer that is gone goes from the screen too.
+    fn reindex(&mut self) {
+        let Some(s) = self.store.as_mut() else { return };
+        self.index = index_of(&self.data_dir, s.vault());
+        s.answers_changed(self.index.questions());
+        if let Some(c) = self.checker.as_mut() { c.know(self.index.questions()) }
+    }
+
+    /// Whether an answer that was on screen has gone away by itself since this was last asked.
+    fn answer_went_away(&mut self) -> bool {
+        let up = self.store.as_ref().is_some_and(|s| s.hint().is_some());
+        std::mem::replace(&mut self.answer_up, up) && !up
+    }
+
+    /// The checker's answer about one turn.  True if the app has something new to show:
+    /// changed notes, or the answer to a question that was just asked.
     fn on_checked(&mut self, asked: Asked, verdict: Verdict) -> bool {
         let Some(s) = self.store.as_mut() else { return false };
-        let suggested = s.checked(&asked, &verdict).map(|t| !t.is_empty()).unwrap_or(false);
-        if suggested { self.notes_rev += 1 }
-        suggested
+        let noted = s.checked(&asked, &verdict).map(|t| !t.is_empty()).unwrap_or(false);
+        if noted { self.notes_rev += 1 }
+        let came_up = s.hint().is_some() && !self.answer_up;
+        self.answer_up |= came_up;
+        noted || came_up
     }
 
     fn elapsed(&self) -> f32 { self.base + self.since.map_or(0.0, |t| t.elapsed().as_secs_f32()) }
+
+    /// Take up the keys the user chose for the notepad, if they are others than now.
+    fn follow_style(&mut self) {
+        let chosen = Style::named(&elg_core::Transcriber::load(&self.data_dir).editor);
+        if chosen != self.editing.style() { self.editing = Editing::new(chosen) }
+    }
 
     fn state(&self) -> Value {
         let Some(s) = &self.store else { return json!({"phase": "none"}) };
@@ -154,7 +188,11 @@ impl App {
             "vault": s.vault(), "vault_notes": self.index.len(),
             // The questions in the folder that nobody has answered yet.
             "open_questions": self.index.open_questions().map(|e| json!({"question": e.questions[0], "path": e.path})).collect::<Vec<_>>(),
+            // The answer to a question that was just asked, to show above the bar.
+            "answer": s.hint().map(|e| json!({"question": e.questions[0], "text": e.first_line(), "path": e.path, "link": e.link})),
             "offer_questions": settings.offers_questions(s.vault()), "colours": settings.colours,
+            // The keys a notepad asks about with "edit_key"; with "typing", also every letter, Enter and Backspace.
+            "editor": {"wants": self.editing.wanted(MAC), "typing": self.editing.takes_typing(), "mode": self.editing.mode()},
             "calendar": {
                 "now": elg_core::calendar::current(&self.events, elg_core::calendar::now()).map(event),
                 "next": elg_core::calendar::next(&self.events, elg_core::calendar::now()).map(event) },
@@ -249,6 +287,7 @@ impl App {
         self.stop_engine();
         let tx = self.tx.clone();
         self.checker = elg_core::checker::find(&self.data_dir.join("models")).and_then(|c| Checker::start(c, move |a, v| { let _ = tx.send(Msg::Checked(a, v)); }).ok());
+        if let Some(c) = self.checker.as_mut() { c.know(self.index.questions()) }
         let done = self.store.as_ref().map_or(0, |s| s.meeting.segments.len());
         let Some(mut command) = elg_core::engine::command(&self.engine_cmd, done, self.elapsed()) else { return };
         if let Ok(mut child) = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
@@ -267,10 +306,9 @@ impl App {
 
     /// The keys, and what is wrong in the user's keymap file.
     fn keymap(&self) -> (keys::Keymap, Vec<String>) {
-        let mac = cfg!(target_os = "macos");
         // Before a vault is opened there is no data folder to look in.
-        if self.store.is_none() { return keys::Keymap::read("", mac) }
-        keys::Keymap::load(&self.data_dir.join(keys::FILE), mac)
+        if self.store.is_none() { return keys::Keymap::read("", MAC) }
+        keys::Keymap::load(&self.data_dir.join(keys::FILE), MAC)
     }
 
     /// The folder with questions and answers.
@@ -289,6 +327,7 @@ impl App {
             self.store = Some(store);
             self.notes_rev += 1;   // a meeting found again shows its notes
             self.data_dir = PathBuf::from(&r.data_dir);
+            self.follow_style();
             self.engine_given = !r.engine.is_empty();
             self.engine_cmd = r.engine;
             self.find_engine();
@@ -313,7 +352,7 @@ impl App {
             let vault = self.store.as_ref().ok_or("Choose your vault folder first")?.vault();
             let folder = (!r.path.is_empty()).then(|| PathBuf::from(&r.path));
             elg_core::Transcriber::load(&self.data_dir).use_questions(&self.data_dir, vault, folder.as_deref()).map_err(io)?;
-            self.index = index_of(&self.data_dir, vault);
+            self.reindex();
             return Ok(Value::Null);
         }
         if r.cmd == "no_questions_folder" {
@@ -324,7 +363,7 @@ impl App {
             // "path" is the meeting it was asked in; it may have been thought of without one.
             let meeting = PathBuf::from(&r.path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
             let added = elg_core::questions::add(&self.questions_dir()?, &r.name, &r.text.replace("\r\n", "\n").replace('\r', "\n"), &meeting).map_err(io)?;
-            if let Some(s) = &self.store { self.index = index_of(&self.data_dir, s.vault()) }
+            self.reindex();
             return Ok(json!({"added": added}));
         }
         if r.cmd == "keymap" {
@@ -336,7 +375,8 @@ impl App {
         if r.cmd == "commands" {
             let map = self.keymap().0;
             let phase = self.store.as_ref().map_or(Phase::Idle, |s| s.meeting.phase);
-            let found = keys::find(&r.query).into_iter().filter(|a| keys::can(a.id, phase, false));
+            let answer = self.store.as_ref().is_some_and(|s| s.hint().is_some());
+            let found = keys::find(&r.query).into_iter().filter(|a| keys::can(a.id, phase, answer));
             return Ok(json!({"commands": found.map(|a| json!({"id": a.id, "title": a.title, "key": map.shown(a.id)})).collect::<Vec<_>>()}));
         }
         if r.cmd == "keymap_file" {
@@ -344,6 +384,12 @@ impl App {
             let path = self.data_dir.join(keys::FILE);
             keys::make_file(&path).map_err(io)?;
             return Ok(json!({"path": path}));
+        }
+        // A key the notepad asks about: what it does to the text, or null when the editor is to do what it always does.
+        if r.cmd == "edit_key" {
+            let did = self.editing.press_utf16(&r.text, r.anchor, r.at, r.key.as_deref().unwrap_or_default(), MAC);
+            let edit = did.map(|d| json!({"from": d.change.as_ref().map(|c| c.0), "to": d.change.as_ref().map(|c| c.1), "with": d.change.as_ref().map(|c| &c.2), "anchor": d.anchor, "at": d.at, "then": d.then}));
+            return Ok(json!({"edit": edit}));
         }
         if r.cmd == "stop_writing" { self.writing = None; return Ok(Value::Null) }
         if r.cmd == "get_models" { self.get_models()?; return Ok(Value::Null) }
@@ -369,8 +415,9 @@ impl App {
             if let Some(key) = &r.key { elg_core::engine::set_speech_key(&self.data_dir, key).map_err(io)? }
             self.find_engine();
             self.read_calendar();
+            self.follow_style();
             // The questions may be in another folder now.
-            if let Some(s) = &self.store { self.index = index_of(&self.data_dir, s.vault()) }
+            self.reindex();
             return Ok(Value::Null);
         }
         let elapsed = self.elapsed();
@@ -418,6 +465,8 @@ impl App {
             }
             "set_line" => { if !s.set_editing_line(r.line).map_err(e)?.is_empty() { self.notes_rev += 1 } }
             "set_title" => s.set_title(&r.title).map_err(e)?,
+            // The user has seen the answer, opened it or linked to it.
+            "put_away" => { s.put_away(); self.answer_up = false }
             "load_note" => { s.load_note(&PathBuf::from(&r.path)).map_err(e)?; }
             "follow_up" => {
                 let earlier: Vec<PathBuf> = if r.paths.is_empty() { vec![PathBuf::from(&r.path)] } else { r.paths.iter().map(PathBuf::from).collect() };
@@ -517,7 +566,7 @@ fn main() {
                 if let Some(j) = app.writing.take() {
                     let path = j.path.clone();
                     let done = j.finish();
-                    if let Some(s) = app.store.as_ref() { app.index = index_of(&app.data_dir, s.vault()) }
+                    app.reindex();
                     send(json!({"event": "written", "path": path, "ok": done.is_ok(), "error": done.err().map(|e| e.to_string()), "state": app.state()}));
                 }
             }
@@ -536,8 +585,9 @@ fn main() {
                 if app.store.is_some() && app.events_age >= 120 { app.read_calendar() }
                 let e = app.elapsed();
                 if let Some(s) = app.store.as_mut() { if s.meeting.phase == Phase::Recording { s.set_elapsed(e) } }
-                if app.store.is_some() && app.index.is_stale() {
-                    app.index = index_of(&app.data_dir, app.store.as_ref().unwrap().vault());
+                let stale = app.store.is_some() && app.index.is_stale();
+                if stale { app.reindex() }
+                if stale || app.answer_went_away() {
                     send(json!({"event": "changed", "state": app.state()}));
                 }
             }
@@ -716,7 +766,7 @@ mod tests {
     }
 
     #[test]
-    fn a_suggestion_reaches_the_app_through_notes_rev() {
+    fn a_moment_reaches_the_app_through_notes_rev() {
         let t = tempfile::tempdir().unwrap();
         let (data, vault) = (t.path().join("data"), t.path().join("vault"));
         std::fs::create_dir_all(&vault).unwrap();
@@ -727,24 +777,77 @@ mod tests {
         app.handle(req(json!({"id": 3, "cmd": "set_notes", "text": "- [ ] pricing\n", "line": 0}))).unwrap();
         assert!(app.on_engine(r#"{"event":"segment","at":1.0,"chan":"system","speaker":"","text":"Pricing stays."}"#));
         let rev = app.state()["notes_rev"].as_u64().unwrap();
-        let asked = elg_core::Asked { seg: 0, turn: "Pricing stays.".into(), items: vec!["pricing".into()] };
-        let verdict = elg_core::Verdict { settled: vec![0], kind: None };
+        let asked = elg_core::Asked { seg: 0, turn: "Pricing stays.".into(), items: vec!["pricing".into()], known: Default::default() };
+        let verdict = elg_core::Verdict { about: vec![0], ..Default::default() };
         // The user is on that line: nothing yet.
         assert!(!app.on_checked(asked, verdict));
         assert_eq!(app.state()["notes"], "- [ ] pricing\n");
         // They move on: it lands and the app is told to take the notes.
         app.handle(req(json!({"id": 4, "cmd": "set_line", "line": 1}))).unwrap();
-        assert_eq!(app.state()["notes"], "- [ ] pricing ✓? 00:01\n");
+        assert_eq!(app.state()["notes"], "- [ ] pricing 💬 00:01\n");
         assert!(app.state()["notes_rev"].as_u64().unwrap() > rev);
         // A copy typed before the app showed it does not undo it.
         let rev = app.state()["notes_rev"].as_u64().unwrap();
         app.handle(req(json!({"id": 5, "cmd": "set_notes", "text": "- [ ] pricing\nnext\n", "line": 1, "seen_ticks": 0}))).unwrap();
-        assert_eq!(app.state()["notes"], "- [ ] pricing ✓? 00:01\nnext\n");
+        assert_eq!(app.state()["notes"], "- [ ] pricing 💬 00:01\nnext\n");
         assert!(app.state()["notes_rev"].as_u64().unwrap() > rev);
         assert_eq!(app.state()["ticks_made"], 1);
-        // Ctrl/Cmd+Enter on it confirms it.
+        // Ctrl/Cmd+Enter on it ticks it, and the moment stays.
         app.handle(req(json!({"id": 6, "cmd": "toggle_line", "index": 0}))).unwrap();
         assert_eq!(app.state()["notes"], "- [x] pricing ✓ 00:01\nnext\n");
+    }
+
+    #[test]
+    fn the_answer_to_a_question_just_asked_is_shown_until_it_is_put_away() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        app.handle(req(json!({"cmd": "add_question", "name": "How long is the notice period?", "text": "**Three months**, from the 1st."}))).unwrap();
+        app.handle(req(json!({"cmd": "start", "title": "Sync", "now": true}))).unwrap();
+        assert_eq!(app.state()["answer"], Value::Null);
+        let said = "So how long is the notice period?";
+        assert!(app.on_engine(&json!({"event": "segment", "at": 1.0, "chan": "system", "speaker": "", "text": said}).to_string()));
+        let asked = elg_core::Asked { seg: 0, turn: said.into(), items: vec![], known: app.index.questions().to_vec().into() };
+        assert!(app.on_checked(asked, elg_core::Verdict { kind: Some(Kind::Question), answer: Some(0), ..Default::default() }));
+        let shown = app.state()["answer"].clone();
+        assert_eq!((shown["question"].as_str(), shown["text"].as_str()), (Some("How long is the notice period?"), Some("Three months, from the 1st.")));
+        let can = |app: &mut App| app.handle(req(json!({"cmd": "commands", "query": "answer"}))).unwrap()["commands"].as_array().unwrap().len();
+        assert_eq!(can(&mut app), 2);
+        assert!(!app.answer_went_away());
+        app.handle(req(json!({"cmd": "put_away"}))).unwrap();
+        assert_eq!((app.state()["answer"].clone(), can(&mut app)), (Value::Null, 0));
+    }
+
+    #[test]
+    fn an_answer_that_comes_right_after_one_was_put_away_is_shown_at_once() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        for (q, a) in [("How long is the notice period?", "Three months."), ("Can we host it ourselves?", "Yes.")] {
+            app.handle(req(json!({"cmd": "add_question", "name": q, "text": a}))).unwrap();
+        }
+        app.handle(req(json!({"cmd": "start", "title": "Sync", "now": true}))).unwrap();
+        for (seg, said) in ["So how long is the notice period?", "And can we host it ourselves?"].into_iter().enumerate() {
+            app.on_engine(&json!({"event": "segment", "at": seg as f32, "chan": "system", "speaker": "", "text": said}).to_string());
+            let asked = elg_core::Asked { seg, turn: said.into(), items: vec![], known: app.index.questions().to_vec().into() };
+            assert!(app.on_checked(asked, elg_core::Verdict { kind: Some(Kind::Question), answer: Some(seg), ..Default::default() }), "{said}");
+            app.handle(req(json!({"cmd": "put_away"}))).unwrap();
+        }
+    }
+
+    #[test]
+    fn the_notepad_answers_to_the_keys_the_user_chose() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        assert_eq!(app.state()["editor"], json!({"wants": ["tab", "shift+tab"], "typing": false, "mode": ""}));
+        let settings = serde_json::to_string(&elg_core::Transcriber { editor: "vim".into(), ..Default::default() }).unwrap();
+        app.handle(req(json!({"cmd": "set_settings", "text": settings}))).unwrap();
+        assert_eq!((app.state()["editor"]["mode"].clone(), app.state()["editor"]["typing"].clone()), (json!("Normal"), json!(true)));
+        let key = |app: &mut App, key: &str| app.handle(req(json!({"cmd": "edit_key", "text": "one two", "anchor": 0, "at": 0, "key": key}))).unwrap()["edit"].clone();
+        key(&mut app, "d");
+        assert_eq!(key(&mut app, "w"), json!({"from": 0, "to": 4, "with": "", "anchor": 0, "at": 0, "then": null}));
+        assert_eq!(key(&mut app, "u")["then"], "undo");
+        key(&mut app, "i");
+        assert_eq!(app.state()["editor"]["mode"], "Insert");
+        assert_eq!(key(&mut app, "tab"), Value::Null, "not a list: the editor's own");
     }
 
     #[test]
@@ -764,9 +867,9 @@ mod tests {
         assert!(app.state()["notes_rev"].as_u64().unwrap() > rev);
         // Ticked by hand, so the checker leaves it alone.
         assert!(app.on_engine(r#"{"event":"segment","at":1.0,"chan":"system","speaker":"","text":"Roadmap."}"#));
-        let asked = elg_core::Asked { seg: 0, turn: "Roadmap.".into(), items: vec!["roadmap".into()] };
+        let asked = elg_core::Asked { seg: 0, turn: "Roadmap.".into(), items: vec!["roadmap".into()], known: Default::default() };
         app.handle(req(json!({"id": 6, "cmd": "toggle_line", "index": 2}))).unwrap();
-        assert!(!app.on_checked(asked, elg_core::Verdict { settled: vec![0], kind: None }));
+        assert!(!app.on_checked(asked, elg_core::Verdict { about: vec![0], ..Default::default() }));
         assert_eq!(app.state()["notes"], "Agenda\n- [ ] pricing\n- [ ] roadmap\n");
     }
 }

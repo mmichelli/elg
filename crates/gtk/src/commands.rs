@@ -44,8 +44,12 @@ fn load(ui: &Ui) {
 fn pressed(key: gdk::Key, code: u32, group: i32, held: gdk::ModifierType) -> Option<Key> {
     use gdk::ModifierType as M;
     let plain = gdk::Display::default().and_then(|d| d.translate_key(code, M::empty(), group)).map_or(key, |(k, ..)| k);
+    // That is for letters and signs only: Escape is Escape, whatever else its place on the keyboard types.
+    let types = |k: gdk::Key| k.to_unicode().is_some_and(|c| !c.is_control());
+    let plain = if types(key) && types(plain) { plain } else { key };
     let name = match plain {
         gdk::Key::Return | gdk::Key::KP_Enter => "enter".into(),
+        gdk::Key::ISO_Left_Tab => "tab".into(),
         gdk::Key::Page_Up => "pageup".into(),
         gdk::Key::Page_Down => "pagedown".into(),
         gdk::Key::space => "space".into(),
@@ -62,14 +66,17 @@ fn run(ui: &Ui, action: &str) { let _ = WidgetExt::activate_action(&ui.win, &for
 /// Have the keymap's keys run their actions, and follow the file when it changes.
 pub fn listen(ui: &Rc<Ui>) {
     load(ui);
+    crate::editing::follow(ui);
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     let u = ui.clone();
     keys.connect_key_pressed(move |on, key, code, held| {
         // Ctrl or Shift on its way down is not the second key of two.
         if on.current_event().and_then(|e| e.downcast::<gdk::KeyEvent>().ok()).is_some_and(|e| e.is_modifier()) { return glib::Propagation::Proceed }
-        let Some(key) = pressed(key, code, on.group() as i32, held) else { return glib::Propagation::Proceed };
-        match KEYMAP.with_borrow_mut(|map| map.press(&key)) {
+        let Some(named) = pressed(key, code, on.group() as i32, held) else { return glib::Propagation::Proceed };
+        // In the notes, the keys of the chosen editor come before the app's own.
+        if !KEYMAP.with_borrow(Keymap::waits) && crate::editing::press(&u, &named, key) { return glib::Propagation::Stop }
+        match KEYMAP.with_borrow_mut(|map| map.press(&named)) {
             Press::Run(action) => { run(&u, action); glib::Propagation::Stop }
             Press::Wait | Press::Broken => glib::Propagation::Stop,
             Press::Nothing => glib::Propagation::Proceed,
@@ -113,8 +120,9 @@ pub fn palette(ui: &Rc<Ui>) {
             let phase = ui.phase();
             // Notes are written for the meeting on screen.
             let saved = ui.stack.visible_child_name().as_deref() == Some("saved");
+            let answer = ui.store.borrow().as_ref().is_some_and(|s| s.hint().is_some());
             let now: Vec<&Action> = keys::find(typed).into_iter()
-                .filter(|a| keys::can(a.id, phase, false) && ui.win.lookup_action(a.id).is_some() && (a.id != "write" || saved)).collect();
+                .filter(|a| keys::can(a.id, phase, answer) && ui.win.lookup_action(a.id).is_some() && (a.id != "write" || saved)).collect();
             list.remove_all();
             for a in &now {
                 let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);

@@ -7,9 +7,10 @@ core does, and check the record against the spec.
 SERVICE is elg-service, DEMO_ENGINE elg-engine-demo and
 DEMO_CHECKER elg-checker-demo (all built by cargo).  DEMO_CHECKER may be
 installed=MODELS_DIR instead: the real elg-checker beside SERVICE, with the
-judge downloaded to MODELS_DIR (scripts/get-models.sh puts it in checker-2/).  The scenario types an
-agenda, lets the checker suggest, confirms one by hand, holds the cursor on
-a line while its suggestion arrives, stops while somebody is in the middle of a
+models downloaded to MODELS_DIR (scripts/get-models.sh puts them in meaning-1/).
+The scenario types an agenda, lets the checker note when an item came up, ticks
+one by hand, holds the cursor on a line while its moment arrives, sees the
+answer to a question that was asked and puts it away, stops while somebody is in the middle of a
 sentence and asks to save at once.  It fails if the app misbehaves in a way
 it can see itself (the last sentence missing from the saved meeting); the
 trace is then checked with spec/trace.py.
@@ -20,12 +21,16 @@ service, engine, checker, trace = sys.argv[1:5]
 work = tempfile.mkdtemp()
 data, vault = os.path.join(work, "data"), os.path.join(work, "vault")
 os.makedirs(vault)
+# One question the demo's meeting asks has an answer in the vault.
+os.makedirs(os.path.join(vault, "Q&A"))
+with open(os.path.join(vault, "Q&A", "Pricing.md"), "w", encoding="utf-8") as f:
+    f.write("## Does the enterprise tier keep its minimum?\n\nYes, **twelve months**.\n")
 env = dict(os.environ, ELG_TRACE=os.path.abspath(trace), ELG_CHECKER=checker)
 # "installed=MODELS": the real checker, found the way an installed app finds
 # it: elg-checker beside the service, its model in the data folder.
 if checker.startswith("installed="):
     os.makedirs(os.path.join(data, "models"))
-    os.symlink(os.path.abspath(checker.split("=", 1)[1]), os.path.join(data, "models", "checker-2"))
+    os.symlink(os.path.abspath(checker.split("=", 1)[1]), os.path.join(data, "models", "meaning-1"))
     env.pop("ELG_CHECKER")
 if os.path.exists(trace): os.remove(trace)
 p = subprocess.Popen([service], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8", env=env)
@@ -55,7 +60,7 @@ def until(what, test, timeout=60):
         time.sleep(0.05)
     sys.exit(f"timed out waiting for {what}; notes were {state.get('notes')!r}")
 
-# The app's side of the notes: what it shows, and how many suggestions it has shown.
+# The app's side of the notes: what it shows, and how many moments it has shown.
 shown = {"notes": "", "rev": 0, "ticks": 0}
 def adopt():
     if state.get("notes_rev", 0) != shown["rev"]:
@@ -72,20 +77,26 @@ type_notes(agenda, 4)
 time.sleep(1)
 assert state["phase"] == "ready" and not state["segments"], "the app listened before the meeting was started"
 send("begin")
-# The checker notes the moment "annual discount" is settled (the demo's third line).
-until("the annual discount suggestion", lambda: "[ ] annual discount ✓?" in state.get("notes", ""))
+# The checker notes the moment "annual discount" comes up (the demo's third line).
+until("the annual discount to come up", lambda: "[ ] annual discount 💬" in state.get("notes", ""))
 adopt()
 # Typing goes on below; the app had shown it.
 type_notes(shown["notes"] + "Anna asks about the timeline\n", 5)
-# The cursor sits on "migration email" while it is said: its suggestion waits.
+# The cursor sits on "migration email" while it is said: its moment waits.
 send("set_line", line=2)
+# Somebody asks about the enterprise tier: the answer comes up, and the notes stay as they are.
+until("the answer about the enterprise tier", lambda: state.get("answer"))
+assert state["answer"]["text"] == "Yes, twelve months.", state["answer"]
+assert "twelve" not in state["notes"], "an answer was written in the notes"
+send("put_away")
+assert not state["answer"], "the answer stayed after it was put away"
 until("the migration email turn", lambda: any("migration email" in s["text"] for s in state.get("segments", [])))
 time.sleep(0.5)
-assert "migration email ✓" not in state["notes"], "a suggestion landed on the line the cursor is on"
+assert "migration email 💬" not in state["notes"], "a moment landed on the line the cursor is on"
 send("set_line", line=5)
-until("the held suggestion to land", lambda: "[ ] migration email ✓?" in state.get("notes", ""))
+until("the held moment to land", lambda: "[ ] migration email 💬" in state.get("notes", ""))
 adopt()
-# Ctrl/Cmd+Enter on the first item: the user confirms it, and it is theirs from now on.
+# Ctrl/Cmd+Enter on the first item: the user ticks it, and it is theirs from now on.
 send("toggle_line", index=1)
 adopt()
 assert "[x] annual discount ✓ " in state["notes"], state["notes"]

@@ -28,6 +28,11 @@ pub struct Said { pub by: String, pub text: String }
 
 impl Entry {
     pub fn answered(&self) -> bool { !self.answer.is_empty() }
+    /// The first line of the answer, as it reads.
+    pub fn first_line(&self) -> String {
+        let line = self.answer.lines().find(|l| !l.trim().is_empty()).unwrap_or_default();
+        crate::shown::shown(line).runs.into_iter().map(|r| r.text).collect()
+    }
     fn asks(&self, question: &str) -> bool { let q = words(question); self.questions.iter().any(|w| words(w) == q) }
 }
 
@@ -180,7 +185,8 @@ fn questions_in(said: &str) -> String {
 }
 
 /// The questions asked in a meeting, each with what the next person to
-/// answer said.  Lines the user dropped are left out (spec: AskedIn, SaidIn).
+/// answer said.  Lines the user dropped and questions of a word or two are
+/// left out (spec: AskedIn, SaidIn).
 pub fn asked_in(segments: &[Segment]) -> Vec<Asked> {
     let kept: Vec<&Segment> = segments.iter().filter(|s| s.keep).collect();
     let mut asked: Vec<Asked> = vec![];
@@ -191,6 +197,8 @@ pub fn asked_in(segments: &[Segment]) -> Vec<Asked> {
             Said { by, text }
         });
         let question = questions_in(&q.text);
+        // "Right?" and "Sorry, what?" are asked in every meeting and are nothing to keep.
+        if words(&question).len() < 3 { continue }
         match asked.iter_mut().find(|a| words(&a.question) == words(&question)) {
             Some(before) => if before.said.is_none() { before.said = said },
             None => asked.push(Asked { question, by: q.speaker.clone(), at: q.at, said }),
@@ -245,6 +253,13 @@ mod tests {
     }
     fn seg(by: &str, kind: Kind, text: &str) -> Segment {
         serde_json::from_value(serde_json::json!({"at": 1.0, "chan": Channel::System, "speaker": by, "text": text, "kind": kind, "keep": true, "fixed": false})).unwrap()
+    }
+
+    #[test]
+    fn the_first_line_of_an_answer_reads_without_its_markdown() {
+        let t = tempfile::tempdir().unwrap();
+        add(t.path(), "Can we run it ourselves?", "- **Yes**, from the [[Team plan]].\nMore below.", "").unwrap();
+        assert_eq!(folder(t.path())[0].first_line(), "Yes, from the Team plan.");
     }
 
     #[test]
@@ -319,6 +334,14 @@ mod tests {
         assert_eq!(asked("Great. And the free trial, should it stay at 14.5 days? "), "And the free trial, should it stay at 14.5 days?");
         assert_eq!(asked("Fine! Can we host it ourselves? And what does that cost?"), "Can we host it ourselves? And what does that cost?");
         assert_eq!(asked("so what does it cost"), "so what does it cost");
+    }
+
+    #[test]
+    fn a_question_of_a_word_or_two_is_not_worth_listing() {
+        let s = [seg("Kari", Kind::Question, "Right?"), seg("Sam", Kind::Question, "Sorry, what?"), seg("Kari", Kind::Question, "Hva koster det?"), seg("Sam", Kind::Other, "99.")];
+        let a = asked_in(&s);
+        assert_eq!(a.iter().map(|a| a.question.as_str()).collect::<Vec<_>>(), ["Hva koster det?"]);
+        assert_eq!(a[0].said.as_ref().unwrap().text, "99.");
     }
 
     #[test]

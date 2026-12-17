@@ -165,6 +165,9 @@ impl Keymap {
         Ok(())
     }
 
+    /// Whether the first of two keys was pressed, so that the next one is the keymap's.
+    pub fn waits(&self) -> bool { self.first.is_some() }
+
     pub fn press(&mut self, key: &Key) -> Press {
         if let Some(first) = self.first.take() {
             let second = self.bindings.iter().find(|b| matches!(b.keys.as_slice(), [one, two] if *one == first && two == key));

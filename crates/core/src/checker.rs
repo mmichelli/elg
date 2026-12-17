@@ -1,24 +1,44 @@
-//! The checklist checker: a helper program (`elg-checker`) that is told
-//! each finished turn and the open checklist items, and answers which of them
-//! that turn settled, and what kind of line the turn is.  It only judges; the
-//! rules about what may be ticked are the core's (see `Store::checked`).
+//! The checker: a helper program (`elg-checker`) that is told each finished
+//! turn, and answers which of the open checklist items the talk is about, what
+//! kind of line the turn is, and which of the user's own questions it asks.
+//! It only judges; the rules about what is noted or shown are the core's
+//! (see `Store::checked`).
 //!
 //! One JSON line each way:
-//!   asked:   {"id": 7, "turn": "Pricing stays as it is.", "lang": "en", "items": ["pricing"]}
-//!   answer:  {"id": 7, "settled": [0], "kind": "decision"}
+//!   asked:   {"id": 7, "before": "Right.\nNext point.", "turn": "Can we keep the price?", "lang": "en", "items": ["pricing"]}
+//!   answer:  {"id": 7, "about": [0], "kind": "question", "answer": 2}
+//! `answer` counts in the last list of questions it was told, each with all
+//! its wordings; nothing comes back for that line:
+//!   told:    {"questions": [["Can we run it ourselves?", "Is self hosting possible?"]]}
 
-use crate::Kind;
+use crate::{questions::Entry, Kind};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, io::{self, BufRead, BufReader, Write}, process::{Child, ChildStdin, Command, Stdio}, sync::{mpsc, Arc, Mutex}};
 
 /// What one turn was checked against.  `turn` is kept so an answer that
 /// arrives after its meeting has gone cannot land in another one.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Asked { pub seg: usize, pub turn: String, pub items: Vec<String> }
+pub struct Asked {
+    pub seg: usize,
+    pub turn: String,
+    pub items: Vec<String>,
+    /// The questions with an answer that the checker knew then.
+    pub known: Arc<Vec<Entry>>,
+}
 
-/// The checker's answer: indexes into `Asked::items`, and the turn's kind if it judged one.
+/// The checker's answer.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
-pub struct Verdict { #[serde(default)] pub settled: Vec<usize>, #[serde(default)] pub kind: Option<Kind> }
+pub struct Verdict {
+    /// The items being talked about: indexes into `Asked::items`.
+    #[serde(default)]
+    pub about: Vec<usize>,
+    /// The turn's kind, if it judged one.
+    #[serde(default)]
+    pub kind: Option<Kind>,
+    /// The question the turn asks: an index into `Asked::known`.
+    #[serde(default)]
+    pub answer: Option<usize>,
+}
 
 /// A running checker.  Asking never waits for the answer: `done` is called
 /// from a thread of its own as each answer arrives.  A checker that dies or
@@ -31,12 +51,14 @@ pub struct Checker {
     questions: Option<mpsc::SyncSender<(u64, String)>>,
     next: u64,
     asked: Arc<Mutex<HashMap<u64, Asked>>>,
+    /// The questions with an answer, as the checker was last told them.
+    known: Arc<Vec<Entry>>,
 }
 
 #[derive(Serialize)]
 struct Question<'a> {
     id: u64,
-    /// What was said just before, which "I'll do it" or "Thursday, then" needs.
+    /// What was said just before, a line for each turn: "I'll do it" or "Thursday, then" needs it.
     #[serde(skip_serializing_if = "str::is_empty")]
     before: &'a str,
     turn: &'a str,
@@ -71,7 +93,20 @@ impl Checker {
                 }
             }
         });
-        Ok(Checker { child, questions: Some(tx), next: 0, asked })
+        Ok(Checker { child, questions: Some(tx), next: 0, asked, known: Arc::default() })
+    }
+
+    /// Tell the checker which questions have an answer.  When it is too busy
+    /// to be told, it goes by the questions it had until this is called again.
+    pub fn know(&mut self, entries: &[Entry]) {
+        let known: Vec<Entry> = entries.iter().filter(|e| e.answered()).cloned().collect();
+        if !known.iter().map(|e| &e.questions).eq(self.known.iter().map(|e| &e.questions)) {
+            let Some(questions) = self.questions.as_ref() else { return };
+            let wordings: Vec<&[String]> = known.iter().map(|e| &e.questions[..]).collect();
+            let line = format!("{}\n", serde_json::json!({ "questions": wordings }));
+            if questions.try_send((0, line)).is_err() { return }
+        }
+        self.known = Arc::new(known);
     }
 
     pub fn ask(&mut self, seg: usize, before: &str, turn: &str, lang: &str, items: Vec<String>) {
@@ -80,7 +115,7 @@ impl Checker {
         let id = self.next;
         let mut line = serde_json::to_string(&Question { id, before, turn, lang, items: &items }).expect("a question serialises");
         line.push('\n');
-        self.asked.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Asked { seg, turn: turn.into(), items });
+        self.asked.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Asked { seg, turn: turn.into(), items, known: self.known.clone() });
         match questions.try_send((id, line)) {
             Ok(()) => {}
             // Behind: this turn is not judged.  Gone: nothing more is asked.  The meeting goes on either way.
@@ -110,16 +145,16 @@ pub fn find(models: &std::path::Path) -> Option<Command> {
 
 const PROGRAM: &str = if cfg!(windows) { "elg-checker.exe" } else { "elg-checker" };
 
-/// The folder of the model this app's checker expects, one per release of
-/// the model (get-models.sh fetches it there): a model trained for another
-/// question is never used.
-const MODEL: &str = "checker-2";
+/// The folder of the models this app's checker expects, one per release of
+/// them (get-models.sh fetches them there): models made for another question
+/// are never used.
+const MODEL: &str = "meaning-1";
 
-/// Whether the checklist model still has to be downloaded.
-pub fn missing(models: &std::path::Path) -> bool { !models.join(MODEL).join("judge.onnx").exists() }
+/// Whether the checker's models still have to be downloaded.  The weights are fetched last.
+pub fn missing(models: &std::path::Path) -> bool { !models.join(MODEL).join("heads.json").exists() }
 
 /// The checker installed in `dir`, told where its model is.  None until the
-/// model has been downloaded: then nothing ticks by itself, and the rest works.
+/// model has been downloaded: then nothing is noted by itself, and the rest works.
 fn beside(dir: &std::path::Path, models: &std::path::Path) -> Option<Command> {
     let (program, model) = (dir.join(PROGRAM), models.join(MODEL));
     if !program.exists() || missing(models) { return None }
@@ -138,13 +173,13 @@ mod tests {
     #[test]
     fn a_reply_comes_back_with_its_question() {
         let (tx, rx) = mpsc::channel();
-        let echo = r#"while read l; do id=$(echo "$l" | sed -E 's/.*"id":([0-9]+).*/\1/'); echo "{\"id\":$id,\"settled\":[0],\"kind\":\"decision\"}"; done"#;
+        let echo = r#"while read l; do id=$(echo "$l" | sed -E 's/.*"id":([0-9]+).*/\1/'); echo "{\"id\":$id,\"about\":[0],\"kind\":\"decision\"}"; done"#;
         let mut c = Checker::start(fake(echo), move |a, v| { tx.send((a, v)).unwrap(); }).unwrap();
         c.ask(3, "", "Pricing stays.", "en", vec!["pricing".into()]);
         c.ask(4, "", "Roadmap next.", "en", vec!["roadmap".into()]);
         let (a, v) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
-        assert_eq!(a, Asked { seg: 3, turn: "Pricing stays.".into(), items: vec!["pricing".into()] });
-        assert_eq!(v, Verdict { settled: vec![0], kind: Some(Kind::Decision) });
+        assert_eq!(a, Asked { seg: 3, turn: "Pricing stays.".into(), items: vec!["pricing".into()], known: Default::default() });
+        assert_eq!(v, Verdict { about: vec![0], kind: Some(Kind::Decision), answer: None });
         assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap().0.seg, 4);
     }
 
@@ -152,19 +187,34 @@ mod tests {
     fn the_turn_before_goes_with_the_question() {
         // Ticks only when the question says what was said before.
         let (tx, rx) = mpsc::channel();
-        let judge = r#"while read l; do id=$(echo "$l" | sed -E 's/.*"id":([0-9]+).*/\1/'); case "$l" in *'"before":"Who writes the email?"'*) s='[0]';; *) s='[]';; esac; echo "{\"id\":$id,\"settled\":$s,\"kind\":\"action\"}"; done"#;
+        let judge = r#"while read l; do id=$(echo "$l" | sed -E 's/.*"id":([0-9]+).*/\1/'); case "$l" in *'"before":"Who writes the email?"'*) s='[0]';; *) s='[]';; esac; echo "{\"id\":$id,\"about\":$s,\"kind\":\"action\"}"; done"#;
         let mut c = Checker::start(fake(judge), move |a, v| { tx.send((a, v)).unwrap(); }).unwrap();
         c.ask(1, "Who writes the email?", "I'll do it.", "en", vec!["migration email".into()]);
-        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap().1.settled, vec![0]);
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap().1.about, vec![0]);
     }
 
     #[test]
     fn a_first_turn_is_asked_without_one() {
         let (tx, rx) = mpsc::channel();
-        let judge = r#"while read l; do id=$(echo "$l" | sed -E 's/.*"id":([0-9]+).*/\1/'); case "$l" in *before*) s='[0]';; *) s='[]';; esac; echo "{\"id\":$id,\"settled\":$s,\"kind\":\"other\"}"; done"#;
+        let judge = r#"while read l; do id=$(echo "$l" | sed -E 's/.*"id":([0-9]+).*/\1/'); case "$l" in *before*) s='[0]';; *) s='[]';; esac; echo "{\"id\":$id,\"about\":$s,\"kind\":\"other\"}"; done"#;
         let mut c = Checker::start(fake(judge), move |a, v| { tx.send((a, v)).unwrap(); }).unwrap();
         c.ask(0, "", "Hello all.", "en", vec!["pricing".into()]);
-        assert!(rx.recv_timeout(Duration::from_secs(5)).unwrap().1.settled.is_empty());
+        assert!(rx.recv_timeout(Duration::from_secs(5)).unwrap().1.about.is_empty());
+    }
+
+    #[test]
+    fn the_checker_learns_the_questions_that_have_an_answer() {
+        let t = tempfile::tempdir().unwrap();
+        crate::questions::add(t.path(), "Can we run it ourselves?", "Yes.", "").unwrap();
+        crate::questions::add(t.path(), "What does it cost?", "", "").unwrap();
+        let (tx, rx) = mpsc::channel();
+        // Answers with the first question once it was told of just the answered one.
+        let judge = r#"told=null; while read l; do case "$l" in '{"questions":[["Can we run it ourselves?"]]}') told=0; continue;; esac; id=$(echo "$l" | sed -E 's/.*"id":([0-9]+).*/\1/'); echo "{\"id\":$id,\"about\":[],\"kind\":\"question\",\"answer\":$told}"; done"#;
+        let mut c = Checker::start(fake(judge), move |a, v| { tx.send((a, v)).unwrap(); }).unwrap();
+        c.know(&crate::questions::folder(t.path()));
+        c.ask(0, "", "Can we host it?", "en", vec![]);
+        let (a, v) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(a.known[v.answer.unwrap()].answer, "Yes.");
     }
 
     #[test]
@@ -180,13 +230,13 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let (bin, models) = (t.path().join("bin"), t.path().join("models"));
         std::fs::create_dir_all(&bin).unwrap();
-        std::fs::create_dir_all(models.join("checker-2")).unwrap();
+        std::fs::create_dir_all(models.join("meaning-1")).unwrap();
         std::fs::write(bin.join(PROGRAM), "").unwrap();
-        std::fs::write(models.join("checker-2").join("judge.onnx"), "").unwrap();
+        std::fs::write(models.join("meaning-1").join("heads.json"), "").unwrap();
         let c = beside(&bin, &models).unwrap();
         assert_eq!(c.get_program(), bin.join(PROGRAM));
         let args: Vec<_> = c.get_args().collect();
-        assert_eq!(args, [std::ffi::OsStr::new("--models"), models.join("checker-2").as_os_str()]);
+        assert_eq!(args, [std::ffi::OsStr::new("--models"), models.join("meaning-1").as_os_str()]);
     }
 
     /// checker-1 judged a turn alone; this app sends it the turn before as
@@ -199,11 +249,11 @@ mod tests {
         std::fs::create_dir_all(&bin).unwrap();
         std::fs::create_dir_all(models.join("checker")).unwrap();
         std::fs::write(bin.join(PROGRAM), "").unwrap();
-        std::fs::write(models.join("checker").join("judge.onnx"), "").unwrap();
+        std::fs::write(models.join("checker").join("heads.json"), "").unwrap();
         assert!(beside(&bin, &models).is_none());
         assert!(missing(&models));
-        std::fs::create_dir_all(models.join("checker-2")).unwrap();
-        std::fs::write(models.join("checker-2").join("judge.onnx"), "").unwrap();
+        std::fs::create_dir_all(models.join("meaning-1")).unwrap();
+        std::fs::write(models.join("meaning-1").join("heads.json"), "").unwrap();
         assert!(!missing(&models));
     }
 

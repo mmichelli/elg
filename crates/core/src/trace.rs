@@ -17,14 +17,14 @@ impl Recorder {
     }
 
     /// Record `ev` if the state the spec sees changed, or if it carries the
-    /// checker's judgement of a turn: the segment (counted from 1) and the items it settles.
+    /// checker's judgement of a turn: the segment (counted from 1) and the items it is about.
     /// Returns whether a line was written.
     pub fn record(&mut self, ev: &str, m: &Meeting, judged: Option<(usize, Vec<String>)>) -> bool {
         let Some(file) = self.file.as_mut() else { return false };
         let seen = observe(m);
         if judged.is_none() && self.last.as_ref() == Some(&seen) { return false }
         let mut line = json!({"ev": ev});
-        if let Some((seg, settles)) = judged { line["seg"] = json!(seg); line["settles"] = json!(settles) }
+        if let Some((seg, about)) = judged { line["seg"] = json!(seg); line["about"] = json!(about) }
         for (k, v) in seen.as_object().expect("an object") { line[k] = v.clone() }
         // A trace that cannot be written is not worth stopping a meeting for.
         let _ = writeln!(file, "{line}").and_then(|_| file.flush());

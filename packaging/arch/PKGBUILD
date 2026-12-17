@@ -1,6 +1,6 @@
 # Build and install on Arch Linux:  cd packaging/arch && makepkg -si
 pkgname=elg-git
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc="Local meeting notes with who-said-what transcript and Obsidian lookup"
 arch=('x86_64')
