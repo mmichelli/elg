@@ -64,7 +64,9 @@ every item is about the same thing.
 
 So is the transcript. Tell Elg which languages your meetings use, and each line
 is written in the language it was said in, even when people switch mid-meeting.
-A quick "ok" won't confuse it.
+A quick "ok" won't confuse it. With the transcript open you see the words in
+grey while somebody is still talking; the finished line replaces them, and only
+that is kept.
 
 Norwegian goes to NB-Whisper, the speech model from the National Library of
 Norway. English and 24 other European languages go to Parakeet, from NVIDIA.

@@ -97,6 +97,16 @@ const LEAD: usize = RATE as usize / 2;
 /// and words are not read as they are said until it has caught up.
 const BEHIND: Duration = Duration::from_millis(750);
 
+/// The voice recognised while a turn was being said, for writing that turn:
+/// nobody when no known voice was found.  When the speech `goes_on` past the
+/// longest piece, what follows is a new turn and may be somebody else, so who
+/// it is is asked afresh.
+fn recognised(said: &mut String, tries: &mut u8, goes_on: bool) -> Option<String> {
+    let known = Some(said.clone()).filter(|name| !name.is_empty() && name != "?");
+    if goes_on { said.clear(); *tries = 0 }
+    known
+}
+
 fn arg(name: &str) -> Option<String> {
     let a: Vec<String> = std::env::args().collect();
     a.iter().position(|x| x == name).and_then(|i| a.get(i + 1)).cloned()
@@ -471,8 +481,8 @@ fn run() -> Result<(), String> {
             // Somebody who goes on after a piece this long is in a new turn, from where it ended.
             let (end, shown) = (piece.start + piece.samples.len(), engine.watched && engine.can_say(chan));
             lane.turn = lane.talking.then(|| live::Turn::new(end, 0, shown));
-            let known = Some(lane.said.as_str()).filter(|name| !name.is_empty() && *name != "?");
-            engine.segment(chan, piece.start, piece.samples, lane.fed, known);
+            let known = recognised(&mut lane.said, &mut lane.tries, lane.talking);
+            engine.segment(chan, piece.start, piece.samples, lane.fed, known.as_deref());
             pieces += 1;
         }
         pieces
@@ -566,6 +576,20 @@ mod tests {
         assert!(matches!(Input::asked("live on"), Some(Input::Live(true))));
         assert!(matches!(Input::asked(" live off "), Some(Input::Live(false))));
         assert!(Input::asked("anything else").is_none());
+    }
+
+    #[test]
+    fn a_voice_recognised_while_talking_names_that_turn_and_not_the_one_after_a_split() {
+        // The turn ended: the name is written, and stays until somebody starts again.
+        let (mut said, mut tries) = ("Lena".to_string(), 2);
+        assert_eq!(recognised(&mut said, &mut tries, false), Some("Lena".to_string()));
+        assert_eq!((said.as_str(), tries), ("Lena", 2));
+        // The speech went on past the longest piece: whoever talks now is asked about afresh.
+        assert_eq!(recognised(&mut said, &mut tries, true), Some("Lena".to_string()));
+        assert_eq!((said.as_str(), tries), ("", 0));
+        // Nobody recognised, or given up on: no name to write.
+        assert_eq!(recognised(&mut String::new(), &mut 0, false), None);
+        assert_eq!(recognised(&mut "?".to_string(), &mut 3, true), None);
     }
 
     #[test]

@@ -731,10 +731,16 @@ impl Store {
             }
             // Words on their way are shown, not kept: nothing of the meeting changes.
             EngineEvent::Saying { chan, at, speaker, text } => {
-                self.saying.retain(|s| s.chan != chan);
-                if self.meeting.phase == Phase::Recording && !text.trim().is_empty() {
-                    let (speaker, _) = self.speaker_of(chan, speaker);
-                    self.saying.push(Saying { chan, at, speaker, text });
+                if self.meeting.phase != Phase::Recording || text.trim().is_empty() {
+                    self.saying.retain(|s| s.chan != chan);
+                    return Ok(());
+                }
+                let (speaker, _) = self.speaker_of(chan, speaker);
+                let now = Saying { chan, at, speaker, text };
+                // A turn keeps its place while its words grow; a new turn on the channel goes last.
+                match self.saying.iter_mut().find(|s| s.chan == chan && s.at == at) {
+                    Some(same) => *same = now,
+                    None => { self.saying.retain(|s| s.chan != chan); self.saying.push(now) }
                 }
                 return Ok(());
             }
@@ -1215,7 +1221,8 @@ mod tests {
         s.engine_event(saying(Channel::Mic, "", "Hold on")).unwrap();
         s.engine_event(saying(Channel::System, "", "So the price stays")).unwrap();
         let shown = |s: &Store| s.saying().iter().map(|x| (x.speaker.clone(), x.text.clone())).collect::<Vec<_>>();
-        assert_eq!(shown(&s), [("Me".to_string(), "Hold on".to_string()), ("Speaker 1".to_string(), "So the price stays".to_string())]);
+        // In the order the turns began: a line does not move when its words grow.
+        assert_eq!(shown(&s), [("Speaker 1".to_string(), "So the price stays".to_string()), ("Me".to_string(), "Hold on".to_string())]);
         // Nothing of the meeting changed: no transcript line, nothing written to disk.
         assert!(s.meeting.segments.is_empty());
         assert_eq!(fs::read(d.join("current.json")).unwrap(), before);

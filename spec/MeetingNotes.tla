@@ -291,6 +291,10 @@ Carry(m) ==
 Latest == IF inflight = <<>> THEN notes ELSE Head(inflight)
 
 \* (13) What the transcript panel shows: every line so far, dropped or not.
+\* While somebody is still talking, the panel may also show their words so
+\* far, in grey.  Those are not modelled: they are never saved, never reach
+\* the checker, and the turn's finished line takes their place, so no state
+\* here depends on them.  The core's tests hold that (meeting.rs).
 PanelLines == IF panel THEN 1..Len(transcript) ELSE {}
 
 SummaryLines(k) == {i \in 1..k : transcript[i].kind # Other /\ transcript[i].keep}
