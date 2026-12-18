@@ -67,8 +67,8 @@ struct App {
     from_file: Vec<elg_core::calendar::Event>, from_system: Vec<elg_core::calendar::Event>,
     /// The checklist checker, while a meeting is being recorded and one is installed.
     checker: Option<Checker>,
-    /// The app was told of an answer to show.
-    answer_up: bool,
+    /// The answers above the bar, as the app was last told of them.
+    answers_told: Value,
     /// The engine was asked to stop and is finishing what it heard: since when, and the
     /// requests that wait for it (save, resume, start).  `engines` tells one engine's end from the next.
     draining: Option<Instant>, waiting: Vec<Req>, engine_in: Option<std::process::ChildStdin>, engines: u32,
@@ -103,7 +103,7 @@ impl App {
     fn new(tx: mpsc::Sender<Msg>) -> App {
         App { store: None, index: VaultIndex::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0,
               data_dir: PathBuf::new(), engine_given: false, models: "missing", writing: None, job: 0, notes_from: 0, notes_rev: 0,
-              editing: Editing::default(), events: vec![], events_age: 0, from_file: vec![], from_system: vec![], checker: None, answer_up: false,
+              editing: Editing::default(), events: vec![], events_age: 0, from_file: vec![], from_system: vec![], checker: None, answers_told: Value::Null,
               draining: None, waiting: vec![], engine_in: None, engines: 0 }
     }
 
@@ -120,7 +120,34 @@ impl App {
             let seg = s.meeting.segments.len() - 1;
             c.ask(seg, &s.said_before(seg), &turn, &lang, s.open_items());
         }
+        self.answers_moved();
         true
+    }
+
+    /// The answers above the bar: the one Open and Link are for, and the
+    /// list the user asked for with a key, or that it is being looked for.
+    fn answers(&self) -> Value {
+        let Some(s) = self.store.as_ref() else { return json!([null, null]) };
+        let shown = |e: &elg_core::questions::Entry| json!({"question": e.questions[0], "text": e.first_line(), "path": e.path, "link": e.link});
+        let list = (s.looking() || s.found().is_some()).then(|| json!({
+            "listening": s.looking(), "chosen": s.chosen(),
+            "found": s.found().unwrap_or_default().iter().map(|e| json!({"question": e.questions[0], "text": e.first_line()})).collect::<Vec<_>>(),
+        }));
+        json!([s.answer_up().map(shown), list])
+    }
+
+    /// Hand what was just said to the checker once the user asked for answers
+    /// to it and it is all written out (spec: Find).  True if what is above
+    /// the bar is not what the app was last told: an answer came up or went
+    /// away, the list came, or the wait for it ended.
+    fn answers_moved(&mut self) -> bool {
+        if let Some(s) = self.store.as_mut() {
+            if let Some(turns) = s.sought() {
+                if !self.checker.as_mut().is_some_and(|c| c.find(&turns)) { s.nothing_found() }
+            }
+        }
+        let now = self.answers();
+        std::mem::replace(&mut self.answers_told, now.clone()) != now
     }
 
     /// Read the vault again.  The checker learns which questions have an
@@ -132,21 +159,13 @@ impl App {
         if let Some(c) = self.checker.as_mut() { c.know(self.index.questions()) }
     }
 
-    /// Whether an answer that was on screen has gone away by itself since this was last asked.
-    fn answer_went_away(&mut self) -> bool {
-        let up = self.store.as_ref().is_some_and(|s| s.hint().is_some());
-        std::mem::replace(&mut self.answer_up, up) && !up
-    }
-
     /// The checker's answer about one turn.  True if the app has something new to show:
     /// changed notes, or the answer to a question that was just asked.
     fn on_checked(&mut self, asked: Asked, verdict: Verdict) -> bool {
         let Some(s) = self.store.as_mut() else { return false };
         let noted = s.checked(&asked, &verdict).map(|t| !t.is_empty()).unwrap_or(false);
         if noted { self.notes_rev += 1 }
-        let came_up = s.hint().is_some() && !self.answer_up;
-        self.answer_up |= came_up;
-        noted || came_up
+        self.answers_moved() || noted
     }
 
     fn elapsed(&self) -> f32 { self.base + self.since.map_or(0.0, |t| t.elapsed().as_secs_f32()) }
@@ -161,6 +180,7 @@ impl App {
         let Some(s) = &self.store else { return json!({"phase": "none"}) };
         let m = &s.meeting;
         let settings = elg_core::Transcriber::load(&self.data_dir);
+        let above = self.answers();
         let seg = |i: usize| { let x = &m.segments[i]; json!({"index": i, "at": clock(x.at), "speaker": x.speaker, "text": x.text,
             "kind": x.kind.label(), "keep": x.keep, "fixed": x.fixed, "lang": x.lang}) };
         let group = |k: Kind| m.summary(self.summary_upto).into_iter().filter(|&i| m.segments[i].kind == k).map(seg).collect::<Vec<_>>();
@@ -188,8 +208,9 @@ impl App {
             "vault": s.vault(), "vault_notes": self.index.len(),
             // The questions in the folder that nobody has answered yet.
             "open_questions": self.index.open_questions().map(|e| json!({"question": e.questions[0], "path": e.path})).collect::<Vec<_>>(),
-            // The answer to a question that was just asked, to show above the bar.
-            "answer": s.hint().map(|e| json!({"question": e.questions[0], "text": e.first_line(), "path": e.path, "link": e.link})),
+            // The answer Open and Link are for: one that came up by itself, or the one chosen in the list.
+            // The list the user asked for with a key: its answers, the best first, or that Elg is listening for the question.
+            "answer": above[0], "answers": above[1],
             "offer_questions": settings.offers_questions(s.vault()), "colours": settings.colours,
             // The keys a notepad asks about with "edit_key"; with "typing", also every letter, Enter and Backspace.
             "editor": {"wants": self.editing.wanted(MAC), "typing": self.editing.takes_typing(), "mode": self.editing.mode()},
@@ -375,7 +396,7 @@ impl App {
         if r.cmd == "commands" {
             let map = self.keymap().0;
             let phase = self.store.as_ref().map_or(Phase::Idle, |s| s.meeting.phase);
-            let answer = self.store.as_ref().is_some_and(|s| s.hint().is_some());
+            let answer = self.store.as_ref().is_some_and(|s| s.answer_up().is_some());
             let found = keys::find(&r.query).into_iter().filter(|a| keys::can(a.id, phase, answer));
             return Ok(json!({"commands": found.map(|a| json!({"id": a.id, "title": a.title, "key": map.shown(a.id)})).collect::<Vec<_>>()}));
         }
@@ -466,7 +487,10 @@ impl App {
             "set_line" => { if !s.set_editing_line(r.line).map_err(e)?.is_empty() { self.notes_rev += 1 } }
             "set_title" => s.set_title(&r.title).map_err(e)?,
             // The user has seen the answer, opened it or linked to it.
-            "put_away" => { s.put_away(); self.answer_up = false }
+            "put_away" => { s.put_away(); self.answers_moved(); }
+            // The key: find the answers to what was just said, or go to the next one in the list.
+            "find_answer" => { s.find_answers().map_err(e)?; self.answers_moved(); }
+            "choose_answer" => { s.choose(r.index); self.answers_moved(); }
             "load_note" => { s.load_note(&PathBuf::from(&r.path)).map_err(e)?; }
             "follow_up" => {
                 let earlier: Vec<PathBuf> = if r.paths.is_empty() { vec![PathBuf::from(&r.path)] } else { r.paths.iter().map(PathBuf::from).collect() };
@@ -587,12 +611,14 @@ fn main() {
                 if let Some(s) = app.store.as_mut() { if s.meeting.phase == Phase::Recording { s.set_elapsed(e) } }
                 let stale = app.store.is_some() && app.index.is_stale();
                 if stale { app.reindex() }
-                if stale || app.answer_went_away() {
+                if stale || app.answers_moved() {
                     send(json!({"event": "changed", "state": app.state()}));
                 }
             }
             // A program beside the app (the assistant's server) asked for a meeting to be started or stopped.
             Msg::Control => {
+                // Every second: answers the user asked for may have waited long enough for a speaker or the checker.
+                if app.store.as_ref().is_some_and(|s| s.looking()) && app.answers_moved() { send(json!({"event": "changed", "state": app.state()})) }
                 let Some(asked) = (if app.store.is_some() { elg_core::control::take(&app.data_dir) } else { None }) else { continue };
                 let phase = app.store.as_ref().map(|s| s.meeting.phase);
                 let run = |app: &mut App, cmd: &str, title: &str| serde_json::from_value::<Req>(json!({"cmd": cmd, "title": title, "now": true})).map_err(|e| e.to_string()).and_then(|r| app.handle(r));
@@ -811,10 +837,56 @@ mod tests {
         let shown = app.state()["answer"].clone();
         assert_eq!((shown["question"].as_str(), shown["text"].as_str()), (Some("How long is the notice period?"), Some("Three months, from the 1st.")));
         let can = |app: &mut App| app.handle(req(json!({"cmd": "commands", "query": "answer"}))).unwrap()["commands"].as_array().unwrap().len();
-        assert_eq!(can(&mut app), 2);
-        assert!(!app.answer_went_away());
+        assert_eq!(can(&mut app), 3);
+        assert!(!app.answers_moved());
         app.handle(req(json!({"cmd": "put_away"}))).unwrap();
-        assert_eq!((app.state()["answer"].clone(), can(&mut app)), (Value::Null, 0));
+        assert_eq!((app.state()["answer"].clone(), can(&mut app)), (Value::Null, 1), "finding one can still be asked for");
+    }
+
+    /// The answers the user asked for with the key (spec: Seek, Find): nothing is
+    /// listed while somebody is still asking, or before what they said is written out.
+    #[cfg(unix)]
+    #[test]
+    fn answers_asked_for_are_listed_once_the_question_is_whole_and_written_out() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        for (q, a) in [("How long is the notice period?", "Three months."), ("Can we host it ourselves?", "Yes.")] {
+            app.handle(req(json!({"cmd": "add_question", "name": q, "text": a}))).unwrap();
+        }
+        app.handle(req(json!({"cmd": "start", "title": "Sync", "now": true}))).unwrap();
+        assert!(app.handle(req(json!({"cmd": "commands", "query": "find the answer"}))).unwrap()["commands"].as_array().is_some_and(|c| c.len() == 1));
+        // A checker that lists the second question first, whatever was said.
+        let (found, list) = mpsc::channel();
+        let mut lister = std::process::Command::new("sh");
+        lister.args(["-c", r#"while read l; do case "$l" in *find*) id=$(echo "$l" | sed -E 's/.*"id":([0-9]+).*/\1/'); echo "{\"id\":$id,\"found\":[1,0]}";; esac; done"#]);
+        app.checker = Checker::start(lister, move |a, v| { let _ = found.send((a, v)); }).ok();
+        app.checker.as_mut().unwrap().know(app.index.questions());
+        let engine = |app: &mut App, ev: Value| app.on_engine(&ev.to_string());
+        engine(&mut app, json!({"event": "talking", "chan": "system", "on": true, "at": 1.0}));
+        assert_eq!(app.state()["answers"], Value::Null);
+        app.handle(req(json!({"cmd": "find_answer"}))).unwrap();
+        assert_eq!(app.state()["answers"], json!({"listening": true, "found": [], "chosen": 0}));
+        engine(&mut app, json!({"event": "talking", "chan": "system", "on": false, "at": 5.0}));
+        engine(&mut app, json!({"event": "heard", "chan": "system"}));
+        assert!(list.recv_timeout(Duration::from_millis(300)).is_err(), "the checker is not asked before the question is written out");
+        engine(&mut app, json!({"event": "segment", "at": 1.0, "chan": "system", "speaker": "", "text": "And the servers, with us or with you"}));
+        let (asked, verdict) = list.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(asked.turn, "And the servers, with us or with you");
+        assert!(app.on_checked(asked, verdict), "the app has a list to show");
+        let state = app.state();
+        let questions: Vec<&str> = state["answers"]["found"].as_array().unwrap().iter().map(|a| a["question"].as_str().unwrap()).collect();
+        assert_eq!((questions.len(), &state["answers"]["listening"], &state["answers"]["chosen"]), (2, &json!(false), &json!(0)));
+        assert_eq!(state["answer"]["question"], questions[0], "Open and Link are for the chosen one");
+        app.handle(req(json!({"cmd": "find_answer"}))).unwrap();
+        assert_eq!((app.state()["answers"]["chosen"].clone(), app.state()["answer"]["question"].as_str()), (json!(1), Some(questions[1])));
+        app.handle(req(json!({"cmd": "choose_answer", "index": 0}))).unwrap();
+        assert_eq!(app.state()["answer"]["question"], questions[0]);
+        app.handle(req(json!({"cmd": "put_away"}))).unwrap();
+        assert_eq!((app.state()["answers"].clone(), app.state()["answer"].clone()), (Value::Null, Value::Null));
+        // Without a checker there is nothing to find, and the app says so at once.
+        app.checker = None;
+        app.handle(req(json!({"cmd": "find_answer"}))).unwrap();
+        assert_eq!(app.state()["answers"], json!({"listening": false, "found": [], "chosen": 0}));
     }
 
     #[test]

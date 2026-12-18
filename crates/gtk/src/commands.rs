@@ -120,7 +120,7 @@ pub fn palette(ui: &Rc<Ui>) {
             let phase = ui.phase();
             // Notes are written for the meeting on screen.
             let saved = ui.stack.visible_child_name().as_deref() == Some("saved");
-            let answer = ui.store.borrow().as_ref().is_some_and(|s| s.hint().is_some());
+            let answer = ui.store.borrow().as_ref().is_some_and(|s| s.answer_up().is_some());
             let now: Vec<&Action> = keys::find(typed).into_iter()
                 .filter(|a| keys::can(a.id, phase, answer) && ui.win.lookup_action(a.id).is_some() && (a.id != "write" || saved)).collect();
             list.remove_all();

@@ -7,7 +7,11 @@
 //! One JSON line each way:
 //!   asked:   {"id": 7, "before": "Right.\nNext point.", "turn": "Can we keep the price?", "lang": "en", "items": ["pricing"]}
 //!   answer:  {"id": 7, "about": [0], "kind": "question", "answer": 2}
-//! `answer` counts in the last list of questions it was told, each with all
+//! Asked for the answers to what was just said, turn by turn, it lists the
+//! questions that fit, the best first:
+//!   asked:   {"id": 8, "find": ["Right, the contract.", "How much warning do you need"]}
+//!   answer:  {"id": 8, "found": [1, 4]}
+//! `answer` and `found` count in the last list of questions it was told, each with all
 //! its wordings; nothing comes back for that line:
 //!   told:    {"questions": [["Can we run it ourselves?", "Is self hosting possible?"]]}
 
@@ -38,6 +42,10 @@ pub struct Verdict {
     /// The question the turn asks: an index into `Asked::known`.
     #[serde(default)]
     pub answer: Option<usize>,
+    /// For a list the user asked for: the questions that fit what was said,
+    /// the best first, as indexes into `Asked::known`.
+    #[serde(default)]
+    pub found: Option<Vec<usize>>,
 }
 
 /// A running checker.  Asking never waits for the answer: `done` is called
@@ -127,6 +135,25 @@ impl Checker {
     }
 }
 
+impl Checker {
+    /// Ask which questions fit what was said in `turns`.  The answer comes
+    /// to `done` with `Verdict::found` set, and `Asked::turn` the turns, a
+    /// line each.  False when it could not be asked.
+    pub fn find(&mut self, turns: &[String]) -> bool {
+        let Some(questions) = self.questions.as_ref() else { return false };
+        self.next += 1;
+        let id = self.next;
+        let line = format!("{}\n", serde_json::json!({ "id": id, "find": turns }));
+        self.asked.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Asked { seg: usize::MAX, turn: turns.join("\n"), items: vec![], known: self.known.clone() });
+        let sent = questions.try_send((id, line));
+        if let Err(e) = &sent {
+            self.asked.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
+            if matches!(e, mpsc::TrySendError::Disconnected(_)) { self.questions = None }
+        }
+        sent.is_ok()
+    }
+}
+
 impl Drop for Checker {
     fn drop(&mut self) {
         self.questions = None;
@@ -179,8 +206,18 @@ mod tests {
         c.ask(4, "", "Roadmap next.", "en", vec!["roadmap".into()]);
         let (a, v) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!(a, Asked { seg: 3, turn: "Pricing stays.".into(), items: vec!["pricing".into()], known: Default::default() });
-        assert_eq!(v, Verdict { about: vec![0], kind: Some(Kind::Decision), answer: None });
+        assert_eq!(v, Verdict { about: vec![0], kind: Some(Kind::Decision), answer: None, found: None });
         assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap().0.seg, 4);
+    }
+
+    #[test]
+    fn asked_for_a_list_it_answers_with_the_questions_that_fit() {
+        let (tx, rx) = mpsc::channel();
+        let lister = r#"while read l; do case "$l" in *'"find":["Right.","How much warning?"]'*) id=$(echo "$l" | sed -E 's/.*"id":([0-9]+).*/\1/'); echo "{\"id\":$id,\"found\":[1,0]}";; esac; done"#;
+        let mut c = Checker::start(fake(lister), move |a, v| { tx.send((a, v)).unwrap(); }).unwrap();
+        assert!(c.find(&["Right.".into(), "How much warning?".into()]));
+        let (a, v) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!((a.turn.as_str(), v.found), ("Right.\nHow much warning?", Some(vec![1, 0])));
     }
 
     #[test]

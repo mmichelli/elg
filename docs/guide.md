@@ -289,6 +289,29 @@ There is one line at a time, and only when the match is strong. Each answer
 comes up at most once in a meeting. The line never moves your notes or takes
 the keyboard.
 
+### When no answer comes up
+
+The line stays quiet unless it is sure, so a question asked in other words
+than yours often brings up nothing. Then ask for it: **Find the answer to
+that** (Ctrl+Shift+A, ⇧⌘A on a Mac).
+
+- You can press it while the question is still being asked. Elg waits until
+  the person has finished, and until what they said is written out, so it
+  has the whole question. Meanwhile it says *Listening…*. If they talk on
+  for more than 20 seconds, it looks with what it has.
+- Then it lists up to three answers from your folder that fit what was just
+  said, the best first. It looks at the last half minute of talk, whether or
+  not it sounded like a question.
+- The best one is chosen. **Open** and **Link** work as for the line, with
+  the same keys. Press Ctrl+Shift+A again, or **Next**, to go to the next
+  answer; past the last one the list closes. You can also click an answer.
+- × puts the list away, and it goes by itself after a minute. It takes no
+  keys from your notes.
+- When nothing in the folder is close, it says so.
+
+What is said after the question does not change the list. The list is only
+there while the meeting is recorded, and it replaces the line if one is up.
+
 After the meeting, the saved meeting offers **Questions and answers**: the
 questions that were asked. Add the ones worth keeping to the folder (you can
 change the answer first), or add one of your own.
@@ -313,6 +336,7 @@ for Ctrl in this table.
 | Show or hide the transcript | `transcript` | Ctrl+T |
 | Open the answer that came up | `answer-open` | Ctrl+Shift+O |
 | Link the answer in your notes | `answer-link` | Ctrl+Shift+L |
+| Find the answer to that | `answer-find` | Ctrl+Shift+A |
 | Write the notes again | `write` | |
 | Settings | `settings` | Ctrl+, |
 | Change the keys | `keymap` | |

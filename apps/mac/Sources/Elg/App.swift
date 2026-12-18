@@ -156,6 +156,7 @@ struct ContentView: View {
         case "lookup": if phase != "none" { lookup = .lookup }
         case "answer-open": if let answer = core.state.answer { openNote(answer.path); core.send("put_away") }
         case "answer-link": if let answer = core.state.answer { insert("[[\(answer.link)]]"); core.send("put_away") }
+        case "answer-find": if phase == "recording" { core.send("find_answer") }
         case "load": if open { screen = .meeting; lookup = .load }
         case "summary": if open { summarize() }
         case "transcript": if open { screen = .meeting; showTranscript.toggle() }
@@ -261,7 +262,8 @@ struct ContentView: View {
         // the notes do not move and keep the keyboard.
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
-                if phase == "recording", let answer = core.state.answer { AnswerLine(answer: answer, run: run) }
+                if phase == "recording", let list = core.state.answers { AnswerList(list: list, run: run) }
+                else if phase == "recording", let answer = core.state.answer { AnswerLine(answer: answer, run: run) }
                 CallEndedBanner { push(); core.send("stop") }
                 if let message = core.message {
                     HStack(spacing: 10) {

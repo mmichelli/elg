@@ -672,6 +672,11 @@ fn main() -> glib::ExitCode {
         add("answer-open", answer::open);
         add("answer-link", answer::link);
         add("answer-away", |u| { answer::take(u); });
+        add("answer-find", answer::find);
+        let choose = gio::SimpleAction::new("answer-choose", Some(glib::VariantTy::UINT32));
+        let u = ui.clone();
+        choose.connect_activate(move |_, n| if let Some(n) = n.and_then(|n| n.get::<u32>()) { answer::choose(&u, n as usize) });
+        ui.win.add_action(&choose);
         add("load", |u| { if u.phase() == Phase::Idle { u.toast("Start a meeting first") } else { lookup::open(u, lookup::Mode::Load) } });
         // Ctrl+1..9: the person at that place in the row is the one talking.
         for n in 1..=9usize {
@@ -741,6 +746,8 @@ fn main() -> glib::ExitCode {
                             c.ask(seg, &s.said_before(seg), &text, &lang, s.open_items());
                         }
                     }
+                    // Answers the user asked for wait for this: the speaker to finish, the talk to be written out.
+                    answer::show(&u);
                     if show { pages::fill_people(&u); pages::fill_transcript(&u) }
                 }
             }

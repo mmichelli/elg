@@ -1,48 +1,100 @@
-//! The answer to a question that was just asked: one quiet line above the bar.
-//! It never moves the notes or takes the keyboard, and goes away by itself
-//! (spec: Questions.tla, HintIsQuiet).
+//! Answers from the questions and answers, above the bar: one quiet line for
+//! a question that was just asked, or the short list the user asked for with
+//! a key.  Neither moves the notes or takes the keyboard, and both go away by
+//! themselves (spec: Questions.tla, HintIsQuiet, ListIsQuiet).
 use crate::{commands, lookup, Ui};
 use adw::prelude::*;
 use elg_core::questions::Entry;
 use gtk::pango;
 use std::rc::Rc;
 
-/// The line, and what stands in it.
-pub struct Line { pub all: gtk::Revealer, question: gtk::Label, text: gtk::Label }
+/// One answer: its question, and how the answer starts.
+struct Row { all: gtk::Box, question: gtk::Label, text: gtk::Label }
+
+/// What stands above the bar: a word on what is going on, the answers, and what to do with the chosen one.
+pub struct Line { pub all: gtk::Revealer, status: gtk::Label, rows: Vec<Row>, buttons: [gtk::Button; 2], next: gtk::Button }
+
+/// How many answers a list holds at most: as many as the checker lists.
+const ROWS: usize = 3;
 
 pub fn line() -> Line {
     let words = |class: &str| gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::End).css_classes([class]).build();
-    let (question, text) = (words("dim-label"), words("answer-text"));
-    let said = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    let rows: Vec<Row> = (0..ROWS).map(|n| {
+        let (question, text) = (words("dim-label"), words("answer-text"));
+        let all = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).css_classes(["answer-row"]).build();
+        all.append(&question); all.append(&text);
+        // A click chooses that answer.  It leaves the cursor where it is, in the notes.
+        let click = gtk::GestureClick::new();
+        click.connect_released(move |g, _, _, _| { let _ = g.widget().and_then(|w| w.activate_action("win.answer-choose", Some(&(n as u32).to_variant())).ok()); });
+        all.add_controller(click);
+        Row { all, question, text }
+    }).collect();
+    let status = words("dim-label");
+    let said = gtk::Box::new(gtk::Orientation::Vertical, 4);
     said.set_hexpand(true); said.set_valign(gtk::Align::Center);
-    said.append(&question); said.append(&text);
-    // A click on these leaves the cursor where it is, in the notes.
+    said.append(&status);
+    for row in &rows { said.append(&row.all) }
     let button = |b: gtk::Button, tip: &str, action: &str| { b.set_tooltip_text(Some(tip)); b.set_action_name(Some(action)); b.set_can_focus(false); b.add_css_class("flat"); b.set_valign(gtk::Align::Center); b };
     let open = button(gtk::Button::with_label("Open"), "Open the answer", "win.answer-open");
     let link = button(gtk::Button::with_label("Link"), "Link to it in your notes", "win.answer-link");
     commands::show_key("answer-open", &open, None);
     commands::show_key("answer-link", &link, None);
+    let next = button(gtk::Button::with_label("Next"), "Go to the next answer", "win.answer-find");
+    commands::show_key("answer-find", &next, None);
     let away = button(gtk::Button::from_icon_name("window-close-symbolic"), "Put it away", "win.answer-away");
     let row = gtk::Box::builder().spacing(4).css_classes(["floatbar", "answer"]).halign(gtk::Align::Center).width_request(460).build();
-    row.append(&said); row.append(&open); row.append(&link); row.append(&away);
-    Line { all: gtk::Revealer::builder().child(&row).transition_type(gtk::RevealerTransitionType::Crossfade).can_target(false).build(), question, text }
+    row.append(&said); row.append(&next); row.append(&open); row.append(&link); row.append(&away);
+    Line { all: gtk::Revealer::builder().child(&row).transition_type(gtk::RevealerTransitionType::Crossfade).can_target(false).build(), status, rows, buttons: [open, link], next }
 }
 
-/// Show the answer the store has up now, or none.
+/// Hand what was just said to the checker once it is all written out, and
+/// show what is up now: a list, a word that it is listening, a line, or nothing.
 pub fn show(ui: &Ui) {
-    let store = ui.store.borrow();
-    let up = store.as_ref().and_then(|s| s.hint());
-    if let Some(e) = up {
-        ui.answer.question.set_text(&e.questions[0]);
-        ui.answer.text.set_text(&e.first_line());
+    let mut store = ui.store.borrow_mut();
+    let Some(s) = store.as_mut() else { return };
+    if let Some(turns) = s.sought() {
+        if !ui.checker.borrow_mut().as_mut().is_some_and(|c| c.find(&turns)) { s.nothing_found() }
     }
-    ui.answer.all.set_reveal_child(up.is_some());
-    ui.answer.all.set_can_target(up.is_some());
+    let (list, chosen) = (s.found(), s.chosen());
+    let shown: Vec<&Entry> = match list { Some(found) => found.iter().take(ROWS).collect(), None => s.hint().into_iter().collect() };
+    let status = match list {
+        _ if s.looking() => "Listening\u{2026}",
+        Some([]) => "Nothing in your Q&A for that",
+        _ => "",
+    };
+    ui.answer.status.set_text(status);
+    ui.answer.status.set_visible(!status.is_empty());
+    for (n, row) in ui.answer.rows.iter().enumerate() {
+        row.all.set_visible(n < shown.len());
+        let Some(e) = shown.get(n) else { continue };
+        row.question.set_text(&e.questions[0]);
+        row.text.set_text(&e.first_line());
+        // With several to choose from, the chosen one stands out.
+        if list.is_some() && shown.len() > 1 && n == chosen { row.all.add_css_class("chosen") } else { row.all.remove_css_class("chosen") }
+    }
+    for b in &ui.answer.buttons { b.set_visible(!shown.is_empty()) }
+    ui.answer.next.set_visible(list.is_some() && shown.len() > 1);
+    let up = !shown.is_empty() || !status.is_empty();
+    ui.answer.all.set_reveal_child(up);
+    ui.answer.all.set_can_target(up);
 }
 
-/// Put the answer away, and return it.
+/// The key: find the answers to what was just said, or go to the next one in the list.
+pub fn find(ui: &Rc<Ui>) {
+    let asked = ui.store.borrow_mut().as_mut().map(|s| s.find_answers().is_ok());
+    if asked != Some(true) { ui.toast("Answers are found while the meeting is recorded") }
+    show(ui);
+}
+
+/// Choose the answer at this place in the list.
+pub fn choose(ui: &Rc<Ui>, n: usize) {
+    if let Some(s) = ui.store.borrow_mut().as_mut() { s.choose(n) }
+    show(ui);
+}
+
+/// Put away what is up, and return the answer that was chosen.
 pub fn take(ui: &Ui) -> Option<Entry> {
-    let entry = ui.store.borrow().as_ref().and_then(|s| s.hint()).cloned();
+    let entry = ui.store.borrow().as_ref().and_then(|s| s.answer_up()).cloned();
     if let Some(s) = ui.store.borrow_mut().as_mut() { s.put_away() }
     show(ui);
     entry

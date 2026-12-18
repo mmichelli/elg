@@ -657,6 +657,7 @@ def answers(lang):
   <h2>{t("Good to know", "Greit å vite")}</h2>
   {facts([
     (t("It stays quiet", "Den holder seg i bakgrunnen"), t("One answer at a time, only when the match is strong, and each at most once in a meeting. It never moves your notes or takes the keyboard.", "Ett svar om gangen, bare når treffet er sterkt, og hvert svar høyst én gang i et møte. Den flytter aldri notatene dine og tar aldri tastaturet.")),
+    (t("Ask when it's quiet", "Spør når den tier"), t("The line only comes up when it's sure. When someone asks in other words than yours, press Ctrl Shift A (⌘ Shift A on a Mac). Elg waits until they've finished the question, then lists up to three answers that fit what was just said.", "Linjen kommer bare når den er sikker. Spør noen med andre ord enn dine, trykker du Ctrl Shift A (⌘ Shift A på Mac). Elg venter til de har spurt ferdig, og viser så opptil tre svar som passer til det som nettopp ble sagt.")),
     (t("Only from this folder", "Bare fra denne mappen"), t("Nothing else in your vault comes up by itself. You can still look anything up with a key.", "Ingenting annet i hvelvet dukker opp av seg selv. Du kan fortsatt slå opp hva du vil med en tast.")),
     (t("Use a folder you have", "Bruk en mappe du har"), t("Elg uses a folder called Q&amp;A, next to Meetings. You can choose another folder in Settings.", "Elg bruker en mappe som heter Q&amp;A, ved siden av Meetings. Du kan velge en annen mappe i Settings.")),
     (t("Questions without an answer", "Spørsmål uten svar"), t("Add a question nobody could answer, and it waits on the home screen until you've found out.", "Legg til et spørsmål ingen kunne svare på, så venter det på startskjermen til du har funnet det ut.")),
@@ -1010,6 +1011,7 @@ def guide(lang):
         (t("questions", "svar"), t("Keep the answers", "Ta vare på svarene"), [
             t("<b>Questions and answers</b> lists what was asked in the meeting and what was said. Correct the answer and press <b>Add</b>, and you have it next time.", "<b>Questions and answers</b> viser hva det ble spurt om i møtet, og hva som ble svart. Rett på svaret og trykk <b>Add</b>, så har du det neste gang."),
             t("During the meeting, a question you already have an answer to brings up one line above the bar at the bottom, with <b>Open</b> and <b>Link</b>. You can see one in the picture under Talk as usual.", "Under møtet får et spørsmål du allerede har svar på, fram én linje over linjen nederst, med <b>Open</b> og <b>Link</b>. Du ser en på bildet under Snakk som vanlig."),
+            t("No line came up? Press Ctrl Shift A (⌘ Shift A), also while they're still asking. Elg waits for the whole question and lists the answers that fit.", "Kom det ingen linje? Trykk Ctrl Shift A (⌘ Shift A), også mens de ennå spør. Elg venter på hele spørsmålet og viser svarene som passer."),
             t("Nobody knew? Add the question without an answer. It waits on the home screen until you do.", "Var det ingen som visste det? Legg til spørsmålet uten svar. Det venter på startsiden til du har et."),
             t("They're files in the <b>Q&amp;A</b> folder in your vault. More about <a href=\"/answers/\">questions and answers</a>.", "De er filer i mappen <b>Q&amp;A</b> i hvelvet. Mer om <a href=\"/no/svar/\">spørsmål og svar</a>."),
         ], "questions", t("Three questions from the meeting: two with what was said in answer, and one nobody answered", "Tre spørsmål fra møtet: to med det som ble svart, og ett ingen svarte på")),
@@ -1040,6 +1042,7 @@ def guide(lang):
     [t("Move a list item in, and out", "Rykk et listepunkt inn, og ut"), "Tab, Shift Tab", "Tab, Shift Tab"],
     [t("Open the answer that came up", "Åpne svaret som dukket opp"), "Ctrl Shift O", "⌘ Shift O"],
     [t("Link the answer in your notes", "Lenk svaret i notatene"), "Ctrl Shift L", "⌘ Shift L"],
+    [t("Find the answer to that", "Finn svaret på det"), "Ctrl Shift A", "⌘ Shift A"],
     [t("Show all commands", "Vis alle kommandoer"), "Ctrl Shift P", "⌘ Shift P"],
   ])}
   <p class="fine table-note">{t("Every command can be found by typing: open <b>Show all commands</b> and write what you want. For your own keys, choose <b>Change the keys</b> there. It opens a keymap file where you write them.", "Alle kommandoer finner du ved å skrive: åpne <b>Show all commands</b> og skriv det du vil gjøre. Vil du ha egne taster, velger du <b>Change the keys</b> der. Da åpnes en keymap-fil der du skriver dem.")}</p>

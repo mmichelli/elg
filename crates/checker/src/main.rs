@@ -24,7 +24,11 @@ use std::io::{BufRead, Write};
 enum Line {
     Questions { questions: Vec<Vec<String>> },
     Turn { id: u64, #[serde(default)] before: String, turn: String, #[serde(default)] items: Vec<String> },
+    Find { id: u64, find: Vec<String> },
 }
+
+#[derive(Serialize, Debug, PartialEq)]
+struct Found { id: u64, found: Vec<usize> }
 
 #[derive(Serialize, Debug, PartialEq)]
 struct Answer { id: u64, about: Vec<usize>, kind: &'static str, answer: Option<usize> }
@@ -62,6 +66,13 @@ impl Checker {
         if answer.is_some() { kind = "question" }
         Ok(Answer { id, about, kind, answer })
     }
+
+    /// The questions with an answer that fit what was said in these turns, the best first.
+    fn find(&mut self, said: &[String]) -> Result<Vec<usize>, String> {
+        let Some((model, known)) = &mut self.questions else { return Ok(vec![]) };
+        let meanings = said.iter().filter(|t| !t.trim().is_empty()).map(|t| model.meaning(t)).collect::<Result<Vec<_>, _>>()?;
+        Ok(known.fits(&meanings))
+    }
 }
 
 fn main() {
@@ -81,6 +92,11 @@ fn main() {
                 // A turn it could not judge is left unanswered: nothing is noted, the meeting goes on.
                 let Ok(a) = checker.judge(id, &before, &turn, &items) else { continue };
                 let reply = serde_json::to_string(&a).expect("an answer serialises");
+                if writeln!(out, "{reply}").and_then(|_| out.flush()).is_err() { return }
+            }
+            Ok(Line::Find { id, find }) => {
+                // It always answers: the app is waiting to show the list.
+                let reply = serde_json::to_string(&Found { id, found: checker.find(&find).unwrap_or_default() }).expect("a list serialises");
                 if writeln!(out, "{reply}").and_then(|_| out.flush()).is_err() { return }
             }
             Err(_) => {}
@@ -176,5 +192,25 @@ mod tests {
         assert_eq!(asked("Vet du hvor dataene våre lagres?"), Some(2));
         assert_eq!(asked("Shall we take a short break?"), None);
         assert_eq!(asked("The notice period is three months."), None);
+    }
+
+    /// With the real models: asked for, an answer is found however the question was worded.
+    #[test]
+    fn asked_for_it_finds_answers_to_questions_in_other_words() {
+        let Some(mut c) = real() else { return };
+        let known = [vec!["Can we run it on our own servers?", "Is self hosting possible?"], vec!["How long is the notice period?"], vec!["Hvor lagres dataene våre?"], vec!["Who do we call when something breaks at night?"], vec!["What does the enterprise plan include?"]];
+        assert_eq!(c.find(&["Could that be us hosting it".into()]).unwrap(), [] as [usize; 0], "nothing is known yet");
+        c.know(known.iter().map(|w| w.iter().map(|q| q.to_string()).collect()).collect()).unwrap();
+        let mut first = |said: &[&str]| c.find(&said.iter().map(|t| t.to_string()).collect::<Vec<_>>()).unwrap().first().copied();
+        assert_eq!(first(&["And what about hosting, could that be us"]), Some(0));
+        assert_eq!(first(&["Right, the contract.", "If we want out, how much warning do you need"]), Some(1));
+        assert_eq!(first(&["Og dataene, hvor ligger de egentlig"]), Some(2));
+        assert_eq!(first(&["So if it falls over at three in the morning", "who picks up the phone"]), Some(3));
+    }
+
+    #[test]
+    fn a_request_for_a_list_is_told_apart_from_a_turn() {
+        assert!(matches!(serde_json::from_str(r#"{"id": 3, "find": ["Could that be us?"]}"#), Ok(Line::Find { id: 3, .. })));
+        assert!(matches!(serde_json::from_str(r#"{"id": 3, "turn": "Could that be us?"}"#), Ok(Line::Turn { id: 3, .. })));
     }
 }

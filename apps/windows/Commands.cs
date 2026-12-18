@@ -88,6 +88,7 @@ public sealed partial class MainWindow
             case "lookup": _ = Lookup(load: false); break;
             case "answer-open": if (core.State["answer"] is { } a) { _ = OpenNote(a["path"]!.GetValue<string>()); core.Send("put_away"); } break;
             case "answer-link": if (core.State["answer"] is { } l) { InsertInNotes($"[[{l["link"]!.GetValue<string>()}]]"); core.Send("put_away"); } break;
+            case "answer-find": if (core.Phase == "recording") core.Send("find_answer"); break;
             case "load": _ = Lookup(load: true); break;
             case "summary": ShowSummary(); break;
             case "transcript": if (IsOpen && screen == "meeting") ToggleTranscript(); break;

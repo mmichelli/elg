@@ -123,6 +123,10 @@ in a meeting, a line with the answer comes up in Elg, where only you see it.
 Open the note, put a link to it in your notes, or keep talking and it goes away
 after a minute.
 
+The line only comes up when Elg is sure. When someone asks in other words than
+yours, press Ctrl+Shift+A (⇧⌘A on a Mac), even while they are still asking. Elg
+waits for the whole question and lists the answers that fit.
+
 When the meeting is over, Elg lists the questions that were asked. You add the
 ones worth keeping to the folder.
 

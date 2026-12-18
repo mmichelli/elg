@@ -159,6 +159,10 @@ pub struct Store {
     made_at: std::collections::HashMap<String, u64>,
     /// The answer on screen, to a question that was just asked, and since when (spec: hint).
     hint: Option<(Entry, Instant)>,
+    /// The user asked for the answers to what was just said, and they are being looked for (spec: seek).
+    seek: Option<Seek>,
+    /// Those answers, the best first, while the list is up (spec: list).
+    found: Option<List>,
     /// Where the changes the spec sees are recorded, if anywhere (`ELG_TRACE`).
     trace: std::cell::RefCell<crate::trace::Recorder>,
     /// What the change being made is, in the spec's terms, for the record.
@@ -172,6 +176,41 @@ fn cite(s: &Segment) -> String {
 
 /// How long an answer stays on screen when nobody puts it away.
 const HINT_STAYS: Duration = Duration::from_secs(60);
+
+/// Answers the user asked for, on their way (spec: seek).
+struct Seek {
+    since: Instant,
+    /// When somebody it waits for fell silent: their piece of speech follows shortly, or it was a noise.
+    quiet: Option<Instant>,
+    stage: Stage,
+}
+/// The answers found for the user (spec: list): which of them is chosen, and since when it is up.
+struct List { entries: Vec<Entry>, chosen: usize, since: Instant }
+impl List {
+    fn of(entries: Vec<Entry>) -> Option<List> { Some(List { entries, chosen: 0, since: Instant::now() }) }
+    fn up(&self) -> bool { self.since.elapsed() < HINT_STAYS }
+}
+enum Stage {
+    /// These channels were in the middle of a turn when the key was pressed (spec: Waiting).
+    Speaker(Vec<Channel>),
+    /// Look once this many pieces of speech are written out (spec: the point).
+    Upto(usize),
+    /// What was just said then, for the checker.
+    Ready(Vec<String>),
+    /// The checker has it, as one text, since then.
+    Asked(String, Instant),
+}
+/// How long it waits for somebody who talks on (spec: GiveUp), and for the
+/// piece of speech of somebody who has fallen silent.
+const WAITS_FOR_SPEAKER: Duration = Duration::from_secs(20);
+const PIECE_FOLLOWS: Duration = Duration::from_secs(2);
+/// After this long the list comes with nothing in it, whatever is missing (spec: SeekEnds).
+const SEEK_ENDS: Duration = Duration::from_secs(45);
+/// A checker that has not answered in this long is not going to.
+const CHECKER_ANSWERS: Duration = Duration::from_secs(5);
+/// "Just said": so many seconds before the last turn, and at most so many turns (spec: Recent).
+const JUST_SAID: f32 = 30.0;
+const TURNS_JUST_SAID: usize = 6;
 /// How much of the talk before a turn the checker is given: so many turns, and so many characters.
 const TURNS_BEFORE: usize = 7;
 const CHARS_BEFORE: usize = 900;
@@ -196,7 +235,7 @@ impl Store {
             .and_then(|b| serde_json::from_slice::<Meeting>(&b).ok())
             .unwrap_or_else(Meeting::idle);
         if meeting.phase == Phase::Recording { meeting.phase = Phase::Stopped }
-        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, talking: None, pending: None, people_cache: Default::default(), editing_line: None, made: 0, made_at: Default::default(), hint: None, trace: Default::default(), ev: std::cell::Cell::new("unlabelled") };
+        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, talking: None, pending: None, people_cache: Default::default(), editing_line: None, made: 0, made_at: Default::default(), hint: None, seek: None, found: None, trace: Default::default(), ev: std::cell::Cell::new("unlabelled") };
         s.persist()?;
         let mut s = s;
         if let Some(path) = std::env::var_os("ELG_TRACE") { let _ = s.trace_to(Path::new(&path)); }
@@ -332,7 +371,7 @@ impl Store {
         let last = self.meeting.segments.last().map_or(0.0, |s| s.at);
         self.meeting.elapsed = self.meeting.elapsed.max(last);
         self.meeting.phase = Phase::Stopped;
-        (self.talking, self.pending, self.hint) = (None, None, None);
+        (self.talking, self.pending, self.hint, self.seek, self.found) = (None, None, None, None, None);
         // Speech in progress is captured audio: the engine finishes it before the meeting is saved.
         for chan in [Channel::System, Channel::Mic] {
             if self.meeting.unheard.contains(&chan) { self.meeting.captured += 1; self.meeting.flushing.push(chan) }
@@ -445,6 +484,7 @@ impl Store {
     /// gets that moment beside it.  An answer about a turn that is not in this
     /// meeting any more is ignored.
     pub fn checked(&mut self, asked: &Asked, verdict: &Verdict) -> Result<Vec<Noted>> {
+        if let Some(found) = &verdict.found { self.listed(asked, found); return Ok(vec![]) }
         if self.meeting.phase == Phase::Idle || self.meeting.segments.get(asked.seg).map(|s| &s.text) != Some(&asked.turn) { return Ok(vec![]) }
         if let Some(kind) = verdict.kind { self.meeting.segments[asked.seg].kind = kind }
         let mut done = vec![];
@@ -467,22 +507,104 @@ impl Store {
     /// Bring up the answer to a question that was just asked (spec: Offer):
     /// while the meeting is on, for the last thing said, once for each question.
     fn offer(&mut self, seg: usize, entry: &Entry) {
+        let busy = self.seek.is_some() || self.found().is_some();
         let m = &mut self.meeting;
         let just_asked = m.phase == Phase::Recording && seg + 1 == m.segments.len() && m.segments[seg].kind == Kind::Question;
-        if !just_asked || !entry.answered() || m.offered.contains(&entry.questions[0]) { return }
+        // The list the user asked for and a line that comes by itself are never up together (spec: OneAtATime).
+        if !just_asked || !entry.answered() || m.offered.contains(&entry.questions[0]) || busy { return }
         m.offered.push(entry.questions[0].clone());
         self.hint = Some((entry.clone(), Instant::now()));
     }
     /// The answer to show beside the meeting right now, if any.  It goes away by itself.
     pub fn hint(&self) -> Option<&Entry> { self.hint.as_ref().filter(|(_, since)| since.elapsed() < HINT_STAYS).map(|(e, _)| e) }
-    /// The user has seen it, or opened it (spec: PutAway).
-    pub fn put_away(&mut self) { self.hint = None }
+    /// The user has seen it, or opened it; a list, or the looking for one, goes too (spec: PutAway, Leave).
+    pub fn put_away(&mut self) { (self.hint, self.seek, self.found) = (None, None, None) }
     /// The folder of questions and answers now holds `entries`: an answer that
     /// is gone from it goes from the screen too.
     pub fn answers_changed(&mut self, entries: &[Entry]) {
         if let Some((shown, since)) = self.hint.take() {
             self.hint = entries.iter().find(|e| e.answered() && e.questions[0] == shown.questions[0]).map(|e| (e.clone(), since));
         }
+        if let Some(list) = &mut self.found {
+            list.entries = list.entries.iter().filter_map(|was| entries.iter().find(|e| e.answered() && e.questions[0] == was.questions[0])).cloned().collect();
+            list.chosen = list.chosen.min(list.entries.len().saturating_sub(1));
+        }
+    }
+
+    /// The key: find the answers to what was just said (spec: Seek).  If
+    /// somebody is in the middle of a turn, that turn is part of it.  A line
+    /// that came up by itself, or an earlier list, makes way.
+    pub fn find_answers(&mut self) -> Result<()> {
+        if self.meeting.phase != Phase::Recording { return Err(Error::WrongPhase("Nothing is being recorded")) }
+        if self.seek.is_some() { return Ok(()) }
+        // With a list up, the key goes to its next answer, and past the last puts it away.
+        if let Some(list) = self.found.as_mut().filter(|l| l.up() && !l.entries.is_empty()) {
+            list.chosen += 1;
+            if list.chosen == list.entries.len() { self.found = None }
+            return Ok(());
+        }
+        (self.hint, self.found) = (None, None);
+        let talking = self.meeting.unheard.clone();
+        let stage = if talking.is_empty() { Stage::Upto(self.meeting.captured) } else { Stage::Speaker(talking) };
+        self.seek = Some(Seek { since: Instant::now(), quiet: None, stage });
+        self.advance();
+        Ok(())
+    }
+
+    /// Move what is being looked for along: the speaker has finished or is
+    /// not waited for any longer (spec: GiveUp, Quiet), and all the talk up to
+    /// there is written out (spec: Find's `heard >= seek`).
+    fn advance(&mut self) {
+        let Some(seek) = &mut self.seek else { return };
+        let silent = matches!(seek.stage, Stage::Asked(_, since) if since.elapsed() >= CHECKER_ANSWERS);
+        if silent || seek.since.elapsed() >= SEEK_ENDS { return self.nothing_found() }
+        if let Stage::Speaker(chans) = &mut seek.stage {
+            chans.retain(|c| self.meeting.unheard.contains(c));
+            let gave_up = seek.since.elapsed() >= WAITS_FOR_SPEAKER || seek.quiet.is_some_and(|q| q.elapsed() >= PIECE_FOLLOWS);
+            if chans.is_empty() || gave_up { seek.stage = Stage::Upto(self.meeting.captured) }
+        }
+        if matches!(seek.stage, Stage::Upto(n) if self.meeting.answered >= n) {
+            let last = self.meeting.segments.last().map_or(0.0, |s| s.at);
+            let recent: Vec<&Segment> = self.meeting.segments.iter().rev().take(TURNS_JUST_SAID).filter(|s| s.at >= last - JUST_SAID && !s.text.trim().is_empty()).collect();
+            seek.stage = Stage::Ready(recent.into_iter().rev().map(|s| s.text.clone()).collect());
+        }
+    }
+
+    /// What was just said, for the checker to find answers to: once, when it
+    /// is all there.  The apps ask this after every event and a few times a second.
+    pub fn sought(&mut self) -> Option<Vec<String>> {
+        self.advance();
+        let seek = self.seek.as_mut()?;
+        let Stage::Ready(turns) = &mut seek.stage else { return None };
+        let turns = std::mem::take(turns);
+        // Nothing was said: there is nothing to find.
+        if turns.is_empty() { self.nothing_found(); return None }
+        seek.stage = Stage::Asked(turns.join("\n"), Instant::now());
+        Some(turns)
+    }
+
+    /// The checker's answer to what `sought` handed out (spec: Find): only
+    /// to the request that is still waiting for it.
+    fn listed(&mut self, asked: &Asked, found: &[usize]) {
+        if !matches!(&self.seek, Some(Seek { stage: Stage::Asked(text, _), .. }) if *text == asked.turn) { return }
+        self.seek = None;
+        self.found = List::of(found.iter().filter_map(|&i| asked.known.get(i)).filter(|e| e.answered()).cloned().collect());
+    }
+
+    /// There is nothing to find, or no checker to ask: the list comes with nothing in it.
+    pub fn nothing_found(&mut self) { if self.seek.take().is_some() { self.found = List::of(vec![]) } }
+    /// Answers are being looked for: the app says it is listening.
+    pub fn looking(&self) -> bool { self.seek.is_some() }
+    /// The list to show, the best answer first; empty when the folder has nothing for it.
+    /// It goes away by itself, as a line does.
+    pub fn found(&self) -> Option<&[Entry]> { self.found.as_ref().filter(|l| l.up()).map(|l| &l.entries[..]) }
+    /// Which answer of the list is chosen: the one Open and Link are for.
+    pub fn chosen(&self) -> usize { self.found.as_ref().map_or(0, |l| l.chosen) }
+    /// The user chose the answer at this place in the list.
+    pub fn choose(&mut self, n: usize) { if let Some(l) = self.found.as_mut().filter(|l| n < l.entries.len()) { l.chosen = n } }
+    /// The answer Open and Link are for: the one chosen in the list, or the one that came up by itself.
+    pub fn answer_up(&self) -> Option<&Entry> {
+        match self.found() { Some(list) => list.get(self.chosen()), None => self.hint() }
     }
 
     /// The user is on notepad line `line` now (or on none).  Moments that
@@ -596,10 +718,15 @@ impl Store {
                     let who = self.meeting.names.get(&speaker).cloned().unwrap_or(speaker);
                     self.talking = on.then_some((since, who));
                 }
+                if let Some(Seek { quiet, stage: Stage::Speaker(chans), .. }) = &mut self.seek {
+                    if chans.contains(&chan) { *quiet = (!on).then(Instant::now) }
+                }
+                self.advance();
                 return Ok(());
             }
             EngineEvent::Lag { .. } => return Ok(()),
         }
+        self.advance();
         self.persist()
     }
 
@@ -1349,6 +1476,176 @@ mod tests {
         assert!(asks(&mut s, &known, "Can we host it?", "Can we run it ourselves?"));
         s.hint.as_mut().unwrap().1 -= HINT_STAYS;
         assert!(s.hint().is_none());
+    }
+
+    fn said_at(at: f32, text: &str) -> EngineEvent { EngineEvent::Segment { at, chan: Channel::System, speaker: String::new(), text: text.into(), lang: String::new() } }
+    /// The checker's answer to what was just handed to it: these entries of the folder, by their place in it.
+    fn lists(s: &mut Store, known: &std::sync::Arc<Vec<crate::questions::Entry>>, turns: &[String], found: &[usize]) {
+        let a = crate::checker::Asked { seg: usize::MAX, turn: turns.join("\n"), items: vec![], known: known.clone() };
+        s.checked(&a, &crate::checker::Verdict { found: Some(found.to_vec()), ..Default::default() }).unwrap();
+    }
+    /// A store with a meeting on, and the answered questions of the folder.
+    fn meeting_with_answers() -> (tempfile::TempDir, Store, std::sync::Arc<Vec<crate::questions::Entry>>) {
+        let (t, d, v) = dirs();
+        let known = std::sync::Arc::new(known(&d).iter().filter(|e| e.answered()).cloned().collect::<Vec<_>>());
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Sync").unwrap();
+        (t, s, known)
+    }
+
+    #[test]
+    fn asked_for_the_answers_to_what_was_just_said_are_listed() {
+        let (_t, mut s, known) = meeting_with_answers();
+        assert_eq!(s.sought(), None, "nobody asked for them");
+        s.engine_event(heard(Channel::System)).unwrap();
+        s.engine_event(said_at(4.0, "And hosting, could that be us")).unwrap();
+        s.find_answers().unwrap();
+        assert!(s.looking() && s.found().is_none());
+        let turns = s.sought().unwrap();
+        assert_eq!(turns, ["And hosting, could that be us"]);
+        assert_eq!(s.sought(), None, "the checker is asked once");
+        lists(&mut s, &known, &turns, &[0]);
+        assert!(!s.looking());
+        assert_eq!(s.found().unwrap()[0].answer, "Yes, from the Team plan.");
+        assert_eq!(s.meeting.notes, "", "nothing is written in the notes");
+        assert!(s.meeting.offered.is_empty(), "it has not come up by itself");
+        s.put_away();
+        assert!(s.found().is_none());
+    }
+
+    #[test]
+    fn the_key_again_goes_to_the_next_answer_and_past_the_last_puts_the_list_away() {
+        let (_t, d, v) = dirs();
+        let qa = d.join("qa");
+        for (q, a) in [("Can we run it ourselves?", "Yes, from the Team plan."), ("Where is the data kept?", "In Oslo.")] { crate::questions::add(&qa, q, a, "").unwrap(); }
+        let known = std::sync::Arc::new(crate::questions::folder(&qa));
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Sync").unwrap();
+        s.engine_event(heard(Channel::System)).unwrap();
+        s.engine_event(said_at(2.0, "And hosting, where would it live")).unwrap();
+        assert!(s.answer_up().is_none());
+        s.find_answers().unwrap();
+        let turns = s.sought().unwrap();
+        lists(&mut s, &known, &turns, &[1, 0]);
+        let first = s.found().unwrap()[0].questions[0].clone();
+        assert_eq!((s.chosen(), &s.answer_up().unwrap().questions[0]), (0, &first), "the best one is chosen");
+        s.find_answers().unwrap();
+        assert_eq!(s.chosen(), 1);
+        assert_ne!(s.answer_up().unwrap().questions[0], first);
+        assert!(!s.looking(), "it does not look again while the list is up");
+        s.find_answers().unwrap();
+        assert!(s.found().is_none() && !s.looking());
+    }
+
+    #[test]
+    fn the_list_goes_away_by_itself() {
+        let (_t, mut s, known) = meeting_with_answers();
+        s.engine_event(heard(Channel::System)).unwrap();
+        s.engine_event(said_at(2.0, "What about hosting")).unwrap();
+        s.find_answers().unwrap();
+        let turns = s.sought().unwrap();
+        lists(&mut s, &known, &turns, &[0]);
+        s.found.as_mut().unwrap().since -= HINT_STAYS;
+        assert!(s.found().is_none() && s.answer_up().is_none());
+        s.find_answers().unwrap();
+        assert!(s.looking(), "the key looks again");
+    }
+
+    #[test]
+    fn it_waits_until_the_one_who_is_asking_has_finished_and_is_written_out() {
+        let (_t, mut s, _known) = meeting_with_answers();
+        s.engine_event(heard(Channel::Mic)).unwrap();
+        s.engine_event(EngineEvent::Segment { at: 1.0, chan: Channel::Mic, speaker: String::new(), text: "Any questions?".into(), lang: String::new() }).unwrap();
+        s.engine_event(talking(Channel::System, true)).unwrap();
+        s.find_answers().unwrap();
+        assert_eq!(s.sought(), None, "they are still asking");
+        s.engine_event(talking(Channel::System, false)).unwrap();
+        s.engine_event(heard(Channel::System)).unwrap();
+        assert_eq!(s.sought(), None, "the question is not written out yet");
+        // Somebody answers before it is: that is said after the question.
+        s.engine_event(talking(Channel::Mic, true)).unwrap();
+        s.engine_event(heard(Channel::Mic)).unwrap();
+        s.engine_event(said_at(5.0, "Could we host it ourselves")).unwrap();
+        s.engine_event(EngineEvent::Segment { at: 9.0, chan: Channel::Mic, speaker: String::new(), text: "Let me check.".into(), lang: String::new() }).unwrap();
+        assert_eq!(s.sought().unwrap(), ["Any questions?", "Could we host it ourselves"]);
+    }
+
+    #[test]
+    fn it_stops_waiting_for_someone_who_talks_on() {
+        let (_t, mut s, known) = meeting_with_answers();
+        s.engine_event(heard(Channel::System)).unwrap();
+        s.engine_event(said_at(2.0, "What about hosting")).unwrap();
+        s.engine_event(talking(Channel::System, true)).unwrap();
+        s.find_answers().unwrap();
+        assert_eq!(s.sought(), None);
+        s.seek.as_mut().unwrap().since -= WAITS_FOR_SPEAKER;
+        let turns = s.sought().unwrap();
+        assert_eq!(turns, ["What about hosting"]);
+        // A checker that never answers: the list comes all the same, with nothing in it.
+        if let Stage::Asked(_, since) = &mut s.seek.as_mut().unwrap().stage { *since -= CHECKER_ANSWERS }
+        assert_eq!(s.sought(), None);
+        assert!(!s.looking());
+        assert_eq!(s.found(), Some(&[][..]));
+        lists(&mut s, &known, &turns, &[0]);
+        assert_eq!(s.found(), Some(&[][..]), "its answer came too late");
+    }
+
+    #[test]
+    fn a_noise_that_was_no_speech_does_not_keep_it_waiting() {
+        let (_t, mut s, _known) = meeting_with_answers();
+        s.engine_event(heard(Channel::System)).unwrap();
+        s.engine_event(said_at(2.0, "What about hosting")).unwrap();
+        s.engine_event(talking(Channel::System, true)).unwrap();
+        s.find_answers().unwrap();
+        s.engine_event(talking(Channel::System, false)).unwrap();
+        assert_eq!(s.sought(), None, "its piece may still come");
+        s.seek.as_mut().unwrap().quiet = s.seek.as_ref().unwrap().quiet.map(|q| q - PIECE_FOLLOWS);
+        assert_eq!(s.sought().unwrap(), ["What about hosting"]);
+    }
+
+    #[test]
+    fn only_what_was_said_just_before_is_looked_at() {
+        let (_t, mut s, _known) = meeting_with_answers();
+        for (at, text) in [(10.0, "The price is fine."), (100.0, "Now, hosting."), (120.0, "Could that be us")] {
+            s.engine_event(heard(Channel::System)).unwrap();
+            s.engine_event(said_at(at, text)).unwrap();
+        }
+        s.find_answers().unwrap();
+        assert_eq!(s.sought().unwrap(), ["Now, hosting.", "Could that be us"]);
+    }
+
+    #[test]
+    fn the_list_and_an_answer_that_came_up_are_never_there_together() {
+        let (_t, mut s, known) = meeting_with_answers();
+        let ours = "Can we run it ourselves?";
+        assert!(asks(&mut s, &known, "Can we host it?", ours));
+        s.find_answers().unwrap();
+        assert!(s.hint().is_none(), "the line makes way");
+        let turns = s.sought().unwrap();
+        lists(&mut s, &known, &turns, &[0]);
+        s.meeting.offered.clear();
+        assert!(!asks(&mut s, &known, "So can we host it?", ours), "the list is up");
+        assert!(s.found().is_some());
+    }
+
+    #[test]
+    fn the_list_goes_with_the_recording_the_answer_or_a_new_request() {
+        let (_t, mut s, known) = meeting_with_answers();
+        s.engine_event(heard(Channel::System)).unwrap();
+        s.engine_event(said_at(2.0, "What about hosting")).unwrap();
+        let list = |s: &mut Store| { s.find_answers().unwrap(); let turns = s.sought().unwrap(); lists(s, &known, &turns, &[0]); turns };
+        let old = list(&mut s);
+        s.answers_changed(&[]);
+        assert_eq!(s.found(), Some(&[][..]), "it was taken out of the folder");
+        s.find_answers().unwrap();
+        assert!(s.found().is_none() && s.looking(), "asking again starts afresh");
+        s.put_away();
+        lists(&mut s, &known, &old, &[0]);
+        assert!(s.found().is_none(), "an answer to a request that was put away is not shown");
+        list(&mut s);
+        s.stop().unwrap();
+        assert!(s.found().is_none() && !s.looking());
+        assert!(s.find_answers().is_err(), "nothing is being recorded");
     }
 
     #[test]

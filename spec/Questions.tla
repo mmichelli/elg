@@ -49,7 +49,9 @@
 (* which answers of those that fit are listed, and in what order (the app  *)
 (* lists a few, best first); that two people can talk at once (the app     *)
 (* waits for everybody who was talking when the key was pressed); that a   *)
-(* crash loses the list, which here is the same as putting it away.        *)
+(* crash loses the list, which here is the same as putting it away; that   *)
+(* the key, pressed while a list with answers is up, goes to its next      *)
+(* answer and does not look again (the app does less than Seek allows).    *)
 (***************************************************************************)
 EXTENDS MeetingNotes
 

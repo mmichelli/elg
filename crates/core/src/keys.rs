@@ -35,6 +35,7 @@ pub const ACTIONS: &[Action] = &[
     action("transcript", "Show or hide the transcript", "mod+t"),
     action("answer-open", "Open the answer that came up", "mod+shift+o"),
     action("answer-link", "Link the answer in your notes", "mod+shift+l"),
+    action("answer-find", "Find the answer to that", "mod+shift+a"),
     action("write", "Write the notes again", ""),
     action("settings", "Settings", "mod+,"),
     action("keymap", "Change the keys", ""),
@@ -228,6 +229,7 @@ pub fn can(id: &str, phase: Phase, answer: bool) -> bool {
         "load" | "transcript" | "summary" => phase != Phase::Idle,
         "new" | "write" => phase == Phase::Idle,
         "answer-open" | "answer-link" => answer,
+        "answer-find" => phase == Phase::Recording,
         _ => true,
     }
 }
@@ -355,6 +357,7 @@ mod tests {
             }
         }
         assert!(can("answer-open", Phase::Recording, true) && !can("answer-open", Phase::Recording, false));
+        assert!(can("answer-find", Phase::Recording, false) && !can("answer-find", Phase::Stopped, false));
     }
 
     #[test]

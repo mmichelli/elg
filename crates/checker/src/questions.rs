@@ -5,6 +5,12 @@ use std::collections::BTreeSet;
 /// With fewer questions than this, the next best says little about how sure the best one is.
 const FEW: usize = 5;
 
+/// A question no closer than this to anything that was said is not listed.  Of 164 questions asked in
+/// other words, the right answer was among the three for 154 with it, and for 155 without.
+const FAR: f64 = 0.3;
+/// How many answers a list holds.
+const LISTED: usize = 3;
+
 /// One wording of a question: its meaning, and its words.
 type Wording = (Vec<f32>, BTreeSet<String>);
 
@@ -32,6 +38,15 @@ impl Known {
         let near = bar.near.is_some_and(|near| close[top] > near);
         (near || bar.passes([close[top], close[top] - runner_up, words[top], words[top] - next(&words)])).then_some(top)
     }
+
+    /// The questions that fit what was said in the last turns, the best first: for a list the user
+    /// asked for, so any that is not far from all of it may be in it.
+    pub fn fits(&self, said: &[Vec<f32>]) -> Vec<usize> {
+        let close = |q: &Vec<Wording>| best(q.iter().flat_map(|(m, _)| said.iter().map(move |turn| alike(m, turn))));
+        let mut fit: Vec<(usize, f64)> = self.0.iter().map(close).enumerate().filter(|&(_, c)| c > FAR).collect();
+        fit.sort_by(|a, b| b.1.total_cmp(&a.1));
+        fit.into_iter().take(LISTED).map(|(i, _)| i).collect()
+    }
 }
 
 #[cfg(test)]
@@ -43,6 +58,27 @@ mod tests {
         Known::new(vec![vec!["What does it cost?".into()], vec!["Is it yours?".into(), "Can we use our own servers?".into()]], meaning).unwrap()
     }
     fn bar(usual: f64) -> Bar<4> { Bar { weights: [0.0, 1.0, 0.0, 0.0], bias: 0.0, bar: 0.5, usual, near: None } }
+
+    fn four() -> Known {
+        let meaning = |t: &str| Ok(match t { "North?" => vec![1.0, 0.0], "North-east?" => vec![0.8, 0.6], "East?" => vec![0.0, 1.0], "South?" => vec![-1.0, 0.0], _ => vec![0.6, 0.8] });
+        Known::new(["South?", "East?", "North-east?", "North?", "Also north-east?"].map(|q| vec![q.to_string()]).into(), meaning).unwrap()
+    }
+
+    #[test]
+    fn the_answers_that_fit_what_was_said_come_best_first() {
+        assert_eq!(four().fits(&[vec![1.0, 0.0]]), [3, 2, 4]);
+    }
+
+    #[test]
+    fn an_answer_far_from_all_that_was_said_is_left_out() {
+        assert_eq!(four().fits(&[vec![-1.0, 0.0]]), [0]);
+        assert_eq!(known().fits(&[]), [] as [usize; 0]);
+    }
+
+    #[test]
+    fn it_is_enough_that_one_of_the_turns_asks_it() {
+        assert_eq!(four().fits(&[vec![-1.0, 0.0], vec![0.0, 1.0]])[..2], [0, 1]);
+    }
 
     #[test]
     fn any_wording_finds_its_question() {

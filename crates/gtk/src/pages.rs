@@ -17,6 +17,8 @@ const CSS: &str = "
 .floatbar button { padding: 4px 16px; font-weight: 500; }
 .answer { border-radius: 18px; padding: 8px 8px 8px 18px; }
 .answer button { padding: 4px 10px; }
+.answer-row { padding: 3px 8px; margin-left: -8px; border-radius: 10px; }
+.answer-row.chosen { background: alpha(@accent_bg_color, 0.14); }
 .key { font-size: 0.78em; font-weight: 400; opacity: 0.6; }
 .stop { color: @destructive_color; }
 .transcript { border-left: 1px solid alpha(currentColor, 0.1); }

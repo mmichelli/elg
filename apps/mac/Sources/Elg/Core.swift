@@ -56,6 +56,8 @@ struct AppState: Decodable {
     var editor: EditorKeys?
     /// The answer to a question that was just asked, while it is up.
     var answer: Answer?
+    /// The answers the user asked for with a key, or that Elg is listening for the question.
+    var answers: Answers?
     /// Whether to offer a folder for questions and answers.
     var offer_questions: Bool?
     /// Whose colours to wear: "" is Elg's, "computer" the Mac's.
@@ -63,6 +65,14 @@ struct AppState: Decodable {
 }
 /// A question from the vault that was just asked, the first line of its answer, and where that is.
 struct Answer: Decodable { let question: String; let text: String; let path: String; let link: String }
+/// The list the user asked for: the answers that fit what was just said, the best first, and
+/// which is chosen.  While `listening`, somebody is still asking or it is not written out yet.
+struct Answers: Decodable {
+    struct Found: Decodable { let question: String; let text: String }
+    let listening: Bool
+    let chosen: Int
+    let found: [Found]
+}
 /// A piece of a note's line as it is shown: without the Markdown marks.
 struct Run: Decodable { let text: String; let bold: Bool }
 struct Hit: Decodable, Identifiable {

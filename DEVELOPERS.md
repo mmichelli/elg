@@ -75,6 +75,14 @@ protocol works, which is how the spec runs use `elg-checker-demo`:
 The first line tells it the questions in the Q&A folder, each with its
 wordings; `answer` is the place of one of them in that list.
 
+When the user asks for the answers to what was just said (Ctrl+Shift+A), the
+core waits until whoever is talking has finished and their turn is written
+out, then asks with the last turns and gets the questions that fit, best
+first (spec: Questions.tla, promise 20):
+
+    {"id": 8, "find": ["Right, the contract.", "How much warning do you need"]}
+    {"id": 8, "found": [1, 4]}
+
 The real one (`crates/checker`) uses two multilingual models that turn text
 into vectors, neither trained further, and a few fitted weights on top
 (`heads.json`):

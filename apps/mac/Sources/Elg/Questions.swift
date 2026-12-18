@@ -120,6 +120,46 @@ struct QuestionsOffer: View {
     }
 }
 
+/// The answers the user asked for with a key: that Elg is listening for the
+/// rest of the question, then up to three to choose from, or that there are
+/// none.  Like the line, it leaves the notes and the keyboard alone.
+struct AnswerList: View {
+    @EnvironmentObject var core: Core
+    @EnvironmentObject var keys: Keys
+    let list: Answers
+    let run: (String) -> Void
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                if list.listening { Text("Listening…").foregroundStyle(.secondary) }
+                else if list.found.isEmpty { Text("Nothing in your Q&A for that").foregroundStyle(.secondary) }
+                ForEach(Array(list.found.enumerated()), id: \.offset) { n, found in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(found.question).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(found.text).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    // With several to choose from, the chosen one stands out.
+                    .background(list.found.count > 1 && n == list.chosen ? Color.accentColor.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    .contentShape(Rectangle())
+                    .onTapGesture { core.send("choose_answer", ["index": n]) }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if list.found.count > 1 { Button("Next") { run("answer-find") }.help("Go to the next answer \(keys.shown["answer-find"] ?? "")") }
+            if !list.found.isEmpty {
+                Button("Open") { run("answer-open") }.help("Open the answer \(keys.shown["answer-open"] ?? "")")
+                Button("Link") { run("answer-link") }.help("Link to it in your notes \(keys.shown["answer-link"] ?? "")")
+            }
+            Button { core.send("put_away") } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).help("Put it away").accessibilityLabel("Put it away")
+        }
+        .focusable(false)
+        .padding(.leading, 6).padding(.trailing, 10).padding(.vertical, 8)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
 /// The answer to a question that was just asked: one quiet line over the
 /// lower edge.  It leaves the notes and the keyboard alone, and goes by itself.
 struct AnswerLine: View {

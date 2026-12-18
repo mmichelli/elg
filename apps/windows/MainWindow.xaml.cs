@@ -909,28 +909,47 @@ public sealed partial class MainWindow : Window
     }
 
     private string answerShown = "";
-    /// Show the answer the core has up now, or none.
+    /// Show what the core has above the bar now: the list the user asked for with a key
+    /// (or that Elg is listening for the question), an answer that came up by itself, or nothing.
     private void FillAnswer()
     {
-        var now = core.State["answer"] is { } up && core.Phase == "recording" ? up : null;
-        answer.Visibility = now is null ? Visibility.Collapsed : Visibility.Visible;
-        var key = now?.ToJsonString() ?? "";
-        if (now is null || key == answerShown) return;
+        var recording = core.Phase == "recording";
+        var list = recording ? core.State["answers"] : null;
+        var one = recording && list is null ? core.State["answer"] : null;
+        answer.Visibility = list is null && one is null ? Visibility.Collapsed : Visibility.Visible;
+        var key = (list ?? one)?.ToJsonString() ?? "";
+        if (key.Length == 0 || key == answerShown) return;
         answerShown = key;
         answer.Background = (Brush)Application.Current.Resources["AcrylicInAppFillColorDefaultBrush"];
         answer.BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"];
-        var said = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        said.Children.Add(new TextBlock { Text = now["question"]!.GetValue<string>(), FontSize = 12, Opacity = 0.7, TextTrimming = TextTrimming.CharacterEllipsis });
-        said.Children.Add(new TextBlock { Text = now["text"]!.GetValue<string>(), TextTrimming = TextTrimming.CharacterEllipsis });
+        var said = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 4 };
+        var found = list?["found"]?.AsArray() ?? (one is null ? new JsonArray() : new JsonArray(one.DeepClone()));
+        var chosen = list?["chosen"]?.GetValue<int>() ?? 0;
+        if (list?["listening"]?.GetValue<bool>() == true) said.Children.Add(new TextBlock { Text = "Listening…", Opacity = 0.7 });
+        else if (found.Count == 0) said.Children.Add(new TextBlock { Text = "Nothing in your Q&A for that", Opacity = 0.7 });
+        for (var n = 0; n < found.Count; n++)
+        {
+            var words = new StackPanel();
+            words.Children.Add(new TextBlock { Text = found[n]!["question"]!.GetValue<string>(), FontSize = 12, Opacity = 0.7, TextTrimming = TextTrimming.CharacterEllipsis });
+            words.Children.Add(new TextBlock { Text = found[n]!["text"]!.GetValue<string>(), TextTrimming = TextTrimming.CharacterEllipsis });
+            // With several to choose from, the chosen one stands out, and a click chooses another.
+            var item = new Border { Child = words, CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(-8, 0, 0, 0),
+                Background = found.Count > 1 && n == chosen ? (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"] : new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+            var place = n;
+            if (list is not null) item.Tapped += (_, _) => core.Send("choose_answer", new JsonObject { ["index"] = place });
+            said.Children.Add(item);
+        }
         var row = new Grid { ColumnSpacing = 4 };
         row.ColumnDefinitions.Add(new ColumnDefinition());
         row.Children.Add(said);
-        var buttons = new[]
+        var buttons = new List<Button>();
+        if (list is not null && found.Count > 1) buttons.Add(Plain("Next", "Go to the next answer", () => Run("answer-find"), key: KeyOf("answer-find")));
+        if (found.Count > 0)
         {
-            Plain("Open", "Open the answer", () => Run("answer-open"), key: KeyOf("answer-open")),
-            Plain("Link", "Link to it in your notes", () => Run("answer-link"), key: KeyOf("answer-link")),
-            Plain("×", "Put it away", () => core.Send("put_away")),
-        };
+            buttons.Add(Plain("Open", "Open the answer", () => Run("answer-open"), key: KeyOf("answer-open")));
+            buttons.Add(Plain("Link", "Link to it in your notes", () => Run("answer-link"), key: KeyOf("answer-link")));
+        }
+        buttons.Add(Plain("×", "Put it away", () => core.Send("put_away")));
         foreach (var button in buttons)
         {
             // A click leaves the cursor where it is, in the notes.
