@@ -109,8 +109,15 @@ law says.
 
 Ask your assistant. Elg comes with an MCP server, so Claude, or a model on your
 own computer, can find a meeting, read it and answer. It can also start and
-stop a meeting for you. With a cloud assistant, the notes it reads go to its
-provider.
+stop a meeting for you.
+
+It can write the summary too. Ask it to summarise a meeting and it reads the
+transcript, then saves the decisions and action items into the note. Each one
+has to come with the words it rests on, and Elg refuses any whose words aren't
+in the meeting. Your own notes and the transcript stay as they are.
+
+With a cloud assistant, what it reads goes to its provider. Elg's own summary,
+written on your computer, is still what you get when you don't ask.
 
 [Connect it over MCP](https://elg.michelli.no/assistant/)
 

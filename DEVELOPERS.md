@@ -49,7 +49,7 @@ Every push builds all three apps in GitHub Actions and uploads them as artifacts
 - `crates/service` – the core as a helper process, for the Mac and Windows apps.
 - `packaging/` – PKGBUILD for Arch Linux, the Linux tarball installer, the Windows installer script, and the icon.
 - `spec/` – the TLA+ specification (`MeetingNotes.tla`): the promises the app
-  makes, as properties, with eleven model-checking configurations. Run
+  makes, as properties, with sixteen model-checking configurations. Run
   `./check.sh /path/to/tla2tools.jar` to check them all and
   `./mutants.py /path/to/tla2tools.jar` to confirm every deliberate break is
   caught. A change to a rule changes the spec first. Real runs are checked

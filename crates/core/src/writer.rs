@@ -316,6 +316,57 @@ fn place_by(saved: &str, written: &str, by: &str) -> String {
     o
 }
 
+/// A decision or an action item in a summary an assistant wrote, with the
+/// words from the meeting it rests on.
+pub struct Point { pub text: String, pub quote: String }
+
+/// A quote of fewer words than this is in every meeting.
+const QUOTE_WORDS: usize = 3;
+
+/// The words of a text, in small letters, one space apart and with a space at each end.
+fn words(text: &str) -> String {
+    let words: Vec<String> = text.split(|c: char| !c.is_alphanumeric() && c != '\'').filter(|w| !w.is_empty()).map(str::to_lowercase).collect();
+    format!(" {} ", words.join(" "))
+}
+
+/// What an assistant is given of a saved meeting (spec: Given): all of it but
+/// the lines the user dropped from the transcript.
+pub fn given(whole: &str) -> String {
+    let kept: Vec<&str> = whole.lines().filter(|l| !l.starts_with("~~**")).collect();
+    let mut out = kept.join("\n").replace("\n\n\n\n", "\n\n");
+    if whole.ends_with('\n') { out.push('\n') }
+    out
+}
+
+/// The summary an assistant wrote, as the text that goes under "Notes": what
+/// was talked about, then the decisions and the action items, each over its
+/// quote.  Every quote has to be in the user's notes or in a kept line of
+/// the transcript; otherwise nothing is written and the quotes that are
+/// not there come back (spec: AssistantWrites).
+pub fn by_assistant(whole: &str, summary: &str, decisions: &[Point], actions: &[Point]) -> Result<String, Vec<String>> {
+    let said: Vec<String> = section(whole, "## Transcript").unwrap_or_default().iter().filter(|l| l.starts_with("**")).map(|l| words(l)).collect();
+    let typed = words(&own_notes(whole));
+    let found = |quote: &str| {
+        let quote = words(quote);
+        quote.split_whitespace().count() >= QUOTE_WORDS && (typed.contains(&quote) || said.iter().any(|line| line.contains(&quote)))
+    };
+    let missing: Vec<String> = decisions.iter().chain(actions).filter(|p| !found(&p.quote)).map(|p| p.quote.clone()).collect();
+    if !missing.is_empty() { return Err(missing) }
+    let one_line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut out = summary.trim().to_string();
+    for (heading, points) in [("Decisions", decisions), ("Action items", actions)] {
+        if points.is_empty() { continue }
+        out.push_str(&format!("\n\n## {heading}\n"));
+        for p in points { out.push_str(&format!("\n- {}\n    - \"{}\"", one_line(&p.text), one_line(&p.quote))) }
+    }
+    Ok(out)
+}
+
+/// The saved meeting with an assistant's summary in it, placed as written notes are.
+pub fn place_assistants(saved: &str, written: &str) -> String {
+    place_by(saved, written, "_Written by your assistant from your notes and the transcript._")
+}
+
 /// The decisions and action items of a saved meeting, as bullets: from the
 /// written notes when there are any, else the lines the app picked out.
 pub fn outcomes(saved: &str) -> Vec<String> {
@@ -505,5 +556,39 @@ mod tests {
         assert_eq!(crate::meeting::people_in(&placed), vec!["Anna", "Tomas"]);
         assert_eq!(outcomes(SAVED), vec!["- Decision: Two months free. (**Anna**, 00:50)"]);
         assert_eq!(outcomes(&placed), vec!["- Two months free.", "- [ ] **Tomas:** Draft the email by Friday."]);
+    }
+
+    const HELD: &str = "# Pricing\n\n2026-12-16\n\nPeople: [[Anna]]\n\n## Notes\n\nAnna wants a trial\n\n## Transcript\n\n**Anna** (00:01): Let's give them two months free, then.\n\n~~**Me** (00:09): My salary is none of their business.~~\n\n**Me** (00:15): I'll send the offer on Friday.\n";
+    fn point(text: &str, quote: &str) -> Point { Point { text: text.into(), quote: quote.into() } }
+
+    #[test]
+    fn an_assistants_summary_is_taken_when_every_point_rests_on_the_meeting() {
+        let written = by_assistant(HELD, "We settled the trial.", &[point("Two months free", "give them two  months FREE")], &[point("Me: send the offer", "I'll send the offer on Friday.")]).unwrap();
+        let note = place_assistants(HELD, &written);
+        assert!(note.contains("## Notes\n\n_Written by your assistant from your notes and the transcript._\n\nWe settled the trial."), "{note}");
+        assert!(note.contains("### Decisions\n\n- Two months free\n    - \"give them two months FREE\""), "{note}");
+        assert!(note.contains("### Action items\n\n- [ ] Me: send the offer"), "{note}");
+        // What the user typed and what was said stay.
+        assert!(note.contains("## My notes\n\nAnna wants a trial") && note.contains("**Anna** (00:01): Let's give them two months free, then."), "{note}");
+    }
+
+    #[test]
+    fn a_point_whose_quote_is_not_in_the_meeting_is_refused() {
+        let made_up = by_assistant(HELD, "", &[point("Three months free", "three months free"), point("Two months", "two months free")], &[]);
+        assert_eq!(made_up.unwrap_err(), vec!["three months free"]);
+        // A word or two is in every meeting; and a dropped line is not something to rest on.
+        assert!(by_assistant(HELD, "", &[point("Free", "free then")], &[]).is_err());
+        assert!(by_assistant(HELD, "", &[point("Salary", "My salary is none of their business")], &[]).is_err());
+        // The user's own notes count.
+        assert!(by_assistant(HELD, "", &[point("Trial", "anna wants a trial")], &[]).is_ok());
+    }
+
+    #[test]
+    fn an_assistant_is_not_given_dropped_lines_and_cannot_write_over_the_transcript() {
+        assert!(!given(HELD).contains("salary") && given(HELD).contains("two months free") && given(HELD).contains("Friday"));
+        let written = by_assistant(HELD, "Fine.\n## Transcript\n**Anna** (00:01): We pay double.", &[point("Two\n## Transcript\nmonths", "two months free")], &[]).unwrap();
+        let note = place_assistants(HELD, &written);
+        assert_eq!(note.lines().filter(|l| *l == "## Transcript").count(), 1, "{note}");
+        assert!(note.ends_with("**Me** (00:15): I'll send the offer on Friday.\n"), "{note}");
     }
 }

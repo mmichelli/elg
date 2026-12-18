@@ -18,13 +18,16 @@
 (*      split into remote speakers by a diarizer that may revise its       *)
 (*      labels, but never one the user has set by hand.                    *)
 (*   2. LOCAL UNLESS YOU CHOOSE OTHERWISE - nothing leaves the device,     *)
-(*      with two exceptions, each of which the user has to switch on.      *)
+(*      with three exceptions, each of which the user has to set up.       *)
 (*      (a) Having the notes written by a provider of their choice         *)
 (*      instead of the model on this device.  Then writing a meeting's     *)
 (*      notes sends the provider what the writer is given (14) for that    *)
 (*      one meeting - its notes and kept transcript lines.                 *)
 (*      (b) Having speech transcribed by a service of their choice.  Then  *)
 (*      each piece of audio is sent to it once, when it is transcribed.    *)
+(*      (c) Connecting an AI assistant of their own to Elg.  Then a saved  *)
+(*      meeting goes to that assistant when it reads it: that one meeting, *)
+(*      its notes and kept transcript lines, as the writer is given (14).  *)
 (*      Nothing else is ever sent: no other meeting, nothing from the      *)
 (*      vault, no dropped line, and no audio unless (b) is on.             *)
 (*   3. VAULT IS READ-ONLY - only the user changes existing notes.         *)
@@ -75,7 +78,10 @@
 (*      notes and kept transcript lines and nothing else.  It replaces     *)
 (*      the summary only: what the user typed, the transcript and the      *)
 (*      list of people stay exactly as they were.  It can run again, and   *)
-(*      the meeting is already saved before it starts.                     *)
+(*      the meeting is already saved before it starts.  An assistant the   *)
+(*      user connected (2c) may write them instead.  The same holds for    *)
+(*      it: the summary only, and every decision and action in it rests on *)
+(*      a quote from that meeting, or it is refused.                       *)
 (*  15. START FROM THE CALENDAR - a meeting can start with the people the  *)
 (*      calendar lists for it, and as a follow-up of the last meeting of   *)
 (*      the same name.  It is otherwise a start like any other.            *)
@@ -133,11 +139,14 @@
 (* here), and the fact that saved meetings, being vault files, are         *)
 (* themselves indexed.                                                     *)
 (*                                                                         *)
-(* Also NOT MODELLED: elg-mcp, the assistant's server (11 tools).    *)
-(* It reads transcripts, so words spoken in a meeting could steer an       *)
-(* assistant into writing notes or changing settings in a way that sends   *)
-(* a meeting to a provider or speech to a service the user already set     *)
-(* up.  Nor the rule that a moment waits while the cursor is there.        *)
+(* Of elg-mcp, the assistant's server (12 tools), only reading a saved     *)
+(* meeting and saving its summary are modelled.  NOT MODELLED: the rest.   *)
+(* An assistant reads transcripts, so words spoken in a meeting could      *)
+(* steer it into having notes written or changing settings in a way that   *)
+(* sends a meeting to a provider or speech to a service the user already   *)
+(* set up, or into a summary that says what the meeting did not: the quote *)
+(* shows each point was said, not that the point is a fair account of it.  *)
+(* Nor what the assistant does with a meeting once it has read it.  Nor the rule that a moment waits while the cursor is there.        *)
 (*                                                                         *)
 (* Abstractions: a chunk of audio is (channel, topic); a vault note is the *)
 (* one topic it is about; all model output is reduced to topics, kinds     *)
@@ -178,7 +187,7 @@ ASSUME /\ Me \notin Remote /\ Remote # {} /\ Auto \notin Remote /\ Keyed \notin 
        /\ Features \subseteq {"lookup", "summary", "facts", "crash", "library", "load",
                          "people", "followup", "transcript",
                          "write", "calendar", "editor", "provider", "speech", "checklist", "edit", "hush",
-                         "room"}
+                         "room", "assistant"}
 
 VARIABLES
     \* ---- durable: survives a crash ----
@@ -604,6 +613,25 @@ WriteNotes(m) ==
     /\ sent' = IF On("provider") THEN sent \cup {<<"notes", m, Given(library[m])>>} ELSE sent
     /\ UNCHANGED <<phase, audio, notes, transcript, heard, vault, index, volatile, people, known, panel, editor, inflight, dialog>>
 
+\* (2c) The assistant the user connected reads saved meeting m.  That one
+\* meeting goes to it, as the writer is given it.
+AssistantReads(m) ==
+    /\ On("assistant")
+    /\ m \in 1..Len(library)
+    /\ sent' = sent \cup {<<"read", m, Given(library[m])>>}
+    /\ UNCHANGED <<durable, volatile, editor, inflight, dialog>>
+
+\* (14) The assistant saves the summary it wrote of saved meeting m.  A
+\* point whose quote is not in the meeting is refused, so what is saved
+\* comes from the meeting.  Saving sends nothing: the reading did.
+AssistantWrites(m) ==
+    /\ On("assistant")
+    /\ m \in 1..Len(library)
+    /\ \E w \in SUBSET Given(library[m]) :
+          /\ w # library[m].ai
+          /\ library' = [library EXCEPT ![m].ai = w]
+    /\ UNCHANGED <<phase, audio, notes, transcript, heard, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
+
 \* Edit the vault in Obsidian: create, rewrite or delete a note.
 EditVault(n, t) ==
     /\ vault[n] # t
@@ -777,13 +805,14 @@ UserPeople   == \E p \in Remote : AddPerson(p) \/ RemovePerson(p)
 UserForgets  == \E p \in Remote : ForgetVoice(p)
 FollowUps    == \E m \in 1..MaxMeetings : FollowUp(m)
 StartEvents  == \E ps \in SUBSET Remote, m \in 0..MaxMeetings : StartEvent(ps, m)
-Writes       == \E m \in 1..MaxMeetings : WriteNotes(m)
+Writes       == \E m \in 1..MaxMeetings : WriteNotes(m) \/ AssistantWrites(m)
+Reads        == \E m \in 1..MaxMeetings : AssistantReads(m)
 BringIns     == \E m \in 1..MaxMeetings : BringIn(m)
 UserEdits    == \E n \in NoteIds, t \in Topics \cup {NoNote} : EditVault(n, t)
 
 Next ==
     \/ UserPeople \/ UserForgets \/ FollowUps \/ BringIns \/ TogglePanel
-    \/ StartEvents \/ Writes
+    \/ StartEvents \/ Writes \/ Reads
     \/ EdTypes \/ Deliver \/ Adopt \/ Complain \/ Dismiss
     \/ EdToggles \/ UserToggles \/ Mentions
     \/ Prepare \/ Begin \/ Discard
@@ -823,11 +852,13 @@ TypeOK ==
     /\ editor \in Seq(Typed) /\ Len(editor) <= MaxNotes
     /\ inflight \in Seq(Seq(Typed)) /\ Len(inflight) <= 1 /\ dialog \in BOOLEAN
 
-\* (2) Local unless the user chose a provider or a transcription service;
-\* no audio leaves without the service, no notes without the provider.
+\* (2) Local unless the user chose a provider or a transcription service,
+\* or connected an assistant; no audio leaves without the service, no notes
+\* without the provider, and nothing is read without the assistant.
 NoEgress ==
     /\ ~On("speech") => \A x \in sent : x[1] # "audio"
     /\ ~On("provider") => \A x \in sent : x[1] # "notes"
+    /\ ~On("assistant") => \A x \in sent : x[1] # "read"
 
 \* (2) With a provider, something is sent only when a meeting's notes are
 \* written, and it is what the writer is given for that meeting: its notes
@@ -838,7 +869,9 @@ OnlyWritingSends ==
              /\ \E m \in 1..Len(library) : sent' = sent \cup {<<"notes", m, Given(library[m])>>}
           \* (2b) ... or when a piece of audio is transcribed: that piece, nothing more.
           \/ /\ heard' = heard + 1
-             /\ sent' = sent \cup {<<"audio", audio[heard']>>} ]_vars
+             /\ sent' = sent \cup {<<"audio", audio[heard']>>}
+          \* (2c) ... or when the assistant reads a saved meeting: that meeting, nothing more.
+          \/ \E m \in 1..Len(library) : sent' = sent \cup {<<"read", m, Given(library[m])>>} ]_vars
 
 \* (1) The transcript is a faithful, in-order prefix of the audio: nothing
 \* invented, nothing skipped, nothing reordered.

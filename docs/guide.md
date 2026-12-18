@@ -152,14 +152,37 @@ The assistant can then:
 - list saved meetings, by person or title, and read a meeting's notes and transcript;
 - search the vault, as the lookup key does;
 - have a meeting's notes written again, and name a speaker throughout a meeting;
+- write a meeting's summary itself and save it into the note (below);
 - read and change the settings: languages, microphone, telling speakers apart,
   echo and noise, the offer when a call starts, who transcribes and who writes
   the notes;
 - say how the app is set up (models installed, a meeting in progress), and
   forget a remembered voice.
 
-There is no tool for editing notes: they are Markdown files in your vault,
+There is no tool for editing your notes: they are Markdown files in your vault,
 which an assistant edits as files.
+
+### A summary from your assistant
+
+Ask it to summarise a meeting, or pick **Summarise a meeting** where your
+client lists what Elg offers. The assistant reads the meeting, your notes and
+the transcript, and writes the summary: what was talked about, then the
+decisions and the action items. It saves it with `save_summary`.
+
+- Every decision and action item comes with a quote, the words from the
+  meeting it rests on. Elg looks each quote up in your notes and the
+  transcript, and saves nothing if one is not there. The assistant is told
+  which, so it can correct itself.
+- It replaces the written notes only, as **Write notes** does. What you typed
+  moves under **My notes**; the transcript and the people are not touched.
+- The note says the summary was written by your assistant.
+- A quote shows that something was said. It does not show that the point is a
+  fair account of it, so read a summary before you send it on.
+
+To write it the assistant has to read the meeting, so with a cloud assistant
+the meeting goes to its provider. Lines you dropped from the transcript are
+left out of what it is given. Elg's own notes, written on your computer, are
+what you get when you do not ask an assistant.
 
 What it cannot do, on purpose: set the calendar, a provider's or service's
 address, an API key or a command to run. An assistant reads transcripts, and a transcript is
