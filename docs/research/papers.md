@@ -267,6 +267,36 @@ The agenda model (e5) for answers is clearly worse than the answer model
 
 Elg keeps both models. The script is `answers.py`.
 
+## Questions that lean on the turn before
+
+Run on 2026-12-18. The labelled answer sets have no such questions and no
+turn before, so this used 48 cases written for the test, over the same
+folders: 26 questions that only make sense with the turn before ("The
+frames in my flat are rotten." "Is that mine to pay or the
+association's?"), 12 of the same kind with no known question, and 10 full
+questions after a turn about a different known question. Cases written by
+the person who also wrote the test are weak evidence; the direction is
+what to take from it.
+
+| For the 26 that lean | Right question first | Among the three listed |
+|---|---|---|
+| The said turn alone | 15 | 21 |
+| Each turn on its own, best one (the answer list today) | 19 | 26 |
+| The two turns joined into one | 24 | 26 |
+
+- The answer list already reads the last turns, each on its own, and had
+  the right question among its three every time.
+- Joining the two turns puts the right one first more often. It did not
+  disturb the 10 full questions, and listed something for 8 of the 12 with
+  no known question, the same as today.
+- The automatic answer almost never fires on these questions, joined or
+  not (1 or 2 of 26), and joining the turns there would stop it firing on
+  full questions (1 of 10 against 8). It should stay on the said turn
+  alone.
+
+So the one cheap change is to let the answer list also score the last two
+turns joined. The script is `follow.py`.
+
 ## Could Elg highlight the item the meeting is on?
 
 Not with today's matching. Measured on the same 395 meetings on
