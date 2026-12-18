@@ -351,6 +351,12 @@ pub enum Refused {
     Quotes(Vec<String>),
     /// The summary has a heading for decisions or action items of its own.
     Outcomes,
+    /// These decisions rest on something that was only asked.
+    Asked(Vec<String>),
+    /// A point, and a number in it that is not in what it quotes.
+    Numbers(Vec<(String, String)>),
+    /// These are to do something and were not in the meeting.
+    Owners(Vec<String>),
 }
 
 /// What a point of a summary may rest on, each as its words: the user's
@@ -366,6 +372,48 @@ fn rests_on(said: &[String], quote: &str) -> bool {
     quote.split_whitespace().count() >= QUOTE_WORDS && said.iter().any(|part| part.contains(&quote))
 }
 fn one_line(text: &str) -> String { text.split_whitespace().collect::<Vec<_>>().join(" ") }
+
+/// Whether the quote is only ever part of a question in these: every sentence that holds all of it ends with "?".
+fn only_asked<'a>(parts: impl Iterator<Item = &'a str>, quote: &str) -> bool {
+    let (quote, mut found, mut asked) = (words(quote), false, true);
+    for part in parts {
+        for sentence in part.split_inclusive(['.', '?', '!']) {
+            if !words(sentence).contains(&quote) { continue }
+            found = true;
+            asked &= sentence.ends_with('?');
+        }
+    }
+    found && asked
+}
+
+/// The small numbers as people say them, in English and Norwegian, so that "two months" bears out "2 months".
+const SPOKEN: [(&str, &[&str]); 12] = [("1", &["one", "en", "ett", "én", "ei"]), ("2", &["two", "to"]), ("3", &["three", "tre"]), ("4", &["four", "fire"]),
+    ("5", &["five", "fem"]), ("6", &["six", "seks"]), ("7", &["seven", "sju", "syv"]), ("8", &["eight", "åtte"]), ("9", &["nine", "ni"]),
+    ("10", &["ten", "ti"]), ("11", &["eleven", "elleve"]), ("12", &["twelve", "tolv"])];
+
+/// The first number in a point that none of the parts it quotes from has, as a figure or as a word.
+fn unsaid_number(said: &[String], point: &Point) -> Option<String> {
+    let quote = words(&point.quote);
+    let from: Vec<&str> = said.iter().filter(|part| part.contains(&quote)).flat_map(|part| part.split_whitespace()).collect();
+    let borne_out = |n: &str| from.contains(&n) || SPOKEN.iter().any(|(figure, spoken)| *figure == n && spoken.iter().any(|w| from.contains(w)));
+    words(&point.text).split_whitespace().find(|w| w.chars().any(|c| c.is_ascii_digit()) && !borne_out(w)).map(str::to_string)
+}
+
+/// Who an action item is for, when it starts with a name and a colon.
+fn owner(text: &str) -> Option<&str> {
+    let (who, _) = text.split_once(':')?;
+    (!who.trim().is_empty() && who.split_whitespace().count() <= 3).then_some(who.trim())
+}
+
+/// Whether one of these names is in the meeting: in its heading lines, as a speaker, or in what was said or noted.
+fn was_there(whole: &str, said: &[String], who: &str) -> bool {
+    let head = words(&whole.lines().take_while(|l| !l.starts_with("## ")).collect::<Vec<_>>().join(" "));
+    // One letter, an initial, is nobody's name.
+    words(who).split_whitespace().filter(|name| name.chars().count() > 1).any(|name| {
+        let name = format!(" {name} ");
+        head.contains(&name) || said.iter().any(|part| part.contains(&name))
+    })
+}
 
 /// Something that was to be done after the meeting before: the words there
 /// that set it, and the words of this meeting where it came up again, if it did.
@@ -415,18 +463,29 @@ pub fn only_links_to(text: &str, known: impl Fn(&str) -> bool) -> String {
 }
 
 /// The summary an assistant wrote, as the text that goes under "Notes": what
-/// was talked about, then the decisions and the action items, each over its
-/// quote.  Every quote has to be in the user's notes or in a kept line of
-/// the transcript; otherwise nothing is written and the quotes that are
-/// not there come back (spec: AssistantWrites).
-pub fn by_assistant(whole: &str, summary: &str, decisions: &[Point], actions: &[Point]) -> Result<String, Refused> {
+/// was talked about, then the decisions, the action items and what was left
+/// open, each over its quote.  Every quote has to be in the user's notes or
+/// in a kept line of the transcript; a decision cannot rest on a question; a
+/// number has to be in what the point quotes; and an action item is for
+/// somebody who was there.  Otherwise nothing is written and what was wrong
+/// comes back (spec: AssistantWrites).
+pub fn by_assistant(whole: &str, summary: &str, decisions: &[Point], actions: &[Point], open: &[Point]) -> Result<String, Refused> {
     // Decisions and actions written into the summary itself would get past the quotes.
     if summary.lines().filter_map(|l| heading(l.trim())).any(holds_outcomes) { return Err(Refused::Outcomes) }
     let said = said_in(whole);
-    let missing: Vec<String> = decisions.iter().chain(actions).filter(|p| !rests_on(&said, &p.quote)).map(|p| p.quote.clone()).collect();
+    let all = || decisions.iter().chain(actions).chain(open);
+    let missing: Vec<String> = all().filter(|p| !rests_on(&said, &p.quote)).map(|p| p.quote.clone()).collect();
     if !missing.is_empty() { return Err(Refused::Quotes(missing)) }
+    let (lines, notes) = (section(whole, "## Transcript").unwrap_or_default(), own_notes(whole));
+    let kept = || lines.iter().filter(|l| l.starts_with("**")).copied().chain(notes.lines());
+    let asked: Vec<String> = decisions.iter().filter(|p| only_asked(kept(), &p.quote)).map(|p| p.quote.clone()).collect();
+    if !asked.is_empty() { return Err(Refused::Asked(asked)) }
+    let numbers: Vec<(String, String)> = all().filter_map(|p| Some((p.text.clone(), unsaid_number(&said, p)?))).collect();
+    if !numbers.is_empty() { return Err(Refused::Numbers(numbers)) }
+    let strangers: Vec<String> = actions.iter().filter_map(|p| owner(&p.text)).filter(|who| !was_there(whole, &said, who)).map(str::to_string).collect();
+    if !strangers.is_empty() { return Err(Refused::Owners(strangers)) }
     let mut out = summary.trim().to_string();
-    for (heading, points) in [("Decisions", decisions), ("Action items", actions)] {
+    for (heading, points) in [("Decisions", decisions), ("Action items", actions), ("Open questions", open)] {
         if points.is_empty() { continue }
         out.push_str(&format!("\n\n## {heading}\n"));
         for p in points { out.push_str(&format!("\n- {}\n    - \"{}\"", one_line(&p.text), one_line(&p.quote))) }
@@ -635,7 +694,7 @@ mod tests {
 
     #[test]
     fn an_assistants_summary_is_taken_when_every_point_rests_on_the_meeting() {
-        let written = by_assistant(HELD, "We settled the trial.", &[point("Two months free", "give them two  months FREE")], &[point("Me: send the offer", "I'll send the offer on Friday.")]).unwrap();
+        let written = by_assistant(HELD, "We settled the trial.", &[point("Two months free", "give them two  months FREE")], &[point("Me: send the offer", "I'll send the offer on Friday.")], &[]).unwrap();
         let note = place_assistants(HELD, &written);
         assert!(note.contains("## Notes\n\n_Written by your assistant from your notes and the transcript._\n\nWe settled the trial."), "{note}");
         assert!(note.contains("### Decisions\n\n- Two months free\n    - \"give them two months FREE\""), "{note}");
@@ -646,22 +705,62 @@ mod tests {
 
     #[test]
     fn a_point_whose_quote_is_not_in_the_meeting_is_refused() {
-        let made_up = by_assistant(HELD, "", &[point("Three months free", "three months free"), point("Two months", "two months free")], &[]);
+        let made_up = by_assistant(HELD, "", &[point("Three months free", "three months free"), point("Two months", "two months free")], &[], &[]);
         assert_eq!(made_up.unwrap_err(), Refused::Quotes(vec!["three months free".into()]));
         // A word or two is in every meeting; and a dropped line is not something to rest on.
-        assert!(by_assistant(HELD, "", &[point("Free", "free then")], &[]).is_err());
-        assert!(by_assistant(HELD, "", &[point("Salary", "My salary is none of their business")], &[]).is_err());
+        assert!(by_assistant(HELD, "", &[point("Free", "free then")], &[], &[]).is_err());
+        assert!(by_assistant(HELD, "", &[point("Salary", "My salary is none of their business")], &[], &[]).is_err());
         // The user's own notes count.
-        assert!(by_assistant(HELD, "", &[point("Trial", "anna wants a trial")], &[]).is_ok());
+        assert!(by_assistant(HELD, "", &[point("Trial", "anna wants a trial")], &[], &[]).is_ok());
     }
 
     #[test]
     fn an_assistant_is_not_given_dropped_lines_and_cannot_write_over_the_transcript() {
         assert!(!given(HELD).contains("salary") && given(HELD).contains("two months free") && given(HELD).contains("Friday"));
-        let written = by_assistant(HELD, "Fine.\n## Transcript\n**Anna** (00:01): We pay double.", &[point("Two\n## Transcript\nmonths", "two months free")], &[]).unwrap();
+        let written = by_assistant(HELD, "Fine.\n## Transcript\n**Anna** (00:01): We pay double.", &[point("Two\n## Transcript\nmonths", "two months free")], &[], &[]).unwrap();
         let note = place_assistants(HELD, &written);
         assert_eq!(note.lines().filter(|l| *l == "## Transcript").count(), 1, "{note}");
         assert!(note.ends_with("**Me** (00:15): I'll send the offer on Friday.\n"), "{note}");
+    }
+
+    #[test]
+    fn a_number_in_a_point_has_to_be_in_the_line_it_quotes() {
+        let wrong = by_assistant(HELD, "", &[point("3 months free", "give them two months free")], &[], &[]);
+        assert_eq!(wrong.unwrap_err(), Refused::Numbers(vec![("3 months free".into(), "3".into())]));
+        // Written as a figure where it was said as a word, it is the same number.
+        assert!(by_assistant(HELD, "", &[point("2 months free", "give them two months free")], &[], &[]).is_ok());
+        // A date nobody said, worked out from "Friday".
+        let dated = by_assistant(HELD, "", &[], &[point("Me: send the offer by 18 December", "I'll send the offer on Friday")], &[]);
+        assert_eq!(dated.unwrap_err(), Refused::Numbers(vec![("Me: send the offer by 18 December".into(), "18".into())]));
+    }
+
+    const ASKED: &str = "# Pricing\n\n2026-12-16\n\nPeople: [[Anna]]\n\n## Notes\n\n## Transcript\n\n**Anna** (00:01): Should we give them three months free? I am not sure.\n\n**Me** (00:05): Let's come back to it next week.\n";
+
+    #[test]
+    fn a_decision_cannot_rest_on_a_question_but_an_open_matter_can() {
+        let decided = by_assistant(ASKED, "", &[point("Three months free", "give them three months free")], &[], &[]);
+        assert_eq!(decided.unwrap_err(), Refused::Asked(vec!["give them three months free".into()]));
+        // What follows the question in the same line is not a question.
+        assert!(by_assistant(ASKED, "", &[point("Anna is unsure", "I am not sure")], &[], &[]).is_ok());
+        let written = by_assistant(ASKED, "Trial.", &[], &[], &[point("Whether the trial is three months", "give them three months free")]).unwrap();
+        let note = place_assistants(ASKED, &written);
+        assert!(note.contains("### Open questions\n\n- Whether the trial is three months\n    - \"give them three months free\""), "{note}");
+        // What is open is not among what was decided.
+        assert!(outcomes(&note).is_empty(), "{note}");
+        // An open matter needs its quote like any other point.
+        assert!(by_assistant(ASKED, "", &[], &[], &[point("The price", "what about the price")]).is_err());
+    }
+
+    #[test]
+    fn an_action_item_is_for_somebody_who_was_there() {
+        let stranger = by_assistant(HELD, "", &[], &[point("Tomas: send the offer", "I'll send the offer on Friday")], &[]);
+        assert_eq!(stranger.unwrap_err(), Refused::Owners(vec!["Tomas".into()]));
+        // Whoever spoke, whoever is listed, and nobody at all.
+        for who in ["Me: send the offer", "Anna: send the offer", "Anna B.: send the offer", "Send the offer"] {
+            assert!(by_assistant(HELD, "", &[], &[point(who, "I'll send the offer on Friday")], &[]).is_ok(), "{who}");
+        }
+        // A colon further in is not somebody's name.
+        assert!(by_assistant(HELD, "", &[], &[point("Send the offer on Friday as agreed: two months", "I'll send the offer on Friday")], &[]).is_ok());
     }
 
     const BEFORE: &str = "# Pricing\n\n2026-12-09\n\n## Notes\n\n### Action items\n\n- [ ] Anna: ask legal about the trial\n- [ ] Me: draft the offer\n\n## Transcript\n\n**Anna** (00:01): I'll ask legal.\n";
@@ -686,8 +785,8 @@ mod tests {
         assert!(note.contains("### From elsewhere\n\n_Not from this meeting: your assistant added it._"), "{note}");
         assert_eq!(outcomes(&note), vec!["- Two months free"], "{note}");
         // The summary itself cannot carry decisions past the quotes.
-        assert!(by_assistant(HELD, "## Decisions\n- Three months free", &[], &[]).is_err());
-        assert!(by_assistant(HELD, "**Action items:**\n- Anna: resign", &[], &[]).is_err());
+        assert!(by_assistant(HELD, "## Decisions\n- Three months free", &[], &[], &[]).is_err());
+        assert!(by_assistant(HELD, "**Action items:**\n- Anna: resign", &[], &[], &[]).is_err());
     }
 
     #[test]

@@ -80,8 +80,12 @@
 (*      list of people stay exactly as they were.  It can run again, and   *)
 (*      the meeting is already saved before it starts.  An assistant the   *)
 (*      user connected (2c) may write them instead.  The same holds for    *)
-(*      it: the summary only, and every decision and action in it rests on *)
-(*      a quote from that meeting, or it is refused.  What the assistant   *)
+(*      it: the summary only, and every decision, action and open matter   *)
+(*      in it rests on a quote from that meeting, or it is refused.  It is *)
+(*      also refused when a decision rests on words that were only asked,  *)
+(*      when a point has a number that the line it quotes does not, and    *)
+(*      when an action is for somebody who was not in the meeting.  What   *)
+(*      the assistant                                                      *)
 (*      knows from elsewhere - what was to be done since the meeting       *)
 (*      before, what it found in the vault or its other tools - is kept in *)
 (*      a part of its own, marked as not from this meeting.                *)
@@ -628,6 +632,10 @@ AssistantReads(m) ==
 \* (14) The assistant saves the summary it wrote of saved meeting m.  A
 \* point whose quote is not in the meeting is refused, so what is saved
 \* comes from the meeting.  Saving sends nothing: the reading did.
+\* The model works in topics, so the finer refusals (a decision resting on
+\* a question, a number the quoted line lacks, an owner who was not there)
+\* are all the same step here: a summary outside Given(library[m]) is not
+\* taken.  The writer's tests hold each of them.
 AssistantWrites(m) ==
     /\ On("assistant")
     /\ m \in 1..Len(library)

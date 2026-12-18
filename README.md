@@ -112,9 +112,12 @@ own computer, can find a meeting, read it and answer. It can also start and
 stop a meeting for you.
 
 It can write the summary too. Ask it to summarise a meeting and it reads the
-transcript, then saves the decisions and action items into the note. Each one
-has to come with the words it rests on, and Elg refuses any whose words aren't
-in the meeting. Your own notes and the transcript stay as they are.
+transcript, then saves the decisions, the action items and what was left open
+into the note. Each one has to come with the words it rests on, and Elg
+refuses any whose words aren't in the meeting. It also refuses a decision that
+rests on a question, a number or date that isn't in the quoted line, and an
+action item for somebody who wasn't there. Your own notes and the transcript
+stay as they are.
 
 An assistant also knows more than Elg does. It can look at the meeting before
 and tell you which of its action items came up again and which nobody

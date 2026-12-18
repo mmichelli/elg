@@ -70,7 +70,7 @@ impl Checker {
     /// The questions with an answer that fit what was said in these turns, the best first.
     fn find(&mut self, said: &[String]) -> Result<Vec<usize>, String> {
         let Some((model, known)) = &mut self.questions else { return Ok(vec![]) };
-        let meanings = said.iter().filter(|t| !t.trim().is_empty()).map(|t| model.meaning(t)).collect::<Result<Vec<_>, _>>()?;
+        let meanings = read_as(said).iter().map(|t| model.meaning(t)).collect::<Result<Vec<_>, _>>()?;
         Ok(known.fits(&meanings))
     }
 }
@@ -114,9 +114,25 @@ fn stems(text: &str, shortest: usize) -> std::collections::BTreeSet<String> {
 /// How alike two meanings are: both have length one.
 fn alike(a: &[f32], b: &[f32]) -> f64 { a.iter().zip(b).map(|(x, y)| f64::from(x * y)).sum() }
 
+/// What a list of answers is looked up by: each turn on its own, and the last two as one, since a
+/// question often leans on the turn before it ("The frames are rotten." "Is that mine to pay?").
+fn read_as(said: &[String]) -> Vec<String> {
+    let mut turns: Vec<String> = said.iter().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect();
+    if let [.., before, last] = &turns[..] { turns.push(format!("{before} {last}")) }
+    turns
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_list_of_answers_also_reads_the_last_two_turns_as_one() {
+        let said = |turns: &[&str]| read_as(&turns.iter().map(|t| t.to_string()).collect::<Vec<_>>());
+        assert_eq!(said(&["Hello.", " ", "The frames are rotten.", "Is that mine to pay?"]), ["Hello.", "The frames are rotten.", "Is that mine to pay?", "The frames are rotten. Is that mine to pay?"]);
+        assert_eq!(said(&["Is that mine to pay?"]), ["Is that mine to pay?"]);
+        assert!(said(&[]).is_empty());
+    }
 
     fn real() -> Option<Checker> { std::env::var_os("ELG_CHECKER_MODELS").map(|d| Checker::open(std::path::Path::new(&d)).unwrap()) }
 
