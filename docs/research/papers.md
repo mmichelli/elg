@@ -23,10 +23,14 @@ is built.
    and timing beside it, and always next to two baselines: a note every N
    turns, and notes at random. On the usual single score those baselines do
    about as well as real methods ([When F1 fails](https://arxiv.org/abs/2512.17083)).
-2. **Use the order of the agenda.** This came out of our own measurement,
-   below, not a paper. Elg treats the items as an unordered set. Agendas are
-   mostly taken in order, and that alone carries more than the matching does.
-   Matching against a stretch of talk and adding word overlap, which
+2. **Let the agenda items compete, and treat order as a small extra.** The
+   first reading of our measurement said agenda order carries more than the
+   matching does. Testing it showed that was wrong; see "Does agenda order
+   help?" below. What looks worth having is a running estimate of which
+   item the meeting is on, where the items compete with each other and with
+   "none of them", in place of a separate bar for each item. Order can then
+   be a mild preference inside that estimate. Matching against a stretch of
+   talk and adding word overlap, which
    [topic-to-timestamp](https://arxiv.org/abs/2606.20890) found worth 18
    points, Elg already does: the head reads the last eight turns and has a
    word-overlap input.
@@ -110,13 +114,13 @@ What it says:
 - Councils are the easy end, as the papers warned. Elsewhere Elg is right
   for between a fifth and a half of the items.
 - The last column is a baseline that reads nothing: it is told the order
-  the discussed items came in and notes them at even steps through the
-  meeting. It lands inside the right stretch more often than Elg on every
-  source. It is not something to ship: it notes every never-discussed item,
-  it needs the length of the meeting in advance, and landing somewhere in a
-  twenty-minute stretch is not the same as noting the item when it starts
-  (Elg's right notes come a median of 0 to 51 seconds after the start). But
-  it shows how much the order is worth, and Elg uses none of it.
+  the discussed items came in and the length of the meeting, and notes the
+  items at even steps. It lands inside the right stretch more often than
+  Elg on every source. We first read that as "order is worth more than the
+  matching". The next section tested that, and it does not hold: what the
+  baseline really uses is the length of the meeting, which Elg cannot know
+  while the meeting is running, and the fact that a few long topics are
+  hard to miss when you spread your notes evenly.
 - Moving the bar does not fix it. From -0.5 to 1.5 the right column moves a
   few points while wrong notes and misses trade against each other.
 
@@ -124,6 +128,50 @@ Limits: twelve meetings a source, one sample. Topic titles for some sources
 were written by a model from the minutes and are longer than what a person
 types. A note just before a topic's stretch counts as wrong. The script is
 `card.py`, kept with the training files, outside this repository.
+
+## Does agenda order help?
+
+Run on 2026-12-18 on the same 84 meetings, always fitted on four fifths of
+them and scored on the rest. The agenda was given three ways: in the order
+the items came up, with one neighbouring pair swapped, and shuffled. The
+shuffled agenda is the check: a gain that comes from order has to vanish
+there.
+
+Two designs were tried.
+
+- **Order as inputs to the head** ("this item is next on the list", "this
+  one skips ahead", "this one is behind"). Worse than the shipped head.
+  One early wrong note moves the place on the list and everything after it
+  is judged from the wrong place. Refitting the head on these meetings,
+  with every turn inside a topic's stretch as a positive, was also worse
+  than the shipped head: 26% right against 37%.
+- **A running estimate of the current item**, on top of the shipped
+  scores. Each turn the estimate may stay, move to the next item, jump
+  elsewhere, or go off the agenda, and an item is noted once it holds
+  enough of the estimate. With the jump as likely as the step to the next
+  item, the same machinery has no sense of order, which separates the two
+  effects.
+
+Right notes and bad notes (wrong time or never discussed) out of 447 items,
+with the settings picked to give no more bad notes than the shipped head at
+that bar:
+
+| Shipped bar | Shipped | Estimate, no order | With order | Order, agenda shuffled |
+|---|---|---|---|---|
+| 0.5 (as shipped) | 167 / 114 | 173 / 108 | 175 / 95 | 174 / 92 |
+| 1 | 149 / 84 | 159 / 81 | 163 / 81 | 159 / 83 |
+| 1.5 | 127 / 62 | 138 / 63 | 154 / 61 | 143 / 59 |
+| 2 | 109 / 48 | 134 / 54 | 135 / 51 | 129 / 51 |
+
+What it says:
+
+- The estimate does a little better than the shipped bar at every row, with
+  or without order. Letting the items compete is the part that helps.
+- Order adds a few items at the stricter rows and nothing at the shipped
+  one. Shuffling the agenda costs little, so a wrong order would not hurt.
+- None of these differences is safely outside chance on 84 meetings. A
+  resampling over meetings puts every one of them within reach of zero.
+  The same test is being rerun on all 395 usable TCR meetings.
 
 ## Not worth trying
 
