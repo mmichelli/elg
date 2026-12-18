@@ -35,7 +35,7 @@ fn tools() -> Value {
         "inputSchema": {"type": "object", "properties": props, "required": required, "additionalProperties": false}});
     let which = json!({"type": "string", "description": "The meeting: its file name as list_meetings gives it, or part of its title"});
     let points = |about: &str| json!({"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["text", "quote"],
-        "properties": {"text": {"type": "string", "description": about}, "quote": {"type": "string", "description": "The words from the meeting this rests on"}}}});
+        "properties": {"text": {"type": "string", "description": about}, "quote": {"type": "string", "description": "The words from the meeting this rests on: what was said, without the speaker's name and the time in front"}}}});
     json!([
         tool("status", "How the app is set up: the vault, which models are installed, who writes the notes, whether a meeting is in progress, how many meetings are saved, and the voices it remembers.", json!({}), &[]),
         tool("start_meeting", "Start a meeting in the app: it begins recording and transcribing at once (or starts the one that is open and waiting), and its window shows that it is. The app has to be open. Without a title the app names it, from the calendar if an event is on.",
@@ -57,11 +57,11 @@ fn tools() -> Value {
                                       "quote": {"type": "string", "description": "The words in previous_meeting that set it"},
                                       "came_up": {"type": "string", "description": "The words in this meeting where it came up again. Left out: nobody mentioned it."}}}},
                    "elsewhere": {"type": "string", "description": "Anything worth knowing that was not said in this meeting: from the vault or from your other tools. Markdown. It is shown under a heading that says so. No decisions or action items here."}}), &["meeting", "summary"]),
-        tool("rename_speaker", "Give a speaker their name on every line of a saved meeting, e.g. \"Speaker 2\" to \"Anna\". Their voice is then recognised in later meetings.",
+        tool("rename_speaker", "Give a speaker their name on every line of a saved meeting, e.g. \"Speaker 2\" to \"Anna\". Their voice is then recognised in later meetings. \"from\" is a label a speaker has in that meeting; \"to\" is a plain name.",
             json!({"meeting": which, "from": {"type": "string"}, "to": {"type": "string"}}), &["meeting", "from", "to"]),
         tool("get_settings", "The app's settings: transcription (languages, microphone, telling speakers apart, echo, noise), offering notes when a call starts, and who writes the notes.", json!({}), &[]),
         tool("change_settings", "Change settings; anything left out stays as it is. Used from the next recording. Listening as soon as a meeting opens, the calendar, a provider's address, its API key and a command to run can only be set in the app itself.",
-            json!({"languages": {"type": "array", "items": {"type": "string"}, "description": "Two-letter codes of the languages spoken in meetings; empty for any"},
+            json!({"languages": {"type": "array", "items": {"type": "string"}, "description": "The languages spoken in meetings, as names or two-letter codes, e.g. [\"Norwegian\", \"en\"]; empty for any"},
                    "microphone": {"type": "string", "description": "Part of the microphone's name; empty for the system default"},
                    "transcribe_others": {"type": "boolean"}, "tell_speakers_apart": {"type": "boolean"}, "in_room": {"type": "boolean"}, "echo_cancelling": {"type": "boolean"},
                    "noise_removal": {"type": "boolean"}, "offer_on_call": {"type": "boolean"},
@@ -90,7 +90,8 @@ impl Server {
             let people = meeting::people_in(&std::fs::read_to_string(&path).unwrap_or_default());
             Some((path, date, title, people))
         }).collect();
-        all.sort_by(|a, b| b.0.cmp(&a.0));
+        // Newest first.  A note without a date in its name is no meeting Elg saved, and comes last.
+        all.sort_by(|a, b| a.1.is_empty().cmp(&b.1.is_empty()).then(b.0.cmp(&a.0)));
         Ok(all)
     }
 
@@ -101,7 +102,9 @@ impl Server {
             for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
                 let (path, name) = (entry.path(), entry.file_name().to_string_lossy().to_string());
                 if name.starts_with('.') { continue }
-                if path.is_dir() { dirs.push(path) } else if let Some(stem) = name.strip_suffix(".md") { names.insert(stem.to_lowercase()); }
+                // A link to a folder is not followed: it may lead back here, or out of the vault.
+                let linked = entry.file_type().is_ok_and(|t| t.is_symlink());
+                if path.is_dir() { if !linked { dirs.push(path) } } else if let Some(stem) = name.strip_suffix(".md") { names.insert(stem.to_lowercase()); }
             }
         }
         names
@@ -132,6 +135,12 @@ impl Server {
         if wanted.is_empty() { return Err("Say which meeting".into()) }
         if let Some(m) = all.iter().find(|m| name(&m.0).trim_end_matches(".md").to_lowercase() == wanted) { return Ok(m.0.clone()) }
         let close: Vec<_> = all.iter().filter(|m| name(&m.0).to_lowercase().contains(&wanted)).collect();
+        // A name given whole, date and all, is that file or none: never another whose name starts the same.
+        let dated = wanted.len() > 10 && wanted.as_bytes()[..10].iter().enumerate().all(|(i, b)| if i == 4 || i == 7 { *b == b'-' } else { b.is_ascii_digit() });
+        if dated {
+            let near = if close.is_empty() { String::new() } else { format!(" Close to it: {}.", close.iter().take(8).map(|m| name(&m.0)).collect::<Vec<_>>().join("; ")) };
+            return Err(format!("No saved meeting is called \"{asked}\".{near} list_meetings shows them."))
+        }
         match close.len() {
             1 => Ok(close[0].0.clone()),
             0 => Err(format!("No saved meeting matches \"{asked}\". list_meetings shows them.")),
@@ -210,6 +219,11 @@ impl Server {
             }
             "save_summary" => {
                 let note = self.find(&text("meeting"))?;
+                // A list that is not a list of points with text would be dropped without a word: say so instead.
+                for k in ["decisions", "action_items", "open", "follow_ups"] {
+                    let fine = match &a[k] { Value::Null => true, Value::Array(all) => all.iter().all(|p| p["text"].is_string() && (p["quote"].is_string() || p["quote"].is_null())), _ => false };
+                    if !fine { return Err(format!("Nothing was saved. {k} is a list of points, each with \"text\" and \"quote\" as text.")) }
+                }
                 let points = |k: &str| a[k].as_array().into_iter().flatten().map(|p| {
                     let part = |k: &str| p[k].as_str().unwrap_or("").trim().to_string();
                     writer::Point { text: part("text"), quote: part("quote") }
@@ -252,7 +266,9 @@ impl Server {
             }
             "rename_speaker" => {
                 let (note, from, to) = (self.find(&text("meeting"))?, text("from"), text("to"));
-                if from.is_empty() || to.is_empty() || to.contains(['*', '[', ']', '\n']) { return Err("Give the speaker's label as it is now and a plain name".into()) }
+                if from.is_empty() { return Err("Give the speaker's label as it is now.".into()) }
+                if !meeting::plain_name(&to) { return Err(meeting::NOT_A_NAME.into()) }
+                if from == to.trim() { return Ok(format!("\"{from}\" is their name already. Nothing was changed.")) }
                 let n = meeting::rename_speaker_in_file(&note, &from, &to).map_err(|e| e.to_string())?;
                 let mut book = VoiceBook::load(&self.data);
                 if n > 0 && book.name_parked(&note, &from, &to) { book.save(&self.data).map_err(io)? }
@@ -262,7 +278,14 @@ impl Server {
             "get_settings" => Ok(pretty(self.settings())),
             "change_settings" => {
                 let mut t = Transcriber::load(&self.data);
-                if let Some(l) = a["languages"].as_array() { t.languages = l.iter().filter_map(|x| x.as_str()).map(|x| x.trim().to_lowercase()).filter(|x| x.len() == 2 && x.chars().all(|c| c.is_ascii_lowercase())).collect() }
+                if !a["languages"].is_null() {
+                    let Some(l) = a["languages"].as_array().filter(|l| l.iter().all(Value::is_string)) else { return Err("languages is a list of names or two-letter codes, such as [\"Norwegian\", \"en\"]. Nothing was changed.".into()) };
+                    // "nb-NO" and "en-US" are a language and where it is spoken: the language is what counts.
+                    let typed = l.iter().filter_map(Value::as_str).map(|x| x.split(['-', '_']).next().unwrap_or(x)).collect::<Vec<_>>().join(",");
+                    let (kept, not) = elg_core::engine::languages_from(&typed);
+                    if !not.is_empty() { return Err(format!("Not a language Elg knows: {}. Give names or two-letter codes, such as [\"Norwegian\", \"en\"]. Nothing was changed.", not.join(", "))) }
+                    t.languages = kept;
+                }
                 if let Some(m) = a["microphone"].as_str() { t.microphone = m.trim().to_string() }
                 if let Some(on) = a["transcribe_others"].as_bool() { if !on { t.system_audio = "off".into() } else if t.system_audio == "off" { t.system_audio.clear() } }
                 if let Some(on) = a["tell_speakers_apart"].as_bool() { t.tell_speakers_apart = on }
@@ -296,6 +319,16 @@ impl Server {
     }
 
     /// The answer to one message, or nothing for a notification.
+    /// The answer to whatever arrived on a line.  Only a request, an object
+    /// with a method, is carried out: several in one line are not taken, and
+    /// are told so, since a client that hears nothing waits for ever.
+    fn reply(&self, m: &Value) -> Option<Value> {
+        if m.is_object() && m.get("method").is_some_and(Value::is_string) { return self.answer(m) }
+        // An answer to something the server never asked, and notifications without a method: nothing to say.
+        if m.is_object() && m.get("id").is_none() { return None }
+        Some(json!({"jsonrpc": "2.0", "id": m.get("id").cloned().unwrap_or(Value::Null), "error": {"code": -32600, "message": "Invalid request: send one request object per line, with a method"}}))
+    }
+
     fn answer(&self, m: &Value) -> Option<Value> {
         let id = m.get("id")?.clone();
         let result = match m["method"].as_str().unwrap_or("") {
@@ -368,10 +401,11 @@ fn main() {
     let vault = given("--vault").or_else(|| std::fs::read_to_string(data.join("vault")).ok().map(|v| PathBuf::from(v.trim()))).filter(|v| v.is_dir());
     let server = Server { data, vault };
     let mut out = std::io::stdout();
-    for line in std::io::stdin().lock().lines().map_while(Result::ok) {
-        if line.trim().is_empty() { continue }
-        let reply = match serde_json::from_str::<Value>(&line) {
-            Ok(m) => server.answer(&m),
+    // Lines are read as bytes: one that is not text is answered as an error, and the server goes on.
+    for line in std::io::stdin().lock().split(b'\n').map_while(Result::ok) {
+        if line.iter().all(u8::is_ascii_whitespace) { continue }
+        let reply = match serde_json::from_slice::<Value>(&line) {
+            Ok(m) => server.reply(&m),
             Err(_) => Some(json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": "Parse error"}})),
         };
         if let Some(r) = reply { if writeln!(out, "{r}").and_then(|_| out.flush()).is_err() { break } }
@@ -381,6 +415,38 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_meeting_is_found_by_its_own_name_and_a_stray_note_is_not_one() {
+        let t = tempfile::tempdir().unwrap();
+        let server = Server { data: t.path().join("data"), vault: Some(t.path().join("vault")) };
+        let dir = t.path().join("vault").join(meeting::MEETINGS_DIR);
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["2026-12-16 Pricing review.md", "2026-12-10 Standup.md", "README.md", "Ideas.md"] { std::fs::write(dir.join(name), "# x\n").unwrap(); }
+        // A whole file name that is no longer there is not another meeting whose name starts the same.
+        assert!(server.find("2026-12-16 Pricing.md").is_err());
+        assert!(server.find("2026-12-16 Pricing").is_err());
+        assert!(server.find("Pricing").unwrap().ends_with("2026-12-16 Pricing review.md"));
+        assert!(server.find("2026-12-16 Pricing review.md").is_ok());
+        // The newest meeting is a meeting: notes without a date in their name come after those with one.
+        let listed: Vec<String> = server.meetings().unwrap().iter().map(|m| m.0.file_name().unwrap().to_string_lossy().to_string()).collect();
+        assert_eq!(listed[..2], ["2026-12-16 Pricing review.md", "2026-12-10 Standup.md"]);
+    }
+
+    #[test]
+    fn every_line_that_arrives_gets_an_answer_or_is_rightly_ignored() {
+        let t = tempfile::tempdir().unwrap();
+        let server = Server { data: t.path().join("data"), vault: Some(t.path().join("vault")) };
+        // Not requests: each is told so, with the id it came with when it has one.
+        for odd in [json!([]), json!([{"jsonrpc": "2.0", "id": 1, "method": "ping"}]), json!(5), json!("hello"), Value::Null, json!({"jsonrpc": "2.0", "id": 7})] {
+            let r = server.reply(&odd).unwrap_or_else(|| panic!("no answer to {odd}"));
+            assert_eq!(r["error"]["code"], -32600, "{odd}");
+        }
+        assert_eq!(server.reply(&json!({"jsonrpc": "2.0", "id": 7})).unwrap()["id"], 7);
+        assert_eq!(server.reply(&json!({"jsonrpc": "2.0", "id": 1, "method": "ping"})).unwrap()["result"], json!({}));
+        // A notification is not answered.
+        assert!(server.reply(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).is_none());
+    }
+
     #[test]
     fn an_assistant_can_look_after_meetings_but_not_point_them_elsewhere() {
         let t = tempfile::tempdir().unwrap();

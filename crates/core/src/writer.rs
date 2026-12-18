@@ -203,17 +203,40 @@ pub fn command(models: &Path, saved: &str) -> Option<Command> {
 /// The headings of the sections the app itself ends a saved meeting with.
 const CLOSING: [&str; 4] = ["## Summary", "## Decisions and action items", "## Questions", "## Transcript"];
 
-/// Whether these lines are closing sections as the app writes them, and
-/// nothing else: points that cite who said them, and the lines of a
-/// transcript.  A heading of the same name that the user typed in their
-/// notes, with their own words under it, is not.
-fn closing(lines: &[&str]) -> bool {
-    let mut under = "";
-    lines.iter().all(|l| {
-        if CLOSING.contains(l) { under = l; return true }
-        let body = l.trim();
-        body.is_empty() || if under == "## Transcript" { body.starts_with("**") || body.starts_with('~') } else { body.starts_with("- ") && body.ends_with(')') }
-    })
+/// Whether a line is a point as the app writes them in its closing
+/// sections: it ends by citing who said it, `(**Anna**, 01:26)` or `(**Anna**)`.
+fn cited(line: &str) -> bool {
+    let Some((_, cite)) = line.trim().strip_prefix("- ").and_then(|point| point.rsplit_once("(**")) else { return false };
+    let Some((name, after)) = cite.split_once("**") else { return false };
+    let clock = |c: &str| !c.is_empty() && c.chars().all(|c| c.is_ascii_digit() || c == ':');
+    !name.is_empty() && (after == ")" || after.strip_prefix(", ").and_then(|c| c.strip_suffix(')')).is_some_and(clock))
+}
+
+/// Where the app's closing sections start, at or after `from`.  They are
+/// told by where they stand and by their shape, never by a heading alone: a
+/// heading of the same name that the user typed, with their own words under
+/// it, is part of their notes.
+fn closing_from(lines: &[&str], from: usize) -> usize {
+    let filled = |a: usize, z: usize| lines[a..z].iter().copied().filter(|l| !l.trim().is_empty()).collect::<Vec<_>>();
+    let mut end = lines.len();
+    // The transcript comes last, under the last heading of that name.  Whatever stands in it
+    // belongs to it, a line somebody added by hand as well, as long as there is speech in it.
+    if let Some(t) = (from..end).rev().find(|&k| lines[k] == "## Transcript") {
+        let said = filled(t + 1, end);
+        if said.is_empty() || said.iter().any(|l| l.starts_with("**") || l.starts_with('~')) { end = t }
+    }
+    // Above it each of our sections in turn, while every line under its heading is a point of ours.
+    while let Some(h) = (from..end).rev().find(|&k| CLOSING[..3].contains(&lines[k])) {
+        let points = filled(h + 1, end);
+        if points.is_empty() || !points.iter().all(|l| cited(l)) { break }
+        end = h;
+    }
+    end
+}
+
+/// Whether a line is one the app puts above notes somebody wrote.
+fn by_line(line: &str) -> bool {
+    (line.starts_with("_Written by ") || line.starts_with("_Written on this computer ")) && (line.ends_with(" the transcript._") || line.ends_with(" the transcript below._"))
 }
 
 /// A saved meeting taken apart: what stands above the notes, the written
@@ -226,11 +249,11 @@ fn parts(saved: &str) -> Parts<'_> {
     let lines: Vec<&str> = saved.lines().collect();
     let notes = lines.iter().position(|l| *l == "## Notes");
     let from = notes.map_or(0, |n| n + 1);
-    let end = (from..lines.len()).find(|&k| CLOSING.contains(&lines[k]) && closing(&lines[k..])).unwrap_or(lines.len());
+    let end = closing_from(&lines, from);
     let Some(notes) = notes else {
         return Parts { head: lines[..end].to_vec(), written: None, typed: vec![], closing: lines[end..].to_vec() }
     };
-    let by_somebody = lines[from..end].iter().find(|l| !l.trim().is_empty()).is_some_and(|l| l.starts_with("_Written"));
+    let by_somebody = lines[from..end].iter().find(|l| !l.trim().is_empty()).is_some_and(|l| by_line(l));
     let (written, typed) = if by_somebody {
         let mine = (from..end).find(|&k| lines[k] == "## My notes");
         (Some(lines[from..mine.unwrap_or(end)].to_vec()), mine.map_or(vec![], |m| lines[m + 1..end].to_vec()))
@@ -245,6 +268,11 @@ fn section<'a>(saved: &'a str, heading: &str) -> Option<Vec<&'a str>> {
         "## Notes" => p.written.or_else(|| saved.lines().any(|l| l == "## Notes").then_some(p.typed)),
         "## My notes" => p.written.map(|_| p.typed),
         _ => {
+            // The transcript is what stands under the last heading of that name, to the end.
+            if heading == "## Transcript" {
+                let at = p.closing.iter().rposition(|l| *l == heading)?;
+                return Some(p.closing[at + 1..].to_vec())
+            }
             let mut lines = p.closing.into_iter().skip_while(|l| *l != heading);
             lines.next()?;
             Some(lines.take_while(|l| !CLOSING.contains(l)).collect())
@@ -340,9 +368,13 @@ fn tidy(written: &str, title: &str) -> String {
         if !line.trim().is_empty() { first = false; top = false }
         let indent = &line[..line.len() - line.trim_start().len()];
         let body = line.trim_start();
+        // "1. " and "2) " in front of an action item say no more than a bullet does.
+        let numbered = || body.split_once(['.', ')']).filter(|(n, rest)| !n.is_empty() && n.len() <= 2 && n.chars().all(|c| c.is_ascii_digit()) && rest.starts_with(' ')).map(|(_, rest)| rest.trim_start());
         match body.strip_prefix("* ").or_else(|| body.strip_prefix("- ")) {
-            Some(point) if tasks && indent.is_empty() && !point.starts_with("[ ]") => out.push_str(&format!("- [ ] {point}\n")),
+            Some(point) if tasks && indent.is_empty() && !point.starts_with("[ ]") && !point.starts_with("[x]") => out.push_str(&format!("- [ ] {point}\n")),
             Some(point) => out.push_str(&format!("{indent}- {point}\n")),
+            // Under "Action items" every line is one, with a bullet in front of it or not.
+            None if tasks && indent.is_empty() && !body.is_empty() => out.push_str(&format!("- [ ] {}\n", numbered().unwrap_or(body))),
             None => { out.push_str(line); out.push('\n') }
         }
     }
@@ -405,20 +437,29 @@ pub enum Refused {
 /// What a point of a summary may rest on, each as its words: the user's
 /// notes, and every line of the transcript that was kept.
 fn said_in(whole: &str) -> Vec<String> {
-    let mut said: Vec<String> = section(whole, "## Transcript").unwrap_or_default().iter().filter(|l| l.starts_with("**")).map(|l| words(l)).collect();
+    let mut said: Vec<String> = section(whole, "## Transcript").unwrap_or_default().iter().filter(|l| l.starts_with("**"))
+        // What was said, without who said it and when: a name and a clock are not words of the meeting.
+        .map(|l| words(l.split_once("): ").map_or(l, |(_, said)| said))).collect();
     said.push(words(&own_notes(whole)));
     said
 }
 /// Whether the quote is long enough to mean something and is in one of these, word for word.
+/// The words of a quote.  Given as the whole line of a transcript, with who
+/// spoke and when in front, it is a quote of what was said in that line.
+fn quote_words(quote: &str) -> String {
+    let line = quote.trim().trim_start_matches('~');
+    words(if line.starts_with("**") { line.split_once("): ").map_or(line, |(_, said)| said) } else { line })
+}
+
 fn rests_on(said: &[String], quote: &str) -> bool {
-    let quote = words(quote);
+    let quote = quote_words(quote);
     quote.split_whitespace().count() >= QUOTE_WORDS && said.iter().any(|part| part.contains(&quote))
 }
 fn one_line(text: &str) -> String { text.split_whitespace().collect::<Vec<_>>().join(" ") }
 
 /// Whether the quote is only ever part of a question in these: every sentence that holds all of it ends with "?".
 fn only_asked<'a>(parts: impl Iterator<Item = &'a str>, quote: &str) -> bool {
-    let (quote, mut found, mut asked) = (words(quote), false, true);
+    let (quote, mut found, mut asked) = (quote_words(quote), false, true);
     for part in parts {
         for sentence in part.split_inclusive(['.', '?', '!']) {
             if !words(sentence).contains(&quote) { continue }
@@ -434,12 +475,21 @@ const SPOKEN: [(&str, &[&str]); 12] = [("1", &["one", "en", "ett", "én", "ei"])
     ("5", &["five", "fem"]), ("6", &["six", "seks"]), ("7", &["seven", "sju", "syv"]), ("8", &["eight", "åtte"]), ("9", &["nine", "ni"]),
     ("10", &["ten", "ti"]), ("11", &["eleven", "elleve"]), ("12", &["twelve", "tolv"])];
 
+/// Words that say a line is Norwegian.
+const NORWEGIAN: [&str; 14] = ["og", "er", "det", "ikke", "vi", "jeg", "som", "har", "med", "skal", "blir", "dem", "kroner", "av"];
+
 /// The first number in a point that none of the parts it quotes from has, as a figure or as a word.
 fn unsaid_number(said: &[String], point: &Point) -> Option<String> {
-    let quote = words(&point.quote);
+    let quote = quote_words(&point.quote);
     let from: Vec<&str> = said.iter().filter(|part| part.contains(&quote)).flat_map(|part| part.split_whitespace()).collect();
-    let borne_out = |n: &str| from.contains(&n) || SPOKEN.iter().any(|(figure, spoken)| *figure == n && spoken.iter().any(|w| from.contains(w)));
-    words(&point.text).split_whitespace().find(|w| w.chars().any(|c| c.is_ascii_digit()) && !borne_out(w)).map(str::to_string)
+    // "to" is two and "fire" is four in Norwegian; in an English line they are only words.  A line
+    // is Norwegian by its own small words, or, when it is too short to tell, by the meeting it is in.
+    let norwegian = !english(&from.join(" ")) && (from.iter().any(|w| NORWEGIAN.contains(w)) || !english(&said.join(" ")));
+    let counts = |w: &str| norwegian || !["to", "fire", "en", "ti"].contains(&w);
+    // "Speaker 2" is what somebody is called, not a figure.
+    let text = point.text.strip_prefix("Speaker ").and_then(|rest| rest.split_once(':')).map_or(point.text.as_str(), |(_, rest)| rest);
+    let borne_out = |n: &str| from.contains(&n) || SPOKEN.iter().any(|(figure, spoken)| *figure == n && spoken.iter().any(|w| counts(w) && from.contains(w)));
+    words(text).split_whitespace().find(|w| w.chars().any(|c| c.is_ascii_digit()) && !borne_out(w)).map(str::to_string)
 }
 
 /// Who an action item is for, when it starts with a name and a colon.
@@ -450,7 +500,11 @@ fn owner(text: &str) -> Option<&str> {
 
 /// Whether one of these names is in the meeting: in its heading lines, as a speaker, or in what was said or noted.
 fn was_there(whole: &str, said: &[String], who: &str) -> bool {
-    let head = words(&whole.lines().take_while(|l| !l.starts_with("## ")).collect::<Vec<_>>().join(" "));
+    let head: Vec<&str> = whole.lines().take_while(|l| !l.starts_with("## ")).collect();
+    // Who spoke, by the labels in front of their lines.
+    let spoke: Vec<&str> = section(whole, "## Transcript").unwrap_or_default().into_iter()
+        .filter_map(|l| l.trim_start_matches('~').strip_prefix("**")?.split_once("** (").map(|(name, _)| name)).collect();
+    let head = words(&[head, spoke].concat().join(" "));
     // One letter, an initial, is nobody's name.
     words(who).split_whitespace().filter(|name| name.chars().count() > 1).any(|name| {
         let name = format!(" {name} ");
@@ -642,6 +696,80 @@ impl Drop for Job {
 mod tests {
     use super::*;
     const SAVED: &str = "# Pricing sync\n\n2026-12-15 · 3 min\n\nPeople: [[Anna]], [[Tomas]]\n\n## Notes\n\n## Pricing\n- tiers before holidays\n\n## Summary\n\n- We want the tiers live. (**Anna**, 00:29)\n\n## Decisions and action items\n\n- Decision: Two months free. (**Anna**, 00:50)\n\n## Transcript\n\n**Me** (00:08): Thanks for joining.\n\n**Anna** (00:29): We want the tiers live.\n\n";
+    #[test]
+    fn action_items_are_tasks_however_the_model_set_them_out() {
+        let written = "## Action Items\n**Tomas Berg:** Draft the migration email.\n1. **Me:** Update the pricing page.\n- Lena: book the room\n\n## Other\nPlain words stay plain.";
+        let tidied = tidy(written, "Pricing");
+        assert_eq!(tidied, "### Action Items\n- [ ] **Tomas Berg:** Draft the migration email.\n- [ ] **Me:** Update the pricing page.\n- [ ] Lena: book the room\n\n### Other\nPlain words stay plain.");
+        // So the next meeting is handed every one of them.
+        let saved = place_by("# Pricing\n\n## Notes\n\n_No notes typed._\n", written, "_Written on this computer from your notes and the transcript._");
+        assert_eq!(outcomes(&saved).len(), 3, "{saved}");
+    }
+
+    #[test]
+    fn what_the_user_typed_is_kept_however_much_it_looks_like_ours() {
+        const HEAD: &str = "# Pricing\n\n2026-12-16\n\nPeople: [[Anna]]\n\n## Notes\n\n";
+        const SAID: &str = "\n\n## Transcript\n\n**Anna** (00:10): Two months free, then.\n";
+        // A line of their own that starts as our by-lines do.
+        let typed = "_Written in a hurry on the train_\n- real point one\n- real point two";
+        assert_eq!(own_notes(&format!("{HEAD}{typed}{SAID}")), typed);
+        // A heading of ours, typed last, with bullets that end in a bracket.
+        let typed = "before\n\n## Summary\n\n- we ship (maybe)\n- ask Kari (again)";
+        assert_eq!(own_notes(&format!("{HEAD}{typed}{SAID}")), typed);
+        let ours = "\n\n## Summary\n\n- Two months free, then. (**Anna**, 00:10)\n\n## Questions\n\n- Free? (**Anna**, 00:02)\n  - Yes. (**Me**)";
+        assert_eq!(own_notes(&format!("{HEAD}{typed}{ours}{SAID}")), typed);
+        assert_eq!(own_notes(&format!("{HEAD}before{ours}{SAID}")), "before");
+        // And through a save by an assistant.
+        let p = Point { text: "Two months free".into(), quote: "Two months free, then.".into() };
+        let note = place_assistants(&format!("{HEAD}{typed}{SAID}"), &by_assistant(&format!("{HEAD}{typed}{SAID}"), "x", &[p], &[], &[]).unwrap());
+        assert!(note.contains(&format!("## My notes\n\n{typed}\n")), "{note}");
+    }
+
+    #[test]
+    fn a_stray_line_in_the_transcript_opens_nothing() {
+        let m = "# Pricing\n\n2026-12-16\n\n## Notes\n\nmine\n\n## Transcript\n\n**Anna** (00:10): Two months free, then.\n~~**Me** (01:30): My salary is my business, thanks.~~\n(my comment in the transcript file)\n";
+        let p = |quote: &str| vec![Point { text: "o".into(), quote: quote.into() }];
+        // A line that was dropped is still not to be quoted, and the transcript is not taken for notes.
+        assert!(matches!(by_assistant(m, "x", &[], &[], &p("My salary is my business")), Err(Refused::Quotes(_))));
+        assert!(matches!(by_assistant(m, "x", &[], &[], &p("Anna 00 10 Two months")), Err(Refused::Quotes(_))));
+        assert_eq!(own_notes(m), "mine");
+        // A heading "Transcript" the user typed does not hide the real one, which comes last.
+        let m = "# P\n\n## Notes\n\nbefore\n\n## Transcript\n\nUSER TEXT\n\n## Transcript\n\n**Anna** (00:10): Two months free, then.\n";
+        assert_eq!(own_notes(m), "before\n\n## Transcript\n\nUSER TEXT");
+        assert!(by_assistant(m, "x", &[], &[], &p("Two months free, then.")).is_ok());
+    }
+
+    #[test]
+    fn short_norwegian_lines_and_whole_lines_are_honest_quotes() {
+        const M: &str = "# Salg\n\n2026-12-16\n\nPeople: [[Ola]]\n\n## Notes\n\n_No notes typed._\n\n## Transcript\n\n**Ola** (00:20): Tre måneder gratis, da.\n**Kari** (00:31): To uker holder.\n**Ola** (00:40): Fire nye kunder denne uken.\n**Kari** (00:52): En ny selger starter mandag.\n**Speaker 2** (01:05): I can look at it next quarter.\n";
+        const E: &str = "# Sales\n\n2026-12-16\n\nPeople: [[Kari Våge]]\n\n## Notes\n\n_No notes typed._\n\n## Transcript\n\n**Anna** (00:20): We need to ask Kari Våge about it.\n**Tom** (00:31): We need to ship.\n**Anna** (00:40): Then that is what we will do with the plan, and they are fine with it.\n";
+        let p = |text: &str, quote: &str| Point { text: text.into(), quote: quote.into() };
+        for (text, quote) in [("2 uker holder", "To uker holder."), ("4 nye kunder", "Fire nye kunder denne uken."), ("1 ny selger", "En ny selger starter mandag.")] {
+            assert!(by_assistant(M, "", &[p(text, quote)], &[], &[]).is_ok(), "{text}");
+        }
+        // A name with å in it does not make an English line Norwegian, nor does a short one in an English meeting.
+        assert!(matches!(by_assistant(E, "", &[p("Ask 2 people", "We need to ask Kari Våge about it.")], &[], &[]), Err(Refused::Numbers(_))));
+        assert!(matches!(by_assistant(E, "", &[p("Ship 2 things", "We need to ship.")], &[], &[]), Err(Refused::Numbers(_))));
+        // The line as read_meeting shows it, label and clock in front, is a quote of what was said in it.
+        assert!(by_assistant(M, "", &[p("3 måneder gratis", "**Ola** (00:20): Tre måneder gratis, da.")], &[], &[]).is_ok());
+        // The number in a speaker's label is their name, not a figure that has to have been said.
+        assert!(by_assistant(M, "", &[], &[p("Speaker 2: look at it next quarter", "I can look at it next quarter.")], &[]).is_ok());
+    }
+
+    #[test]
+    fn a_number_or_a_name_cannot_rest_on_a_label_a_clock_or_a_small_word() {
+        const M: &str = "# Pricing\n\n2026-12-16\n\nPeople: [[Anna]]\n\n## Notes\n\n_No notes typed._\n\n## Transcript\n\n**Anna** (10:30): We agreed to extend the trial for them.\n**Tomas** (10:42): Vi gir dem to måneder gratis, og det er avtalt.\n";
+        let p = |text: &str, quote: &str| Point { text: text.into(), quote: quote.into() };
+        // "to" is two in Norwegian, and only a small word in an English line.
+        assert_eq!(by_assistant(M, "", &[p("Extend the trial by 2 years", "We agreed to extend the trial")], &[], &[]), Err(Refused::Numbers(vec![("Extend the trial by 2 years".into(), "2".into())])));
+        assert!(by_assistant(M, "", &[p("2 måneder gratis", "Vi gir dem to måneder gratis")], &[], &[]).is_ok());
+        // The time a line was said at is not a number that was said.
+        assert!(matches!(by_assistant(M, "", &[p("Everyone gets 30 percent", "We agreed to extend the trial")], &[], &[]), Err(Refused::Numbers(_))));
+        // Who spoke and when is not something that was said.
+        assert!(matches!(by_assistant(M, "", &[p("We will acquire Nordlys", "Anna 10 30")], &[], &[]), Err(Refused::Quotes(_))));
+        assert!(matches!(by_assistant(M, "", &[p("We will acquire Nordlys", "Anna (10:30): We agreed")], &[], &[]), Err(Refused::Quotes(_))));
+    }
+
     #[test]
     fn headings_the_user_typed_are_their_notes_even_when_they_read_like_ours() {
         // Every heading the app uses, typed by the user in their own notes.

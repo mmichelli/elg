@@ -384,12 +384,55 @@ fn restyle(view: &gtk::TextView) {
                 marker(m.end() - width, m.end());
             }
         }
+        // The mark a line of a transcript is cited by (` ^t-0126`) is for links, not for reading.
+        if let Some(at) = cite_mark(line) { marker(at, line.len()) }
     }
+}
+
+/// Where the mark a transcript line is cited by starts, when the line ends in one.
+fn cite_mark(line: &str) -> Option<usize> {
+    let at = line.rfind(" ^t-")?;
+    let id = &line[at + 4..];
+    (!id.is_empty() && id.chars().all(|c| c.is_ascii_digit() || c == '-')).then_some(at)
+}
+
+/// The line of a transcript a link in a note points to: the `t-0126` of
+/// `[[... transcript#^t-0126|01:26]]`, when the byte `at` of the line is inside such a link.
+pub fn cited_at(line: &str, at: usize) -> Option<String> {
+    let link = patterns()[2].0.find_iter(line).find(|m| m.start() <= at && at < m.end())?;
+    let target = link.as_str().trim_start_matches("[[").split(['|', ']']).next()?;
+    let id = target.split_once("#^")?.1;
+    id.starts_with("t-").then(|| id.to_string())
+}
+
+/// Bring the line of a transcript with this mark into view and light it for a moment.
+pub fn show_cited(view: &gtk::TextView, id: &str) {
+    let b = view.buffer();
+    let text = b.text(&b.start_iter(), &b.end_iter(), true);
+    let Some(n) = text.split('\n').position(|l| l.ends_with(&format!(" ^{id}"))) else { return };
+    let (Some(mut from), Some(mut to)) = (b.iter_at_line(n as i32), b.iter_at_line(n as i32)) else { return };
+    if !to.ends_line() { to.forward_to_line_end(); }
+    view.scroll_to_iter(&mut from, 0.0, true, 0.0, 0.25);
+    if b.tag_table().lookup("cited").is_none() { b.create_tag(Some("cited"), &[("paragraph-background-rgba", &gtk::gdk::RGBA::new(0.21, 0.52, 0.89, 0.16))]); }
+    b.apply_tag_by_name("cited", &from, &to);
+    let b = b.clone();
+    glib::timeout_add_local_once(std::time::Duration::from_millis(2200), move || { let (a, z) = b.bounds(); b.remove_tag_by_name("cited", &a, &z) });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_link_to_a_line_of_the_transcript_is_known_by_where_it_is_clicked() {
+        let line = "- [ ] Pricing 💬 [[2026-12-18 Weekly transcript#^t-0126|01:26]] and [[Other note]]";
+        let inside = line.find("01:26").unwrap();
+        assert_eq!(cited_at(line, inside).as_deref(), Some("t-0126"));
+        assert_eq!(cited_at(line, 4), None);
+        assert_eq!(cited_at(line, line.find("Other").unwrap()), None);
+        assert_eq!(cite_mark("**Anna** (01:26): We ship. ^t-0126"), Some("**Anna** (01:26): We ship.".len()));
+        assert_eq!(cite_mark("**Anna** (01:26): to the power ^two"), None);
+    }
 
     #[test]
     fn white_space_wider_than_its_indent_never_makes_a_margin_negative() {

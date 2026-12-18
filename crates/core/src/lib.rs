@@ -63,6 +63,52 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     fs::rename(&tmp, path)
 }
 
+/// What became of an edit to a file that other programs may change too.
+#[derive(Debug, PartialEq)]
+pub enum Kept {
+    /// It is in the file.
+    Written,
+    /// Somebody else changed the file since it was read: theirs stays, and this is what it holds now.
+    Changed(String),
+    /// The file was moved or deleted, and is not put back.
+    Gone,
+}
+
+/// Write `new` to a file last seen holding `known`, unless another program
+/// changed or removed it meanwhile.  A vault is shared with the user's
+/// editor: what they did there is never written over from an old copy.
+pub fn write_unless_changed(path: &Path, known: &str, new: &str) -> std::io::Result<Kept> {
+    match fs::read_to_string(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Kept::Gone),
+        Err(e) => Err(e),
+        Ok(now) if now != known => Ok(Kept::Changed(now)),
+        Ok(_) => write_atomic(path, new.as_bytes()).map(|()| Kept::Written),
+    }
+}
+
+#[cfg(test)]
+mod shared_file_tests {
+    use super::*;
+
+    #[test]
+    fn a_note_changed_or_taken_away_by_another_program_is_not_written_over() {
+        let t = tempfile::tempdir().unwrap();
+        let note = t.path().join("note.md");
+        fs::write(&note, "as opened\n").unwrap();
+        // Nobody else touched it: the edit goes in.
+        assert_eq!(write_unless_changed(&note, "as opened\n", "as opened, edited\n").unwrap(), Kept::Written);
+        assert_eq!(fs::read_to_string(&note).unwrap(), "as opened, edited\n");
+        // Another editor added a line meanwhile: theirs stays, and it is handed back to be shown.
+        fs::write(&note, "as opened, edited\nOUTSIDE LINE\n").unwrap();
+        assert_eq!(write_unless_changed(&note, "as opened, edited\n", "as opened, edited!\n").unwrap(), Kept::Changed("as opened, edited\nOUTSIDE LINE\n".into()));
+        assert_eq!(fs::read_to_string(&note).unwrap(), "as opened, edited\nOUTSIDE LINE\n");
+        // Moved or deleted: it is not put back.
+        fs::remove_file(&note).unwrap();
+        assert_eq!(write_unless_changed(&note, "as opened, edited\nOUTSIDE LINE\n", "x").unwrap(), Kept::Gone);
+        assert!(!note.exists());
+    }
+}
+
 /// `754.2` seconds -> `12:34`.
 pub fn clock(secs: f32) -> String {
     let s = secs.max(0.0) as u32;

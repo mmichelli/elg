@@ -132,7 +132,13 @@ impl fmt::Display for Error {
         match self {
             Error::WrongPhase(m) => write!(f, "{m}"),
             Error::NoSuchLine => write!(f, "That line does not exist"),
-            Error::Io(e) => write!(f, "{e}"),
+            // Said as a person would: what went wrong and what to do, with the system's own words last.
+            Error::Io(e) => match e.kind() {
+                std::io::ErrorKind::PermissionDenied => write!(f, "I'm not allowed to write to that folder. Your meeting stays open here until I can. ({e})"),
+                std::io::ErrorKind::StorageFull => write!(f, "The disk is full. Your meeting stays open here; make some room and save again. ({e})"),
+                std::io::ErrorKind::NotFound => write!(f, "A file or folder I needed is gone. ({e})"),
+                _ => write!(f, "The disk said no. Your meeting stays open here. ({e})"),
+            },
         }
     }
 }
@@ -242,9 +248,14 @@ impl Store {
     /// back as stopped, so it is still saved (spec: Crash).
     pub fn open(data_dir: &Path, vault: &Path) -> Result<Self> {
         fs::create_dir_all(data_dir)?;
-        let mut meeting = fs::read(data_dir.join("current.json")).ok()
-            .and_then(|b| serde_json::from_slice::<Meeting>(&b).ok())
-            .unwrap_or_else(Meeting::idle);
+        let current = data_dir.join("current.json");
+        let mut meeting = match fs::read(&current).map(|b| serde_json::from_slice::<Meeting>(&b)) {
+            Ok(Ok(meeting)) => meeting,
+            // A file that cannot be read as a meeting may still hold what was typed: it is put
+            // aside, never thrown away, and the app starts empty.
+            Ok(Err(_)) => { let _ = fs::rename(&current, data_dir.join(SET_ASIDE)); Meeting::idle() }
+            Err(_) => Meeting::idle(),
+        };
         if meeting.phase == Phase::Recording { meeting.phase = Phase::Stopped }
         let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, talking: None, saying: vec![], pending: None, people_cache: Default::default(), editing_line: None, made: 0, made_at: Default::default(), hint: None, seek: None, found: None, trace: Default::default(), ev: std::cell::Cell::new("unlabelled") };
         s.persist()?;
@@ -257,6 +268,13 @@ impl Store {
         Ok(s)
     }
     pub fn vault(&self) -> &Path { &self.vault }
+    /// The file a meeting that could not be read was put aside in, when that
+    /// happened in the last minute: for the app to say so once, on opening.
+    pub fn set_aside(&self) -> Option<PathBuf> {
+        let path = self.data_dir.join(SET_ASIDE);
+        let fresh = fs::metadata(&path).and_then(|m| m.modified()).ok()?.elapsed().is_ok_and(|age| age.as_secs() < 60);
+        fresh.then_some(path)
+    }
 
     /// Record from now on to `path`, starting with the state as it is: a
     /// meeting that was open when the app stopped comes back as after a crash.
@@ -880,6 +898,8 @@ impl Store {
 
     /// Rename a speaker in a saved meeting, and remember the voice under that name.
     pub fn rename_saved_speaker(&self, path: &Path, old: &str, new: &str) -> Result<usize> {
+        let new = new.trim();
+        if !plain_name(new) { return Err(Error::WrongPhase(NOT_A_NAME)) }
         let note = note_of(path);
         let path = note.as_deref().unwrap_or(path);
         let n = rename_speaker_in_file(path, old, new)?;
@@ -990,11 +1010,16 @@ pub fn people_in(text: &str) -> Vec<String> {
     people
 }
 
+/// Where a meeting file that could not be read is kept, in the data folder.
+pub const SET_ASIDE: &str = "current.unreadable.json";
+
 /// Rename a speaker in a saved meeting file.  The file is re-read and written
 /// in one step, so edits made in Obsidian meanwhile are kept (assumption A7).
 pub fn rename_speaker_in_file(path: &Path, old: &str, new: &str) -> Result<usize> {
     let note = note_of(path);
     let path = note.as_deref().unwrap_or(path);
+    // Only somebody who speaks in the meeting can be renamed: nothing else in the note is a name.
+    if !speakers_in(&whole(path)?).iter().any(|name| name == old) { return Ok(0) }
     let transcript = transcript_path(path);
     let said = if transcript.exists() { rename_speaker_in_one(&transcript, old, new, false)? } else { 0 };
     if said > 0 { name_ticks_in_note(path, &transcript, new.trim())? }
@@ -1017,15 +1042,29 @@ fn name_ticks_in_note(note: &Path, transcript: &Path, who: &str) -> Result<()> {
 
 fn rename_speaker_in_one(path: &Path, old: &str, new: &str, spoke: bool) -> Result<usize> {
     let text = fs::read_to_string(path)?;
-    let (from, to) = (format!("**{old}**"), format!("**{}**", new.trim()));
-    let n = text.matches(&from).count();
+    let new = new.trim();
+    // A name stands in front of a line somebody said, and in brackets after a point that cites
+    // them.  The same words in bold anywhere else are the user's, or part of what was said.
+    let (label, cited) = (format!("**{old}** ("), [format!("(**{old}**, "), format!("(**{old}**)")]);
+    let mut n = 0;
+    let renamed: Vec<String> = text.split('\n').map(|line| {
+        let struck = line.len() - line.trim_start_matches('~').len();
+        let mut line = match line[struck..].strip_prefix(&label) {
+            Some(rest) => { n += 1; format!("{}**{new}** ({rest}", &line[..struck]) }
+            None => line.to_string(),
+        };
+        for from in &cited {
+            n += line.matches(from.as_str()).count();
+            line = line.replace(from.as_str(), &from.replace(old, new));
+        }
+        line
+    }).collect();
     if n > 0 || spoke {
         // The list of people follows: the old name goes, the new one is on it.
-        let new = new.trim();
-        let text: String = text.replace(&from, &to).split('\n').map(|line| match line.strip_prefix("People: ") {
+        let text: String = renamed.iter().map(|line| match line.strip_prefix("People: ") {
             Some(list) => {
                 let mut names: Vec<&str> = list.split("[[").skip(1).filter_map(|p| p.split_once("]]")).map(|p| p.0).filter(|n| *n != old).collect();
-                if !names.contains(&new) && !anonymous(new) { names.push(new) }
+                if !names.contains(&new) && !anonymous(new) && new != "Me" { names.push(new) }
                 format!("People: {}", names.iter().map(|n| format!("[[{n}]]")).collect::<Vec<_>>().join(", "))
             }
             None => line.to_string(),
@@ -1130,16 +1169,25 @@ pub fn note_of(path: &Path) -> Option<PathBuf> {
 /// note already.
 pub fn whole(note: &Path) -> std::io::Result<String> {
     let mut text = fs::read_to_string(note)?;
-    if !text.lines().any(|l| l == "## Transcript") {
-        if let Ok(said) = fs::read_to_string(transcript_path(note)) {
-            if let Some(at) = said.find("## Transcript") {
-                if !text.ends_with('\n') { text.push('\n') }
-                text.push('\n');
-                text.push_str(&said[at..]);
-            }
+    // The file beside the note is the transcript, whatever heading the user typed in their notes.
+    if let Ok(said) = fs::read_to_string(transcript_path(note)) {
+        if let Some(at) = said.find("## Transcript") {
+            if !text.ends_with('\n') { text.push('\n') }
+            text.push('\n');
+            text.push_str(&said[at..]);
         }
     }
     Ok(text)
+}
+
+/// Said when a speaker is to be called something that is no name.
+pub const NOT_A_NAME: &str = "A name is plain words, at most 60 letters: no * [ ] | # ^ ` < > and no line breaks.";
+
+/// Whether somebody can be called this in a note: the marks that mean
+/// something in Markdown and in links would break the lines and links it stands in.
+pub fn plain_name(name: &str) -> bool {
+    !name.trim().is_empty() && name.chars().count() <= 60
+        && !name.contains(['*', '[', ']', '|', '#', '^', '`', '<', '>', '\u{2028}', '\u{2029}']) && !name.chars().any(char::is_control)
 }
 
 /// Everyone who has a line in a transcript, in order of first speaking.
@@ -1948,6 +1996,86 @@ mod tests {
         assert_ne!(second, first);
         assert_eq!(fs::read_to_string(transcript_path(&first)).unwrap(), said);
         assert!(fs::read_to_string(transcript_path(&second)).unwrap().contains("Another meeting altogether."));
+    }
+
+    #[test]
+    fn a_speaker_is_given_a_plain_name_or_none() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Weekly").unwrap();
+        s.engine_event(seg(Channel::System, "Speaker 1", "We decided to ship on Friday.")).unwrap();
+        s.stop().unwrap();
+        let note = s.save().unwrap();
+        let before = (fs::read_to_string(&note).unwrap(), fs::read_to_string(transcript_path(&note)).unwrap());
+        // Marks that mean something in a note would break its lines and its links.
+        for odd in ["Åse **K** [[x]]|y", "a\nb", "", "   ", "#tag", "^t-1", "x".repeat(61).as_str()] {
+            assert!(s.rename_saved_speaker(&note, "Speaker 1", odd).is_err(), "{odd:?}");
+        }
+        assert_eq!((fs::read_to_string(&note).unwrap(), fs::read_to_string(transcript_path(&note)).unwrap()), before);
+        // Their line in the transcript, and where the note cites it.
+        assert_eq!(s.rename_saved_speaker(&note, "Speaker 1", " Åse Kårstad-Lie ").unwrap(), 2);
+        assert!(fs::read_to_string(transcript_path(&note)).unwrap().contains("**Åse Kårstad-Lie** ("));
+    }
+
+    #[test]
+    fn renaming_touches_only_the_labels_of_somebody_who_speaks() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Weekly").unwrap();
+        s.set_notes("**Important**: call back\n**Speaker 1** is what I call her").unwrap();
+        s.engine_event(seg(Channel::System, "Speaker 1", "We decided to ship on Friday.")).unwrap();
+        s.engine_event(seg(Channel::System, "Speaker 10", "I think **Speaker 1** is right, we should.")).unwrap();
+        s.stop().unwrap();
+        let note = s.save().unwrap();
+        let before = (fs::read_to_string(&note).unwrap(), fs::read_to_string(transcript_path(&note)).unwrap());
+        // Not a speaker: bold words in the notes, and a label with a line of the transcript glued on.
+        for nobody in ["Important", "Speaker 1** (00:00): We decided to ship on Friday.\n\n**Speaker 10", "Speaker", ""] {
+            assert_eq!(rename_speaker_in_file(&note, nobody, "Kari").unwrap(), 0, "{nobody}");
+            assert_eq!((fs::read_to_string(&note).unwrap(), fs::read_to_string(transcript_path(&note)).unwrap()), before, "{nobody}");
+        }
+        assert!(rename_speaker_in_file(&note, "Speaker 1", "Kari").unwrap() > 0);
+        let (now, said) = (fs::read_to_string(&note).unwrap(), fs::read_to_string(transcript_path(&note)).unwrap());
+        // Her lines are hers; what somebody said, what the user typed and the other speaker are as they were.
+        assert!(said.contains("**Kari** (") && said.contains("**Speaker 10** (") && said.contains("I think **Speaker 1** is right"), "{said}");
+        assert!(now.contains("**Important**: call back\n**Speaker 1** is what I call her") && now.contains("(**Kari**, "), "{now}");
+    }
+
+    #[test]
+    fn a_meeting_file_that_cannot_be_read_is_put_aside_not_thrown_away() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Pricing").unwrap();
+        s.set_notes("- every word I typed").unwrap();
+        drop(s);
+        // The disk cut the file short.
+        let whole = fs::read(d.join("current.json")).unwrap();
+        fs::write(d.join("current.json"), &whole[..whole.len() / 2]).unwrap();
+        let s = Store::open(&d, &v).unwrap();
+        assert_eq!(s.meeting.phase, Phase::Idle);
+        let aside = s.set_aside().expect("the app is told where it is");
+        assert!(fs::read_to_string(aside).unwrap().contains("every word I typed"));
+        // A healthy start has nothing to say.
+        fs::remove_file(d.join(SET_ASIDE)).unwrap();
+        assert_eq!(Store::open(&d, &v).unwrap().set_aside(), None);
+    }
+
+    #[test]
+    fn the_transcript_beside_a_note_is_read_whatever_the_user_typed() {
+        let t = tempfile::tempdir().unwrap();
+        let note = t.path().join("2026-12-16 Pricing.md");
+        fs::create_dir_all(transcript_path(&note).parent().unwrap()).unwrap();
+        fs::write(&note, "# Pricing\n\n## Notes\n\nbefore\n\n## Transcript\n\nUSER TEXT\n").unwrap();
+        fs::write(transcript_path(&note), "# Pricing – transcript\n\n## Transcript\n\n**Anna** (00:10): Two months free, then.\n").unwrap();
+        let all = whole(&note).unwrap();
+        assert!(all.contains("USER TEXT") && all.ends_with("## Transcript\n\n**Anna** (00:10): Two months free, then.\n"), "{all}");
+    }
+
+    #[test]
+    fn a_disk_error_is_said_in_plain_words() {
+        let said = |kind| Error::Io(std::io::Error::new(kind, "os words")).to_string();
+        assert!(said(std::io::ErrorKind::PermissionDenied).starts_with("I'm not allowed to write to that folder. Your meeting stays open"));
+        assert!(said(std::io::ErrorKind::StorageFull).starts_with("The disk is full."));
+        assert!(said(std::io::ErrorKind::Other).contains("Your meeting stays open here") && said(std::io::ErrorKind::Other).ends_with("(os words)"));
     }
 
     #[test]

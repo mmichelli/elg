@@ -70,6 +70,14 @@ const LANGUAGE_NAMES: &[(&str, &[&str])] = &[
     ("el", &["greek", "gresk"]), ("hr", &["croatian", "kroatisk"]), ("sl", &["slovenian", "slovensk"]), ("mt", &["maltese", "maltesisk"]),
 ];
 
+/// Languages as they are shown to the user: by name where one is known ("Norwegian, English").
+pub fn languages_shown(codes: &[String]) -> String {
+    codes.iter().map(|code| match LANGUAGE_NAMES.iter().find(|(c, _)| c == code) {
+        Some((_, names)) => { let mut letters = names[0].chars(); letters.next().map_or(String::new(), |first| first.to_uppercase().chain(letters).collect()) }
+        None => code.clone(),
+    }).collect::<Vec<_>>().join(", ")
+}
+
 /// The two-letter code of a language given by its code or its name ("no",
 /// "Norwegian", "norsk").  None for what is neither.
 pub fn language_code(typed: &str) -> Option<String> {
@@ -347,6 +355,9 @@ mod tests {
     use super::*;
     #[test]
     fn a_language_can_be_given_by_its_name_and_what_is_not_one_is_told_apart() {
+        // Shown back by name, and a name shown is a name taken.
+        assert_eq!(languages_shown(&["no".into(), "en".into(), "xx".into()]), "Norwegian, English, xx");
+        assert_eq!(languages_from("Norwegian, English, xx").0, ["no", "en", "xx"]);
         assert_eq!(language_code("Norwegian").as_deref(), Some("no"));
         assert_eq!(language_code(" norsk ").as_deref(), Some("no"));
         assert_eq!(language_code("Bokmål").as_deref(), Some("no"));

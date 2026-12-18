@@ -77,6 +77,8 @@ pub fn show(ui: &Ui) {
     let up = !shown.is_empty() || !status.is_empty();
     ui.answer.all.set_reveal_child(up);
     ui.answer.all.set_can_target(up);
+    // A toast and the answer never share a spot: while the line is up, toasts stand above it.
+    if up { ui.toasts.add_css_class("answering") } else { ui.toasts.remove_css_class("answering") }
 }
 
 /// The key: find the answers to what was just said, or go to the next one in the list.

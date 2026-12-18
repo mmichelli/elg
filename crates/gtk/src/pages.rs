@@ -16,6 +16,8 @@ const CSS: &str = "
 .cited { background: alpha(@accent_bg_color, 0.16); box-shadow: 0 0 0 6px alpha(@accent_bg_color, 0.16); border-radius: 4px; transition: background 400ms, box-shadow 400ms; }
 .floatbar { background: @popover_bg_color; border-radius: 999px; padding: 5px; box-shadow: 0 6px 24px alpha(black, 0.16), 0 0 0 1px alpha(currentColor, 0.08); }
 .floatbar button { padding: 4px 16px; font-weight: 500; }
+toastoverlay.answering toast { margin-bottom: 170px; }
+.answer { max-width: 680px; }
 .answer { border-radius: 18px; padding: 8px 8px 8px 18px; }
 .answer button { padding: 4px 10px; }
 .answer-row { padding: 3px 8px; margin-left: -8px; border-radius: 10px; }
@@ -128,7 +130,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     home_page.set_margin_top(36);
     let home_people = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     home_page.append(&home_title); home_page.append(&home_text);
-    home_page.append(&gtk::ScrolledWindow::builder().child(&home_people).vscrollbar_policy(gtk::PolicyType::Never).build());
+    home_page.append(&gtk::ScrolledWindow::builder().child(&home_people).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).build());
     // What is on now: a call that has started, or the meeting in the calendar.
     let offer = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(8).css_classes(["offer"]).visible(false).build();
     let offer_text = gtk::Label::builder().xalign(0.0).hexpand(true).wrap(true).build();
@@ -204,6 +206,16 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let transcript = gtk::Box::new(gtk::Orientation::Vertical, 14);
     transcript.set_margin_top(18); transcript.set_margin_bottom(24); transcript.set_margin_start(18); transcript.set_margin_end(18);
     let transcript_scroll = gtk::ScrolledWindow::builder().child(&transcript).hscrollbar_policy(gtk::PolicyType::Never).width_request(360).css_classes(["transcript"]).build();
+    // The newest line stays in view while the user is at the end; scrolled up to read, they are
+    // left where they are.  The panel follows when it grows, once the new line has its height.
+    {
+        let (a, following) = (transcript_scroll.vadjustment(), Rc::new(std::cell::Cell::new(true)));
+        let f = following.clone();
+        a.connect_value_changed(move |a| f.set(a.value() + a.page_size() >= a.upper() - 48.0));
+        let grew = move |a: &gtk::Adjustment| if following.get() { a.set_value((a.upper() - a.page_size()).max(a.lower())) };
+        a.connect_upper_notify(grew.clone());
+        a.connect_page_size_notify(grew);
+    }
     let transcript_rev = gtk::Revealer::builder().child(&transcript_scroll).transition_type(gtk::RevealerTransitionType::SlideLeft).reveal_child(false).build();
     let meeting = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     meeting.append(&notes_side); meeting.append(&transcript_rev);
@@ -231,7 +243,9 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let saved_page = gtk::Box::new(gtk::Orientation::Vertical, 10);
     saved_page.set_margin_top(36);
     let saved_people = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    saved_page.append(&saved_title); saved_page.append(&saved_where); saved_page.append(&saved_people);
+    // Many people scroll sideways: the row never makes the page wider than the window.
+    let saved_people_row = gtk::ScrolledWindow::builder().child(&saved_people).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).build();
+    saved_page.append(&saved_title); saved_page.append(&saved_where); saved_page.append(&saved_people_row);
     let asked_row = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(8).css_classes(["offer"]).visible(false).build();
     let asked_text = gtk::Label::builder().xalign(0.0).hexpand(true).wrap(true).build();
     let asked_open = pill("Questions and answers", "See what was asked, and keep the answers");
@@ -288,7 +302,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         engine: RefCell::new(None), engine_in: RefCell::new(None), draining: Cell::new(None), engines: Cell::new(0),
         after_drain: Cell::new(crate::AfterDrain::Nothing), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
         countdown: Cell::new(0), countdown_timer: RefCell::new(None), summary_upto: Cell::new(0),
-        said_btn: said.clone(), saved_path: RefCell::new(None), sidebar_paths: RefCell::new(vec![]), loading: Cell::new(false),
+        said_btn: said.clone(), saved_path: RefCell::new(None), saved_known: RefCell::new(String::new()), sidebar_paths: RefCell::new(vec![]), loading: Cell::new(false),
         checker: RefCell::new(None), verdicts: RefCell::new(None), answer, on_line: Cell::new(None),
     });
 
@@ -373,6 +387,31 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         glib::Propagation::Proceed
     });
     ui.win.add_controller(esc);
+
+    // A click on the time beside an item of a saved meeting opens its transcript at that line.
+    let cite = gtk::GestureClick::new();
+    cite.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let u = ui.clone();
+    cite.connect_pressed(move |gesture, presses, x, y| {
+        if presses != 1 { return }
+        let (bx, by) = u.saved_text.window_to_buffer_coords(gtk::TextWindowType::Widget, x as i32, y as i32);
+        let Some(at) = u.saved_text.iter_at_location(bx, by) else { return };
+        let b = u.saved_text.buffer();
+        let (Some(from), mut to) = (b.iter_at_line(at.line()), at) else { return };
+        if !to.ends_line() { to.forward_to_line_end(); }
+        let Some(id) = crate::markdown::cited_at(b.text(&from, &to, true).as_str(), at.line_index() as usize) else { return };
+        let Some(note) = u.saved_note() else { return };
+        // The click is this, and not a place to put the cursor.
+        gesture.set_state(gtk::EventSequenceState::Claimed);
+        u.open_saved(elg_core::meeting::transcript_path(&note));
+        let u = u.clone();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(150), move || crate::markdown::show_cited(&u.saved_text, &id));
+    });
+    ui.saved_text.add_controller(cite);
+
+    // Back from another program: what it changed in the note on the page is shown.
+    let u = ui.clone();
+    ui.win.connect_is_active_notify(move |w| if w.is_active() { u.refresh_saved() });
 
     // Saved meeting: every edit is written straight back to the file.
     let u = ui.clone();
@@ -682,9 +721,6 @@ pub fn fill_transcript(ui: &Rc<Ui>) {
         }
     }
     now.set_visible(!saying.is_empty());
-    // Keep the newest line in view.
-    let scroll = ui.transcript_scroll.clone();
-    glib::idle_add_local_once(move || { let a = scroll.vadjustment(); a.set_value(a.upper()) });
 }
 
 /// Open the transcript at the line the item on this line of the notes came up in.
@@ -742,8 +778,11 @@ fn rename_speaker(ui: &Rc<Ui>) {
         let done = u.store.borrow().as_ref().map(|s| s.rename_saved_speaker(&path, old, &new));
         let Some(done) = done else { return };
         match done {
-            Ok(n) => { u.open_saved(path.clone()); u.toast(&format!("Renamed {n} line{}", if n == 1 { "" } else { "s" })) }
-            Err(e) => u.toast(&format!("Could not rename: {e}")),
+            // Two voices given one name are one person from here on, which is what is wanted when
+            // one person was heard as two: it is said, since it cannot be taken apart again.
+            Ok(n) if n > 0 && names.contains(&new) => { u.open_saved(path.clone()); u.toast(&format!("{old} and {new} are one person now. Write notes again and the notes say {new} too.")) }
+            Ok(n) => { u.open_saved(path.clone()); u.toast(&format!("Renamed {n} line{}. Write notes again and the notes say {new} too.", if n == 1 { "" } else { "s" })) }
+            Err(e) => u.toast(&e.to_string()),
         }
     });
     d.present(Some(&ui.win));

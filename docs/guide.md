@@ -535,6 +535,19 @@ signature in `voices.json` in its data folder, so next time it lights up their
 name by itself about a second and a half after they start talking. Naming a
 speaker afterwards, in a saved meeting, teaches the app the voice as well.
 
+A name is plain words. Give two voices the same name and they are one person
+from then on, which is what you want when one person was heard as two; it
+cannot be taken apart again. The written notes keep the old label until you
+press **Write notes** again.
+
+## Your editor and Elg on the same note
+
+A saved meeting is a file in your vault, and you may have it open in Obsidian
+at the same time. What you change there is never written over from Elg's
+copy: when the file changed underneath, Elg reads it in again, and a note you
+moved, renamed or deleted elsewhere is not put back. In a saved note, a click
+on the time beside an item opens the transcript at that line.
+
 ## Finding a person's meetings, and follow-ups
 
 Every saved meeting lists who was in it (`People: [[Tomas]], [[Lena]]`, so in

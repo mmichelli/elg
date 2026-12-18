@@ -12,6 +12,9 @@ pub fn open(ui: &Rc<Ui>) {
     let data = glib::user_data_dir().join("elg");
     let now = Transcriber::load(&data);
     let dialog = adw::PreferencesDialog::builder().title("Settings").build();
+    // What is said about a setting is said here, on top, and not in the window behind.
+    let over = dialog.clone();
+    let say = Rc::new(move |text: &str| over.add_toast(adw::Toast::new(text)));
     let page = adw::PreferencesPage::new();
 
     let group = adw::PreferencesGroup::builder().title("Vault").build();
@@ -41,7 +44,7 @@ pub fn open(ui: &Rc<Ui>) {
     page.add(&group);
 
     let group = adw::PreferencesGroup::builder().title("Transcription").description("Used from the next time a recording starts.").build();
-    let languages = adw::EntryRow::builder().title("Languages spoken, e.g. English, Norwegian (empty for any)").text(now.languages.join(", ")).show_apply_button(true).build();
+    let languages = adw::EntryRow::builder().title("Languages spoken, e.g. English, Norwegian (empty for any)").text(elg_core::engine::languages_shown(&now.languages)).show_apply_button(true).build();
     let mut names = vec!["System default".to_string()];
     names.extend(elg_core::engine::inputs());
     if !now.microphone.is_empty() && !names.iter().any(|n| n.to_lowercase().contains(&now.microphone.to_lowercase())) { names.push(now.microphone.clone()) }
@@ -79,12 +82,15 @@ pub fn open(ui: &Rc<Ui>) {
         let (editor, colours, questions, calendar, offer, at_once) = (editor.clone(), colours.clone(), questions.clone(), calendar.clone(), offer.clone(), at_once.clone());
         let (by_service, service_about, service_key, service_model, service_address) = (by_service.clone(), service_about.clone(), service_key.clone(), service_model.clone(), service_address.clone());
         let (languages, microphone, listen, apart, room, echo, noise) = (languages.clone(), microphone.clone(), listen.clone(), apart.clone(), room.clone(), echo.clone(), noise.clone());
+    let say_here = say.clone();
         let kept = now.clone();
         Rc::new(move || {
             // Names are as good as codes ("Norwegian, English"); what is neither is said, not dropped in silence.
             let (spoken, not) = elg_core::engine::languages_from(&languages.text());
-            if !not.is_empty() { ui.toast(&format!("{}? That one's new to me. Try names like English, Norwegian, or codes like en, no.", not.join(", "))) }
-            if languages.text() != spoken.join(", ") && not.is_empty() { languages.set_text(&spoken.join(", ")) }
+            if !not.is_empty() { say_here(&format!("{}? New to me. Try English, Norwegian, or en, no.", not.join(", "))) }
+            // The field shows what was kept, so a word that was not taken is told of once and is gone.
+            let shown = elg_core::engine::languages_shown(&spoken);
+            if languages.text() != shown { languages.set_text(&shown) }
             let t = Transcriber {
                 languages: spoken.clone(),
                 model: kept.model.clone(),
@@ -98,17 +104,17 @@ pub fn open(ui: &Rc<Ui>) {
                 service_model: service_model.text().trim().to_string(), service_address: service_address.text().trim().to_string(),
             };
             for row in [service_about.upcast_ref::<gtk::Widget>(), service_key.upcast_ref(), service_model.upcast_ref(), service_address.upcast_ref()] { row.set_visible(!t.local()) }
-            if let Err(e) = t.save(&data) { ui.toast(&format!("Could not save the settings: {e}")); return }
+            if let Err(e) = t.save(&data) { say_here(&format!("Could not save the settings: {e}")); return }
             crate::colours::wear();
             crate::editing::follow(&ui);
             let typed = service_key.text();
             if !typed.is_empty() {
                 match elg_core::engine::set_speech_key(&data, &typed) {
                     Ok(()) => { service_key.set_text(""); service_key.set_title("API key (one is kept; type to replace it)") }
-                    Err(e) => { ui.toast(&e.to_string()); return }
+                    Err(e) => { say_here(&e.to_string()); return }
                 }
             }
-            if let Some(why) = t.service_lacks(&data) { ui.toast(why) }
+            if let Some(why) = t.service_lacks(&data) { say_here(why) }
             if std::env::var_os("ELG_ENGINE").is_none() { let engine = load_config().engine; ui.config.borrow_mut().engine = engine; }
             ui.read_calendar();
             ui.reindex();
@@ -164,15 +170,15 @@ pub fn open(ui: &Rc<Ui>) {
         Rc::new(move || {
             show();
             let by = elg_core::writer::By { by: KINDS[who.selected() as usize % 4].into(), model: model.text().trim().into(), address: address.text().trim().into(), command: command.text().trim().into() };
-            if let Err(e) = by.save(&data) { ui.toast(&format!("Could not save the settings: {e}")); return }
+            if let Err(e) = by.save(&data) { say(&format!("Could not save the settings: {e}")); return }
             let typed = key.text();
             if !typed.is_empty() {
                 match elg_core::writer::set_key(&data, &typed) {
                     Ok(()) => { key.set_text(""); key.set_title("API key (one is kept; type to replace it)") }
-                    Err(e) => { ui.toast(&e.to_string()); return }
+                    Err(e) => { say(&e.to_string()); return }
                 }
             }
-            if let Some(why) = by.lacks(&data) { ui.toast(why) }
+            if let Some(why) = by.lacks(&data) { say(why) }
             ui.refresh();
         })
     };

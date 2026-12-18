@@ -116,6 +116,8 @@ pub struct Ui {
     pub countdown_timer: RefCell<Option<glib::SourceId>>,
     pub summary_upto: Cell<usize>,
     pub saved_path: RefCell<Option<PathBuf>>,
+    /// What the saved note's file held when it was last read or written here.
+    pub saved_known: RefCell<String>,
     /// Goes between a saved meeting's notes and its transcript.
     pub said_btn: gtk::Button,
     pub sidebar_paths: RefCell<Vec<Option<PathBuf>>>,
@@ -355,7 +357,8 @@ impl Ui {
     /// is a checkbox.  A tip, never a complaint.
     fn say_what_is_followed(self: &Rc<Self>) {
         let buffer = self.notes.buffer();
-        let notes = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false).to_string();
+        // With what is hidden behind a drawn box, or every box would read as a plain line.
+        let notes = buffer.text(&buffer.start_iter(), &buffer.end_iter(), true).to_string();
         let boxed = elg_core::checklist::as_boxes(&notes);
         if !elg_core::checklist::items(&notes).is_empty() {
             if elg_core::checker::missing(&glib::user_data_dir().join("elg").join("models")) && std::env::var_os("ELG_CHECKER").is_none() {
@@ -458,7 +461,9 @@ impl Ui {
         ENGINE_RESTARTS.with(|n| n.set(0));
         if self.phase() != Phase::Recording { return }
         let e = self.elapsed();
-        if self.with(|s| { s.set_elapsed(e); s.stop() }).is_none() { return }
+        // When the stop could not be written to disk it has still happened: the window follows
+        // the meeting, never a state of its own, and the user has been told why.
+        if self.with(|s| { s.set_elapsed(e); s.stop() }).is_none() && self.phase() != Phase::Stopped { return }
         self.base_elapsed.set(e);
         self.running_since.set(None);
         self.finish_engine();
@@ -504,6 +509,9 @@ impl Ui {
             self.open_saved(path.clone());
             self.toast("Saved to your vault");
             self.write_notes(&path, false);
+        } else if self.phase() == Phase::Stopped {
+            // It could not be saved (the user has been told why): try again in a while, and Save now still works.
+            self.begin_countdown(30);
         }
     }
 
@@ -552,11 +560,33 @@ impl Ui {
     }
 
     /// The saved note on screen goes back to its file.
-    pub fn save_saved(&self) {
+    /// Write the saved note as it stands on the page, unless another program changed its file:
+    /// then theirs is read in, and a file that was moved or deleted is not put back.
+    pub fn save_saved(self: &Rc<Self>) {
+        let Some(p) = self.saved_path.borrow().clone() else { return };
         let b = self.saved_text.buffer();
-        if let Some(p) = self.saved_path.borrow().as_ref() {
-            if let Err(e) = elg_core::write_atomic(p, b.text(&b.start_iter(), &b.end_iter(), true).as_bytes()) { self.toast(&format!("Could not save: {e}")) }
+        let new = b.text(&b.start_iter(), &b.end_iter(), true).to_string();
+        let known = self.saved_known.borrow().clone();
+        match elg_core::write_unless_changed(&p, &known, &new) {
+            Ok(elg_core::Kept::Written) => *self.saved_known.borrow_mut() = new,
+            // Not from inside the edit that brought us here: the page is filled once it is over.
+            Ok(elg_core::Kept::Changed(_)) => {
+                let ui = self.clone();
+                glib::idle_add_local_once(move || { ui.open_saved(p); ui.toast("This note was changed in another program, so I read it in again. Your last edit here isn't in it.") });
+            }
+            Ok(elg_core::Kept::Gone) => {
+                let ui = self.clone();
+                glib::idle_add_local_once(move || { ui.saved_path.borrow_mut().take(); ui.show_meeting(); ui.reindex(); ui.toast("That note was moved or deleted in another program. I haven't put it back.") });
+            }
+            Err(e) => self.toast(&elg_core::Error::Io(e).to_string()),
         }
+    }
+
+    /// Read the saved note in again when another program changed it while the window was away.
+    pub fn refresh_saved(self: &Rc<Self>) {
+        if self.stack.visible_child_name().as_deref() != Some("saved") { return }
+        let Some(p) = self.saved_path.borrow().clone() else { return };
+        if std::fs::read_to_string(&p).is_ok_and(|now| now != *self.saved_known.borrow()) { self.open_saved(p) }
     }
 
     pub fn flush_notes(&self) {
@@ -622,6 +652,7 @@ impl Ui {
         self.said_btn.set_label(if of.is_some() { "Notes" } else { "Transcript" });
         self.said_btn.set_visible(of.is_some() || elg_core::meeting::transcript_path(&note).exists());
         self.loading.set(true);
+        *self.saved_known.borrow_mut() = text.clone();
         self.saved_text.buffer().set_text(&text);
         pages::fill_saved_people(self, &if of.is_some() { std::fs::read_to_string(&note).unwrap_or_default() } else { text.clone() });
         self.loading.set(false);
@@ -659,6 +690,7 @@ impl Ui {
             Ok(s) => {
                 self.vault_label.set_text(&format!("Vault: {}", vault.display()));
                 self.base_elapsed.set(s.meeting.elapsed);
+                if let Some(aside) = s.set_aside() { self.toast(&format!("The meeting that was open couldn't be read back. I kept the file for you: {}", aside.display())) }
                 *self.store.borrow_mut() = Some(s);
                 self.config.borrow_mut().vault = Some(vault);
                 let _ = std::fs::create_dir_all(config_path().parent().unwrap());
