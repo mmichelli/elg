@@ -206,6 +206,28 @@ same stretch of talk, because it assumes the meeting is on one item at a
 time. Letting either rule mark an item wins some of that back and costs
 more bad notes everywhere. The scripts are `own.py` and `both.py`.
 
+## Do several wordings per item help?
+
+Not when the wordings are fixed phrasings. Run on 2026-12-18 on the 395
+TCR meetings and on Elg's own four sets. Each item was also encoded as a
+piece of talk, and inside phrases such as "Let's move on to ..." and "So,
+about ..., what do we think?", in English and Norwegian. The closeness
+input of the shipped head took the largest or the mean over the wordings,
+and the bar was moved to give no more bad notes than today.
+
+No combination was better across the sets. The best single one, the mean
+over the item as a question and the two "move on to" phrases, gave 242
+right against 234 on project meetings and 145 against 137 on the items
+set, and 115 against 118 on councils, 72 against 81 on research meetings
+and 59 against 60 on Norwegian. Those bars were picked on the same
+meetings, so the variants had the advantage and still did not win.
+
+[Dialpad's result](https://arxiv.org/abs/2609.00330) used wordings written
+by a language model for each item, which say what people would say in the
+middle of the topic. Elg has no language model to write them. An assistant
+connected to Elg could write them before the meeting; that is untested and
+would cost money to test. The script is `wordings.py`.
+
 ## Could Elg highlight the item the meeting is on?
 
 Not with today's matching. Measured on the same 395 meetings on
