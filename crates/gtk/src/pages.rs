@@ -280,9 +280,24 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     saved_page.append(&asked_row);
     saved_page.append(&gtk::ScrolledWindow::builder().child(&saved_text).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     let all = pill("All meetings", "");
+    let mut note_actions = vec![];
     let write = pill("Write notes", "Have the notes written again from your notes and the transcript");
     write.set_action_name(Some("win.write"));
-    let saved = floating(&column(&saved_page, READING), &[&all, &said, &rename, &write, &open, &export, &new_btn]);
+    // The bar holds where you go from a note: back, to what was said, on to the next meeting.
+    // What is done to the note (rename a speaker, write its notes again, open, download) is
+    // in the list of actions, with everything else the app can do.
+    let more = pill("Actions", "Rename a speaker, write the notes again, open, download and more");
+    more.set_action_name(Some("win.palette"));
+    commands::show_key("palette", &more, None);
+    let saved = floating(&column(&saved_page, READING), &[&all, &said, &more, &new_btn]);
+    for (id, button) in [("note-transcript", &said), ("note-rename", &rename), ("note-open", &open), ("note-download", &export), ("note-questions", &asked_open), ("note-follow-up", &new_btn)] {
+        let action = gtk::gio::SimpleAction::new(id, None);
+        let b = button.clone();
+        action.connect_activate(move |_, _| b.emit_clicked());
+        // Questions and answers only when the meeting had a question.
+        if id == "note-questions" { asked_row.bind_property("visible", &action, "enabled").sync_create().build(); }
+        note_actions.push(action);
+    }
 
     let stack = gtk::Stack::new();
     stack.add_named(&home, Some("home"));
@@ -333,9 +348,9 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     win.add_breakpoint(tight);
     let small = up_to(820.0);
     no_keys(&small);
-    for b in [&rename, &export] { small.add_setter(b, "visible", Some(&false.to_value())) }
     win.add_breakpoint(small);
 
+    for action in &note_actions { win.add_action(action) }
     let ui = Rc::new(Ui {
         win, toasts, tip, tip_text, tip_act, tip_run: RefCell::new(None), tip_turn: std::cell::Cell::new(0), split, stack, title, status, sidebar, vault_label, notes, loaded_from, footer, stopped_text, people, people_text, add_label, people_key: RefCell::new(String::new()),
         mode, summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, home_people, saved_people, asked_row, asked_text, home_open, home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), asked_ended: Cell::new(false), just_recorded: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None),

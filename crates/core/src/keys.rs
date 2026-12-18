@@ -37,6 +37,12 @@ pub const ACTIONS: &[Action] = &[
     action("answer-link", "Link the answer in your notes", "mod+shift+l"),
     action("answer-find", "Find the answer to that", "mod+shift+a"),
     action("write", "Write the notes again", ""),
+    action("note-transcript", "Read the transcript, or go back to the note", ""),
+    action("note-rename", "Rename a speaker", ""),
+    action("note-open", "Open in Obsidian", ""),
+    action("note-download", "Download a copy", ""),
+    action("note-questions", "Questions and answers", ""),
+    action("note-follow-up", "Start a follow-up meeting", ""),
     action("settings", "Settings", "mod+,"),
     action("keymap", "Change the keys", ""),
     action("sidebar", "Show or hide the list of meetings", "f9"),
@@ -227,12 +233,17 @@ pub fn can(id: &str, phase: Phase, answer: bool) -> bool {
         "close-meeting" => phase == Phase::Ready,
         "start-stop" => matches!(phase, Phase::Ready | Phase::Recording),
         "load" | "transcript" | "summary" => phase != Phase::Idle,
-        "new" | "write" => phase == Phase::Idle,
+        "new" => phase == Phase::Idle,
+        id if of_the_note(id) => phase == Phase::Idle,
         "answer-open" | "answer-link" => answer,
         "answer-find" => phase == Phase::Recording,
         _ => true,
     }
 }
+
+/// Whether an action is done with the saved note on screen, and so has
+/// nothing to do anywhere else.
+pub fn of_the_note(id: &str) -> bool { id == "write" || id.starts_with("note-") }
 
 /// The actions the palette lists for what was typed, best first.
 pub fn find(typed: &str) -> Vec<&'static Action> {
@@ -369,5 +380,20 @@ mod tests {
         assert_eq!(ids("sett"), ["settings"]);
         assert_eq!(ids("ssf")[0], "summary", "first letters");
         assert!(ids("qqq").is_empty());
+    }
+
+    #[test]
+    fn what_is_done_with_a_saved_note_is_in_the_list_too() {
+        let ids = |q: &str| find(q).iter().map(|a| a.id).collect::<Vec<_>>();
+        assert_eq!(ids("rename")[0], "note-rename");
+        assert_eq!(ids("download a")[0], "note-download");
+        assert_eq!(ids("follow")[0], "note-follow-up");
+        assert_eq!(ids("obsidian"), ["note-open"]);
+        // They are the note's own, and so is writing its notes again; the rest is for everywhere.
+        let note: Vec<&str> = ACTIONS.iter().map(|a| a.id).filter(|id| of_the_note(id)).collect();
+        assert_eq!(note, ["write", "note-transcript", "note-rename", "note-open", "note-download", "note-questions", "note-follow-up"]);
+        assert!(!of_the_note("transcript") && !of_the_note("new"));
+        // With a meeting open there is no saved note on screen.
+        for id in note { assert!(!can(id, Phase::Recording, false), "{id}"); assert!(can(id, Phase::Idle, false), "{id}") }
     }
 }

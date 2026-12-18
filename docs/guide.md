@@ -33,7 +33,7 @@ file, under **Notes**; your own notes move to **My notes**. The transcript
 is not in the note: it is saved beside it as
 `Meetings/Transcripts/<meeting> transcript.md`, linked from the note, and the
 **Transcript** button on a saved meeting shows it (and **Notes** goes back).
-Meetings saved by earlier versions, with the transcript in the note, still work. **Write notes** on a saved meeting does it again, for
+Meetings saved by earlier versions, with the transcript in the note, still work. **Write the notes again**, under **Actions** on a saved meeting, does it again, for
 example after renaming a speaker. The helper runs the model with
 [llama.cpp](https://github.com/ggml-org/llama.cpp) and ends when it is done, so
 it only uses memory (about 3 GB) while it writes. On the four-core test
@@ -115,7 +115,7 @@ A chat subscription (Claude Pro, ChatGPT Plus) does not include API access;
 the first two choices need an API key, which is billed by use.
 
 What is sent, and when: only when a meeting's notes are written (after it is
-saved, and when you press **Write notes**), the provider gets that meeting's
+saved, and when you choose **Write the notes again**), the provider gets that meeting's
 title, date, people, your notes and the transcript lines you did not drop.
 Nothing else is sent, at any time: no audio, no other meeting, nothing from
 your vault. A line dropped with × during the meeting is kept struck out in the
@@ -180,7 +180,7 @@ decisions, the action items and what was left open. It saves it with
   a point has to be in the line it quotes. An action item has to be for
   somebody who was in the meeting: named in its heading, or in what was said
   or noted.
-- It replaces the written notes only, as **Write notes** does. What you typed
+- It replaces the written notes only, as **Write the notes again** does. What you typed
   moves under **My notes**; the transcript and the people are not touched.
 - The note says the summary was written by your assistant.
 - **From last time.** If there was an earlier meeting with the same title or
@@ -406,6 +406,20 @@ for Ctrl in this table.
 | Choose your vault folder | `vault` | |
 | Download the speech models | `models` | |
 
+A saved meeting has a short bar: **All meetings**, **Transcript**, **Actions**
+and **Follow-up**. **Actions** opens the same list with what can be done to the
+note first, each also a command you can give a key:
+
+| On a saved meeting | Command | Key |
+|---|---|---|
+| Write the notes again | `write` | |
+| Read the transcript, or go back to the note | `note-transcript` | |
+| Rename a speaker | `note-rename` | |
+| Open in Obsidian | `note-open` | |
+| Download a copy | `note-download` | |
+| Questions and answers | `note-questions` | |
+| Start a follow-up meeting | `note-follow-up` | |
+
 ### Your own keys
 
 **Change the keys** opens `keymap.json` (on Linux in `~/.config/elg`, on Mac
@@ -538,7 +552,7 @@ speaker afterwards, in a saved meeting, teaches the app the voice as well.
 A name is plain words. Give two voices the same name and they are one person
 from then on, which is what you want when one person was heard as two; it
 cannot be taken apart again. The written notes keep the old label until you
-press **Write notes** again.
+choose **Write the notes again** under **Actions**.
 
 One meeting is one note. If saving is cut short, by a crash or by a disk that
 says no, it is finished later under the name it had chosen, never started

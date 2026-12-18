@@ -111,7 +111,8 @@ pub fn palette(ui: &Rc<Ui>) {
     body.append(&entry);
     let scroll = gtk::ScrolledWindow::builder().child(&list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).margin_bottom(8).build();
     body.append(&scroll);
-    let dialog = adw::Dialog::builder().title("Commands").content_width(520).content_height(420).child(&body).focus_widget(&entry).css_classes(["spot"]).build();
+    let on_note = ui.stack.visible_child_name().as_deref() == Some("saved");
+    let dialog = adw::Dialog::builder().title(if on_note { "Actions" } else { "Commands" }).content_width(520).content_height(420).child(&body).focus_widget(&entry).css_classes(["spot"]).build();
 
     let found: Rc<RefCell<Vec<&'static Action>>> = Rc::default();
     let fill = {
@@ -121,8 +122,11 @@ pub fn palette(ui: &Rc<Ui>) {
             // Notes are written for the meeting on screen.
             let saved = ui.stack.visible_child_name().as_deref() == Some("saved");
             let answer = ui.store.borrow().as_ref().is_some_and(|s| s.answer_up().is_some());
-            let now: Vec<&Action> = keys::find(typed).into_iter()
-                .filter(|a| keys::can(a.id, phase, answer) && ui.win.lookup_action(a.id).is_some() && (a.id != "write" || saved)).collect();
+            let mut now: Vec<&Action> = keys::find(typed).into_iter()
+                .filter(|a| keys::can(a.id, phase, answer) && ui.win.lookup_action(a.id).is_some_and(|action| action.is_enabled()) && (saved || !keys::of_the_note(a.id))).collect();
+            // What is done with the note on screen comes first; `sort_by_key` keeps the order within each.
+            now.sort_by_key(|a| !keys::of_the_note(a.id));
+            let rest = now.iter().position(|a| !keys::of_the_note(a.id)).filter(|at| *at > 0);
             list.remove_all();
             for a in &now {
                 let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
@@ -131,6 +135,8 @@ pub fn palette(ui: &Rc<Ui>) {
                 row.append(&gtk::Label::builder().label(KEYMAP.with_borrow(|map| map.shown(a.id))).css_classes(["key"]).build());
                 list.append(&row);
             }
+            // A line between what is for this note and what is for everywhere.
+            list.set_header_func(move |row, _| row.set_header((Some(row.index() as usize) == rest).then(|| gtk::Separator::new(gtk::Orientation::Horizontal)).as_ref()));
             list.select_row(list.row_at_index(0).as_ref());
             *found.borrow_mut() = now;
         }
