@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """How much Elg asks of a computer, measured on a real meeting recording.
 
-    scripts/benchmark.py ENGINE MODELS MEETING.wav [--minutes N] [--checker CHECKER] [--live]
+    scripts/benchmark.py ENGINE MODELS MEETING.wav [--minutes N] [--checker CHECKER] [--live] [--provider cpu|coreml]
 
 ENGINE is elg-engine, MODELS the models folder (scripts/get-models.sh), and
 MEETING.wav a 16 kHz mono recording.  The first N minutes (default 5) are
@@ -34,8 +34,10 @@ def args():
     minutes, checker = float(opt("--minutes", 5)), opt("--checker", None)
     live = "--live" in a
     if live: a.remove("--live")
+    # On a Mac: --provider coreml runs the speech models on Apple's runtime, to compare with the processor.
+    extra = (["--live"] if live else []) + (["--provider", opt("--provider", "")] if "--provider" in a else [])
     if len(a) != 3: sys.exit(__doc__)
-    return a[0], a[1], a[2], minutes, checker, live
+    return a[0], a[1], a[2], minutes, checker, extra
 
 def clip(path, minutes):
     """The first minutes of the recording, as a file of their own."""
@@ -71,8 +73,9 @@ class Watch:
             if m: self.peak = max(self.peak, m)
             time.sleep(1)
 
-def engine_run(engine, models, wav, seconds, live):
-    p = subprocess.Popen([engine, "--models", models, "--system-wav", wav, "--real-time"] + (["--live"] if live else []),
+def engine_run(engine, models, wav, seconds, extra):
+    live = "--live" in extra
+    p = subprocess.Popen([engine, "--models", models, "--system-wav", wav, "--real-time"] + extra,
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     watch, lags, segments, cpu = Watch(p.pid), [], [], 0.0
     # When the first words of each turn were on screen, by when the turn began; and how long after it began.
@@ -114,10 +117,11 @@ def pct(xs, q):
     xs = sorted(xs); return xs[min(len(xs) - 1, int(q * len(xs)))]
 
 def main():
-    engine, models, meeting, minutes, checker, live = args()
+    engine, models, meeting, minutes, checker, extra = args()
+    live = "--live" in extra
     wav, seconds = clip(meeting, minutes)
     print(f"{platform.platform()}, {os.cpu_count()} cores; {seconds / 60:.1f} minutes of {os.path.basename(meeting)}, played live", flush=True)
-    lags, segments, seen, cores, peak = engine_run(engine, models, wav, seconds, live)
+    lags, segments, seen, cores, peak = engine_run(engine, models, wav, seconds, extra)
     os.remove(wav)
     if not lags: sys.exit("the engine transcribed nothing: are the models in place?")
     print(f"transcript: {len(segments)} sentences; behind by {statistics.median(lags):.1f} s typically, {pct(lags, 0.95):.1f} s at worst for 19 in 20, {max(lags):.1f} s once")
