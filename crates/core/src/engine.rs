@@ -55,6 +55,43 @@ pub fn watch(engine: &mut impl std::io::Write, on: bool) -> std::io::Result<()> 
     engine.flush()
 }
 
+/// Languages by the names people type for them, in English, Norwegian and the
+/// language itself: the ones the speech models here write.
+const LANGUAGE_NAMES: &[(&str, &[&str])] = &[
+    ("no", &["norwegian", "norsk", "bokmål", "bokmal", "nynorsk", "nb", "nn"]), ("en", &["english", "engelsk"]),
+    ("sv", &["swedish", "svensk", "svenska"]), ("da", &["danish", "dansk"]), ("fi", &["finnish", "finsk", "suomi"]),
+    ("de", &["german", "tysk", "deutsch"]), ("fr", &["french", "fransk", "français", "francais"]),
+    ("es", &["spanish", "spansk", "español", "espanol"]), ("it", &["italian", "italiensk", "italiano"]),
+    ("nl", &["dutch", "nederlandsk", "nederlands"]), ("pl", &["polish", "polsk", "polski"]),
+    ("pt", &["portuguese", "portugisisk", "português", "portugues"]), ("uk", &["ukrainian", "ukrainsk"]),
+    ("ru", &["russian", "russisk"]), ("et", &["estonian", "estisk", "eesti"]), ("lv", &["latvian", "latvisk"]),
+    ("lt", &["lithuanian", "litauisk"]), ("cs", &["czech", "tsjekkisk"]), ("sk", &["slovak", "slovakisk"]),
+    ("hu", &["hungarian", "ungarsk", "magyar"]), ("ro", &["romanian", "rumensk"]), ("bg", &["bulgarian", "bulgarsk"]),
+    ("el", &["greek", "gresk"]), ("hr", &["croatian", "kroatisk"]), ("sl", &["slovenian", "slovensk"]), ("mt", &["maltese", "maltesisk"]),
+];
+
+/// The two-letter code of a language given by its code or its name ("no",
+/// "Norwegian", "norsk").  None for what is neither.
+pub fn language_code(typed: &str) -> Option<String> {
+    let typed = typed.trim().to_lowercase();
+    if let Some((code, _)) = LANGUAGE_NAMES.iter().find(|(code, names)| *code == typed || names.contains(&typed.as_str())) { return Some(code.to_string()) }
+    // Any other two-letter code is passed on: a Whisper may know it.
+    (typed.len() == 2 && typed.chars().all(|c| c.is_ascii_lowercase())).then_some(typed)
+}
+
+/// The languages in what somebody typed ("Norwegian, en"), as codes, each
+/// once and in their order; and the words that are no language Elg knows.
+pub fn languages_from(typed: &str) -> (Vec<String>, Vec<String>) {
+    let (mut kept, mut not) = (Vec::<String>::new(), vec![]);
+    for word in typed.split([',', ';', ' ', '\n']).map(str::trim).filter(|w| !w.is_empty()) {
+        match language_code(word) {
+            Some(code) => if !kept.contains(&code) { kept.push(code) },
+            None => not.push(word.to_lowercase()),
+        }
+    }
+    (kept, not)
+}
+
 /// How the app starts the engine.  `configured` is a command line (split on
 /// tabs if it contains any, otherwise on spaces); `done` is the number of
 /// segments already delivered and `at` the meeting time so far, so that a
@@ -230,8 +267,7 @@ impl Transcriber {
         crate::write_atomic(&data_dir.join("transcriber.json"), &serde_json::to_vec_pretty(&self.clone().cleaned()).expect("settings serialise"))
     }
     fn cleaned(mut self) -> Self {
-        self.languages = self.languages.iter().map(|l| l.trim().to_lowercase()).filter(|l| l.len() == 2 && l.chars().all(|c| c.is_ascii_lowercase())).collect();
-        self.languages.dedup();
+        self.languages = languages_from(&self.languages.join(",")).0;
         self
     }
     /// Whether to offer the user a folder for questions and answers.
@@ -309,6 +345,26 @@ impl Transcriber {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_language_can_be_given_by_its_name_and_what_is_not_one_is_told_apart() {
+        assert_eq!(language_code("Norwegian").as_deref(), Some("no"));
+        assert_eq!(language_code(" norsk ").as_deref(), Some("no"));
+        assert_eq!(language_code("Bokmål").as_deref(), Some("no"));
+        assert_eq!(language_code("English").as_deref(), Some("en"));
+        assert_eq!(language_code("engelsk").as_deref(), Some("en"));
+        assert_eq!(language_code("Deutsch").as_deref(), Some("de"));
+        assert_eq!(language_code("sv").as_deref(), Some("sv"));
+        assert_eq!(language_code("NO").as_deref(), Some("no"));
+        assert_eq!(language_code("Klingon"), None);
+        assert_eq!(language_code("e1"), None);
+        let (kept, not) = languages_from("Norwegian, english; fr klingon no");
+        assert_eq!((kept, not), (vec!["no".to_string(), "en".into(), "fr".into()], vec!["klingon".to_string()]));
+        // Saved settings hold codes, each once, whatever was typed.
+        let t = tempfile::tempdir().unwrap();
+        Transcriber { languages: vec!["Norwegian".into(), "English".into(), "no".into(), "Klingon".into()], ..Transcriber::default() }.save(t.path()).unwrap();
+        assert_eq!(Transcriber::load(t.path()).languages, ["no", "en"]);
+    }
+
     #[test]
     fn a_questions_folder_is_offered_until_there_is_one_or_the_user_says_no() {
         let t = tempfile::tempdir().unwrap();

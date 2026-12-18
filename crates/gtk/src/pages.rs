@@ -13,6 +13,7 @@ const CSS: &str = "
 .person.talking { background: @accent_bg_color; color: @accent_fg_color; }
 .person.last { box-shadow: inset 0 0 0 1.5px @accent_bg_color; }
 .voice-hint { color: @accent_color; font-weight: 600; margin: 0 6px; }
+.cited { background: alpha(@accent_bg_color, 0.16); box-shadow: 0 0 0 6px alpha(@accent_bg_color, 0.16); border-radius: 4px; transition: background 400ms, box-shadow 400ms; }
 .floatbar { background: @popover_bg_color; border-radius: 999px; padding: 5px; box-shadow: 0 6px 24px alpha(black, 0.16), 0 0 0 1px alpha(currentColor, 0.08); }
 .floatbar button { padding: 4px 16px; font-weight: 500; }
 .answer { border-radius: 18px; padding: 8px 8px 8px 18px; }
@@ -148,14 +149,21 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
 
     // --- meeting: title, people, notepad; one small floating bar for the controls ---
     title.add_css_class("doc-title");
+    // A long title is cut with an ellipsis while it is only shown: it never makes the window wider than the screen.
+    if let Some(shown) = title.first_child().and_then(|stack| stack.first_child()).and_downcast::<gtk::Label>() { shown.set_ellipsize(pango::EllipsizeMode::End) }
     let people = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    let people_text = gtk::Label::builder().css_classes(["voice-hint"]).visible(false).build();
+    let people_text = gtk::Label::new(None);
     let people_add = gtk::Entry::builder().placeholder_text("Names, separated by commas").width_chars(26).build();
     let add_pop = gtk::Popover::builder().child(&people_add).build();
     let add_label = gtk::Label::new(Some("+ Add people"));
     let add_btn = gtk::MenuButton::builder().child(&add_label).popover(&add_pop).tooltip_text("Add the people in this meeting").css_classes(["flat", "person"]).build();
     let people_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    people_row.append(&people); people_row.append(&add_btn); people_row.append(&people_text);
+    people_row.append(&people); people_row.append(&add_btn);
+    // A new voice: an icon and two words; the rest is in the tooltip.
+    let voice_hint = gtk::Box::builder().spacing(5).visible(false).css_classes(["voice-hint"]).tooltip_text("A new voice. Click their name while they talk, or add it.").build();
+    voice_hint.append(&gtk::Image::builder().icon_name("avatar-default-symbolic").pixel_size(15).build());
+    voice_hint.append(&people_text);
+    people_row.append(&voice_hint);
     let people_scroll = gtk::ScrolledWindow::builder().child(&people_row).vscrollbar_policy(gtk::PolicyType::Never).build();
     let notes = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(110).css_classes(["notepad"]).build();
     let loaded_from = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["caption", "dim-label"]).visible(false).build();
@@ -300,7 +308,18 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     ui.notes.add_controller(focus);
     let u = ui.clone();
     crate::markdown::attach(&ui.notes, move |line| u.toggle_box(line));
-    crate::markdown::hint(&ui.notes, "Type your notes, or what you want to get through.\nCtrl+Enter turns a line into a checkbox.\nElg notes when it comes up. You tick it.");
+    // A click on the time beside an item opens the transcript where it came up.
+    let click = gtk::GestureClick::new();
+    let u = ui.clone();
+    click.connect_released(move |_, presses, x, y| {
+        if presses != 1 { return }
+        let (bx, by) = u.notes.window_to_buffer_coords(gtk::TextWindowType::Widget, x as i32, y as i32);
+        let Some(at) = u.notes.iter_at_location(bx, by) else { return };
+        let on_moment = u.notes.buffer().tag_table().lookup("moment").is_some_and(|tag| at.has_tag(&tag));
+        if on_moment { show_moment(&u, at.line() as usize) }
+    });
+    ui.notes.add_controller(click);
+    crate::markdown::hint(&ui.notes, "Type your notes, or what you want to get through.\nCtrl+Enter turns a line into a checkbox.\nElg notes beside a checkbox when it comes up. You tick it.");
     // Tab in the title goes to the notes, like Enter: what is typed next must land there.
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -594,8 +613,8 @@ pub fn fill_people(ui: &Rc<Ui>) {
     }
     // A voice without a name: say so, next to the names it could be.
     let unknown = speaking.as_ref().is_some_and(|s| s.0.is_empty());
-    ui.people_text.set_visible(unknown);
-    ui.people_text.set_text(if now { "New voice talking \u{2013} who?" } else { "New voice \u{2013} who was it?" });
+    ui.people_text.set_text(if now { "Who's this?" } else { "Who was that?" });
+    if let Some(hint) = ui.people_text.parent() { hint.set_visible(unknown) }
     ui.add_label.set_text(if people.is_empty() { "+ Add people" } else { "+" });
 }
 
@@ -666,6 +685,32 @@ pub fn fill_transcript(ui: &Rc<Ui>) {
     // Keep the newest line in view.
     let scroll = ui.transcript_scroll.clone();
     glib::idle_add_local_once(move || { let a = scroll.vadjustment(); a.set_value(a.upper()) });
+}
+
+/// Open the transcript at the line the item on this line of the notes came up in.
+fn show_moment(ui: &Rc<Ui>, line: usize) {
+    let seg = ui.store.borrow().as_ref().and_then(|s| {
+        let item = elg_core::checklist::items(&s.meeting.notes).into_iter().find(|i| i.line == line)?;
+        s.meeting.ticks.get(&item.words).copied()
+    });
+    let Some(seg) = seg else { return };
+    if !ui.transcript_rev.reveals_child() { ui.transcript_rev.set_reveal_child(true); ui.watch() }
+    fill_transcript(ui);
+    let (ui, mut tries) = (ui.clone(), 0);
+    // The panel slides open and lays out its lines first; then the line is brought into view and lit for a moment.
+    glib::timeout_add_local(std::time::Duration::from_millis(120), move || {
+        tries += 1;
+        let said = ui.transcript.first_child().and_downcast::<gtk::Box>();
+        let row = said.and_then(|b| b.observe_children().item(seg as u32)).and_downcast::<gtk::Widget>();
+        let Some(row) = row else { return glib::ControlFlow::Break };
+        let Some(spot) = row.compute_point(&ui.transcript, &gtk::graphene::Point::new(0.0, 0.0)) else { return glib::ControlFlow::Break };
+        if row.height() == 0 && tries < 10 { return glib::ControlFlow::Continue }
+        let a = ui.transcript_scroll.vadjustment();
+        a.set_value((spot.y() as f64 - 40.0).clamp(a.lower(), (a.upper() - a.page_size()).max(a.lower())));
+        row.add_css_class("cited");
+        glib::timeout_add_local_once(std::time::Duration::from_millis(2200), move || row.remove_css_class("cited"));
+        glib::ControlFlow::Break
+    });
 }
 
 pub fn name_speaking(ui: &Rc<Ui>, name: &str) {

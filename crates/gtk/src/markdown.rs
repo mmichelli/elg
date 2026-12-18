@@ -2,7 +2,7 @@
 //! plain Markdown; this only changes how it looks.  The markers (`##`, `**`)
 //! are hidden except on the line the cursor is on.  `- [ ] ` is always hidden:
 //! a real checkbox stands in its place, as a bullet does for a list's dash.
-use elg_core::checklist::{box_mark, next_line, toggle_line, BoxMark, NextLine};
+use elg_core::checklist::{box_mark, moment_span, next_line, toggle_line, BoxMark, NextLine};
 use gtk::{glib, prelude::*};
 use regex::Regex;
 use std::{cell::{Cell, RefCell}, rc::Rc, sync::OnceLock};
@@ -40,6 +40,9 @@ pub fn attach(view: &gtk::TextView, toggle: impl Fn(i32) + 'static) {
     b.create_tag(Some("quote"), &[("style", &gtk::pango::Style::Italic), ("foreground-rgba", &grey), ("left-margin", &14)]);
     b.create_tag(Some("mark"), &[("foreground-rgba", &grey)]);
     b.create_tag(Some("hide"), &[("invisible", &true)]);
+    // When an item came up: a quiet aside after the words, its digits all one width.
+    b.create_tag(Some("moment"), &[("foreground-rgba", &gtk::gdk::RGBA::new(0.42, 0.47, 0.56, 1.0)), ("scale", &0.84), ("weight", &500), ("font-features", &"tnum"), ("letter-spacing", &(gtk::pango::SCALE / 5))]);
+    b.create_tag(Some("moment-room"), &[("letter-spacing", &(ICON_ROOM * gtk::pango::SCALE))]);
     let line = Rc::new(Cell::new(-1));
     let boxes = attach_boxes(view, Rc::new(toggle));
     let (l, x) = (line.clone(), boxes.clone());
@@ -173,10 +176,10 @@ fn tabs() -> gtk::pango::TabArray {
 }
 
 /// The checkboxes and bullets over a text view, reused as lines come and go.
-struct Boxes { view: gtk::TextView, bullets: RefCell<Vec<gtk::Label>>, made: RefCell<Vec<(gtk::CheckButton, Rc<Cell<i32>>)>>, placing: Cell<bool>, due: Cell<bool>, toggle: Rc<dyn Fn(i32)> }
+struct Boxes { view: gtk::TextView, talked: RefCell<Vec<gtk::Image>>, bullets: RefCell<Vec<gtk::Label>>, made: RefCell<Vec<(gtk::CheckButton, Rc<Cell<i32>>)>>, placing: Cell<bool>, due: Cell<bool>, toggle: Rc<dyn Fn(i32)> }
 
 fn attach_boxes(view: &gtk::TextView, toggle: Rc<dyn Fn(i32)>) -> Rc<Boxes> {
-    let boxes = Rc::new(Boxes { view: view.clone(), bullets: RefCell::default(), made: RefCell::default(), placing: Cell::new(false), due: Cell::new(false), toggle: toggle.clone() });
+    let boxes = Rc::new(Boxes { view: view.clone(), talked: RefCell::default(), bullets: RefCell::default(), made: RefCell::default(), placing: Cell::new(false), due: Cell::new(false), toggle: toggle.clone() });
     // Lines move when the width changes and as GTK measures a long note.
     for bar in [view.hadjustment(), view.vadjustment()].into_iter().flatten() {
         let x = boxes.clone();
@@ -231,6 +234,29 @@ impl Boxes {
         }
         self.placing.set(false);
         self.place_bullets(&text);
+        self.place_talked(&text);
+    }
+
+    /// A speech bubble before the time of each item that came up, where its mark is hidden.
+    fn place_talked(&self, text: &str) {
+        let b = self.view.buffer();
+        let marks: Vec<(i32, usize)> = text.split('\n').enumerate()
+            .filter_map(|(n, l)| { let from = moment_span(l)?.0; talked_mark(l, from).map(|_| (n as i32, from + 1)) }).collect();
+        let mut icons = self.talked.borrow_mut();
+        while icons.len() < marks.len() {
+            let icon = match gtk::gdk::Texture::from_bytes(&glib::Bytes::from_static(TALKED_ICON)) { Ok(t) => gtk::Image::from_paintable(Some(&t)), Err(_) => gtk::Image::new() };
+            icon.set_pixel_size(15);
+            icon.set_can_target(false);
+            self.view.add_overlay(&icon, 0, 0);
+            icons.push(icon);
+        }
+        for (k, icon) in icons.iter().enumerate() {
+            let Some((n, at)) = marks.get(k) else { icon.set_visible(false); continue };
+            let Some(mark) = b.iter_at_line_index(*n, *at as i32) else { continue };
+            let place = self.view.cursor_locations(Some(&mark)).0;
+            icon.set_visible(true);
+            self.view.move_overlay(icon, place.x() - ICON_ROOM + 3, place.y() + (place.height() - 15) / 2 + 1);
+        }
     }
 
     /// A bullet over each hidden dash.  The cursor's line shows its dash instead.
@@ -291,6 +317,16 @@ fn hang(at: i32, before: i32, mark: i32, dash_shown: bool) -> (i32, i32) {
     if dash_shown { (dash_at, -before - mark) } else { (dash_at + mark, -before) }
 }
 
+/// Room for the icon that says an item came up, and the icon: a speech bubble.
+const ICON_ROOM: i32 = 20;
+const TALKED_ICON: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 16 16"><path fill="none" stroke="#6b788f" stroke-width="1.4" stroke-linejoin="round" d="M3.5 2.5h9a2 2 0 0 1 2 2v4.5a2 2 0 0 1-2 2H8.2L5 13.8V11H3.500a2 2 0 0 1-2-2V4.5a2 2 0 0 1 2-2z"/></svg>"##;
+
+/// How long the mark for "this came up" is in a line whose moment starts at `from`, when it has one.
+fn talked_mark(line: &str, from: usize) -> Option<usize> {
+    let after = line.get(from + 1..)?;
+    ["\u{1F4AC}", "\u{2713}?"].into_iter().find(|m| after.starts_with(m)).map(str::len)
+}
+
 fn cursor_line(b: &gtk::TextBuffer) -> i32 { b.iter_at_mark(&b.get_insert()).line() }
 
 fn restyle(view: &gtk::TextView) {
@@ -307,6 +343,11 @@ fn restyle(view: &gtk::TextView) {
         // A marker: greyed on the cursor's line, hidden everywhere else.
         let marker = |from: usize, to: usize| tag(if n == here { "mark" } else { "hide" }, from, to);
         let boxed = box_mark(line);
+        if let Some((from, to)) = moment_span(line) {
+            tag("moment", from, to);
+            // The mark in the text gives way to an icon drawn in the room before the time.
+            if let Some(mark) = talked_mark(line, from) { tag("moment-room", from, from + 1); tag("hide", from + 1, from + 1 + mark) }
+        }
         if let Some(mark) = boxed {
             tag("hide", hidden_from(mark, line), mark.to);
             let margin = base + indent(line) + BOX_ROOM;

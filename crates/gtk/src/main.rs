@@ -129,6 +129,11 @@ pub struct Ui {
     pub on_line: Cell<Option<usize>>,
 }
 
+thread_local! {
+    /// How often the engine was started again after falling over, in this meeting.
+    static ENGINE_RESTARTS: Cell<u8> = const { Cell::new(0) };
+}
+
 impl Ui {
     /// Download the speech models (the user asked), then start using them.
     pub fn get_models(self: &Rc<Self>) {
@@ -269,12 +274,23 @@ impl Ui {
     }
     /// The engine ended: whatever it never answered is lost.  Then what waited for it.
     fn engine_ended(self: &Rc<Self>) {
-        if let Some(mut c) = self.engine.borrow_mut().take() { let _ = c.wait(); }
+        let failed = self.engine.borrow_mut().take().and_then(|mut c| c.wait().ok()).is_some_and(|status| !status.success());
         self.draining.set(None);
         self.with(|s| s.engine_gone());
         match self.after_drain.replace(AfterDrain::Nothing) {
             AfterDrain::Save => self.save_now(),
             AfterDrain::Listen => self.start_engine(),
+            // It fell over in the middle of a meeting: listen again, and say so.  Not for ever.
+            AfterDrain::Nothing if failed && self.phase() == Phase::Recording => {
+                let tries = ENGINE_RESTARTS.with(|n| n.replace(n.get() + 1));
+                if tries < 3 {
+                    self.toast("The listening stopped by itself, so I started it again. A few seconds may be missing.");
+                    self.start_engine();
+                } else {
+                    self.checker.borrow_mut().take();
+                    self.toast("I can't hear the meeting any more. Your notes are safe: Stop, then Resume, tries again.");
+                }
+            }
             AfterDrain::Nothing => self.checker.borrow_mut().take().map_or((), drop),
         }
     }
@@ -330,7 +346,31 @@ impl Ui {
     /// Everyone is here: listen.
     pub fn begin(self: &Rc<Self>) {
         if self.phase() != Phase::Ready { return }
-        if self.with(|s| s.begin()).is_some() { self.opened(true) }
+        ENGINE_RESTARTS.with(|n| n.set(0));
+        if self.with(|s| s.begin()).is_some() { self.opened(true); self.say_what_is_followed() }
+    }
+
+    /// At the start of a meeting, a friendly tip when the agenda could be
+    /// followed and is not: the models are not there, or nothing in the notes
+    /// is a checkbox.  A tip, never a complaint.
+    fn say_what_is_followed(self: &Rc<Self>) {
+        let buffer = self.notes.buffer();
+        let notes = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false).to_string();
+        let boxed = elg_core::checklist::as_boxes(&notes);
+        if !elg_core::checklist::items(&notes).is_empty() {
+            if elg_core::checker::missing(&glib::user_data_dir().join("elg").join("models")) && std::env::var_os("ELG_CHECKER").is_none() {
+                self.toast("Psst: with the models from the home screen, I can keep an eye on your agenda too.");
+            }
+        } else if boxed != notes {
+            let toast = adw::Toast::builder().title("Tip: give me checkboxes and I'll note when each one comes up").button_label("Make my lines checkboxes").timeout(12).build();
+            let notes = self.notes.clone();
+            toast.connect_button_clicked(move |_| {
+                buffer.set_text(&boxed);
+                buffer.place_cursor(&buffer.end_iter());
+                notes.grab_focus();
+            });
+            self.toasts.add_toast(toast);
+        }
     }
 
     /// Close a meeting that was never started.  What was written in it is kept as a note.
@@ -415,6 +455,7 @@ impl Ui {
     }
 
     pub fn stop(self: &Rc<Self>) {
+        ENGINE_RESTARTS.with(|n| n.set(0));
         if self.phase() != Phase::Recording { return }
         let e = self.elapsed();
         if self.with(|s| { s.set_elapsed(e); s.stop() }).is_none() { return }
@@ -472,13 +513,23 @@ impl Ui {
         if noted.is_empty() { return }
         let b = self.notes.buffer();
         self.loading.set(true);
+        // Not a step of the user's own: Ctrl+Z never takes a moment away, or half a line with it.
+        b.begin_irreversible_action();
         for t in noted {
             let Some(mut start) = b.iter_at_line(t.line as i32) else { continue };
             let mut end = start;
             if !end.ends_line() { end.forward_to_line_end(); }
-            b.delete(&mut start, &mut end);
-            b.insert(&mut start, &t.text);
+            // A cursor resting on the line stays where it was, in front of what is added.
+            let cursor = b.iter_at_mark(&b.get_insert());
+            let rests = (cursor.line() == start.line()).then(|| cursor.offset());
+            let was = b.text(&start, &end, true);
+            match t.text.strip_prefix(was.as_str()) {
+                Some(added) => b.insert(&mut end, added),
+                None => { b.delete(&mut start, &mut end); b.insert(&mut start, &t.text) }
+            }
+            if let Some(at) = rests { b.place_cursor(&b.iter_at_offset(at)) }
         }
+        b.end_irreversible_action();
         self.loading.set(false);
     }
 

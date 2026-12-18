@@ -66,6 +66,15 @@ fn moment(rest: &str) -> Option<(usize, &str)> {
     (clock || link).then_some((start, at))
 }
 
+/// Where in a line the moment noted at its end stands, mark and all (` 💬
+/// Lina 12:40`), for an editor that sets it apart from the words: the bytes
+/// `from..to`.
+pub fn moment_span(line: &str) -> Option<(usize, usize)> {
+    let t = boxed(line)?;
+    let from = line.len() - t.rest.len() + moment(t.rest)?.0;
+    Some((from, line.trim_end().len()))
+}
+
 /// What a line says after its box, without a moment at its end.
 fn words_of(rest: &str) -> &str { rest[..moment(rest).map_or(rest.len(), |m| m.0)].trim() }
 
@@ -91,6 +100,19 @@ pub fn items(notes: &str) -> Vec<Item> {
     lines(notes).enumerate()
         .filter_map(|(line, (content, _))| task(content).map(|t| Item { line, words: words_of(t.rest).into(), done: t.done, at: moment(t.rest).map(|m| m.1.into()) }))
         .collect()
+}
+
+/// The notes with every line of an agenda made into a box: plain lines,
+/// bullets and numbered points alike.  Headings, quotes, empty lines and
+/// lines that already have a box stay as they are.
+pub fn as_boxes(notes: &str) -> String {
+    notes.split('\n').map(|line| {
+        let body = line.trim_start();
+        let numbered = body.split_once(". ").filter(|(n, _)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+        if body.is_empty() || body.starts_with(['#', '>', '|', '`']) || box_mark(line).is_some() { line.to_string() }
+        else if let Some((n, rest)) = numbered { format!("{}{n}. [ ] {rest}", &line[..line.len() - body.len()]) }
+        else { toggle_line(line) }
+    }).collect::<Vec<_>>().join("\n")
 }
 
 /// The words of the boxes the user changed between two versions of the
@@ -133,10 +155,12 @@ pub fn note_talk(notes: &str, words: &str, at: &str) -> Option<(usize, String)> 
 
 /// The user ticks or unticks a line by hand (a key or a click).  Ticking an
 /// item with a suggested moment confirms it; unticking takes the moment away.
-/// A line with no box gets one.
+/// A line with no box gets one, and a box with nothing written in it goes.
 pub fn toggle_line(line: &str) -> String {
     if let Some(t) = boxed(line) {
         let head = &line[..t.at];
+        // An empty box, as Enter leaves one: the key takes it away again.
+        if !t.done && t.rest.trim().is_empty() { return line[..line.len() - line.trim_start().len()].to_string() }
         return match (t.done, moment(t.rest)) {
             (true, noted) => format!("{head} ] {}", t.rest[..noted.map_or(t.rest.len(), |m| m.0)].trim_end()),
             (false, Some((start, at))) => format!("{head}x] {}{SETTLED}{at}", &t.rest[..start]),
@@ -213,6 +237,32 @@ mod tests {
     use super::*;
 
     fn item(line: usize, words: &str, done: bool) -> Item { Item { line, words: words.into(), done, at: None } }
+
+    #[test]
+    fn the_moment_at_the_end_of_an_item_is_found_for_the_editor() {
+        let line = "- [ ] Pricing tiers 💬 Lina 12:40";
+        assert_eq!(moment_span(line).map(|(a, b)| &line[a..b]), Some(" 💬 Lina 12:40"));
+        assert_eq!(moment_span("- [x] done ✓ Me 01:11").map(|(a, _)| a), Some("- [x] done".len()));
+        assert_eq!(moment_span("- [ ] nothing yet"), None);
+        assert_eq!(moment_span("plain 💬 12:40"), None);
+    }
+
+    #[test]
+    fn a_box_with_nothing_written_in_it_is_taken_away_not_ticked() {
+        // Enter after a checkbox line starts the next box; the same key on it, before a word is typed, means "no box here".
+        assert_eq!(toggle_line("- [ ] "), "");
+        assert_eq!(toggle_line("  * [ ] "), "  ");
+        assert_eq!(toggle_line("- [ ] milk"), "- [x] milk");
+    }
+
+    #[test]
+    fn an_agenda_typed_as_plain_lines_or_bullets_can_be_made_into_boxes() {
+        let typed = "# Pricing sync\n\nNew tiers go live\n- Annual discount\n  * Enterprise minimum\n1. Migration email\n- [ ] Already a box\n- [x] Done already\n> a quote\n";
+        assert_eq!(as_boxes(typed), "# Pricing sync\n\n- [ ] New tiers go live\n- [ ] Annual discount\n  * [ ] Enterprise minimum\n1. [ ] Migration email\n- [ ] Already a box\n- [x] Done already\n> a quote\n");
+        assert_eq!(items(&as_boxes(typed)).len(), 6);
+        // Nothing to make: the notes come back as they were.
+        for same in ["", "\n\n", "# Only a heading\n", "- [ ] one\n- [x] two"] { assert_eq!(as_boxes(same), same) }
+    }
 
     #[test]
     fn finds_task_lines_in_every_list_style() {
@@ -293,8 +343,8 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_item_has_a_box_to_tick_but_is_no_item_yet() {
-        assert_eq!(toggle_line("- [ ] "), "- [x] ");
+    fn an_empty_box_is_no_item_yet() {
+        assert_eq!(toggle_line("- [ ] "), "");
         assert_eq!(toggle_line("- [x] "), "- [ ] ");
         assert!(items("- [ ] \n").is_empty());
     }

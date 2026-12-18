@@ -844,7 +844,7 @@ public sealed partial class MainWindow : Window
             people.Children.Add(b);
         }
         if (speaking is not null && lit.Length == 0)
-            people.Children.Add(new TextBlock { Text = now ? "New voice talking – who?" : "New voice – who was it?", FontWeight = FontWeights.SemiBold, Foreground = accent, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 6, 0) });
+            people.Children.Add(new TextBlock { Text = now ? "Who's this?" : "Who was that?", FontWeight = FontWeights.SemiBold, Foreground = accent, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 6, 0) });
         var box = new TextBox { PlaceholderText = "Names, separated by commas", Width = 260 };
         var flyout = new Flyout { Content = box };
         box.KeyDown += (_, e) =>
@@ -1111,7 +1111,7 @@ public sealed partial class MainWindow : Window
 
         panel.Children.Add(Head("Transcription"));
         panel.Children.Add(Small("Used from the next time a recording starts."));
-        var languages = new TextBox { Header = "Languages spoken", PlaceholderText = "e.g. en, no (empty for any)",
+        var languages = new TextBox { Header = "Languages spoken", PlaceholderText = "e.g. English, Norwegian (empty for any)",
             Text = string.Join(", ", (t?["languages"]?.AsArray() ?? new JsonArray()).Select(x => x!.GetValue<string>())) };
         panel.Children.Add(languages);
         var names = new List<string> { "System default" };

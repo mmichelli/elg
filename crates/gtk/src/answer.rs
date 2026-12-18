@@ -103,4 +103,12 @@ pub fn take(ui: &Ui) -> Option<Entry> {
 pub fn open(ui: &Rc<Ui>) { if let Some(e) = take(ui) { lookup::open_note(ui, &e.path) } }
 
 /// Link to the answer where the cursor is in the notes.
-pub fn link(ui: &Rc<Ui>) { if let Some(e) = take(ui) { ui.notes.buffer().insert_at_cursor(&format!("[[{}]]", e.link)) } }
+/// Link to the offered note at the cursor, a space away from the words before it.
+pub fn link(ui: &Rc<Ui>) {
+    let Some(e) = take(ui) else { return };
+    let buffer = ui.notes.buffer();
+    let at = buffer.iter_at_mark(&buffer.get_insert());
+    let mut before = at;
+    let glued = before.backward_char() && !before.char().is_whitespace();
+    buffer.insert_at_cursor(&format!("{}[[{}]]", if glued { " " } else { "" }, e.link));
+}

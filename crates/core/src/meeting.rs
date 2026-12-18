@@ -54,6 +54,10 @@ pub struct Meeting {
     pub notes: String,
     /// Vault notes that were copied into the notepad.
     pub loaded_from: Vec<String>,
+    /// The notepad as a follow-up filled it, while the user has written
+    /// nothing in it yet: closed like that, it is not worth a note.
+    #[serde(default)]
+    pub carried: String,
     pub segments: Vec<Segment>,
     pub elapsed: f32,
     /// Signatures of voices first heard in this meeting, by the label the engine gave them.
@@ -106,7 +110,7 @@ pub struct Noted { pub line: usize, pub text: String }
 impl Meeting {
     fn idle() -> Self {
         Meeting { phase: Phase::Idle, title: String::new(), date: String::new(), notes: String::new(),
-                  loaded_from: vec![], segments: vec![], elapsed: 0.0, voices: BTreeMap::new(), names: BTreeMap::new(), people: vec![],
+                  loaded_from: vec![], carried: String::new(), segments: vec![], elapsed: 0.0, voices: BTreeMap::new(), names: BTreeMap::new(), people: vec![],
                   user_boxes: vec![], ticks: BTreeMap::new(), waiting: vec![],
                   captured: 0, answered: 0, flushing: vec![], unheard: vec![], in_room: false, offered: vec![] }
     }
@@ -304,11 +308,13 @@ impl Store {
         self.meeting.in_room = self.in_room_now();
         self.persist()
     }
-    /// Close a meeting that was never started.  What was written in it is saved
-    /// as a note; with nothing written, nothing is left behind.
+    /// Close a meeting that was never started.  What the user wrote in it is
+    /// saved as a note; with nothing of theirs in it (empty, or only what a
+    /// follow-up carried over, which is still in the earlier meeting), nothing
+    /// is left behind.
     pub fn close(&mut self) -> Result<Option<PathBuf>> {
         if self.meeting.phase != Phase::Ready { return Err(Error::WrongPhase("The meeting has started: stop it instead")) }
-        if self.meeting.notes.trim().is_empty() {
+        if self.meeting.notes.trim().is_empty() || self.meeting.notes.trim() == self.meeting.carried.trim() {
             self.doing("discard");
             self.meeting = Meeting::idle();
             self.persist()?;
@@ -362,11 +368,14 @@ impl Store {
         if self.meeting.loaded_from.contains(&shown) { return Ok(()) }
         let carried = crate::writer::outcomes(&text);
         let m = &mut self.meeting;
+        // Until the user writes something, the notes are only what was carried over.
+        let untouched = m.notes.trim().is_empty() || m.notes.trim() == m.carried.trim();
         if !m.notes.is_empty() && !m.notes.ends_with('\n') { m.notes.push('\n') }
         if !m.notes.is_empty() && !m.notes.ends_with("\n\n") { m.notes.push('\n') }
         m.notes.push_str(&format!("Follows [[{stem}]]\n"));
         if !carried.is_empty() { m.notes.push_str(&format!("\n## From {stem}\n\n{}\n", carried.join("\n"))) }
         m.notes.push('\n');
+        if untouched { m.carried = m.notes.clone() }
         for p in people_in(&text) { if !m.people.contains(&p) { m.people.push(p) } }
         m.loaded_from.push(shown);
         self.persist()
@@ -838,10 +847,16 @@ impl Store {
         fs::create_dir_all(&dir)?;
         let title = if self.meeting.title.is_empty() { "Untitled meeting".to_string() } else { self.meeting.title.clone() };
         let safe: String = title.chars().map(|c| if "/\\:*?\"<>|#^[]".contains(c) { '-' } else { c }).collect();
-        let base = format!("{} {}", self.meeting.date, safe.trim());
+        // A file's name holds 255 bytes on most disks, and " (12) transcript.md" must fit after
+        // it: a long title is cut for the name.  The note itself carries all of it.
+        let mut cut = safe.trim().len().min(140);
+        while !safe.trim().is_char_boundary(cut) { cut -= 1 }
+        let base = format!("{} {}", self.meeting.date, safe.trim()[..cut].trim_end());
         let mut path = dir.join(format!("{base}.md"));
         let mut n = 2;
-        while path.exists() { path = dir.join(format!("{base} ({n}).md")); n += 1 }
+        // A name is free when neither a note nor a transcript has it: a note the user moved
+        // elsewhere in the vault leaves its transcript here, and that is never written over.
+        while path.exists() || transcript_path(&path).exists() { path = dir.join(format!("{base} ({n}).md")); n += 1 }
         // The transcript is a file of its own, written first: the note is what makes the meeting
         // saved, so a crash in between leaves nothing that looks like a meeting.
         let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or(&base).to_string();
@@ -1874,6 +1889,65 @@ mod tests {
         s.follow_up(&[last], false).unwrap();
         assert_eq!(s.meeting.phase, Phase::Ready);
         assert_eq!(s.meeting.people, ["Anna"]);
+    }
+
+    #[test]
+    fn closing_a_follow_up_nobody_wrote_in_leaves_nothing_behind() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Weekly").unwrap();
+        s.engine_event(seg(Channel::System, "Anna", "We decided to ship on Friday.")).unwrap();
+        s.stop().unwrap();
+        let last = s.save().unwrap();
+        let saved = || fs::read_dir(v.join(MEETINGS_DIR)).unwrap().flatten().filter(|e| e.path().is_file()).count();
+        assert_eq!(saved(), 1);
+        // Opened and closed again: what it holds is still in the meeting before.
+        s.follow_up(&[last.clone()], false).unwrap();
+        assert!(s.meeting.notes.contains("Follows [["));
+        assert_eq!(s.close().unwrap(), None);
+        assert_eq!((s.meeting.phase, saved()), (Phase::Idle, 1));
+        // With a line of the user's in it, it is theirs and is kept.
+        s.follow_up(&[last], false).unwrap();
+        let mine = format!("{}- ask about the invoice\n", s.meeting.notes);
+        s.set_notes(&mine).unwrap();
+        assert!(s.close().unwrap().is_some());
+        assert_eq!(saved(), 2);
+    }
+
+    #[test]
+    fn a_very_long_title_is_still_saved_under_a_name_the_disk_takes() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        let long = "Weekly pricing sync with the enterprise sales team på Ørlandet 🦌 ".repeat(6);
+        s.start(long.trim()).unwrap();
+        s.engine_event(seg(Channel::System, "Anna", "We decided to ship on Friday.")).unwrap();
+        s.stop().unwrap();
+        let path = s.save().unwrap();
+        let name = path.file_name().unwrap().to_str().unwrap();
+        assert!(name.len() <= 180 && name.starts_with(&format!("{} Weekly pricing sync", today())), "{name}");
+        assert!(transcript_path(&path).exists());
+        // The whole title is in the note; only the file's name is cut.
+        assert!(fs::read_to_string(&path).unwrap().starts_with(&format!("# {}\n", long.trim())));
+    }
+
+    #[test]
+    fn saving_never_writes_over_a_transcript_whose_note_was_moved_away() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Weekly").unwrap();
+        s.engine_event(seg(Channel::System, "Anna", "The first meeting, kept for good.")).unwrap();
+        s.stop().unwrap();
+        let first = s.save().unwrap();
+        let said = fs::read_to_string(transcript_path(&first)).unwrap();
+        // The user files the note elsewhere in the vault; its transcript stays where it was.
+        fs::rename(&first, v.join("Weekly, filed.md")).unwrap();
+        s.start("Weekly").unwrap();
+        s.engine_event(seg(Channel::System, "Anna", "Another meeting altogether.")).unwrap();
+        s.stop().unwrap();
+        let second = s.save().unwrap();
+        assert_ne!(second, first);
+        assert_eq!(fs::read_to_string(transcript_path(&first)).unwrap(), said);
+        assert!(fs::read_to_string(transcript_path(&second)).unwrap().contains("Another meeting altogether."));
     }
 
     #[test]

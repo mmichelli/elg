@@ -376,7 +376,7 @@ struct PeopleRow: View {
                     .background { if i < 9 { Button("") { core.send("name_speaking", ["name": name]) }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)"))).opacity(0) } }
                 }
                 if let s = speaking, s.name.isEmpty {
-                    Text(s.now ? "New voice talking – who?" : "New voice – who was it?").fontWeight(.semibold).foregroundStyle(Theme.accent).padding(.horizontal, 6)
+                    Label(s.now ? "Who's this?" : "Who was that?", systemImage: "person.fill.questionmark").fontWeight(.semibold).foregroundStyle(Theme.accent).padding(.horizontal, 6).help("A new voice. Click their name while they talk, or add it.")
                 }
                 Button { adding = true } label: {
                     Text(people.isEmpty ? "+ Add people" : "+").padding(.horizontal, 12).padding(.vertical, 5).background(Color.primary.opacity(0.07), in: Capsule())

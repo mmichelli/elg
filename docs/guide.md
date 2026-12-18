@@ -229,7 +229,14 @@ settings at the next recording, a meeting's text when it is next opened.
 write the agenda, talk, and wait for everyone. When you're ready, press
 **Start** (Ctrl Shift S, or ⌘ Shift S; the same key stops). **Close** leaves
 without recording: what you wrote is kept as a note, and an empty page leaves
-nothing behind. A page that is waiting is still waiting after a restart.
+nothing behind. So does a follow-up you opened and wrote nothing in: what it
+showed is still in the meeting it follows. A page that is waiting is still
+waiting after a restart.
+
+Elg follows checkbox lines. If you press Start and your notes have none, a tip
+offers **Make my lines checkboxes**, which turns each line and bullet into one
+(headings stay headings). If the models aren't downloaded yet, a tip points
+you to them, since without them nothing is noted beside the agenda.
 
 To skip that step, turn on *Listen as soon as a meeting opens* in
 **Settings**. A meeting an assistant starts for you through MCP always listens
@@ -278,7 +285,8 @@ During a meeting the notes keep the keyboard and stay where they are:
 - Tab or Enter in the title goes to the notes.
 - A line that starts with `- [ ]` is a checklist item. **Ctrl+Enter** (⌘Return
   on a Mac) ticks or unticks the line you are on, and turns a plain line into
-  an item. On Linux the line shows a real checkbox, in the notes and in a
+  an item. On a checkbox with nothing written in it yet, the same key takes
+  the box away again. On Linux the line shows a real checkbox, in the notes and in a
   saved meeting: click it to tick or untick, and press Backspace right after
   it to take it away. The note itself stays plain Markdown.
 - Enter after an item starts the next one; Enter on an empty item ends the list.
@@ -296,8 +304,11 @@ item the moment the talk came to it: who was speaking, and when.
   Ctrl+Enter (⌘Return on a Mac) on the line, or on Linux click the box.
 - Only the first moment is kept.
 - The note never lands on the line you are typing on. It waits until you move.
-- In the saved note, the time beside an item points to that moment in the
+- Click the time beside an item and the transcript opens at that line, lit
+  for a moment. In the saved note, the time points to the same line of the
   transcript.
+- A mark is never one of your undo steps: Ctrl+Z takes back what you typed,
+  not what Elg noted.
 - Notes saved by the previous version may carry a `✓?` mark. It is still read.
 
 It does not catch every item: about two of three in our tests on real
@@ -485,7 +496,8 @@ on Mac and `%LOCALAPPDATA%\Elg\data` on Windows.
       "auto_start": false
     }
 
-- `languages`: the languages spoken in your meetings. Empty means any. With
+- `languages`: the languages spoken in your meetings, as names or two-letter
+  codes (`English, Norwegian` or `en, no`; they are kept as codes). Empty means any. With
   one language, detection is switched off. With several, each stretch of
   speech is checked and the detector may only choose among the ones you
   listed, which is what keeps a mixed meeting from being tagged wrongly. A

@@ -326,14 +326,17 @@ Begin ==
     /\ phase' = "recording"
     /\ UNCHANGED <<audio, notes, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
-\* (17) Close a meeting that was never started and has nothing in it.
-\* (With notes in it, it is stopped and saved like any other.)
+\* (17) Close a meeting that was never started and has nothing of the
+\* user's in it: empty, or holding only what a follow-up carried over from
+\* a saved meeting, which is still in that meeting.  Nothing is left behind.
+\* (With notes of the user's in it, it is stopped and saved like any other.)
+OnlyCarried(n) == \A i \in 1..Len(n) : n[i].src = Carried /\ n[i].tick = 0 /\ ~n[i].yours
 Discard ==
-    /\ phase = "ready" /\ Latest = <<>> /\ notes = <<>>
-    /\ phase' = "idle"
+    /\ phase = "ready" /\ OnlyCarried(Latest) /\ OnlyCarried(notes)
+    /\ phase' = "idle" /\ notes' = <<>>
     /\ facts' = {} /\ ask' = None /\ summary' = None /\ panel' = FALSE
     /\ people' = {} /\ editor' = <<>> /\ inflight' = <<>>
-    /\ UNCHANGED <<audio, notes, transcript, heard, library, vault, index, known, pending, shown, sent, dialog>>
+    /\ UNCHANGED <<audio, transcript, heard, library, vault, index, known, pending, shown, sent, dialog>>
 
 \* Open a meeting and listen at once: the user's setting.
 Start ==
@@ -960,11 +963,12 @@ NothingHeardBeforeStart ==
 
 (*********************** safety: what may change *************************)
 \* (17) Only the user starts the listening, closes a meeting that was not
-\* started, and what they typed while it waited is never thrown away.
+\* started, and what they typed while it waited is never thrown away
+\* (what a follow-up carried over is still in the meeting it follows).
 OnlyYouStart ==
     [][ phase = "ready" /\ phase' # phase =>
           \/ Begin \/ Stop
-          \/ Discard /\ Latest = <<>> ]_vars
+          \/ Discard /\ OnlyCarried(Latest) ]_vars
 
 \* The meeting only moves forward.
 PhaseOrder ==
@@ -996,7 +1000,7 @@ KeepIsUsers ==
 \* (6) Only the user changes the notepad, except that the checker may note
 \* a segment beside a line - and then no words change.
 NotesAreUsers ==
-    [][notes' # notes => \/ UserNotes \/ UserToggles \/ FollowUps \/ StartEvents \/ BringIns \/ Save \/ Deliver
+    [][notes' # notes => \/ UserNotes \/ UserToggles \/ FollowUps \/ StartEvents \/ BringIns \/ Save \/ Deliver \/ Discard
                          \/ Mentions /\ Words(notes') = Words(notes)]_vars
 
 \* (16) What is on its way to the core is what the editor shows.

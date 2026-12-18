@@ -193,7 +193,7 @@ git clone https://github.com/mmichelli/elg && cd elg/packaging/arch && makepkg -
 ### The first time
 
 1. Choose your Obsidian vault, or any folder.
-2. In **Settings**, list the languages your meetings use, such as `en, no`.
+2. In **Settings**, list the languages your meetings use, such as `English, Norwegian` (or `en, no`).
 3. Press **Get the models** on the home screen. It downloads about 3 GB, once.
    With Norwegian or another language besides English, it's about 6 GB.
 

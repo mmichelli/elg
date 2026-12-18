@@ -141,8 +141,6 @@ fn piece(line: &str) -> Result<String, String> {
     let text = if v["type"] == "content_block_delta" { v["delta"]["text"].as_str() } else { v["choices"][0]["delta"]["content"].as_str() };
     Ok(text.unwrap_or("").to_string())
 }
-/// The headings the app itself puts in a saved meeting.
-const OURS: [&str; 6] = ["## Notes", "## My notes", "## Summary", "## Decisions and action items", "## Questions", "## Transcript"];
 /// Longer transcripts lose their middle before they are given to the model.
 const MOST: usize = 90_000;
 
@@ -202,18 +200,63 @@ pub fn command(models: &Path, saved: &str) -> Option<Command> {
     Some(c)
 }
 
-/// The lines of one of the app's own sections, without its heading.
-fn section<'a>(saved: &'a str, heading: &str) -> Option<Vec<&'a str>> {
-    let mut lines = saved.lines().skip_while(|l| *l != heading);
-    lines.next()?;
-    Some(lines.take_while(|l| !OURS.contains(l)).collect())
+/// The headings of the sections the app itself ends a saved meeting with.
+const CLOSING: [&str; 4] = ["## Summary", "## Decisions and action items", "## Questions", "## Transcript"];
+
+/// Whether these lines are closing sections as the app writes them, and
+/// nothing else: points that cite who said them, and the lines of a
+/// transcript.  A heading of the same name that the user typed in their
+/// notes, with their own words under it, is not.
+fn closing(lines: &[&str]) -> bool {
+    let mut under = "";
+    lines.iter().all(|l| {
+        if CLOSING.contains(l) { under = l; return true }
+        let body = l.trim();
+        body.is_empty() || if under == "## Transcript" { body.starts_with("**") || body.starts_with('~') } else { body.starts_with("- ") && body.ends_with(')') }
+    })
 }
 
-/// What the user typed: "My notes" once the model has written, "Notes" before.
+/// A saved meeting taken apart: what stands above the notes, the written
+/// notes (once somebody has written them), what the user typed, and the
+/// app's closing sections.  Headings the user typed are part of their notes,
+/// whatever they say: the app's own are told by where they stand.
+struct Parts<'a> { head: Vec<&'a str>, written: Option<Vec<&'a str>>, typed: Vec<&'a str>, closing: Vec<&'a str> }
+
+fn parts(saved: &str) -> Parts<'_> {
+    let lines: Vec<&str> = saved.lines().collect();
+    let notes = lines.iter().position(|l| *l == "## Notes");
+    let from = notes.map_or(0, |n| n + 1);
+    let end = (from..lines.len()).find(|&k| CLOSING.contains(&lines[k]) && closing(&lines[k..])).unwrap_or(lines.len());
+    let Some(notes) = notes else {
+        return Parts { head: lines[..end].to_vec(), written: None, typed: vec![], closing: lines[end..].to_vec() }
+    };
+    let by_somebody = lines[from..end].iter().find(|l| !l.trim().is_empty()).is_some_and(|l| l.starts_with("_Written"));
+    let (written, typed) = if by_somebody {
+        let mine = (from..end).find(|&k| lines[k] == "## My notes");
+        (Some(lines[from..mine.unwrap_or(end)].to_vec()), mine.map_or(vec![], |m| lines[m + 1..end].to_vec()))
+    } else { (None, lines[from..end].to_vec()) };
+    Parts { head: lines[..notes].to_vec(), written, typed, closing: lines[end..].to_vec() }
+}
+
+/// The lines of one of the app's own sections, without its heading.
+fn section<'a>(saved: &'a str, heading: &str) -> Option<Vec<&'a str>> {
+    let p = parts(saved);
+    match heading {
+        "## Notes" => p.written.or_else(|| saved.lines().any(|l| l == "## Notes").then_some(p.typed)),
+        "## My notes" => p.written.map(|_| p.typed),
+        _ => {
+            let mut lines = p.closing.into_iter().skip_while(|l| *l != heading);
+            lines.next()?;
+            Some(lines.take_while(|l| !CLOSING.contains(l)).collect())
+        }
+    }
+}
+
+/// What the user typed: "My notes" once the notes have been written, "Notes" before.
 fn own_notes(saved: &str) -> String {
-    let lines = section(saved, "## My notes").or_else(|| section(saved, "## Notes")).unwrap_or_default();
-    let text = lines.join("\n").trim().to_string();
-    if text == "_No notes typed._" { String::new() } else { text }
+    let text = parts(saved).typed.join("\n");
+    let text = text.trim_matches(['\n', '\r']).trim_end();
+    if text.trim() == "_No notes typed._" { String::new() } else { text.to_string() }
 }
 
 /// What to ask the model about a saved meeting.  `None` when nothing was transcribed.
@@ -313,7 +356,7 @@ pub fn place(saved: &str, written: &str) -> String { place_by(saved, written, &B
 
 fn place_by(saved: &str, written: &str, by: &str) -> String {
     let title = saved.lines().next().unwrap_or("").trim_start_matches("# ");
-    let head: Vec<&str> = saved.lines().take_while(|l| !OURS.contains(l)).collect();
+    let head = parts(saved).head;
     let mut o = format!("{}\n\n## Notes\n\n{by}\n\n{}\n", head.join("\n").trim_end(), tidy(written, title));
     let notes = own_notes(saved);
     if !notes.is_empty() { o.push_str(&format!("\n## My notes\n\n{notes}\n")) }
@@ -599,6 +642,34 @@ impl Drop for Job {
 mod tests {
     use super::*;
     const SAVED: &str = "# Pricing sync\n\n2026-12-15 · 3 min\n\nPeople: [[Anna]], [[Tomas]]\n\n## Notes\n\n## Pricing\n- tiers before holidays\n\n## Summary\n\n- We want the tiers live. (**Anna**, 00:29)\n\n## Decisions and action items\n\n- Decision: Two months free. (**Anna**, 00:50)\n\n## Transcript\n\n**Me** (00:08): Thanks for joining.\n\n**Anna** (00:29): We want the tiers live.\n\n";
+    #[test]
+    fn headings_the_user_typed_are_their_notes_even_when_they_read_like_ours() {
+        // Every heading the app uses, typed by the user in their own notes.
+        let typed = "  indented first line\nbefore\n\n## Summary\n\nmine under Summary\n\n## Notes\n\nmine under Notes\n\n## My notes\n\nmine under My notes\n\n## Decisions and action items\n\n- mine\n\n## Transcript\n\nmine under Transcript\n\n## Later\n\nafter";
+        let saved = format!("# Pricing\n\n2026-12-16\n\nPeople: [[Anna]]\n\n## Notes\n\n{typed}\n\n## Summary\n\n- Decision: Two months free, then. (**Anna**, 00:01)\n\n## Questions\n\n- What does it cost? (**Anna**, 00:40)\n  - 99. (**Me**)\n\n## Transcript\n\n**Anna** (00:01): Two months free, then.\n");
+        assert_eq!(own_notes(&saved), typed);
+        assert_eq!(section(&saved, "## Transcript").unwrap(), ["", "**Anna** (00:01): Two months free, then."]);
+        // Written notes go in; what was typed is all still there, and again after a second writing.
+        let once = place(&saved, "We settled the trial.");
+        assert!(once.contains(&format!("\n## My notes\n\n{typed}\n\n## Questions\n")), "{once}");
+        assert_eq!(own_notes(&once), typed);
+        let twice = place(&once, "Another go.");
+        assert_eq!(own_notes(&twice), typed);
+        assert!(twice.contains("Another go.") && !twice.contains("We settled the trial."), "{twice}");
+        assert!(twice.ends_with("## Transcript\n\n**Anna** (00:01): Two months free, then.\n"), "{twice}");
+    }
+
+    #[test]
+    fn written_notes_are_never_taken_for_what_the_user_typed() {
+        // Nothing was typed: after the notes are written there is still nothing of the user's.
+        for none in ["# T\n\n2026-12-16\n\n## Notes\n\n_No notes typed._\n", "# T\n\n2026-12-16\n", "# T\n", ""] {
+            let once = place(none, "FIRST: the board approved nine million.");
+            assert_eq!(own_notes(&once), "", "{once}");
+            let twice = place(&once, "Second.");
+            assert!(!twice.contains("FIRST") && !twice.contains("## My notes"), "{twice}");
+        }
+    }
+
     #[test]
     fn a_provider_is_asked_without_the_key_showing_and_its_answer_is_read() {
         let by = By { by: "anthropic".into(), ..By::default() };

@@ -130,7 +130,7 @@ struct SettingsView: View {
                     } label: { Text("Keys in the notes"); Text("The keys your hands know from another editor.") }
                 }
                 Section {
-                    TextField("Languages spoken", text: $languages, prompt: Text("e.g. en, no (empty for any)")).onSubmit(save)
+                    TextField("Languages spoken", text: $languages, prompt: Text("e.g. English, Norwegian (empty for any)")).onSubmit(save)
                     Picker("Microphone", selection: $t.microphone) {
                         Text("System default").tag("")
                         ForEach(inputs, id: \.self) { Text($0).tag($0) }

@@ -41,7 +41,7 @@ pub fn open(ui: &Rc<Ui>) {
     page.add(&group);
 
     let group = adw::PreferencesGroup::builder().title("Transcription").description("Used from the next time a recording starts.").build();
-    let languages = adw::EntryRow::builder().title("Languages spoken, e.g. en, no (empty for any)").text(now.languages.join(", ")).show_apply_button(true).build();
+    let languages = adw::EntryRow::builder().title("Languages spoken, e.g. English, Norwegian (empty for any)").text(now.languages.join(", ")).show_apply_button(true).build();
     let mut names = vec!["System default".to_string()];
     names.extend(elg_core::engine::inputs());
     if !now.microphone.is_empty() && !names.iter().any(|n| n.to_lowercase().contains(&now.microphone.to_lowercase())) { names.push(now.microphone.clone()) }
@@ -81,8 +81,12 @@ pub fn open(ui: &Rc<Ui>) {
         let (languages, microphone, listen, apart, room, echo, noise) = (languages.clone(), microphone.clone(), listen.clone(), apart.clone(), room.clone(), echo.clone(), noise.clone());
         let kept = now.clone();
         Rc::new(move || {
+            // Names are as good as codes ("Norwegian, English"); what is neither is said, not dropped in silence.
+            let (spoken, not) = elg_core::engine::languages_from(&languages.text());
+            if !not.is_empty() { ui.toast(&format!("{}? That one's new to me. Try names like English, Norwegian, or codes like en, no.", not.join(", "))) }
+            if languages.text() != spoken.join(", ") && not.is_empty() { languages.set_text(&spoken.join(", ")) }
             let t = Transcriber {
-                languages: languages.text().split([',', ' ', ';']).map(|l| l.trim().to_lowercase()).filter(|l| !l.is_empty()).collect(),
+                languages: spoken.clone(),
                 model: kept.model.clone(),
                 microphone: match microphone.selected() as usize { 0 => String::new(), i => names.get(i).cloned().unwrap_or_default() },
                 system_audio: if !listen.is_active() { "off".into() } else if kept.system_audio == "off" { String::new() } else { kept.system_audio.clone() },
