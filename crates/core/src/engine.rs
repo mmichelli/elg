@@ -83,15 +83,21 @@ pub fn languages_shown(codes: &[String]) -> String {
 pub fn language_code(typed: &str) -> Option<String> {
     let typed = typed.trim().to_lowercase();
     if let Some((code, _)) = LANGUAGE_NAMES.iter().find(|(code, names)| *code == typed || names.contains(&typed.as_str())) { return Some(code.to_string()) }
-    // Any other two-letter code is passed on: a Whisper may know it.
-    (typed.len() == 2 && typed.chars().all(|c| c.is_ascii_lowercase())).then_some(typed)
+    // Any other code a Whisper knows is passed on.
+    WHISPER_LANGUAGES.split(' ').any(|code| code == typed).then_some(typed)
 }
+
+/// The two-letter codes of the languages the general speech model (Whisper) transcribes.
+const WHISPER_LANGUAGES: &str = "en zh de es ru ko fr ja pt tr pl ca nl ar sv it id hi fi vi he uk el ms cs ro da hu ta no th ur hr bg lt la mi ml cy sk te fa lv bn sr az sl kn et mk br eu is hy ne mn bs kk sq sw gl mr pa si km sn yo so af oc ka be tg sd gu am yi lo uz fo ht ps tk nn mt sa lb my bo tl mg as tt ln ha ba jw su";
+
+/// Words that join languages in a list, and are none themselves.
+const JOINING: &[&str] = &["and", "og", "or", "eller", "&", "+"];
 
 /// The languages in what somebody typed ("Norwegian, en"), as codes, each
 /// once and in their order; and the words that are no language Elg knows.
 pub fn languages_from(typed: &str) -> (Vec<String>, Vec<String>) {
     let (mut kept, mut not) = (Vec::<String>::new(), vec![]);
-    for word in typed.split([',', ';', ' ', '\n']).map(str::trim).filter(|w| !w.is_empty()) {
+    for word in typed.split([',', ';', '/', ' ', '\n']).map(str::trim).filter(|w| !w.is_empty() && !JOINING.contains(&w.to_lowercase().as_str())) {
         match language_code(word) {
             Some(code) => if !kept.contains(&code) { kept.push(code) },
             None => not.push(word.to_lowercase()),
@@ -356,8 +362,15 @@ mod tests {
     #[test]
     fn a_language_can_be_given_by_its_name_and_what_is_not_one_is_told_apart() {
         // Shown back by name, and a name shown is a name taken.
-        assert_eq!(languages_shown(&["no".into(), "en".into(), "xx".into()]), "Norwegian, English, xx");
-        assert_eq!(languages_from("Norwegian, English, xx").0, ["no", "en", "xx"]);
+        assert_eq!(languages_shown(&["no".into(), "en".into(), "is".into()]), "Norwegian, English, is");
+        assert_eq!(languages_from("Norwegian, English, is").0, ["no", "en", "is"]);
+        // Written the way people write it: with "and", with a stroke, in Norwegian.
+        for typed in ["norsk og engelsk", "Norsk/Engelsk", "Norwegian and English", "norsk & engelsk", "Norwegian + English", "norsk eller engelsk"] {
+            assert_eq!(languages_from(typed), (vec!["no".to_string(), "en".into()], vec![]), "{typed}");
+        }
+        // Two letters that are no language any of the models knows are not one.
+        assert_eq!(languages_from("no, xx, zz"), (vec!["no".to_string()], vec!["xx".to_string(), "zz".into()]));
+        assert_eq!(language_code("og"), None);
         assert_eq!(language_code("Norwegian").as_deref(), Some("no"));
         assert_eq!(language_code(" norsk ").as_deref(), Some("no"));
         assert_eq!(language_code("Bokmål").as_deref(), Some("no"));

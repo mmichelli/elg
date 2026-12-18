@@ -62,6 +62,17 @@ fn route(lang: &str, have: Have) -> Option<Route> {
     [wanted, Route::Main, Route::Whisper].into_iter().find(|&r| there(r))
 }
 
+/// The models to give a turn in `lang` to, in order: the one for it first,
+/// then the general ones, the widest first.  A model now and then returns
+/// nothing for a clear sentence, and a line that reads roughly is worth more
+/// than a line that is not there.
+fn routes(lang: &str, have: Have) -> Vec<Route> {
+    let there = |r: Route| match r { Route::Main => have.main, Route::Norwegian => have.norwegian, Route::Whisper => have.whisper };
+    let mut all: Vec<Route> = route(lang, have).into_iter().collect();
+    for r in [Route::Whisper, Route::Main] { if there(r) && !all.contains(&r) { all.push(r) } }
+    all
+}
+
 const MAIN_MODEL_LANGUAGES: &[&str] = &["bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt",
     "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk"];
 
@@ -247,13 +258,22 @@ impl Engine {
         if samples.len() < RATE as usize / 4 { return emit(&EngineEvent::Nothing { chan }) }
         let lang = self.language(chan, &samples);
         let have = Have { main: self.asr.is_some(), norwegian: self.norwegian.installed(), whisper: self.whisper.installed() };
-        let text = match (&self.service, route(&lang, have)) {
-            (Some(service), _) => service.transcribe(&samples, &lang),
-            (None, Some(Route::Main)) => self.asr.as_ref().map(|m| m.transcribe(RATE, &samples)).unwrap_or_default(),
-            (None, Some(Route::Norwegian)) => self.norwegian.get().map(|m| m.transcribe(RATE, &samples)).unwrap_or_default(),
-            (None, Some(Route::Whisper)) => self.whisper.get().map(|m| m.transcribe(RATE, &samples)).unwrap_or_default(),
-            (None, None) => return emit(&EngineEvent::Nothing { chan }),
-        }.trim().to_string();
+        let text = if let Some(service) = &self.service { service.transcribe(&samples, &lang).trim().to_string() } else {
+            let mut text = String::new();
+            // Two seconds and more of speech that a model made nothing of goes to the next one;
+            // a shorter piece that comes out empty was a cough or a click.
+            let long = samples.len() >= 2 * RATE as usize;
+            for (n, r) in routes(&lang, have).into_iter().enumerate() {
+                if n > 0 && !long { break }
+                text = match r {
+                    Route::Main => self.asr.as_ref().map(|m| m.transcribe(RATE, &samples)),
+                    Route::Norwegian => self.norwegian.get().map(|m| m.transcribe(RATE, &samples)),
+                    Route::Whisper => self.whisper.get().map(|m| m.transcribe(RATE, &samples)),
+                }.unwrap_or_default().trim().to_string();
+                if !text.is_empty() { if n > 0 { eprintln!("elg-engine: {r:?} read a turn the first model made nothing of") }; break }
+            }
+            text
+        };
         if text.is_empty() { return emit(&EngineEvent::Nothing { chan }) }
         let at = self.offset + start as f32 / RATE as f32;
         let speaker = match chan {
@@ -304,6 +324,19 @@ impl Engine {
     fn can_say(&self, chan: Channel) -> bool {
         let have = Have { main: self.asr.is_some(), norwegian: self.norwegian.installed(), whisper: self.whisper.installed() };
         self.service.is_none() && route(self.expected_language(chan), have) == Some(Route::Main)
+    }
+
+    /// Whether a turn's language has to be heard before its words can be
+    /// shown as it goes: in a meeting held in several languages, told apart.
+    fn hears_first(&self) -> bool { self.languages.len() != 1 && self.lang_id.is_some() && self.service.is_none() }
+
+    /// Whether the turn that starts with `speech` is in a language the model
+    /// that reads pieces knows.  Asked once a turn, about two seconds in.
+    fn reads_live(&mut self, chan: Channel, speech: &[f32]) -> bool {
+        let have = Have { main: self.asr.is_some(), norwegian: self.norwegian.installed(), whisper: self.whisper.installed() };
+        let heard = self.lang_id.as_mut().and_then(|d| d.guess(speech, &self.languages)).map(|(lang, _)| lang);
+        let lang = heard.unwrap_or_else(|| self.expected_language(chan).to_string());
+        route(&lang, have) == Some(Route::Main)
     }
 
     /// The words of a piece of a turn still in progress, to show until the
@@ -480,8 +513,9 @@ fn run() -> Result<(), String> {
         while let Some(piece) = lane.vad.next() {
             emit(&EngineEvent::Heard { chan });
             // Somebody who goes on after a piece this long is in a new turn, from where it ended.
-            let (end, shown) = (piece.start + piece.samples.len(), engine.watched && engine.can_say(chan));
-            lane.turn = lane.talking.then(|| live::Turn::new(end, 0, shown));
+            let (end, first) = (piece.start + piece.samples.len(), engine.hears_first());
+            let shown = engine.watched && (first || engine.can_say(chan));
+            lane.turn = lane.talking.then(|| live::Turn::new(end, 0, shown).settled(!first));
             let known = recognised(&mut lane.said, &mut lane.tries, lane.talking);
             engine.segment(chan, piece.start, piece.samples, lane.fed, known.as_deref());
             pieces += 1;
@@ -511,7 +545,9 @@ fn run() -> Result<(), String> {
                 // Who it was stays known until the turn is written; a new turn is a new question.
                 lane.said.clear();
                 lane.tries = 0;
-                lane.turn = Some(live::Turn::new(lane.fed - samples.len(), LEAD, engine.watched && engine.can_say(chan)));
+                let first = engine.hears_first();
+                let shown = engine.watched && (first || engine.can_say(chan));
+                lane.turn = Some(live::Turn::new(lane.fed - samples.len(), LEAD, shown).settled(!first));
             }
             emit(&EngineEvent::Talking { chan, on: now, at, speaker: String::new() });
         }
@@ -532,7 +568,11 @@ fn run() -> Result<(), String> {
             // transcript: while the computer is behind, sound waits to be read until it has caught up.
             turn.shown &= engine.watched;
             let behind = engine.live && heard.elapsed() > BEHIND;
-            if turn.shown && !behind {
+            if turn.shown && !turn.settled && !behind {
+                let speech = lane.tape.between(turn.noticed, lane.tape.end());
+                if speech.len() >= 2 * RATE as usize { turn.settled = true; turn.shown = engine.reads_live(chan, speech); }
+            }
+            if turn.shown && turn.settled && !behind {
                 if let Some(piece) = turn.piece(&lane.tape) {
                     let began = engine.offset + turn.noticed as f32 / RATE as f32;
                     if let Some(words) = engine.say(chan, began, piece) {
@@ -591,6 +631,19 @@ mod tests {
         // Nobody recognised, or given up on: no name to write.
         assert_eq!(recognised(&mut String::new(), &mut 0, false), None);
         assert_eq!(recognised(&mut "?".to_string(), &mut 3, true), None);
+    }
+
+    #[test]
+    fn speech_a_model_made_nothing_of_is_given_to_the_next_one() {
+        // A turn its own model returns nothing for is not dropped: the general models try, the widest first.
+        assert_eq!(routes("no", ALL), [Route::Norwegian, Route::Whisper, Route::Main]);
+        assert_eq!(routes("en", ALL), [Route::Main, Route::Whisper]);
+        assert_eq!(routes("is", ALL), [Route::Whisper, Route::Main]);
+        assert_eq!(routes("no", Have { whisper: false, ..ALL }), [Route::Norwegian, Route::Main]);
+        assert_eq!(routes("en", Have { main: true, norwegian: false, whisper: false }), [Route::Main]);
+        assert!(routes("en", Have { main: false, norwegian: false, whisper: false }).is_empty());
+        // The first is always the one `route` gives.
+        for lang in ["no", "en", "is", ""] { assert_eq!(routes(lang, ALL).first().copied(), route(lang, ALL)); }
     }
 
     #[test]

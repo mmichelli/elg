@@ -79,6 +79,10 @@ pub struct Turn {
     /// Whether its words are shown as it goes.  Not when nobody is looking,
     /// or when it goes to another model than the one that reads pieces.
     pub shown: bool,
+    /// Whether it is settled that they are.  In a meeting held in several
+    /// languages it is not until the turn's own language has been heard: the
+    /// last turn's language says little about this one's.
+    pub settled: bool,
 }
 
 impl Turn {
@@ -86,8 +90,11 @@ impl Turn {
     /// of speech, so the first words are a little before that: `lead`.
     pub fn new(noticed: usize, lead: usize, shown: bool) -> Turn {
         let unread = noticed.saturating_sub(lead);
-        Turn { noticed, unread, looked: unread, words: String::new(), shown }
+        Turn { noticed, unread, looked: unread, words: String::new(), shown, settled: true }
     }
+
+    /// The same turn, with whether its words are shown still to be settled or not.
+    pub fn settled(mut self, settled: bool) -> Turn { self.settled = settled; self }
 
     /// The next piece to read, when the speech has come to a place to cut it.
     pub fn piece<'a>(&mut self, tape: &'a Tape) -> Option<&'a [f32]> {

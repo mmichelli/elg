@@ -181,6 +181,29 @@ pub fn english(text: &str) -> bool {
     words > 0 && hits * 100 >= words * 8
 }
 
+/// Whether a saved meeting was held in English, all but a few words of it:
+/// only then can the model that writes English write its notes.  A meeting
+/// that is half in another language is not English, however many English
+/// words it has.  A line says its own language where the meeting was saved
+/// as a mixed one (`(00:10, no)`); elsewhere its longer lines are read.
+pub fn held_in_english(saved: &str) -> bool {
+    let lines: Vec<(Option<&str>, &str)> = section(saved, "## Transcript").unwrap_or_default().into_iter().filter(|l| l.starts_with("**")).filter_map(|l| {
+        let (label, said) = l.split_once("): ")?;
+        let lang = label.rsplit_once(", ").map(|(_, lang)| lang).filter(|lang| lang.len() == 2 && lang.chars().all(|c| c.is_ascii_lowercase()));
+        Some((lang, said))
+    }).collect();
+    let count = |text: &str| text.split_whitespace().count();
+    let (mut all, mut english_words) = (0, 0);
+    if lines.iter().any(|(lang, _)| lang.is_some()) {
+        for (lang, said) in &lines { all += count(said); if *lang == Some("en") { english_words += count(said) } }
+    } else {
+        // Line by line, the ones long enough to tell by; a short one says too little.
+        for (_, said) in lines.iter().filter(|(_, said)| count(said) >= 8) { all += count(said); if english(said) { english_words += count(said) } }
+        if all == 0 { return english(&spoken(saved)) }
+    }
+    all > 0 && english_words * 10 >= all * 9
+}
+
 /// What was said in a saved meeting, without names and times.
 fn spoken(saved: &str) -> String {
     section(saved, "## Transcript").unwrap_or_default().iter().filter_map(|l| l.split_once("): ").map(|(_, said)| said)).collect::<Vec<_>>().join(" ")
@@ -194,7 +217,7 @@ pub fn command(models: &Path, saved: &str) -> Option<Command> {
     let exe = std::env::current_exe().ok()?;
     let writer = exe.parent()?.join(if cfg!(windows) { "elg-writer.exe" } else { "elg-writer" });
     if !writer.exists() { return None }
-    let dir = if english(&spoken(saved)) { model_dir(models) } else { model_in(models, ANY) }?;
+    let dir = if held_in_english(saved) { model_dir(models) } else { model_in(models, ANY) }?;
     let mut c = Command::new(writer);
     c.arg(dir);
     Some(c)
@@ -306,7 +329,7 @@ pub fn request(saved: &str) -> Option<String> {
     let when = head.find(|l| !l.trim().is_empty()).unwrap_or("");
     let (date, length) = when.split_once(" · ").unwrap_or((when, ""));
     let people = crate::meeting::people_in(saved);
-    let same = if english(&said) { "" } else { SAME_LANGUAGE };
+    let same = if held_in_english(saved) { "" } else { SAME_LANGUAGE };
     let mut o = format!("{ASK}{same}\n\nTitle: {title}\nDate: {date}\n");
     if !length.is_empty() { o.push_str(&format!("Duration: {length}\n")) }
     if !people.is_empty() { o.push_str(&format!("Participants: Me, {}\n", people.join(", "))) }
@@ -641,7 +664,7 @@ impl Job {
                 c.args([if cfg!(windows) { "/C" } else { "-c" }, by.command.trim()]);
                 (c, request)
             }
-            _ => (command(&data.join("models"), &saved).ok_or("The notes model for this meeting's language is not installed")?, request),
+            _ => (command(&data.join("models"), &saved).ok_or(if held_in_english(&saved) { "The model that writes the notes isn't here yet. \"Get the models\" on the home screen fetches it." } else { "This meeting isn't in English, and the notes model for other languages isn't here yet. \"Get the models\" on the home screen fetches it." })?, request),
         };
         let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| format!("Could not start writing the notes: {e}"))?;
         let (Some(mut stdin), Some(mut out)) = (child.stdin.take(), child.stdout.take()) else { return Err("Could not start writing the notes".into()) };
@@ -829,6 +852,24 @@ mod tests {
         set_key(t.path(), "").unwrap();
         assert_eq!(key(t.path()), "");
         assert!(place_by(SAVED, "- x", &by.line()).contains("_Written by Claude (claude-opus-5-5) from your notes and the transcript._"));
+    }
+
+    #[test]
+    fn only_a_meeting_held_in_english_goes_to_the_model_that_writes_english() {
+        let meeting = |lines: &[&str]| format!("# M\n\n## Notes\n\n_No notes typed._\n\n## Transcript\n\n{}\n", lines.join("\n"));
+        let en = "We want the new tiers live before the holidays and that is what you asked for last week.";
+        let no = "Vi må bli ferdige med prismodellen i dag, og salg ønsker den fra første januar neste år.";
+        // Half and half, each line saying which language it is in, as a mixed meeting is saved.
+        let mixed: Vec<String> = (0..10).map(|i| if i % 2 == 0 { format!("**Anna** (00:{i}0, en): {en}") } else { format!("**Ola** (00:{i}0, no): {no}") }).collect();
+        assert!(!held_in_english(&meeting(&mixed.iter().map(String::as_str).collect::<Vec<_>>())));
+        // The same without the marks: a good half of it is still not English.
+        let bare: Vec<String> = (0..10).map(|i| if i % 2 == 0 { format!("**Anna** (00:{i}0): {en}") } else { format!("**Ola** (00:{i}0): {no}") }).collect();
+        assert!(!held_in_english(&meeting(&bare.iter().map(String::as_str).collect::<Vec<_>>())));
+        // English with a greeting in Norwegian, and with short lines that say little, is English.
+        let mostly: Vec<String> = (0..12).map(|i| if i == 0 { "**Ola** (00:00, no): Hei alle sammen, hyggelig å se dere.".into() } else { format!("**Anna** (0{i}:00, en): {en}") }).collect();
+        assert!(held_in_english(&meeting(&mostly.iter().map(String::as_str).collect::<Vec<_>>())));
+        assert!(held_in_english(&meeting(&["**Me** (00:08): Thanks for joining.", &format!("**Anna** (00:20): {en}"), "**Me** (00:40): Good question.", &format!("**Anna** (00:50): {en}")])));
+        assert!(!held_in_english(&meeting(&[&format!("**Ola** (00:20): {no}"), &format!("**Kari** (00:40): {no}")])));
     }
 
     #[test]

@@ -41,6 +41,13 @@ const ENDED: &str = "\u{0}ended:";
 pub struct Ui {
     pub win: adw::ApplicationWindow,
     pub toasts: adw::ToastOverlay,
+    /// The tip in the corner: its words, what it offers to do, and which tip it is,
+    /// so that the clock of an older one does not take a newer one away.
+    pub tip: gtk::Revealer,
+    pub tip_text: gtk::Label,
+    pub tip_act: gtk::Button,
+    pub tip_run: RefCell<Option<Box<dyn Fn()>>>,
+    pub tip_turn: std::cell::Cell<u32>,
     pub split: adw::OverlaySplitView,
     pub stack: gtk::Stack,
     pub title: gtk::EditableLabel,
@@ -116,6 +123,8 @@ pub struct Ui {
     pub countdown_timer: RefCell<Option<glib::SourceId>>,
     pub summary_upto: Cell<usize>,
     pub saved_path: RefCell<Option<PathBuf>>,
+    /// The meeting whose notes could not be written after it was saved, and why.
+    pub unwritten: RefCell<Option<(PathBuf, String)>>,
     /// What the saved note's file held when it was last read or written here.
     pub saved_known: RefCell<String>,
     /// Goes between a saved meeting's notes and its transcript.
@@ -168,8 +177,14 @@ impl Ui {
         let (tx, rx) = std::sync::mpsc::channel();
         let job = match elg_core::writer::Job::start(&glib::user_data_dir().join("elg"), path, move |p| { let _ = tx.send(p); }) {
             Ok(job) => Some(job),
-            Err(why) => { if asked { self.toast(&why) }; return }
+            // Asked for, the reason is said at once.  After a save it stands under the title:
+            // a meeting without written notes says why, where the notes would have been.
+            Err(why) => {
+                if asked { self.toast(&why) } else { *self.unwritten.borrow_mut() = Some((path.to_path_buf(), why)); self.show_writing() }
+                return
+            }
         };
+        self.unwritten.borrow_mut().take();
         let first = self.writing.borrow().is_none();
         *self.writing.borrow_mut() = job;
         *self.written.borrow_mut() = Some(rx);
@@ -203,12 +218,40 @@ impl Ui {
         let words = self.writing.borrow().as_ref().filter(|j| j.path == path).map(|j| j.text.split_whitespace().count());
         self.saved_where.set_text(&match words {
             Some(0) => "Writing the notes: reading the meeting…".to_string(),
+            Some(1) => "Writing the notes: 1 word so far…".to_string(),
             Some(n) => format!("Writing the notes: {n} words so far…"),
-            None => path.strip_prefix(&vault).unwrap_or(&path).display().to_string(),
+            None => match self.unwritten.borrow().as_ref().filter(|(of, _)| *of == path) {
+                Some((_, why)) => format!("No written notes yet. {why}"),
+                None => path.strip_prefix(&vault).unwrap_or(&path).display().to_string(),
+            },
         });
     }
 
-    pub fn toast(&self, text: &str) { self.toasts.add_toast(adw::Toast::new(text)) }
+    /// A message.  Its words are shown as they are: a name with `&` or `<` in it is a name, not markup.
+    pub fn toast(&self, text: &str) { self.toasts.add_toast(adw::Toast::builder().title(text).use_markup(false).build()) }
+
+    /// A tip: an offer in the corner that goes away by itself.  One at a time, the newest;
+    /// `offer` is what it can do for the user, done on a click.
+    pub fn tip(self: &Rc<Self>, text: &str, offer: Option<(&str, Box<dyn Fn()>)>) {
+        const STAYS: u64 = 9;
+        self.tip_text.set_text(text);
+        self.tip_act.set_visible(offer.is_some());
+        // Only a tip with something to click takes clicks: the others let them through to the page.
+        self.tip.set_can_target(offer.is_some());
+        if let Some((label, _)) = &offer { self.tip_act.set_label(label) }
+        *self.tip_run.borrow_mut() = offer.map(|(_, run)| run);
+        self.tip.set_reveal_child(true);
+        let turn = self.tip_turn.get().wrapping_add(1);
+        self.tip_turn.set(turn);
+        let ui = self.clone();
+        glib::timeout_add_seconds_local_once(STAYS as u32, move || if ui.tip_turn.get() == turn { ui.hide_tip() });
+    }
+
+    pub fn hide_tip(&self) {
+        self.tip.set_reveal_child(false);
+        self.tip.set_can_target(false);
+        self.tip_run.borrow_mut().take();
+    }
     pub fn phase(&self) -> Phase { self.store.borrow().as_ref().map_or(Phase::Idle, |s| s.meeting.phase) }
     /// Run `f` on the store and show any refusal to the user.
     pub fn with<T>(&self, f: impl FnOnce(&mut Store) -> Result<T, elg_core::Error>) -> Option<T> {
@@ -362,17 +405,22 @@ impl Ui {
         let boxed = elg_core::checklist::as_boxes(&notes);
         if !elg_core::checklist::items(&notes).is_empty() {
             if elg_core::checker::missing(&glib::user_data_dir().join("elg").join("models")) && std::env::var_os("ELG_CHECKER").is_none() {
-                self.toast("Psst: with the models from the home screen, I can keep an eye on your agenda too.");
+                self.tip("Psst: with the models from the home screen, I can keep an eye on your agenda too.", None);
             }
         } else if boxed != notes {
-            let toast = adw::Toast::builder().title("Tip: give me checkboxes and I'll note when each one comes up").button_label("Make my lines checkboxes").timeout(12).build();
             let notes = self.notes.clone();
-            toast.connect_button_clicked(move |_| {
-                buffer.set_text(&boxed);
+            // The lines as they are when the offer is taken, not as they were when it was made:
+            // what was typed in between is the user's too.
+            self.tip("Give me checkboxes and I'll note when each one comes up.", Some(("Make my lines checkboxes", Box::new(move || {
+                let buffer = notes.buffer();
+                let now = buffer.text(&buffer.start_iter(), &buffer.end_iter(), true).to_string();
+                if !elg_core::checklist::items(&now).is_empty() { return }
+                buffer.begin_user_action();
+                buffer.set_text(&elg_core::checklist::as_boxes(&now));
+                buffer.end_user_action();
                 buffer.place_cursor(&buffer.end_iter());
                 notes.grab_focus();
-            });
-            self.toasts.add_toast(toast);
+            }))));
         }
     }
 

@@ -17,7 +17,6 @@ const CSS: &str = "
 .floatbar { background: @popover_bg_color; border-radius: 999px; padding: 5px; box-shadow: 0 6px 24px alpha(black, 0.16), 0 0 0 1px alpha(currentColor, 0.08); }
 .floatbar button { padding: 4px 16px; font-weight: 500; }
 toastoverlay.answering toast { margin-bottom: 170px; }
-.answer { max-width: 680px; }
 .answer { border-radius: 18px; padding: 8px 8px 8px 18px; }
 .answer button { padding: 4px 10px; }
 .answer-row { padding: 3px 8px; margin-left: -8px; border-radius: 10px; }
@@ -34,6 +33,9 @@ toastoverlay.answering toast { margin-bottom: 170px; }
 .meetings row { padding: 10px 12px; border-radius: 10px; }
 .meeting-name { font-weight: 500; }
 toast { margin-bottom: 76px; }
+.tip { padding: 7px 12px 7px 10px; border-radius: 12px; font-size: 0.88em; color: alpha(currentColor, 0.72); background: alpha(@popover_bg_color, 0.92); box-shadow: 0 2px 10px alpha(black, 0.07), 0 0 0 1px alpha(currentColor, 0.06); }
+.tip image { color: @accent_color; }
+.tip-act { padding: 0 2px; min-height: 0; font-weight: 600; color: @accent_color; }
 .spot entry { font-size: 1.25em; min-height: 44px; background: none; box-shadow: none; outline: none; }
 .spot list { background: none; }
 .spot row { border-radius: 10px; margin: 0 8px; }
@@ -234,7 +236,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     // --- saved meeting: the file itself, editable ---
     let saved_text = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(110).css_classes(["notepad"]).build();
     let saved_title = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::End).css_classes(["doc-title"]).build();
-    let saved_where = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).css_classes(["dim-label"]).build();
+    let saved_where = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).wrap(true).lines(2).css_classes(["dim-label"]).build();
     let new_btn = pill("Follow-up", "Start a meeting with the same people, from what was decided here"); new_btn.remove_css_class("flat"); new_btn.add_css_class("suggested-action");
     let rename = pill("Rename speaker", "Give a speaker their name everywhere in this meeting");
     let open = pill("Open", "In Obsidian, or in your text editor if you don't have it");
@@ -266,7 +268,21 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let mode = gtk::Label::builder().css_classes(["caption", "dim-label"]).visible(false).build();
     header.pack_end(&mode);
     let toasts = adw::ToastOverlay::new();
-    toasts.set_child(Some(&stack));
+    // A tip is not a message.  A message says what happened to your things, and sits in the
+    // middle until it is read.  A tip is an offer: small and light, in the corner, out of the
+    // way of the notes and the bars, and gone by itself.
+    let tip_text = gtk::Label::builder().xalign(0.0).wrap(true).max_width_chars(34).build();
+    let tip_act = gtk::Button::builder().css_classes(["flat", "tip-act"]).halign(gtk::Align::Start).visible(false).build();
+    let tip_words = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).build();
+    tip_words.append(&tip_text); tip_words.append(&tip_act);
+    let tip_card = gtk::Box::builder().spacing(8).css_classes(["tip"]).build();
+    tip_card.append(&gtk::Image::builder().icon_name("starred-symbolic").pixel_size(13).valign(gtk::Align::Start).margin_top(3).build());
+    tip_card.append(&tip_words);
+    let tip = gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::Crossfade).transition_duration(350)
+        .halign(gtk::Align::End).valign(gtk::Align::Start).margin_top(10).margin_end(14).can_target(false).child(&tip_card).build();
+    let under = gtk::Overlay::builder().child(&stack).build();
+    under.add_overlay(&tip);
+    toasts.set_child(Some(&under));
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
     view.set_content(Some(&toasts));
@@ -296,15 +312,20 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     win.add_breakpoint(small);
 
     let ui = Rc::new(Ui {
-        win, toasts, split, stack, title, status, sidebar, vault_label, notes, loaded_from, footer, stopped_text, people, people_text, add_label, people_key: RefCell::new(String::new()),
+        win, toasts, tip, tip_text, tip_act, tip_run: RefCell::new(None), tip_turn: std::cell::Cell::new(0), split, stack, title, status, sidebar, vault_label, notes, loaded_from, footer, stopped_text, people, people_text, add_label, people_key: RefCell::new(String::new()),
         mode, summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, home_people, saved_people, asked_row, asked_text, home_open, home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), asked_ended: Cell::new(false), just_recorded: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None),
         store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), config: RefCell::new(load_config()),
         engine: RefCell::new(None), engine_in: RefCell::new(None), draining: Cell::new(None), engines: Cell::new(0),
         after_drain: Cell::new(crate::AfterDrain::Nothing), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
         countdown: Cell::new(0), countdown_timer: RefCell::new(None), summary_upto: Cell::new(0),
-        said_btn: said.clone(), saved_path: RefCell::new(None), saved_known: RefCell::new(String::new()), sidebar_paths: RefCell::new(vec![]), loading: Cell::new(false),
+        said_btn: said.clone(), saved_path: RefCell::new(None), unwritten: RefCell::new(None), saved_known: RefCell::new(String::new()), sidebar_paths: RefCell::new(vec![]), loading: Cell::new(false),
         checker: RefCell::new(None), verdicts: RefCell::new(None), answer, on_line: Cell::new(None),
     });
+    {
+        let u = ui.clone();
+        ui.tip_act.connect_clicked(move |_| { let run = u.tip_run.borrow_mut().take(); if let Some(run) = run { run() }; u.hide_tip() });
+    }
+
 
     let u = ui.clone();
     people_add.connect_activate(move |e| {
