@@ -1,0 +1,35 @@
+name: Mac benchmark
+# How the speech engine does on Apple silicon, on the processor and on Apple's
+# own runtime (CoreML).  Run by hand, or when this file changes.  The Macs
+# GitHub lends are virtual: three cores, and not every chip a real Mac has, so
+# read the numbers as a comparison between the two, not as what a laptop does.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/mac-benchmark.yml']
+jobs:
+  benchmark:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+      - run: cargo build --release -p elg-engine
+      - name: Speech models and a recording
+        run: |
+          mkdir -p models && cd models
+          BASE=https://github.com/k2-fsa/sherpa-onnx/releases/download
+          curl -fsSL -o silero_vad.onnx "$BASE/asr-models/silero_vad.onnx"
+          curl -fsSL -o speaker.onnx "$BASE/speaker-recongition-models/wespeaker_en_voxceleb_CAM++.onnx"
+          curl -fsSL "$BASE/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2" | tar xj
+          curl -fsSL -o ../speech.wav "$BASE/asr-models/Obama.wav"
+      - name: How long until it is ready
+        run: |
+          for on in cpu coreml; do
+            echo "== $on"
+            target/release/elg-engine --models models --system-wav speech.wav --languages en --provider $on < /dev/null 2>&1 >/dev/null | tail -20
+          done
+      - name: On the processor
+        run: scripts/benchmark.py target/release/elg-engine models speech.wav --minutes 3 --live --provider cpu
+      - name: On Apple's runtime
+        run: scripts/benchmark.py target/release/elg-engine models speech.wav --minutes 3 --live --provider coreml
