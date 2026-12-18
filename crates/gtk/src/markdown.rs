@@ -30,18 +30,21 @@ fn patterns() -> &'static [(Regex, &'static str, usize); 5] {
 pub fn attach(view: &gtk::TextView, toggle: impl Fn(i32) + 'static) {
     let b = view.buffer();
     let grey = gtk::gdk::RGBA::new(0.5, 0.5, 0.5, 1.0);
-    b.create_tag(Some("h1"), &[("weight", &800), ("scale", &1.55)]);
-    b.create_tag(Some("h2"), &[("weight", &700), ("scale", &1.3)]);
-    b.create_tag(Some("h3"), &[("weight", &700), ("scale", &1.1)]);
-    b.create_tag(Some("bold"), &[("weight", &700)]);
+    // The scale of pages.rs: each heading 1.2 times the one below it, set closer than the
+    // text, with air above.  (A tag cannot bring letters closer together; a label can.)
+    b.create_tag(Some("h1"), &[("weight", &800), ("scale", &1.728), ("line-height", &1.15f32), ("pixels-below-lines", &4)]);
+    b.create_tag(Some("h2"), &[("weight", &700), ("scale", &1.44), ("line-height", &1.2f32), ("pixels-above-lines", &6), ("pixels-below-lines", &2)]);
+    b.create_tag(Some("h3"), &[("weight", &700), ("scale", &1.2), ("line-height", &1.25f32), ("pixels-above-lines", &2)]);
+    b.create_tag(Some("bold"), &[("weight", &650)]);
+    b.create_tag(Some("gap"), &[("scale", &0.5)]);
     b.create_tag(Some("italic"), &[("style", &gtk::pango::Style::Italic)]);
     b.create_tag(Some("code"), &[("family", &"monospace"), ("scale", &0.92)]);
-    b.create_tag(Some("link"), &[("foreground-rgba", &gtk::gdk::RGBA::new(0.21, 0.52, 0.89, 1.0))]);
+    b.create_tag(Some("link"), &[("foreground-rgba", &gtk::gdk::RGBA::new(0.18, 0.37, 0.68, 1.0))]);
     b.create_tag(Some("quote"), &[("style", &gtk::pango::Style::Italic), ("foreground-rgba", &grey), ("left-margin", &14)]);
     b.create_tag(Some("mark"), &[("foreground-rgba", &grey)]);
     b.create_tag(Some("hide"), &[("invisible", &true)]);
     // When an item came up: a quiet aside after the words, its digits all one width.
-    b.create_tag(Some("moment"), &[("foreground-rgba", &gtk::gdk::RGBA::new(0.42, 0.47, 0.56, 1.0)), ("scale", &0.84), ("weight", &500), ("font-features", &"tnum"), ("letter-spacing", &(gtk::pango::SCALE / 5))]);
+    b.create_tag(Some("moment"), &[("foreground-rgba", &gtk::gdk::RGBA::new(0.42, 0.47, 0.56, 1.0)), ("scale", &0.833), ("weight", &500), ("font-features", &"tnum"), ("letter-spacing", &(gtk::pango::SCALE / 5))]);
     b.create_tag(Some("moment-room"), &[("letter-spacing", &(ICON_ROOM * gtk::pango::SCALE))]);
     let line = Rc::new(Cell::new(-1));
     let boxes = attach_boxes(view, Rc::new(toggle));
@@ -343,6 +346,12 @@ fn restyle(view: &gtk::TextView) {
         // A marker: greyed on the cursor's line, hidden everywhere else.
         let marker = |from: usize, to: usize| tag(if n == here { "mark" } else { "hide" }, from, to);
         let boxed = box_mark(line);
+        // An empty line between two paragraphs is half a line of air, not a whole one.  Not
+        // where the cursor is: there it is a line to write on.
+        if line.trim().is_empty() && n != here {
+            if let (Some(i), Some(j)) = (b.iter_at_line(n), b.iter_at_line(n + 1)) { b.apply_tag_by_name("gap", &i, &j) }
+            continue;
+        }
         if let Some((from, to)) = moment_span(line) {
             tag("moment", from, to);
             // The mark in the text gives way to an icon drawn in the room before the time.
@@ -352,7 +361,7 @@ fn restyle(view: &gtk::TextView) {
             tag("hide", hidden_from(mark, line), mark.to);
             let margin = base + indent(line) + BOX_ROOM;
             let name = format!("box-{margin}");
-            if b.tag_table().lookup(&name).is_none() { b.create_tag(Some(&name), &[("left-margin", &margin), ("pixels-above-lines", &3), ("pixels-below-lines", &3)]); }
+            if b.tag_table().lookup(&name).is_none() { b.create_tag(Some(&name), &[("left-margin", &margin), ("pixels-above-lines", &1), ("pixels-below-lines", &1)]); }
             tag(&name, 0, line.len());
         }
         let hashes = line.bytes().take_while(|c| *c == b'#').count();

@@ -508,6 +508,7 @@ impl Ui {
     pub fn stop(self: &Rc<Self>) {
         ENGINE_RESTARTS.with(|n| n.set(0));
         if self.phase() != Phase::Recording { return }
+        self.hide_tip();
         let e = self.elapsed();
         // When the stop could not be written to disk it has still happened: the window follows
         // the meeting, never a state of its own, and the user has been told why.

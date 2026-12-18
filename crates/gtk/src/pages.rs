@@ -4,10 +4,15 @@ use gtk::{glib, pango};
 use elg_core::{clock, Kind, Phase, VaultIndex};
 use std::{path::PathBuf, cell::{Cell, RefCell}, rc::Rc, sync::{Arc, RwLock}};
 
+// The type is the design.  One scale, each step 1.2 times the last, from the size the notes
+// are read at (17 px where the system's is 16): 0.833 for asides (times, keys, who spoke),
+// 1 for reading, 1.2 / 1.44 / 1.728 for the three headings; the title of a page is the
+// largest of them.  Reading text is set open (1.5), headings close (1.15 to 1.25) and the
+// large ones a little tighter between the letters; times are set in figures of one width.
 const CSS: &str = "
-.notepad { font-size: 1.1em; }
+.notepad { font-size: 1.0625em; line-height: 1.5; }
 .notepad text { background: none; }
-.doc-title { font-size: 1.9em; font-weight: 800; }
+.doc-title { font-size: 1.836em; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
 .person, .person > button { border-radius: 999px; }
 .person { padding: 2px 12px; min-height: 26px; font-weight: 500; background: alpha(currentColor, 0.07); }
 .person.talking { background: @accent_bg_color; color: @accent_fg_color; }
@@ -21,19 +26,20 @@ toastoverlay.answering toast { margin-bottom: 170px; }
 .answer button { padding: 4px 10px; }
 .answer-row { padding: 3px 8px; margin-left: -8px; border-radius: 10px; }
 .answer-row.chosen { background: alpha(@accent_bg_color, 0.14); }
-.key { font-size: 0.78em; font-weight: 400; opacity: 0.6; }
+.key { font-size: 0.833em; font-weight: 400; opacity: 0.55; }
 .stop { color: @destructive_color; }
 .transcript { border-left: 1px solid alpha(currentColor, 0.1); }
 .saying { font-style: italic; }
-.who { font-weight: 700; font-size: 0.9em; }
-.section { font-weight: 700; font-size: 1.05em; }
+.who { font-weight: 700; font-size: 0.833em; letter-spacing: 0.01em; }
+.transcript { line-height: 1.45; }
+.section { font-weight: 700; font-size: 1.2em; letter-spacing: -0.005em; }
 .quiet { font-weight: 400; opacity: 0.7; }
 .meetings { background: none; }
 .offer { padding: 10px 10px 10px 16px; border-radius: 12px; background: alpha(@accent_bg_color, 0.12); }
 .meetings row { padding: 10px 12px; border-radius: 10px; }
 .meeting-name { font-weight: 500; }
 toast { margin-bottom: 76px; }
-.tip { padding: 7px 12px 7px 10px; border-radius: 12px; font-size: 0.88em; color: alpha(currentColor, 0.72); background: alpha(@popover_bg_color, 0.92); box-shadow: 0 2px 10px alpha(black, 0.07), 0 0 0 1px alpha(currentColor, 0.06); }
+.tip { padding: 8px 13px 8px 10px; border-radius: 12px; font-size: 0.9em; line-height: 1.35; color: alpha(currentColor, 0.72); background: alpha(@popover_bg_color, 0.92); box-shadow: 0 2px 10px alpha(black, 0.07), 0 0 0 1px alpha(currentColor, 0.06); }
 .tip image { color: @accent_color; }
 .tip-act { padding: 0 2px; min-height: 0; font-weight: 600; color: @accent_color; }
 .spot entry { font-size: 1.25em; min-height: 44px; background: none; box-shadow: none; outline: none; }
@@ -87,6 +93,10 @@ fn heading(text: &str) -> gtk::Label {
     l.add_css_class("heading"); l.add_css_class("dim-label");
     l
 }
+/// How wide text is set for reading: some seventy letters to the line.  Every page has
+/// the same column, so the left edge stays where it is from one page to the next.
+const READING: i32 = 640;
+
 fn column(child: &impl IsA<gtk::Widget>, width: i32) -> adw::Clamp {
     adw::Clamp::builder().maximum_size(width).child(child).margin_start(18).margin_end(18).build()
 }
@@ -116,6 +126,14 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     commands::show_key("sidebar", &toggle, None);
     header.pack_start(&toggle);
     let title = gtk::EditableLabel::builder().text("").tooltip_text("Rename meeting").build();
+    // A long title ends in an ellipsis; the page is never made wider than the window for it.
+    let mut inside = vec![title.clone().upcast::<gtk::Widget>()];
+    while let Some(w) = inside.pop() {
+        if let Some(label) = w.downcast_ref::<gtk::Label>() { label.set_ellipsize(pango::EllipsizeMode::End) }
+        if let Some(text) = w.downcast_ref::<gtk::Text>() { text.set_max_width_chars(30); text.set_propagate_text_width(false) }
+        let mut child = w.first_child();
+        while let Some(c) = child { child = c.next_sibling(); inside.push(c) }
+    }
     header.set_title_widget(Some(&gtk::Label::new(None)));
     header.add_css_class("flat");
     let load = gtk::Button::builder().icon_name("document-open-symbolic").tooltip_text("Start from a note in your vault").action_name("win.load").build();
@@ -149,7 +167,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let models_btn = pill("Get the models", "Download the models that write the transcript, follow the agenda and write the notes (about 3 GB, once). Without them a meeting is your typed notes only.");
     models_btn.set_action_name(Some("win.models"));
     let settings_btn = with_key_of(pill("Settings", "Vault, languages, microphone, remembered voices"), "settings"); settings_btn.set_action_name(Some("win.settings"));
-    let home = floating(&column(&home_page, 720), &[&vault_btn, &settings_btn, &models_btn, &start]);
+    let home = floating(&column(&home_page, READING), &[&vault_btn, &settings_btn, &models_btn, &start]);
 
     // --- meeting: title, people, notepad; one small floating bar for the controls ---
     title.add_css_class("doc-title");
@@ -199,7 +217,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     footer.add_named(&ready_bar, Some("ready"));
     footer.add_named(&rec_bar, Some("recording"));
     footer.add_named(&stopped_bar, Some("stopped"));
-    let notes_side = gtk::Overlay::builder().child(&column(&pad, 720)).hexpand(true).build();
+    let notes_side = gtk::Overlay::builder().child(&column(&pad, READING)).hexpand(true).build();
     let answer = crate::answer::line();
     let below = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).valign(gtk::Align::End).halign(gtk::Align::Center).margin_bottom(22).build();
     below.append(&answer.all); below.append(&footer);
@@ -231,7 +249,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     sum_page.set_margin_top(36); sum_page.set_margin_bottom(110);
     sum_page.append(&gtk::Label::builder().label("Summary").xalign(0.0).css_classes(["doc-title"]).build());
     sum_page.append(&summary_box);
-    let summary = floating(&gtk::ScrolledWindow::builder().child(&column(&sum_page, 720)).hscrollbar_policy(gtk::PolicyType::Never).build(), &[&back, &copy, &summary_more]);
+    let summary = floating(&gtk::ScrolledWindow::builder().child(&column(&sum_page, READING)).hscrollbar_policy(gtk::PolicyType::Never).build(), &[&back, &copy, &summary_more]);
 
     // --- saved meeting: the file itself, editable ---
     let saved_text = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(110).css_classes(["notepad"]).build();
@@ -257,7 +275,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let all = pill("All meetings", "");
     let write = pill("Write notes", "Have the notes written again from your notes and the transcript");
     write.set_action_name(Some("win.write"));
-    let saved = floating(&column(&saved_page, 720), &[&all, &said, &rename, &write, &open, &export, &new_btn]);
+    let saved = floating(&column(&saved_page, READING), &[&all, &said, &rename, &write, &open, &export, &new_btn]);
 
     let stack = gtk::Stack::new();
     stack.add_named(&home, Some("home"));
@@ -324,6 +342,9 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     {
         let u = ui.clone();
         ui.tip_act.connect_clicked(move |_| { let run = u.tip_run.borrow_mut().take(); if let Some(run) = run { run() }; u.hide_tip() });
+        // A tip belongs to the page it was given on.
+        let u = ui.clone();
+        ui.stack.connect_visible_child_notify(move |_| u.hide_tip());
     }
 
 
@@ -480,7 +501,8 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
         let h = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         h.append(&gtk::Label::builder().label(title).xalign(0.0).ellipsize(pango::EllipsizeMode::End).css_classes(["meeting-name"]).build());
         h.append(&gtk::Label::builder().label(people).xalign(0.0).hexpand(true).ellipsize(pango::EllipsizeMode::End).css_classes(["dim-label"]).build());
-        h.append(&gtk::Label::builder().label(sub).css_classes(["dim-label", "numeric"]).build());
+        // Not in figures of one width: in this face they come with hyphens as wide as a figure, and a date falls apart.
+        h.append(&gtk::Label::builder().label(sub).css_classes(["dim-label"]).build());
         // Tick earlier meetings for the next one to follow.
         if let Some(path) = path {
             let on = ui.home_picked.borrow().contains(path);
