@@ -183,6 +183,29 @@ What it says:
 
 The scripts are `order.py` and `track.py`, beside `card.py`.
 
+### The same estimate on Elg's own test sets
+
+One fixed setting from the TCR runs, tried on the four sets the shipped head
+was fitted on, so the shipped head has the home advantage here. A note is
+right when it falls within six turns of a labelled turn. Right / bad notes:
+
+| Set | What the items are | Shipped | Running estimate with order |
+|---|---|---|---|
+| Norwegian (8 meetings) | things to cover, a few turns each | 60 / 9 | 61 / 9 |
+| Real (5 meetings) | questions and points, a few turns each | 24 / 5 | 26 / 4 |
+| Topics (40 meetings) | agenda topics, long stretches | 22 / 40 | 37 / 47 |
+| Items (40 meetings) | single statements, such as a decided price | 137 / 198 | 103 / 212 |
+
+On TCR the right notes also stay timely: 662 of the shipped ones come
+within three minutes of the topic starting, 826 of the estimate's.
+
+So the estimate helps when the list is an agenda, one item at a time, and
+changes little on the Norwegian and real meetings. It loses a quarter of
+the right notes when the list is many small points that are settled in the
+same stretch of talk, because it assumes the meeting is on one item at a
+time. Letting either rule mark an item wins some of that back and costs
+more bad notes everywhere. The scripts are `own.py` and `both.py`.
+
 ## Could Elg highlight the item the meeting is on?
 
 Not with today's matching. Measured on the same 395 meetings on
