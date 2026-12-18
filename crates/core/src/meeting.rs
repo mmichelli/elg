@@ -140,6 +140,10 @@ type Result<T> = std::result::Result<T, Error>;
 pub struct SavedMeeting { pub path: PathBuf, pub title: String, pub date: String, /// Who was in it, besides the user.
     pub people: Vec<String> }
 
+/// The words so far of a turn somebody is still in the middle of.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Saying { pub chan: Channel, pub at: f32, pub speaker: String, pub text: String }
+
 /// The meeting in progress, kept on disk after every change so that a crash
 /// loses nothing (promise 7), plus the saved meetings in the vault.
 pub struct Store {
@@ -148,6 +152,9 @@ pub struct Store {
     pub meeting: Meeting,
     /// Somebody on the call is talking right now: since when, and who, once the voice is recognised.
     talking: Option<(f32, String)>,
+    /// What somebody is in the middle of saying, on each channel where the engine reports it.
+    /// Shown while they talk and never kept: the finished turn takes its place.
+    saying: Vec<Saying>,
     /// A name the user clicked while that person was still mid-sentence.
     pending: Option<(String, f32)>,
     /// Who was in each saved meeting, remembered until the file changes.
@@ -235,7 +242,7 @@ impl Store {
             .and_then(|b| serde_json::from_slice::<Meeting>(&b).ok())
             .unwrap_or_else(Meeting::idle);
         if meeting.phase == Phase::Recording { meeting.phase = Phase::Stopped }
-        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, talking: None, pending: None, people_cache: Default::default(), editing_line: None, made: 0, made_at: Default::default(), hint: None, seek: None, found: None, trace: Default::default(), ev: std::cell::Cell::new("unlabelled") };
+        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, talking: None, saying: vec![], pending: None, people_cache: Default::default(), editing_line: None, made: 0, made_at: Default::default(), hint: None, seek: None, found: None, trace: Default::default(), ev: std::cell::Cell::new("unlabelled") };
         s.persist()?;
         let mut s = s;
         if let Some(path) = std::env::var_os("ELG_TRACE") { let _ = s.trace_to(Path::new(&path)); }
@@ -372,6 +379,7 @@ impl Store {
         self.meeting.elapsed = self.meeting.elapsed.max(last);
         self.meeting.phase = Phase::Stopped;
         (self.talking, self.pending, self.hint, self.seek, self.found) = (None, None, None, None, None);
+        self.saying.clear();
         // Speech in progress is captured audio: the engine finishes it before the meeting is saved.
         for chan in [Channel::System, Channel::Mic] {
             if self.meeting.unheard.contains(&chan) { self.meeting.captured += 1; self.meeting.flushing.push(chan) }
@@ -655,6 +663,12 @@ impl Store {
     pub fn engine_event(&mut self, ev: EngineEvent) -> Result<()> {
         self.doing("segment");
         self.open_meeting()?;
+        // The turn is answered, or everything is: what was being said is said.
+        match &ev {
+            EngineEvent::Segment { chan, .. } | EngineEvent::Nothing { chan } => self.saying.retain(|s| s.chan != *chan),
+            EngineEvent::Done => self.saying.clear(),
+            _ => {}
+        }
         match ev {
             EngineEvent::Heard { chan } => {
                 self.doing("heard");
@@ -674,17 +688,8 @@ impl Store {
             }
             EngineEvent::Segment { at, chan, speaker, text, lang } => {
                 self.answer();
-                // My microphone is me; system audio is somebody else (promise 1).
-                // In the room the microphone is everyone there, me when not told apart.
                 let room = self.meeting.in_room;
-                let speaker = match chan {
-                    Channel::Mic if room && !speaker.trim().is_empty() => speaker,
-                    Channel::Mic => ME.to_string(),
-                    Channel::System if speaker.trim().is_empty() || speaker == ME => "Speaker 1".to_string(),
-                    Channel::System => speaker,
-                };
-                // A voice the user named earlier in this meeting keeps that name.
-                let (speaker, fixed) = match self.meeting.names.get(&speaker) { Some(n) => (n.clone(), true), None => (speaker, false) };
+                let (speaker, fixed) = self.speaker_of(chan, speaker);
                 let kind = tag(&text);
                 self.meeting.elapsed = self.meeting.elapsed.max(at);
                 if (chan == Channel::System || room) && speaker != ME && !anonymous(&speaker) && !self.meeting.people.contains(&speaker) { self.meeting.people.push(speaker.clone()) }
@@ -724,11 +729,38 @@ impl Store {
                 self.advance();
                 return Ok(());
             }
+            // Words on their way are shown, not kept: nothing of the meeting changes.
+            EngineEvent::Saying { chan, at, speaker, text } => {
+                self.saying.retain(|s| s.chan != chan);
+                if self.meeting.phase == Phase::Recording && !text.trim().is_empty() {
+                    let (speaker, _) = self.speaker_of(chan, speaker);
+                    self.saying.push(Saying { chan, at, speaker, text });
+                }
+                return Ok(());
+            }
             EngineEvent::Lag { .. } => return Ok(()),
         }
         self.advance();
         self.persist()
     }
+
+    /// Whose words the engine reports on `chan`, and whether the user gave them that name.
+    /// My microphone is me; system audio is somebody else (promise 1).  In the room the
+    /// microphone is everyone there, me when not told apart.
+    fn speaker_of(&self, chan: Channel, speaker: String) -> (String, bool) {
+        let speaker = match chan {
+            Channel::Mic if self.meeting.in_room && !speaker.trim().is_empty() => speaker,
+            Channel::Mic => ME.to_string(),
+            Channel::System if speaker.trim().is_empty() || speaker == ME => "Speaker 1".to_string(),
+            Channel::System => speaker,
+        };
+        // A voice the user named earlier in this meeting keeps that name.
+        match self.meeting.names.get(&speaker) { Some(n) => (n.clone(), true), None => (speaker, false) }
+    }
+
+    /// What is being said right now, in the order it began: to show under the
+    /// transcript until each turn is finished.
+    pub fn saying(&self) -> &[Saying] { &self.saying }
 
     /// The engine answered the oldest piece of speech it was transcribing.  An
     /// engine that does not say when it hears something is taken to have heard
@@ -1170,6 +1202,51 @@ mod tests {
 
     fn heard(chan: Channel) -> EngineEvent { EngineEvent::Heard { chan } }
     fn talking(chan: Channel, on: bool) -> EngineEvent { EngineEvent::Talking { chan, on, at: 1.0, speaker: String::new() } }
+
+    fn saying(chan: Channel, speaker: &str, text: &str) -> EngineEvent { EngineEvent::Saying { chan, at: 4.0, speaker: speaker.into(), text: text.into() } }
+
+    #[test]
+    fn words_on_their_way_are_shown_until_the_turn_is_finished_and_never_kept() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Sync").unwrap();
+        let before = fs::read(d.join("current.json")).unwrap();
+        s.engine_event(saying(Channel::System, "", "So the price")).unwrap();
+        s.engine_event(saying(Channel::Mic, "", "Hold on")).unwrap();
+        s.engine_event(saying(Channel::System, "", "So the price stays")).unwrap();
+        let shown = |s: &Store| s.saying().iter().map(|x| (x.speaker.clone(), x.text.clone())).collect::<Vec<_>>();
+        assert_eq!(shown(&s), [("Me".to_string(), "Hold on".to_string()), ("Speaker 1".to_string(), "So the price stays".to_string())]);
+        // Nothing of the meeting changed: no transcript line, nothing written to disk.
+        assert!(s.meeting.segments.is_empty());
+        assert_eq!(fs::read(d.join("current.json")).unwrap(), before);
+        // The finished turn takes the place of its words; noise leaves none.
+        s.engine_event(heard(Channel::System)).unwrap();
+        s.engine_event(seg(Channel::System, "", "So the price stays as it is.")).unwrap();
+        assert_eq!(shown(&s), [("Me".to_string(), "Hold on".to_string())]);
+        s.engine_event(heard(Channel::Mic)).unwrap();
+        s.engine_event(EngineEvent::Nothing { chan: Channel::Mic }).unwrap();
+        assert!(s.saying().is_empty());
+        assert_eq!(s.meeting.segments.len(), 1);
+    }
+
+    #[test]
+    fn words_on_their_way_carry_the_name_the_user_gave_the_voice_and_go_when_taken_back() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Sync").unwrap();
+        s.engine_event(heard(Channel::System)).unwrap();
+        s.engine_event(seg(Channel::System, "Speaker 2", "Hello.")).unwrap();
+        s.relabel(0, "Lena", true).unwrap();
+        s.engine_event(saying(Channel::System, "Speaker 2", "And then")).unwrap();
+        assert_eq!(s.saying()[0].speaker, "Lena");
+        // The engine takes them back: it was not speech after all.
+        s.engine_event(saying(Channel::System, "", "")).unwrap();
+        assert!(s.saying().is_empty());
+        // Once the meeting is stopped, nothing new is shown as being said.
+        s.stop().unwrap();
+        s.engine_event(saying(Channel::System, "", "Too late")).unwrap();
+        assert!(s.saying().is_empty());
+    }
 
     #[test]
     fn a_meeting_is_saved_only_once_every_piece_of_speech_was_answered() {

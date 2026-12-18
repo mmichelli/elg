@@ -22,6 +22,8 @@ struct Writing: Decodable { let path: String; let text: String }
 struct CalendarEvent: Decodable, Equatable { let title: String; let time: String; let people: [String] }
 struct CalendarState: Decodable { var now: CalendarEvent?; var next: CalendarEvent? }
 struct Speaking: Decodable { let name: String; let now: Bool }
+/// What somebody is in the middle of saying: shown under the transcript until their turn is finished.
+struct Saying: Decodable { let speaker: String; let text: String }
 struct Person: Decodable, Identifiable { let name: String; let meetings: Int; var id: String { name } }
 struct AppState: Decodable {
     var phase: String = "none"
@@ -47,6 +49,7 @@ struct AppState: Decodable {
     var speaking: Speaking?
     var known_voices: [String]?
     var segments: [Seg]?
+    var saying: [Saying]?
     var summary: SummaryState?
     var library: [SavedMeeting]?
     var vault: String?

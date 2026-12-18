@@ -18,21 +18,28 @@
 //! Known voices: voice signatures saved by the app (`--voices FILE`) are
 //! loaded at the start, so people you have named before are named again.
 //!
+//! While somebody is still talking: with `--live`, or after "live on" on
+//! standard input ("live off" ends it), the words so far are reported as
+//! they are said (`saying`), for the app to show while the user is looking
+//! at the transcript.  The turn is still transcribed as a whole when it
+//! ends, and only that is the transcript (see live.rs).
+//!
 //! Usage:
 //!   elg-engine --models DIR [--at SECONDS] [--mic NAME] [--system NAME|off]
 //!                    [--languages en,de] [--model NAME] [--voices FILE] [--one-remote-speaker] [--in-room]
-//!                    [--no-echo-cancelling] [--noise-removal]
+//!                    [--no-echo-cancelling] [--noise-removal] [--live] [--threads N]
 //!   elg-engine --models DIR --mic-wav a.wav --system-wav b.wav   (testing)
 //!   elg-engine --devices                                         (list inputs)
 mod capture;
 mod clean;
 mod langid;
 mod later;
+mod live;
 mod speech;
 
 use elg_core::{Channel, EngineEvent};
 use speech::{Known, Recognizer, Vad, Voices};
-use std::{collections::VecDeque, io::Write, path::{Path, PathBuf}, sync::mpsc, time::Instant};
+use std::{collections::VecDeque, io::Write, path::{Path, PathBuf}, sync::mpsc, time::{Duration, Instant}};
 
 /// The languages the main speech model (Parakeet v3) transcribes.
 /// Which speech models are installed.
@@ -60,7 +67,35 @@ const MAIN_MODEL_LANGUAGES: &[&str] = &["bg", "hr", "cs", "da", "nl", "en", "et"
 pub const RATE: u32 = 16_000;
 const WINDOW: usize = 512;
 
-pub type Audio = (Channel, Vec<f32>);
+/// What reaches the engine while it runs.
+pub enum Input {
+    /// Sound from a channel, and when it was heard.
+    Heard { chan: Channel, samples: Vec<f32>, at: Instant },
+    /// The user is looking at the transcript, or no longer is.
+    Live(bool),
+    /// Stop listening and finish what was heard.
+    Stop,
+}
+
+impl Input {
+    pub fn heard(chan: Channel, samples: Vec<f32>) -> Input { Input::Heard { chan, samples, at: Instant::now() } }
+
+    /// What a line on standard input asks for.
+    fn asked(line: &str) -> Option<Input> {
+        match line.trim() {
+            "stop" => Some(Input::Stop),
+            "live on" => Some(Input::Live(true)),
+            "live off" => Some(Input::Live(false)),
+            _ => None,
+        }
+    }
+}
+
+/// The detector is sure of speech a little after it began: a turn's first words are this far back.
+const LEAD: usize = RATE as usize / 2;
+/// Sound that waited longer than this to be looked at: the computer is behind,
+/// and words are not read as they are said until it has caught up.
+const BEHIND: Duration = Duration::from_millis(750);
 
 fn arg(name: &str) -> Option<String> {
     let a: Vec<String> = std::env::args().collect();
@@ -74,13 +109,23 @@ fn emit(ev: &EngineEvent) {
     }
 }
 
-struct Lane { vad: Vad, pending: Vec<f32>, fed: usize, talking: bool, speech: Vec<f32>, said: String, tries: u8 }
+struct Lane {
+    vad: Vad, pending: Vec<f32>, fed: usize, talking: bool,
+    /// What was heard last: the turn in progress, or the moment before one.
+    tape: live::Tape,
+    /// The turn somebody is in the middle of.
+    turn: Option<live::Turn>,
+    said: String, tries: u8,
+}
 
 impl Lane {
     fn new(models: &Path) -> Result<Self, String> {
-        Ok(Lane { vad: Vad::new(&models.join("silero_vad.onnx"), RATE, WINDOW)?, pending: vec![], fed: 0, talking: false, speech: vec![], said: String::new(), tries: 0 })
+        Ok(Lane { vad: Vad::new(&models.join("silero_vad.onnx"), RATE, WINDOW)?, pending: vec![], fed: 0, talking: false, tape: live::Tape::default(), turn: None, said: String::new(), tries: 0 })
     }
     fn feed(&mut self, samples: &[f32]) {
+        self.tape.push(samples);
+        // Of a turn, what is still to be read is kept; between turns, the moment before the next one.
+        self.tape.forget_before(self.turn.as_ref().map_or(self.fed.saturating_sub(LEAD), live::Turn::unread_from));
         self.pending.extend_from_slice(samples);
         self.fed += samples.len();
         let whole = self.pending.len() / WINDOW * WINDOW;
@@ -165,6 +210,8 @@ struct Engine {
     offset: f32,
     started: Instant,
     live: bool,
+    /// The user is looking at the transcript: words are reported as they are said.
+    watched: bool,
 }
 
 fn words(s: &str) -> Vec<String> {
@@ -183,7 +230,9 @@ fn is_echo(mic: &str, at: f32, heard: &VecDeque<(f32, String)>) -> bool {
 }
 
 impl Engine {
-    fn segment(&mut self, chan: Channel, start: usize, samples: Vec<f32>, fed: usize) {
+    /// Transcribe a finished piece of speech and report it.  `known` is the voice
+    /// already recognised while it was being said, if one was.
+    fn segment(&mut self, chan: Channel, start: usize, samples: Vec<f32>, fed: usize, known: Option<&str>) {
         if samples.len() < RATE as usize / 4 { return emit(&EngineEvent::Nothing { chan }) }
         let lang = self.language(chan, &samples);
         let have = Have { main: self.asr.is_some(), norwegian: self.norwegian.installed(), whisper: self.whisper.installed() };
@@ -200,12 +249,12 @@ impl Engine {
             Channel::Mic => {
                 if is_echo(&text, at, &self.heard) { return emit(&EngineEvent::Nothing { chan }) }
                 // An empty name is the person at this computer.
-                if self.in_room { self.who(chan, samples.clone()) } else { String::new() }
+                if self.in_room { self.who(chan, &samples, known) } else { String::new() }
             }
             Channel::System => {
                 self.heard.push_back((at, text.clone()));
                 if self.heard.len() > 12 { self.heard.pop_front(); }
-                self.who(chan, samples.clone())
+                self.who(chan, &samples, known)
             }
         };
         let end = (start + samples.len()) as f32 / RATE as f32;
@@ -230,24 +279,57 @@ impl Engine {
         lang
     }
 
+    /// The language a turn on `chan` is expected to be in before it has been
+    /// heard out: the one that side spoke last, or the meeting's first.
+    fn expected_language(&self, chan: Channel) -> &str {
+        let last = &self.last_lang[if chan == Channel::Mic { 0 } else { 1 }];
+        if self.languages.len() != 1 && !last.is_empty() { last } else { self.languages.first().map_or("", String::as_str) }
+    }
+
+    /// Whether the words of a turn on `chan` can be reported while it is
+    /// being said: by the main model on this computer, which reads a few
+    /// seconds well.  A Whisper wants the whole turn, and a service is not
+    /// sent the same speech twice.
+    fn can_say(&self, chan: Channel) -> bool {
+        let have = Have { main: self.asr.is_some(), norwegian: self.norwegian.installed(), whisper: self.whisper.installed() };
+        self.service.is_none() && route(self.expected_language(chan), have) == Some(Route::Main)
+    }
+
+    /// The words of a piece of a turn still in progress, to show until the
+    /// turn is over.  Nothing when they are not fit to show: the call heard
+    /// again through the microphone, or words in the wrong alphabet.
+    fn say(&self, chan: Channel, at: f32, piece: &[f32]) -> Option<String> {
+        let words = self.asr.as_ref()?.transcribe(RATE, piece);
+        let fit = live::in_its_alphabet(self.expected_language(chan), &words) && !(chan == Channel::Mic && is_echo(&words, at, &self.heard));
+        fit.then_some(words)
+    }
+
     /// A quick look at who is talking, from the first second or two of speech.
     /// Only matches voices already known; never registers a new one.
-    fn peek(&mut self, samples: Vec<f32>) -> Option<String> {
+    fn peek(&self, samples: &[f32]) -> Option<String> {
         if !self.split_speakers { return None }
-        let emb = self.voices.signature(RATE, &samples)?;
+        let emb = self.voices.signature(RATE, samples)?;
         self.known.search(&emb, 0.45)
     }
 
     /// Match the voice against the people already known and the voices heard
     /// so far in this meeting.  A new voice gets a number, and its signature
     /// is reported so the app can keep it once the user gives it a name.
-    fn who(&mut self, chan: Channel, samples: Vec<f32>) -> String {
+    ///
+    /// A voice recognised while it was talking (`known`) is not looked at a
+    /// second time: the name that lit up is the name that is written, and the
+    /// whole turn need not be listened through again.
+    fn who(&mut self, chan: Channel, samples: &[f32], known: Option<&str>) -> String {
         let side = if chan == Channel::Mic { 0 } else { 1 };
+        if let Some(name) = known.filter(|_| self.split_speakers) {
+            self.last[side] = Some(name.to_string());
+            return name.to_string();
+        }
         // Before anyone else is told apart, the microphone is the user; the call is Speaker 1.
         let nobody = if side == 0 { String::new() } else { "Speaker 1".to_string() };
         if !self.split_speakers { return nobody }
         let long_enough = samples.len() >= RATE as usize * 3 / 2;
-        let found = self.voices.signature(RATE, &samples).and_then(|emb| {
+        let found = self.voices.signature(RATE, samples).and_then(|emb| {
             if let Some(name) = self.known.search(&emb, 0.45) { return Some(name) }
             if !long_enough { return None }          // too short to tell a new voice from a known one
             self.speakers += 1;
@@ -275,13 +357,19 @@ fn run() -> Result<(), String> {
     let models = Path::new(&models);
     // Listen first: the models take a few seconds to load, and what is said
     // meanwhile waits in memory instead of being missed.
-    let (tx, rx) = mpsc::channel::<Audio>();
+    let (tx, rx) = mpsc::channel::<Input>();
     // "stop" on standard input (or the app going away) ends the listening; what was
-    // heard is still finished.  An empty piece of audio is the signal: capture never sends one.
-    let stop = tx.clone();
+    // heard is still finished.  "live on" and "live off" say whether the transcript is looked at.
+    let asked = tx.clone();
     std::thread::spawn(move || {
-        for line in std::io::stdin().lines() { if line.map_or(true, |l| l.trim() == "stop") { break } }
-        let _ = stop.send((Channel::Mic, Vec::new()));
+        for line in std::io::stdin().lines().map_while(Result::ok) {
+            match Input::asked(&line) {
+                Some(Input::Stop) => break,
+                Some(input) => if asked.send(input).is_err() { return },
+                None => {}
+            }
+        }
+        let _ = asked.send(Input::Stop);
     });
     let files = (arg("--mic-wav"), arg("--system-wav"));
     let live = files.0.is_none() && files.1.is_none();
@@ -294,7 +382,7 @@ fn run() -> Result<(), String> {
     let mut folders: Vec<PathBuf> = std::fs::read_dir(models).map_err(|e| format!("{}: {e}", models.display()))?.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
     // The folder the user asked for comes first.
     folders.sort_by_key(|p| (wanted.is_empty() || !p.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase().contains(&wanted)), p.clone()));
-    let threads = std::thread::available_parallelism().map_or(2, |n| n.get().min(4)) as i32;
+    let threads = arg("--threads").and_then(|n| n.parse().ok()).filter(|&n| n > 0).unwrap_or_else(|| std::thread::available_parallelism().map_or(2, |n| n.get().min(4)) as i32);
     let provider = speech::calm_cpu(&std::env::temp_dir()).unwrap_or_else(|e| { eprintln!("elg-engine: {e}; idle threads will spin"); "cpu".into() });
     let file = |dir: &Path, stem: &str| ["int8.onnx", "onnx"].iter().map(|ext| dir.join(format!("{stem}.{ext}"))).find(|p| p.exists()).map(|p| p.display().to_string());
 
@@ -361,7 +449,7 @@ fn run() -> Result<(), String> {
     }
     let mut engine = Engine { service, asr, whisper, norwegian, lang_id, languages, last_lang: [String::new(), String::new()],
         split_speakers: !std::env::args().any(|a| a == "--one-remote-speaker"), in_room: std::env::args().any(|a| a == "--in-room"), voices, known, speakers: 0, last: [None, None], heard: VecDeque::new(),
-        offset: arg("--at").and_then(|s| s.parse().ok()).unwrap_or(0.0), started, live: live || paced };
+        offset: arg("--at").and_then(|s| s.parse().ok()).unwrap_or(0.0), started, live: live || paced, watched: std::env::args().any(|a| a == "--live") };
     let mut mic = Lane::new(models)?;
     let mut system = Lane::new(models)?;
     let flag = |name: &str| std::env::args().any(|a| a == name);
@@ -372,13 +460,21 @@ fn run() -> Result<(), String> {
         let mut pieces = 0;
         while let Some(piece) = lane.vad.next() {
             emit(&EngineEvent::Heard { chan });
-            engine.segment(chan, piece.start, piece.samples, lane.fed);
+            // Somebody who goes on after a piece this long is in a new turn, from where it ended.
+            let (end, shown) = (piece.start + piece.samples.len(), engine.watched && engine.can_say(chan));
+            lane.turn = lane.talking.then(|| live::Turn::new(end, 0, shown));
+            let known = Some(lane.said.as_str()).filter(|name| !name.is_empty() && *name != "?");
+            engine.segment(chan, piece.start, piece.samples, lane.fed, known);
             pieces += 1;
         }
         pieces
     };
-    for (chan, samples) in rx {
-        if samples.is_empty() { break }
+    for input in rx {
+        let (chan, samples, heard) = match input {
+            Input::Heard { chan, samples, at } => (chan, samples, at),
+            Input::Live(on) => { engine.watched = on; continue }
+            Input::Stop => break,
+        };
         let samples = match (&mut cleaner, chan) {
             (Some(c), Channel::System) => { c.played(&samples); samples }
             (Some(c), Channel::Mic) => c.microphone(&samples),
@@ -392,25 +488,48 @@ fn run() -> Result<(), String> {
         let at = engine.offset + lane.fed as f32 / RATE as f32;
         if now != lane.talking {
             lane.talking = now;
-            lane.speech.clear();
-            lane.said.clear();
-            lane.tries = 0;
+            if now {
+                // Who it was stays known until the turn is written; a new turn is a new question.
+                lane.said.clear();
+                lane.tries = 0;
+                lane.turn = Some(live::Turn::new(lane.fed - samples.len(), LEAD, engine.watched && engine.can_say(chan)));
+            }
             emit(&EngineEvent::Talking { chan, on: now, at, speaker: String::new() });
         }
-        if now && (chan == Channel::System || engine.in_room) && lane.said.is_empty() {
-            lane.speech.extend_from_slice(&samples);
-            // Try at 1.5 s of speech, then at 2.5 and 3.5 s; after that it is a new voice.
-            let tries = lane.tries as usize;
-            if lane.speech.len() >= RATE as usize * (3 + 2 * tries) / 2 {
-                lane.tries += 1;
-                match engine.peek(lane.speech.clone()) {
-                    Some(name) => { lane.said = name.clone(); emit(&EngineEvent::Talking { chan, on: true, at, speaker: name }) }
-                    None if lane.tries >= 3 => lane.said = "?".into(),
-                    None => {}
+        if let Some(turn) = lane.turn.as_mut().filter(|_| now) {
+            if (chan == Channel::System || engine.in_room) && lane.said.is_empty() {
+                // Try at 1.5 s of speech, then at 2.5 and 3.5 s; after that it is a new voice.
+                let speech = lane.tape.between(turn.noticed, lane.tape.end());
+                if speech.len() >= RATE as usize * (3 + 2 * lane.tries as usize) / 2 {
+                    lane.tries += 1;
+                    match engine.peek(speech) {
+                        Some(name) => { lane.said = name.clone(); emit(&EngineEvent::Talking { chan, on: true, at, speaker: name }) }
+                        None if lane.tries >= 3 => lane.said = "?".into(),
+                        None => {}
+                    }
+                }
+            }
+            // The words so far, while the user is looking.  Never at the cost of the
+            // transcript: while the computer is behind, sound waits to be read until it has caught up.
+            turn.shown &= engine.watched;
+            let behind = engine.live && heard.elapsed() > BEHIND;
+            if turn.shown && !behind {
+                if let Some(piece) = turn.piece(&lane.tape) {
+                    let began = engine.offset + turn.noticed as f32 / RATE as f32;
+                    if let Some(words) = engine.say(chan, began, piece) {
+                        turn.add(&words);
+                        let speaker = if lane.said == "?" { String::new() } else { lane.said.clone() };
+                        emit(&EngineEvent::Saying { chan, at: began, speaker, text: turn.words.clone() });
+                    }
                 }
             }
         }
-        drain(lane, chan, &mut engine);
+        let pieces = drain(lane, chan, &mut engine);
+        // Speech that ended without becoming a piece leaves no words behind.
+        if !now && pieces == 0 && lane.turn.take().is_some_and(|turn| !turn.words.is_empty()) {
+            emit(&EngineEvent::Saying { chan, at, speaker: String::new(), text: String::new() });
+        }
+        if !now { lane.turn = None }
     }
     // Asked to stop, or the files ran out: stop listening, and finish what is still in
     // the detectors - the sentence somebody was in the middle of is part of the meeting.
@@ -432,6 +551,14 @@ mod tests {
     use super::*;
 
     const ALL: Have = Have { main: true, norwegian: true, whisper: true };
+
+    #[test]
+    fn the_app_asks_for_words_as_they_are_said_and_to_stop() {
+        assert!(matches!(Input::asked("stop\n"), Some(Input::Stop)));
+        assert!(matches!(Input::asked("live on"), Some(Input::Live(true))));
+        assert!(matches!(Input::asked(" live off "), Some(Input::Live(false))));
+        assert!(Input::asked("anything else").is_none());
+    }
 
     #[test]
     fn norwegian_goes_to_the_norwegian_model() {

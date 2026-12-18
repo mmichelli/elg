@@ -22,6 +22,7 @@ const CSS: &str = "
 .key { font-size: 0.78em; font-weight: 400; opacity: 0.6; }
 .stop { color: @destructive_color; }
 .transcript { border-left: 1px solid alpha(currentColor, 0.1); }
+.saying { font-style: italic; }
 .who { font-weight: 700; font-size: 0.9em; }
 .section { font-weight: 700; font-size: 1.05em; }
 .quiet { font-weight: 400; opacity: 0.7; }
@@ -598,31 +599,70 @@ pub fn fill_people(ui: &Rc<Ui>) {
     ui.add_label.set_text(if people.is_empty() { "+ Add people" } else { "+" });
 }
 
+/// One turn in the transcript panel: who, when (once it is known), and the words.
+fn turn_row(speaker: &str, at: Option<f32>, words: &gtk::Label) -> gtk::Box {
+    let line = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    let head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    head.append(&gtk::Label::builder().label(speaker).css_classes(["who"]).build());
+    if let Some(at) = at { head.append(&gtk::Label::builder().label(clock(at)).css_classes(["caption", "dim-label", "numeric"]).build()) }
+    line.append(&head);
+    line.append(words);
+    line
+}
+
 /// The transcript panel: who, when, what.  Only drawn while it is open.
+///
+/// Finished turns are in one box and what is being said right now in another
+/// below it.  A new turn adds a line and words on their way redraw only their
+/// own: an hour's meeting is hundreds of lines, not drawn again for each.
 pub fn fill_transcript(ui: &Rc<Ui>) {
     if !ui.transcript_rev.reveals_child() { return }
     let guard = ui.store.borrow();
     let Some(store) = guard.as_ref() else { return };
-    let segs = &store.meeting.segments;
-    let key = format!("{}{:?}", segs.len(), segs.iter().map(|s| (&s.speaker, s.keep)).collect::<Vec<_>>());
-    if *ui.transcript_key.borrow() == key { return }
-    *ui.transcript_key.borrow_mut() = key;
-    let b = &ui.transcript;
-    while let Some(c) = b.first_child() { b.remove(&c) }
-    if segs.is_empty() {
-        b.append(&gtk::Label::builder().label("Nothing has been said yet.").xalign(0.0).wrap(true).css_classes(["dim-label"]).build());
+    let (segs, saying) = (&store.meeting.segments, store.saying());
+    let said_key: String = segs.iter().map(|s| format!("{}\u{1}{}\u{1}{}\u{2}", s.speaker, s.keep, s.at)).collect();
+    let saying_key: String = saying.iter().map(|s| format!("{}\u{1}{}\u{2}", s.speaker, s.text)).collect();
+    let key = format!("{said_key}\u{3}{saying_key}\u{3}");
+    let was = ui.transcript_key.replace(key.clone());
+    if was == key { return }
+    let (was_said, was_saying) = was.split_once('\u{3}').map_or(("", ""), |(said, saying)| (said, saying.trim_end_matches('\u{3}')));
+    let boxes = (ui.transcript.first_child().and_downcast::<gtk::Box>(), ui.transcript.last_child().and_downcast::<gtk::Box>());
+    let (said, now, fresh) = match boxes {
+        (Some(said), Some(now)) if said != now => (said, now, false),
+        _ => {
+            while let Some(c) = ui.transcript.first_child() { ui.transcript.remove(&c) }
+            let (said, now) = (gtk::Box::new(gtk::Orientation::Vertical, 14), gtk::Box::new(gtk::Orientation::Vertical, 14));
+            ui.transcript.append(&said); ui.transcript.append(&now);
+            (said, now, true)
+        }
+    };
+    // Before the first turn is finished the box holds at most a line that says so.
+    if fresh || segs.is_empty() || was_said != said_key {
+        // The lines already there stay when the new ones only follow them.
+        let follows = !fresh && !was_said.is_empty() && said_key.starts_with(was_said);
+        let there = if follows { was_said.matches('\u{2}').count() } else {
+            while let Some(c) = said.first_child() { said.remove(&c) }
+            0
+        };
+        if segs.is_empty() && saying.is_empty() {
+            said.append(&gtk::Label::builder().label("Nothing has been said yet.").xalign(0.0).wrap(true).css_classes(["dim-label"]).build());
+        }
+        for s in &segs[there..] {
+            let text = gtk::Label::builder().xalign(0.0).wrap(true).selectable(true).build();
+            if s.keep { text.set_text(&s.text) } else { text.set_markup(&format!("<s>{}</s>", glib::markup_escape_text(&s.text))); text.add_css_class("dim-label") }
+            said.append(&turn_row(&s.speaker, Some(s.at), &text));
+        }
     }
-    for s in segs {
-        let line = gtk::Box::new(gtk::Orientation::Vertical, 2);
-        let head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        head.append(&gtk::Label::builder().label(&s.speaker).css_classes(["who"]).build());
-        head.append(&gtk::Label::builder().label(clock(s.at)).css_classes(["caption", "dim-label", "numeric"]).build());
-        line.append(&head);
-        let text = gtk::Label::builder().xalign(0.0).wrap(true).selectable(true).build();
-        if s.keep { text.set_text(&s.text) } else { text.set_markup(&format!("<s>{}</s>", glib::markup_escape_text(&s.text))); text.add_css_class("dim-label") }
-        line.append(&text);
-        b.append(&line);
+    said.set_visible(said.first_child().is_some());
+    if fresh || was_saying != saying_key {
+        while let Some(c) = now.first_child() { now.remove(&c) }
+        // Words on their way: not the transcript yet, and shown as such.
+        for s in saying {
+            let text = gtk::Label::builder().label(format!("{} …", s.text)).xalign(0.0).wrap(true).css_classes(["dim-label", "saying"]).build();
+            now.append(&turn_row(&s.speaker, None, &text));
+        }
     }
+    now.set_visible(!saying.is_empty());
     // Keep the newest line in view.
     let scroll = ui.transcript_scroll.clone();
     glib::idle_add_local_once(move || { let a = scroll.vadjustment(); a.set_value(a.upper()) });

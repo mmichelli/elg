@@ -222,6 +222,7 @@ impl Ui {
         let Some(cmd) = self.config.borrow().engine.clone() else { return };
         let done = self.store.borrow().as_ref().map_or(0, |s| s.meeting.segments.len());
         let Some(mut command) = elg_core::engine::command(&cmd, done, self.elapsed()) else { return };
+        if self.transcript_rev.reveals_child() { command.arg(elg_core::engine::WATCHED); }
         match command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
             Ok(mut child) => {
                 self.engines.set(self.engines.get() + 1);
@@ -243,6 +244,13 @@ impl Ui {
         let Ok(index) = self.index.read() else { return };
         if let Some(s) = self.store.borrow_mut().as_mut() { s.answers_changed(index.questions()) }
         if let Some(c) = self.checker.borrow_mut().as_mut() { c.know(index.questions()) }
+    }
+    /// The engine is told whether the transcript is open: only then does it
+    /// report words while they are being said, which is more work for it.
+    fn watch(&self) {
+        let open = self.transcript_rev.reveals_child();
+        // An engine that has gone away is noticed where its output ends.
+        if let Some(engine) = self.engine_in.borrow_mut().as_mut() { let _ = elg_core::engine::watch(engine, open); }
     }
     /// Kill the engine: what it had not answered yet is lost.
     fn stop_engine(&self) {
@@ -708,7 +716,7 @@ fn main() -> glib::ExitCode {
             u.write_notes(&p, true)
         });
         add("settings", settings::open);
-        add("transcript", |u| { u.transcript_rev.set_reveal_child(!u.transcript_rev.reveals_child()); pages::fill_transcript(u) });
+        add("transcript", |u| { u.transcript_rev.set_reveal_child(!u.transcript_rev.reveals_child()); u.watch(); pages::fill_transcript(u) });
         add("sidebar", |u| u.split.set_show_sidebar(!u.split.shows_sidebar()));
 
         commands::listen(&ui);
@@ -736,7 +744,7 @@ fn main() -> glib::ExitCode {
                 if let EngineEvent::Lag { seconds } = ev { u.lag.set(seconds) }
                 // After the stop the engine is still finishing what it heard: that is part of the meeting.
                 if u.phase() != Phase::Idle {
-                    let show = matches!(ev, EngineEvent::Talking { .. } | EngineEvent::Segment { .. });
+                    let show = matches!(ev, EngineEvent::Talking { .. } | EngineEvent::Segment { .. } | EngineEvent::Saying { .. } | EngineEvent::Nothing { .. });
                     let turn = match &ev { EngineEvent::Segment { text, lang, .. } => Some((text.clone(), lang.clone())), _ => None };
                     if let Some(s) = u.store.borrow_mut().as_mut() {
                         let _ = s.engine_event(ev);

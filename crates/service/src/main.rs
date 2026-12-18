@@ -28,6 +28,8 @@ struct Req {
     #[serde(default)] events: Vec<Given>,
     /// With "start" and "follow_up": listen at once, whatever the settings say.
     #[serde(default)] now: bool,
+    /// With "watching": whether the transcript is open on screen.
+    #[serde(default)] on: bool,
     /// A provider's API key, only with "set_writer"; absent leaves the kept one alone.
     #[serde(default)] key: Option<String>,
     /// With "set_notes" and "set_line": the notepad line the cursor is on.  No suggestion lands there.
@@ -72,6 +74,8 @@ struct App {
     /// The engine was asked to stop and is finishing what it heard: since when, and the
     /// requests that wait for it (save, resume, start).  `engines` tells one engine's end from the next.
     draining: Option<Instant>, waiting: Vec<Req>, engine_in: Option<std::process::ChildStdin>, engines: u32,
+    /// The transcript is open in the app: the engine reports words while they are being said.
+    watching: bool,
 }
 
 fn hit(h: &Hit) -> Value {
@@ -104,7 +108,7 @@ impl App {
         App { store: None, index: VaultIndex::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0,
               data_dir: PathBuf::new(), engine_given: false, models: "missing", writing: None, job: 0, notes_from: 0, notes_rev: 0,
               editing: Editing::default(), events: vec![], events_age: 0, from_file: vec![], from_system: vec![], checker: None, answers_told: Value::Null,
-              draining: None, waiting: vec![], engine_in: None, engines: 0 }
+              draining: None, waiting: vec![], engine_in: None, engines: 0, watching: false }
     }
 
     /// A line from the transcription engine.  A finished turn goes to the
@@ -115,6 +119,8 @@ impl App {
         // After the stop the engine is still finishing what it heard: that is part of the meeting.
         if s.meeting.phase == Phase::Idle { return false }
         let (turn, lang) = match &ev { EngineEvent::Segment { text, lang, .. } => (Some(text.clone()), lang.clone()), _ => (None, String::new()) };
+        // How far behind the engine is changes nothing the app shows: no state is sent for it.
+        if matches!(ev, EngineEvent::Lag { .. }) { return false }
         let _ = s.engine_event(ev);
         if let (Some(turn), Some(c)) = (turn, self.checker.as_mut()) {
             let seg = s.meeting.segments.len() - 1;
@@ -199,6 +205,8 @@ impl App {
             "people": s.meeting.people,
             "speaking": s.speaking().map(|(name, now)| json!({"name": name, "now": now})),
             "segments": (0..m.segments.len()).map(seg).collect::<Vec<_>>(),
+            // What somebody is in the middle of saying: shown under the transcript, never part of it.
+            "saying": s.saying().iter().map(|x| json!({"speaker": x.speaker, "text": x.text})).collect::<Vec<_>>(),
             "summary": {"upto": self.summary_upto, "until": clock(m.segments.get(self.summary_upto.wrapping_sub(1)).map_or(0.0, |s| s.at)),
                         "more": m.segments.len() > self.summary_upto,
                         "points": elg_core::summarize::key_points_upto(m, self.summary_upto).into_iter().map(seg).collect::<Vec<_>>(),
@@ -311,6 +319,7 @@ impl App {
         if let Some(c) = self.checker.as_mut() { c.know(self.index.questions()) }
         let done = self.store.as_ref().map_or(0, |s| s.meeting.segments.len());
         let Some(mut command) = elg_core::engine::command(&self.engine_cmd, done, self.elapsed()) else { return };
+        if self.watching { command.arg(elg_core::engine::WATCHED); }
         if let Ok(mut child) = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
             self.engines += 1;
             self.engine_in = child.stdin.take();
@@ -413,6 +422,13 @@ impl App {
             return Ok(json!({"edit": edit}));
         }
         if r.cmd == "stop_writing" { self.writing = None; return Ok(Value::Null) }
+        // The app opened or closed the transcript: only while it is open does the
+        // engine report words as they are said.  An engine that has gone is noticed where its output ends.
+        if r.cmd == "watching" {
+            self.watching = r.on;
+            if let Some(engine) = self.engine_in.as_mut() { let _ = elg_core::engine::watch(engine, r.on); }
+            return Ok(Value::Null);
+        }
         if r.cmd == "get_models" { self.get_models()?; return Ok(Value::Null) }
         if r.cmd == "settings" {
             return Ok(json!({"transcriber": elg_core::Transcriber::load(&self.data_dir), "inputs": elg_core::engine::inputs(),
@@ -667,6 +683,27 @@ mod tests {
         assert!(app.on_engine(r#"{"event":"segment","at":1.0,"chan":"system","speaker":"","text":"And that is the plan."}"#));
         assert_eq!(app.state()["segments"][0]["text"], "And that is the plan.");
         app.handle(req(json!({"id": 4, "cmd": "save"}))).unwrap();
+    }
+
+    #[test]
+    fn words_on_their_way_are_told_to_the_app_and_are_not_the_transcript() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        // The app says the transcript is open before there is an engine to tell: the next one is started knowing.
+        app.handle(req(json!({"id": 2, "cmd": "watching", "on": true}))).unwrap();
+        assert!(app.watching);
+        app.handle(req(json!({"id": 3, "cmd": "start", "title": "Sync", "now": true}))).unwrap();
+        assert!(app.on_engine(r#"{"event":"saying","chan":"system","at":4.0,"text":"So the price"}"#));
+        assert_eq!(app.state()["saying"], json!([{"speaker": "Speaker 1", "text": "So the price"}]));
+        assert_eq!(app.state()["segments"], json!([]));
+        assert!(app.on_engine(r#"{"event":"heard","chan":"system"}"#));
+        assert!(app.on_engine(r#"{"event":"segment","at":4.0,"chan":"system","speaker":"","text":"So the price stays."}"#));
+        assert_eq!(app.state()["saying"], json!([]));
+        assert_eq!(app.state()["segments"][0]["text"], "So the price stays.");
+        // How far behind the engine is shows nowhere: the app is not sent everything again for it.
+        assert!(!app.on_engine(r#"{"event":"lag","seconds":0.4}"#));
+        app.handle(req(json!({"id": 4, "cmd": "watching", "on": false}))).unwrap();
+        assert!(!app.watching);
     }
 
     fn opened(t: &tempfile::TempDir) -> App {

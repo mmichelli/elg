@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """How much Elg asks of a computer, measured on a real meeting recording.
 
-    scripts/benchmark.py ENGINE MODELS MEETING.wav [--minutes N] [--checker CHECKER]
+    scripts/benchmark.py ENGINE MODELS MEETING.wav [--minutes N] [--checker CHECKER] [--live]
 
 ENGINE is elg-engine, MODELS the models folder (scripts/get-models.sh), and
 MEETING.wav a 16 kHz mono recording.  The first N minutes (default 5) are
@@ -10,6 +10,10 @@ call.  Reported:
 
   - how far behind the transcript runs: for each sentence, from when its
     last word was spoken to when its text arrived
+  - how long after a turn began its first words were on screen.  With
+    --live the engine is run as it is while the transcript is open, and
+    reports words while they are being said; without, a turn is first seen
+    when it is finished
   - the engine's processor use (in cores, averaged over the run) and its
     peak memory
   - with --checker (elg-checker), how long the checklist checker takes for
@@ -28,8 +32,10 @@ def args():
             i = a.index(name); v = a[i + 1]; del a[i:i + 2]; return v
         return default
     minutes, checker = float(opt("--minutes", 5)), opt("--checker", None)
+    live = "--live" in a
+    if live: a.remove("--live")
     if len(a) != 3: sys.exit(__doc__)
-    return a[0], a[1], a[2], minutes, checker
+    return a[0], a[1], a[2], minutes, checker, live
 
 def clip(path, minutes):
     """The first minutes of the recording, as a file of their own."""
@@ -65,10 +71,12 @@ class Watch:
             if m: self.peak = max(self.peak, m)
             time.sleep(1)
 
-def engine_run(engine, models, wav, seconds):
-    p = subprocess.Popen([engine, "--models", models, "--system-wav", wav, "--real-time"],
+def engine_run(engine, models, wav, seconds, live):
+    p = subprocess.Popen([engine, "--models", models, "--system-wav", wav, "--real-time"] + (["--live"] if live else []),
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     watch, lags, segments, cpu = Watch(p.pid), [], [], 0.0
+    # When the first words of each turn were on screen, by when the turn began; and how long after it began.
+    said, seen = {}, []
     started = time.time()
     def stop_when_played():
         # The recording is over: ask the engine to finish what it heard (stdin "stop").
@@ -80,11 +88,15 @@ def engine_run(engine, models, wav, seconds):
         try: e = json.loads(line)
         except ValueError: continue
         if e.get("event") == "lag": lags.append(e["seconds"])
-        elif e.get("event") == "segment": segments.append(e["text"])
+        elif e.get("event") == "saying" and e["text"]: said.setdefault(round(e["at"]), time.time() - started)
+        elif e.get("event") == "segment":
+            segments.append(e["text"])
+            first = min((t for at, t in said.items() if abs(at - e["at"]) <= 1), default=time.time() - started)
+            seen.append(first - e["at"])
         c = cpu_seconds(p.pid)
         if c is not None: cpu = c
     p.wait(); watch.done = True
-    return lags, segments, cpu / (time.time() - started), watch.peak
+    return lags, segments, seen, cpu / (time.time() - started), watch.peak
 
 def checker_run(checker, models, segments):
     agenda = ["budget", "the remote control design", "who does the user interface", "next meeting", "project timeline"]
@@ -102,13 +114,14 @@ def pct(xs, q):
     xs = sorted(xs); return xs[min(len(xs) - 1, int(q * len(xs)))]
 
 def main():
-    engine, models, meeting, minutes, checker = args()
+    engine, models, meeting, minutes, checker, live = args()
     wav, seconds = clip(meeting, minutes)
     print(f"{platform.platform()}, {os.cpu_count()} cores; {seconds / 60:.1f} minutes of {os.path.basename(meeting)}, played live", flush=True)
-    lags, segments, cores, peak = engine_run(engine, models, wav, seconds)
+    lags, segments, seen, cores, peak = engine_run(engine, models, wav, seconds, live)
     os.remove(wav)
     if not lags: sys.exit("the engine transcribed nothing: are the models in place?")
     print(f"transcript: {len(segments)} sentences; behind by {statistics.median(lags):.1f} s typically, {pct(lags, 0.95):.1f} s at worst for 19 in 20, {max(lags):.1f} s once")
+    print(f"first words of a turn on screen {statistics.median(seen):.1f} s after it began typically, {pct(seen, 0.9):.1f} s for 9 in 10" + (" (words shown as they are said)" if live else " (shown when the turn is finished)"))
     print(f"engine: {cores:.2f} cores on average, {peak:.0f} MB at most")
     if checker:
         times, cpeak = checker_run(checker, models, segments)
