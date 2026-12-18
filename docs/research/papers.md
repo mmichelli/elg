@@ -228,6 +228,45 @@ middle of the topic. Elg has no language model to write them. An assistant
 connected to Elg could write them before the meeting; that is untested and
 would cost money to test. The script is `wordings.py`.
 
+## Answers: the bar, the size of the folder, and the other model
+
+Run on 2026-12-18 on answer sets 1 to 3: 358 things said, 164 of them a
+known question in other words. Heads were fitted on two sets and scored on
+the third. Set 4 stays sealed. Folders were cut to 5 questions, or filled
+to 20 and 100 with questions from other folders.
+
+Reading the code first: the shipped head already uses how far the best
+match stands out from the runner-up. So item 4 above came down to whether
+a comparison with a fixed background of unrelated questions adds anything.
+
+| Folder | Closest question is the wanted one | Shipped: right / wrong of 164 | With background inputs |
+|---|---|---|---|
+| 5 questions | 91% | 68 / 4 | 72 / 8 |
+| as written, 7 to 12 | 86% | 58 / 3 | 63 / 6 |
+| 20 questions | 83% | 54 / 4 | 59 / 6 |
+| 100 questions | 64% | 42 / 7 | 46 / 12 |
+
+- The background inputs buy a few right answers and about as many wrong
+  ones. A stricter bar gives the same trade. Not worth adding.
+- The shipped rule gets more careful as the folder grows, and stays at a
+  handful of wrong answers up to 20 questions. At 100 it answers fewer and
+  errs more. Part of that is the test: the added questions come from other
+  folders, and some of them ask the same thing ("What does it cost?").
+- Fitting on a mix of folder sizes made the head more careful and no more
+  right.
+
+The agenda model (e5) for answers is clearly worse than the answer model
+(mpnet), whatever the Scandinavian benchmark says about them in general:
+
+| Folder | mpnet: closest is the wanted one | e5 |
+|---|---|---|
+| 5 questions | 91% | 76% |
+| as written | 86% | 68% |
+| 20 questions | 83% | 61% |
+| 100 questions | 64% | 42% |
+
+Elg keeps both models. The script is `answers.py`.
+
 ## Could Elg highlight the item the meeting is on?
 
 Not with today's matching. Measured on the same 395 meetings on
