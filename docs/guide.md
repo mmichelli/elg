@@ -167,12 +167,19 @@ which an assistant edits as files.
 Ask it to summarise a meeting, or pick **Summarise a meeting** where your
 client lists what Elg offers. The assistant reads the meeting, your notes and
 the transcript, and writes the summary: what was talked about, then the
-decisions and the action items. It saves it with `save_summary`.
+decisions, the action items and what was left open. It saves it with
+`save_summary`.
 
 - Every decision and action item comes with a quote, the words from the
   meeting it rests on. Elg looks each quote up in your notes and the
   transcript, and saves nothing if one is not there. The assistant is told
   which, so it can correct itself.
+- Three more things are checked, and nothing is saved if one fails. A
+  decision cannot rest on a line that only asks a question; a matter that was
+  raised and not settled goes under **Open questions**. A number or a date in
+  a point has to be in the line it quotes. An action item has to be for
+  somebody who was in the meeting: named in its heading, or in what was said
+  or noted.
 - It replaces the written notes only, as **Write notes** does. What you typed
   moves under **My notes**; the transcript and the people are not touched.
 - The note says the summary was written by your assistant.

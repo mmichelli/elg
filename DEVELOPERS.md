@@ -165,6 +165,25 @@ different, so the pieces are only for looking at (`crates/engine/src/live.rs`).
 The pieces go to the main speech model alone. A turn for NB-Whisper, another
 Whisper or a transcription service is written when it ends, as before.
 
+## Measuring
+
+    scripts/benchmark.py target/release/elg-engine MODELS MEETING.wav [--minutes N] [--live] [--provider cpu|coreml]
+
+plays a recording of your own to the engine as if it were heard live, and
+reports how far behind the transcript runs, how soon a turn's first words are
+on screen, the processor use and the peak memory. `--live` runs the engine as
+it is while the transcript is open. The engine plays the recording to its end
+and stops by itself.
+
+`--provider coreml` hands the speech models to Apple's runtime on a Mac
+(`coreml:ModelFormat=NeuralNetwork,MLComputeUnits=ALL` to try its settings).
+The "Mac benchmark" workflow, run by hand in GitHub Actions, compares it with
+the processor on GitHub's virtual M1. It measured worse there (slower, twice
+the processor, over 4 GB), so the processor is the default on every computer.
+
+What has been measured about the agenda marks and the answers, and what was
+tried and dropped, is in `docs/research/papers.md`.
+
 ## Tests
 
     cargo test --workspace --exclude elg-engine
@@ -175,7 +194,9 @@ Whisper or a transcription service is written when it ends, as before.
 
 `site/` is the page at https://elg.michelli.no/, plain HTML, CSS
 and a little JavaScript, published by `.github/workflows/site.yml` whenever
-it changes on main. Preview it with `python3 -m http.server -d site`.
+it changes on main. The pages are written by `web/build.py`, each in English
+and Norwegian: change the text there, run `python3 web/build.py`, and commit
+`site/` with it. Preview it with `python3 -m http.server -d site`.
 
 The meeting it replays is `site/demo/meeting.json`. What is noted beside
 its items is not written by hand: `site/demo/make.py` sends every turn through the real

@@ -624,7 +624,7 @@ def download(lang):
   {facts([
     (t("Disk", "Lagring"), t("About 3 GB for the models: speech 900 MB, checklist and questions 575 MB, languages 86 MB, notes 1.6 GB.", "Rundt 3 GB til modellene: tale 900 MB, sjekkliste og spørsmål 575 MB, språk 86 MB, notater 1,6 GB.")),
     (t("Memory", "Minne"), t("Notes are written after the meeting and need about 3 GB while they're being written.", "Notatene skrives etter møtet og trenger rundt 3 GB mens de skrives.")),
-    (t("Mac", "Mac"), t("Apple silicon (M1 or newer). It uses the graphics chip.", "Apple silicon (M1 eller nyere). Den bruker grafikkbrikken.")),
+    (t("Mac", "Mac"), t("Apple silicon (M1 or newer). The notes are written on the graphics chip. Speech is turned into text on the processor, which measured faster.", "Apple silicon (M1 eller nyere). Notatene skrives på grafikkbrikken. Talen gjøres om til tekst på prosessoren, som var raskere da vi målte.")),
     (t("Help", "Hjelp"), t('The <a href="/guide/">guide</a> shows how to use it. Questions and bugs go in <a href="https://github.com/mmichelli/elg/issues">GitHub issues</a>.', '<a href="/no/veiledning/">Veiledningen</a> viser hvordan du bruker den. Spørsmål og feil legger du i <a href="https://github.com/mmichelli/elg/issues">GitHub issues</a>.')),
   ])}
 </section>"""
