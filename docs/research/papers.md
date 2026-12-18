@@ -183,6 +183,29 @@ What it says:
 
 The scripts are `order.py` and `track.py`, beside `card.py`.
 
+## Could Elg highlight the item the meeting is on?
+
+Not with today's matching. Measured on the same 395 meetings on
+2026-12-18, turn by turn, over the time an agenda item was being discussed:
+
+| Highlight rule | Right item | Wrong item | Nothing |
+|---|---|---|---|
+| Best item of the shipped score, when over the bar | 4% | 2% | 94% |
+| Running estimate with order, tuned for marking | 10% | 5% | 86% |
+| Running estimate with order, tuned to hold on | 15% | 8% | 77% |
+| The last item marked stays lit | 35% | 51% | 14% |
+
+The scores react to talk that sounds like the item's title, which is mostly
+near the start of a topic. Ten minutes in, the talk rarely sounds like the
+title, so a careful highlight goes dark and a sticky one sits on whatever
+was marked last, which is wrong more often than right. City councils, with
+real agendas, are no better: 22% right, 76% dark.
+
+A highlight needs matching that recognises the middle of a topic, not only
+its start. Several spoken-style wordings per item (item 3) is the first
+thing to try for that, and this table is the test to rerun afterwards. The
+script is `highlight.py`.
+
 ## Not worth trying
 
 - **"Settled" or "decided".** Fine-tuned models reach about 40 F1 on real
