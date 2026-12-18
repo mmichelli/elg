@@ -127,6 +127,11 @@ mentioned, and it gets names right because it can check your vault. Anything
 it adds that wasn't said in the meeting goes under its own heading, "From
 elsewhere", so you can tell the two apart.
 
+If your one-to-ones should be summed up differently from your customer calls,
+say how in a note. Put it in the `Templates` folder of your vault and name it
+"One-to-one": a meeting with that in its title is summarised the way the note
+says. The decisions and action items are still listed and checked as before.
+
 With a cloud assistant, what it reads goes to its provider. Elg's own summary,
 written on your computer, is still what you get when you don't ask.
 

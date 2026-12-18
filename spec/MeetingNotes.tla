@@ -640,6 +640,9 @@ AssistantReads(m) ==
 \* a question, a number the quoted line lacks, an owner who was not there)
 \* are all the same step here: a summary outside Given(library[m]) is not
 \* taken.  The writer's tests hold each of them.
+\* A template of the user's (a note in the vault's Templates folder) says
+\* what the summary covers and how it is laid out.  It changes which w is
+\* written, never the bound on it: w is still within Given(library[m]).
 AssistantWrites(m) ==
     /\ On("assistant")
     /\ m \in 1..Len(library)

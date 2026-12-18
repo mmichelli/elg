@@ -190,6 +190,16 @@ decisions, the action items and what was left open. It saves it with
 - **Names.** It can search your vault to spell people, customers and products
   the way you do and link them. A link to a note that does not exist is
   written as plain text.
+- **Templates.** A note in the `Templates` folder of your vault says how a
+  kind of meeting should be summed up, in your own words: which headings, what
+  to look for, how long. Its title is the template's name. A meeting whose
+  title contains that name ("One-to-one with Lena" for a template called
+  "One-to-one") is summarised that way; when two names fit, the longer one
+  wins. Each template is also listed where your client shows what Elg offers,
+  as **Summarise as …**, to use it on any meeting. A template shapes the
+  summary text only: decisions, action items and open questions are listed,
+  quoted and checked as always. Elg's own notes, written on your computer, do
+  not use templates.
 - **From elsewhere.** What the assistant adds from outside the meeting, from
   your vault or from other things you have connected to it, goes under a
   heading of its own that says it was not said in the meeting. Decisions and

@@ -10,6 +10,7 @@ pub mod control;
 pub mod editing;
 pub mod engine;
 pub mod summarize;
+pub mod templates;
 pub mod trace;
 pub mod meeting;
 pub mod questions;
