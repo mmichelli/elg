@@ -110,6 +110,10 @@ pub fn play_files(tx: Sender<Input>, mic: Option<String>, system: Option<String>
 
 /// Feed recorded audio in blocks of a tenth of a second: as fast as it is
 /// taken, or `paced`, each block when it would have been heard live.
+///
+/// Where the recordings end, the listening stops by itself.  Whoever plays
+/// one need not guess when to ask: a `stop` timed from outside lands early
+/// on a computer that was slow to start, and cuts the last words off.
 fn replay(tx: Sender<Input>, m: Vec<f32>, s: Vec<f32>, paced: bool) {
     std::thread::spawn(move || {
         let block = RATE as usize / 10;
@@ -120,6 +124,7 @@ fn replay(tx: Sender<Input>, m: Vec<f32>, s: Vec<f32>, paced: bool) {
                 if i < data.len() { let _ = tx.send(Input::heard(chan, data[i..(i + block).min(data.len())].to_vec())); }
             }
         }
+        let _ = tx.send(Input::Stop);
     });
 }
 
@@ -135,6 +140,20 @@ mod tests {
         let mut last = Duration::ZERO;
         while rx.recv_timeout(Duration::from_secs(5)).is_ok() { last = started.elapsed() }
         last
+    }
+
+    #[test]
+    fn a_recording_is_played_to_its_end_and_then_stops_by_itself() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        // Two channels of different lengths, neither a whole number of blocks.
+        let (mic, system) = (RATE as usize / 4 + 7, RATE as usize / 2 + 3);
+        replay(tx, vec![0.0; mic], vec![0.0; system], false);
+        let all: Vec<Input> = rx.iter().collect();
+        let heard = |on: Channel| all.iter().map(|i| match i { Input::Heard { chan, samples, .. } if *chan == on => samples.len(), _ => 0 }).sum::<usize>();
+        assert_eq!((heard(Channel::Mic), heard(Channel::System)), (mic, system));
+        // The stop comes once, after everything that was heard.
+        assert!(matches!(all.last(), Some(Input::Stop)));
+        assert_eq!(all.iter().filter(|i| matches!(i, Input::Stop)).count(), 1);
     }
 
     #[test]

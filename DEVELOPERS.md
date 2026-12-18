@@ -149,7 +149,9 @@ The engine contract this relies on: the engine says `heard` for each piece
 of speech and answers each, in order, with one `segment` or `nothing`. Told
 `stop` on its input, it stops listening, finishes what it heard, says `done`
 and ends. The apps ask it to stop and do not kill it. A meeting is saved
-once every piece is answered.
+once every piece is answered. A recording played to it (`--system-wav`,
+`--mic-wav`) is heard to its end and then finished the same way, without
+being asked, so what it writes does not depend on how fast the computer is.
 
 Beside the contract, and never part of the meeting: while the transcript is
 open on screen the app tells the engine so (`live on` on its input, `live

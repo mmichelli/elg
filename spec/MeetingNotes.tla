@@ -694,7 +694,12 @@ Capture(c) ==
     /\ UNCHANGED <<phase, notes, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Transcribe the next chunk, strictly in order - trailing the recording
-\* while it runs, finishing the tail after it stops.  Mic is "me", unless
+\* while it runs, finishing the tail after it stops.  What is written
+\* depends on what was captured and on nothing else: not on how fast the
+\* computer is, nor on whether the words were shown while they were said.
+\* (A recording played to the engine for testing is captured to its end
+\* before it stops, so two runs over it write the same lines: capture.rs.)
+\* Mic is "me", unless
 \* the meeting is in the room ("room"): then the microphone hears several
 \* people and the diarizer labels them too, me among them.  System audio
 \* gets whichever remote label the diarizer picks.  The

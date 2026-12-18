@@ -73,7 +73,7 @@ class Watch:
             if m: self.peak = max(self.peak, m)
             time.sleep(1)
 
-def engine_run(engine, models, wav, seconds, extra):
+def engine_run(engine, models, wav, extra):
     live = "--live" in extra
     p = subprocess.Popen([engine, "--models", models, "--system-wav", wav, "--real-time"] + extra,
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
@@ -81,12 +81,8 @@ def engine_run(engine, models, wav, seconds, extra):
     # When the first words of each turn were on screen, by when the turn began; and how long after it began.
     said, seen = {}, []
     started = time.time()
-    def stop_when_played():
-        # The recording is over: ask the engine to finish what it heard (stdin "stop").
-        time.sleep(seconds + 1)
-        try: p.stdin.write("stop\n"); p.stdin.flush()
-        except OSError: pass
-    threading.Thread(target=stop_when_played, daemon=True).start()
+    # The engine plays the recording to its end and finishes by itself.  It is not asked to stop:
+    # a "stop" timed from here would cut the last words off whenever the engine was slow to start.
     for line in p.stdout:
         try: e = json.loads(line)
         except ValueError: continue
@@ -98,7 +94,7 @@ def engine_run(engine, models, wav, seconds, extra):
             seen.append(first - e["at"])
         c = cpu_seconds(p.pid)
         if c is not None: cpu = c
-    p.wait(); watch.done = True
+    p.stdin.close(); p.wait(); watch.done = True
     return lags, segments, seen, cpu / (time.time() - started), watch.peak
 
 def checker_run(checker, models, segments):
@@ -121,7 +117,7 @@ def main():
     live = "--live" in extra
     wav, seconds = clip(meeting, minutes)
     print(f"{platform.platform()}, {os.cpu_count()} cores; {seconds / 60:.1f} minutes of {os.path.basename(meeting)}, played live", flush=True)
-    lags, segments, seen, cores, peak = engine_run(engine, models, wav, seconds, extra)
+    lags, segments, seen, cores, peak = engine_run(engine, models, wav, extra)
     os.remove(wav)
     if not lags: sys.exit("the engine transcribed nothing: are the models in place?")
     print(f"transcript: {len(segments)} sentences; behind by {statistics.median(lags):.1f} s typically, {pct(lags, 0.95):.1f} s at worst for 19 in 20, {max(lags):.1f} s once")

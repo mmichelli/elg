@@ -28,7 +28,8 @@
 //!   elg-engine --models DIR [--at SECONDS] [--mic NAME] [--system NAME|off]
 //!                    [--languages en,de] [--model NAME] [--voices FILE] [--one-remote-speaker] [--in-room]
 //!                    [--no-echo-cancelling] [--noise-removal] [--live] [--threads N] [--provider cpu|coreml]
-//!   elg-engine --models DIR --mic-wav a.wav --system-wav b.wav   (testing)
+//!   elg-engine --models DIR --mic-wav a.wav --system-wav b.wav [--real-time]   (testing: played to the
+//!                    end, then finished as after `stop`; a `stop` or the end of the input before that cuts it short)
 //!   elg-engine --devices                                         (list inputs)
 mod capture;
 mod clean;
