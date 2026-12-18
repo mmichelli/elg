@@ -384,7 +384,9 @@ fn run() -> Result<(), String> {
     folders.sort_by_key(|p| (wanted.is_empty() || !p.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase().contains(&wanted)), p.clone()));
     let threads = arg("--threads").and_then(|n| n.parse().ok()).filter(|&n| n > 0).unwrap_or_else(|| std::thread::available_parallelism().map_or(2, |n| n.get().min(4)) as i32);
     // To try on a Mac: --provider coreml, or with settings of one's own, --provider coreml:ModelFormat=NeuralNetwork,MLComputeUnits=CPUAndGPU.
-    // The processor until the other is measured to be better.
+    // The processor is the default on a Mac too.  Measured on GitHub's virtual M1 (the "Mac benchmark" workflow), three
+    // minutes of speech: the processor is 1.0 s behind on a quarter of a core and 1.5 GB; Apple's runtime does not load the
+    // model in its newer format, and in the older one is 1.9 to 3.6 s behind on 0.4 to 0.5 of a core and over 4 GB.
     let asked = arg("--provider").unwrap_or_else(|| "cpu".into());
     let (name, settings) = asked.split_once(':').unwrap_or((&asked, ""));
     let runs_on = speech::RunsOn::named(name).ok_or(format!("--provider {name}: cpu or coreml"))?;
