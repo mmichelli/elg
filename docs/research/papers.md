@@ -23,13 +23,13 @@ is built.
    and timing beside it, and always next to two baselines: a note every N
    turns, and notes at random. On the usual single score those baselines do
    about as well as real methods ([When F1 fails](https://arxiv.org/abs/2512.17083)).
-2. **Match an agenda item against the last minute or so of talk, not only
-   the current turn.** On council meetings, 90-second windows found the
-   right moment in the top five 41.9% of the time against 31.9% for
-   30-second ones. Adding plain word overlap, merged by rank, took it to
-   50.0% ([topic-to-timestamp](https://arxiv.org/abs/2606.20890)). Neither
-   needs a new model. Word overlap helps with names and numbers and does
-   nothing for a pure rewording.
+2. **Use the order of the agenda.** This came out of our own measurement,
+   below, not a paper. Elg treats the items as an unordered set. Agendas are
+   mostly taken in order, and that alone carries more than the matching does.
+   Matching against a stretch of talk and adding word overlap, which
+   [topic-to-timestamp](https://arxiv.org/abs/2606.20890) found worth 18
+   points, Elg already does: the head reads the last eight turns and has a
+   word-overlap input.
 3. **Give each agenda item several spoken-style wordings and take the best
    match.** On real call transcripts, a list of phrasings scored 0.708
    against 0.660 for one description, and six embedding models of different
@@ -84,6 +84,46 @@ Lower down, worth a look later:
   trigger. See the correction below.
 - Using the words to shorten or lengthen the wait for silence before the
   answer key acts. Silence stays the trigger.
+
+## The first measurement on ordinary meetings
+
+Run on 2026-12-18: the shipped model and head, at the shipped bar, on twelve
+meetings from each of seven sources in TCR. An item counts as right when
+Elg's first note for it falls inside the stretch where that topic was
+discussed. As many never-discussed items again were added to each agenda,
+taken from other meetings of the same source.
+
+| Meetings | Items | Right | Wrong time | Missed | Never-discussed noted | In order, even steps |
+|---|---|---|---|---|---|---|
+| City councils (MeetingBank) | 63 | 59% | 8% | 33% | 0% | 67% |
+| Planning commission (NCPC) | 70 | 44% | 19% | 37% | 27% | 61% |
+| Parliament committees | 86 | 21% | 6% | 73% | 2% | 58% |
+| Project meetings (ELITR) | 61 | 46% | 15% | 39% | 7% | 70% |
+| Design meetings (AMI) | 58 | 22% | 19% | 59% | 16% | 74% |
+| Research meetings (ICSI, QMSum topics) | 65 | 31% | 26% | 43% | 18% | 66% |
+| Research meetings (ICSI, own topics) | 44 | 45% | 16% | 39% | 2% | 68% |
+
+Noting at random, as often as Elg does, is right 2% to 7% of the time.
+
+What it says:
+
+- Councils are the easy end, as the papers warned. Elsewhere Elg is right
+  for between a fifth and a half of the items.
+- The last column is a baseline that reads nothing: it is told the order
+  the discussed items came in and notes them at even steps through the
+  meeting. It lands inside the right stretch more often than Elg on every
+  source. It is not something to ship: it notes every never-discussed item,
+  it needs the length of the meeting in advance, and landing somewhere in a
+  twenty-minute stretch is not the same as noting the item when it starts
+  (Elg's right notes come a median of 0 to 51 seconds after the start). But
+  it shows how much the order is worth, and Elg uses none of it.
+- Moving the bar does not fix it. From -0.5 to 1.5 the right column moves a
+  few points while wrong notes and misses trade against each other.
+
+Limits: twelve meetings a source, one sample. Topic titles for some sources
+were written by a model from the minutes and are longer than what a person
+types. A note just before a topic's stretch counts as wrong. The script is
+`card.py`, kept with the training files, outside this repository.
 
 ## Not worth trying
 
