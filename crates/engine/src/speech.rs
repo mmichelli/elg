@@ -48,11 +48,40 @@ impl Vad {
 ///
 /// sherpa takes the settings from a file named with the provider
 /// ("cpu:FILE"); it is written into `dir`.
-pub fn calm_cpu(dir: &std::path::Path) -> Result<String, String> {
+///
+/// `on` says what runs the speech models.  `Cpu` is the processor, on every
+/// computer.  `CoreMl` hands what it can to Apple's own runtime, which may
+/// use a Mac's graphics chip and neural engine; where it is not to be had
+/// the runtime says so and uses the processor.
+pub fn calm_cpu(dir: &std::path::Path, on: RunsOn) -> Result<String, String> {
     let file = dir.join(format!("elg-onnx-runtime-{}.config", std::process::id()));
-    std::fs::write(&file, "SessionConfig.session.intra_op.allow_spinning=0\nSessionConfig.session.inter_op.allow_spinning=0\nEnableCpuMemArena=0\n")
-        .map_err(|e| format!("{}: {e}", file.display()))?;
-    Ok(format!("cpu:{}", file.display()))
+    let mut settings = String::from("SessionConfig.session.intra_op.allow_spinning=0\nSessionConfig.session.inter_op.allow_spinning=0\nEnableCpuMemArena=0\n");
+    if on == RunsOn::CoreMl { settings.push_str("ModelFormat=MLProgram\nMLComputeUnits=ALL\n") }
+    std::fs::write(&file, settings).map_err(|e| format!("{}: {e}", file.display()))?;
+    Ok(format!("{}:{}", on.provider(), file.display()))
+}
+
+/// What runs the speech models.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum RunsOn {
+    #[default]
+    Cpu,
+    CoreMl,
+}
+
+impl RunsOn {
+    /// As named on the command line: `--provider cpu` or `--provider coreml`.
+    pub fn named(name: &str) -> Option<RunsOn> {
+        match name.trim().to_lowercase().as_str() {
+            "cpu" => Some(RunsOn::Cpu),
+            "coreml" => Some(RunsOn::CoreMl),
+            _ => None,
+        }
+    }
+
+    fn provider(self) -> &'static str {
+        match self { RunsOn::Cpu => "cpu", RunsOn::CoreMl => "coreml" }
+    }
 }
 
 /// The file calm_cpu wrote, removed when the engine is done.
@@ -138,7 +167,7 @@ mod tests {
     #[test]
     fn the_runtime_is_told_to_let_idle_threads_sleep_and_to_keep_no_pool_of_memory() {
         let t = tempfile::tempdir().unwrap();
-        let provider = calm_cpu(t.path()).unwrap();
+        let provider = calm_cpu(t.path(), RunsOn::Cpu).unwrap();
         let (name, file) = provider.split_once(':').unwrap();
         assert_eq!(name, "cpu");
         let settings = std::fs::read_to_string(file).unwrap();
@@ -147,5 +176,18 @@ mod tests {
         assert!(settings.lines().any(|l| l == "EnableCpuMemArena=0"), "{settings}");
         calm_cpu_done(t.path());
         assert!(!std::path::Path::new(file).exists());
+    }
+
+    #[test]
+    fn a_mac_can_be_asked_to_run_the_speech_models_on_its_own_runtime() {
+        assert_eq!((RunsOn::named("CoreML"), RunsOn::named("cpu"), RunsOn::named("cuda")), (Some(RunsOn::CoreMl), Some(RunsOn::Cpu), None));
+        let t = tempfile::tempdir().unwrap();
+        let provider = calm_cpu(t.path(), RunsOn::CoreMl).unwrap();
+        let (name, file) = provider.split_once(':').unwrap();
+        assert_eq!(name, "coreml");
+        let settings = std::fs::read_to_string(file).unwrap();
+        // Idle threads still sleep, and the model goes to Apple's runtime in its newer format, on any chip it has.
+        assert!(settings.contains("allow_spinning=0") && settings.contains("ModelFormat=MLProgram") && settings.contains("MLComputeUnits=ALL"), "{settings}");
+        assert!(!std::fs::read_to_string(calm_cpu(t.path(), RunsOn::Cpu).unwrap().split_once(':').unwrap().1).unwrap().contains("MLComputeUnits"));
     }
 }

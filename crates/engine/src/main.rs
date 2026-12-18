@@ -27,7 +27,7 @@
 //! Usage:
 //!   elg-engine --models DIR [--at SECONDS] [--mic NAME] [--system NAME|off]
 //!                    [--languages en,de] [--model NAME] [--voices FILE] [--one-remote-speaker] [--in-room]
-//!                    [--no-echo-cancelling] [--noise-removal] [--live] [--threads N]
+//!                    [--no-echo-cancelling] [--noise-removal] [--live] [--threads N] [--provider cpu|coreml]
 //!   elg-engine --models DIR --mic-wav a.wav --system-wav b.wav   (testing)
 //!   elg-engine --devices                                         (list inputs)
 mod capture;
@@ -383,7 +383,12 @@ fn run() -> Result<(), String> {
     // The folder the user asked for comes first.
     folders.sort_by_key(|p| (wanted.is_empty() || !p.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase().contains(&wanted)), p.clone()));
     let threads = arg("--threads").and_then(|n| n.parse().ok()).filter(|&n| n > 0).unwrap_or_else(|| std::thread::available_parallelism().map_or(2, |n| n.get().min(4)) as i32);
-    let provider = speech::calm_cpu(&std::env::temp_dir()).unwrap_or_else(|e| { eprintln!("elg-engine: {e}; idle threads will spin"); "cpu".into() });
+    // To try on a Mac: --provider coreml.  The processor until it is measured to be better.
+    let runs_on = match arg("--provider") {
+        Some(name) => speech::RunsOn::named(&name).ok_or(format!("--provider {name}: cpu or coreml"))?,
+        None => speech::RunsOn::default(),
+    };
+    let provider = speech::calm_cpu(&std::env::temp_dir(), runs_on).unwrap_or_else(|e| { eprintln!("elg-engine: {e}; idle threads will spin"); "cpu".into() });
     let file = |dir: &Path, stem: &str| ["int8.onnx", "onnx"].iter().map(|ext| dir.join(format!("{stem}.{ext}"))).find(|p| p.exists()).map(|p| p.display().to_string());
 
     // A service instead of the speech models here: then only speech detection and voices need models.
