@@ -176,11 +176,22 @@ decisions and the action items. It saves it with `save_summary`.
 - It replaces the written notes only, as **Write notes** does. What you typed
   moves under **My notes**; the transcript and the people are not touched.
 - The note says the summary was written by your assistant.
+- **From last time.** If there was an earlier meeting with the same title or
+  the same people, the assistant reads that too and lists what was to be done
+  after it: which items came up again, with the words, and which nobody
+  mentioned. Each item is checked against the earlier meeting the same way.
+- **Names.** It can search your vault to spell people, customers and products
+  the way you do and link them. A link to a note that does not exist is
+  written as plain text.
+- **From elsewhere.** What the assistant adds from outside the meeting, from
+  your vault or from other things you have connected to it, goes under a
+  heading of its own that says it was not said in the meeting. Decisions and
+  action items never come from there.
 - A quote shows that something was said. It does not show that the point is a
   fair account of it, so read a summary before you send it on.
 
-To write it the assistant has to read the meeting, so with a cloud assistant
-the meeting goes to its provider. Lines you dropped from the transcript are
+To write it the assistant has to read the meeting, and the one before it if
+there is one, so with a cloud assistant those go to its provider. Lines you dropped from the transcript are
 left out of what it is given. Elg's own notes, written on your computer, are
 what you get when you do not ask an assistant.
 

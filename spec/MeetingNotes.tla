@@ -81,7 +81,10 @@
 (*      the meeting is already saved before it starts.  An assistant the   *)
 (*      user connected (2c) may write them instead.  The same holds for    *)
 (*      it: the summary only, and every decision and action in it rests on *)
-(*      a quote from that meeting, or it is refused.                       *)
+(*      a quote from that meeting, or it is refused.  What the assistant   *)
+(*      knows from elsewhere - what was to be done since the meeting       *)
+(*      before, what it found in the vault or its other tools - is kept in *)
+(*      a part of its own, marked as not from this meeting.                *)
 (*  15. START FROM THE CALENDAR - a meeting can start with the people the  *)
 (*      calendar lists for it, and as a follow-up of the last meeting of   *)
 (*      the same name.  It is otherwise a start like any other.            *)
@@ -232,7 +235,7 @@ Typed   == [at : 0..MaxChunks, topic : Topics,
             tick : 0..MaxChunks,                \* the segment the checker cites for it, or 0
             yours : BOOLEAN]                    \* TRUE once the user set or cleared the box
 Line    == [speaker : Speakers, topic : Topics, kind : Kinds, keep : BOOLEAN]
-Export  == [mine : Seq(Typed), ai : SUBSET Topics, transcript : Seq(Line),
+Export  == [mine : Seq(Typed), ai : SUBSET Topics, outside : SUBSET Topics, transcript : Seq(Line),
             people : SUBSET Remote]         \* who was in it, besides the user
 \* A new notepad line.  With the checklist on, every line is a task.
 Box == IF On("checklist") THEN "open" ELSE "none"
@@ -608,7 +611,8 @@ WriteNotes(m) ==
     /\ m \in 1..Len(library)
     /\ \E w \in SUBSET Given(library[m]) :
           /\ w # library[m].ai
-          /\ library' = [library EXCEPT ![m].ai = w]
+          \* What an assistant brought from elsewhere goes with the summary it was in.
+          /\ library' = [library EXCEPT ![m].ai = w, ![m].outside = {}]
     \* (2) With a provider chosen, what the writer is given goes to it.
     /\ sent' = IF On("provider") THEN sent \cup {<<"notes", m, Given(library[m])>>} ELSE sent
     /\ UNCHANGED <<phase, audio, notes, transcript, heard, vault, index, volatile, people, known, panel, editor, inflight, dialog>>
@@ -627,9 +631,12 @@ AssistantReads(m) ==
 AssistantWrites(m) ==
     /\ On("assistant")
     /\ m \in 1..Len(library)
-    /\ \E w \in SUBSET Given(library[m]) :
-          /\ w # library[m].ai
-          /\ library' = [library EXCEPT ![m].ai = w]
+    \* What it knows from elsewhere (the meeting before, the vault, its other
+    \* tools) may come along, but in a part of its own, never among the
+    \* decisions and actions.
+    /\ \E w \in SUBSET Given(library[m]), o \in SUBSET Topics :
+          /\ w # library[m].ai \/ o # library[m].outside
+          /\ library' = [library EXCEPT ![m].ai = w, ![m].outside = o]
     /\ UNCHANGED <<phase, audio, notes, transcript, heard, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Edit the vault in Obsidian: create, rewrite or delete a note.
@@ -775,7 +782,7 @@ Save ==
     /\ AllTranscribed
     /\ \E ai \in SUBSET KeptSaid :
           library' = Append(library,
-                [mine |-> Latest, ai |-> ai, transcript |-> Render(transcript),
+                [mine |-> Latest, ai |-> ai, outside |-> {}, transcript |-> Render(transcript),
                  people |-> people \cup Named])
     /\ phase' = "idle"
     /\ audio' = <<>> /\ notes' = <<>> /\ transcript' = <<>> /\ heard' = 0
@@ -1053,6 +1060,11 @@ WritingKeepsYours ==
 WrittenFromTheMeeting ==
     [][ \A m \in 1..Len(library) :
           library'[m].ai # library[m].ai => library'[m].ai \subseteq Given(library[m]) ]_vars
+
+\* (14) Only an assistant the user connected brings anything into a
+\* meeting's notes from outside the meeting, and it stays in its own part.
+OutsideIsTheAssistants ==
+    ~On("assistant") => \A m \in 1..Len(library) : library[m].outside = {}
 
 \* (4) A lookup answer is exactly what the index held at that instant.
 LookupFromIndexOnly ==

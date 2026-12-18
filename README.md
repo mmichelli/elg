@@ -116,6 +116,12 @@ transcript, then saves the decisions and action items into the note. Each one
 has to come with the words it rests on, and Elg refuses any whose words aren't
 in the meeting. Your own notes and the transcript stay as they are.
 
+An assistant also knows more than Elg does. It can look at the meeting before
+and tell you which of its action items came up again and which nobody
+mentioned, and it gets names right because it can check your vault. Anything
+it adds that wasn't said in the meeting goes under its own heading, "From
+elsewhere", so you can tell the two apart.
+
 With a cloud assistant, what it reads goes to its provider. Elg's own summary,
 written on your computer, is still what you get when you don't ask.
 

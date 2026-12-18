@@ -268,6 +268,15 @@ fn without_marks(text: &str) -> String {
     if found { out.replace(" ()", "").replace(" []", "").replace("(, ", "(") } else { out }
 }
 
+/// The name of a heading, if the line is one.  A line that is all bold is a
+/// heading the model did not mark as one.
+fn heading(bare: &str) -> Option<&str> {
+    let bold = bare.len() > 4 && bare.starts_with("**") && bare.ends_with("**") && !bare[2..bare.len() - 2].contains("**");
+    (bare.starts_with('#') || bold).then(|| bare.trim_start_matches('#').trim().trim_matches('*').trim().trim_end_matches(':').trim_end_matches('*'))
+}
+/// Whether a heading with this name is where decisions or action items are read from.
+fn holds_outcomes(name: &str) -> bool { let n = name.to_lowercase(); n.starts_with("decision") || n.starts_with("action item") }
+
 /// The model's text as it goes into the file: its headings one level under
 /// "Notes", plain "-" bullets, and action items as tasks Obsidian can tick.
 fn tidy(written: &str, title: &str) -> String {
@@ -277,10 +286,7 @@ fn tidy(written: &str, title: &str) -> String {
         let bare = line.trim();
         // The meeting's own heading already says these.
         if top && ["**Date", "**Duration", "**Participants", "**Title", "Date:", "Duration:", "Participants:", "Title:"].iter().any(|p| bare.starts_with(p)) { continue }
-        // A line that is all bold is a heading the model did not mark as one.
-        let bold = bare.len() > 4 && bare.starts_with("**") && bare.ends_with("**") && !bare[2..bare.len() - 2].contains("**");
-        if bare.starts_with('#') || bold {
-            let name = bare.trim_start_matches('#').trim().trim_matches('*').trim().trim_end_matches(':');
+        if let Some(name) = heading(bare) {
             let lower = name.to_lowercase();
             // A heading that only repeats the meeting's title is left out.
             if std::mem::take(&mut first) && (lower.contains(&title.to_lowercase()) || lower.contains("meeting notes")) { continue }
@@ -338,21 +344,87 @@ pub fn given(whole: &str) -> String {
     out
 }
 
+/// Why an assistant's summary was not taken.
+#[derive(Debug, PartialEq)]
+pub enum Refused {
+    /// These quotes are not in the meeting.
+    Quotes(Vec<String>),
+    /// The summary has a heading for decisions or action items of its own.
+    Outcomes,
+}
+
+/// What a point of a summary may rest on, each as its words: the user's
+/// notes, and every line of the transcript that was kept.
+fn said_in(whole: &str) -> Vec<String> {
+    let mut said: Vec<String> = section(whole, "## Transcript").unwrap_or_default().iter().filter(|l| l.starts_with("**")).map(|l| words(l)).collect();
+    said.push(words(&own_notes(whole)));
+    said
+}
+/// Whether the quote is long enough to mean something and is in one of these, word for word.
+fn rests_on(said: &[String], quote: &str) -> bool {
+    let quote = words(quote);
+    quote.split_whitespace().count() >= QUOTE_WORDS && said.iter().any(|part| part.contains(&quote))
+}
+fn one_line(text: &str) -> String { text.split_whitespace().collect::<Vec<_>>().join(" ") }
+
+/// Something that was to be done after the meeting before: the words there
+/// that set it, and the words of this meeting where it came up again, if it did.
+pub struct FollowUp { pub text: String, pub quote: String, pub came_up: String }
+
+/// The part of an assistant's summary that says what became of the action
+/// items of the meeting before, `earlier` being its file's name and
+/// `before` what is in it.  Each has to have been set there and, if it is
+/// said to have come up again, the words have to be in this meeting;
+/// otherwise the quotes that are not there come back.
+pub fn follow_ups(whole: &str, earlier: &str, before: &str, items: &[FollowUp]) -> Result<String, Vec<String>> {
+    let (then, now): (Vec<String>, _) = (given(before).lines().map(words).collect(), said_in(whole));
+    let mut missing = vec![];
+    for i in items {
+        if !rests_on(&then, &i.quote) { missing.push(i.quote.clone()) }
+        if !i.came_up.is_empty() && !rests_on(&now, &i.came_up) { missing.push(i.came_up.clone()) }
+    }
+    if !missing.is_empty() { return Err(missing) }
+    let mut out = format!("## From last time\n\n_What was to be done after [[{earlier}]]._\n");
+    for i in items {
+        if i.came_up.is_empty() { out.push_str(&format!("\n- {}: not mentioned this time", one_line(&i.text))) }
+        else { out.push_str(&format!("\n- {}\n    - \"{}\"", one_line(&i.text), one_line(&i.came_up))) }
+    }
+    Ok(out)
+}
+
+/// The part of an assistant's summary for what it knows from outside the
+/// meeting (spec: outside).  It says so, and no heading in it can pass for
+/// one of the summary's own.
+pub fn elsewhere(text: &str) -> String {
+    let body: Vec<String> = text.trim().lines().map(|l| match heading(l.trim()) { Some(name) => format!("{name}:"), None => l.to_string() }).collect();
+    format!("## From elsewhere\n\n_Not from this meeting: your assistant added it._\n\n{}", body.join("\n"))
+}
+
+/// The text with only such `[[links]]` as lead to a note there is: the
+/// others are written as plain words.
+pub fn only_links_to(text: &str, known: impl Fn(&str) -> bool) -> String {
+    let (mut out, mut rest) = (String::new(), text);
+    while let Some((before, after)) = rest.split_once("[[") {
+        out.push_str(before);
+        let Some((link, tail)) = after.split_once("]]") else { out.push_str("[["); rest = after; continue };
+        let (target, shown) = link.split_once('|').unwrap_or((link, link));
+        if known(target.split('#').next().unwrap_or(target).trim()) { out.push_str(&format!("[[{link}]]")) } else { out.push_str(shown) }
+        rest = tail;
+    }
+    out + rest
+}
+
 /// The summary an assistant wrote, as the text that goes under "Notes": what
 /// was talked about, then the decisions and the action items, each over its
 /// quote.  Every quote has to be in the user's notes or in a kept line of
 /// the transcript; otherwise nothing is written and the quotes that are
 /// not there come back (spec: AssistantWrites).
-pub fn by_assistant(whole: &str, summary: &str, decisions: &[Point], actions: &[Point]) -> Result<String, Vec<String>> {
-    let said: Vec<String> = section(whole, "## Transcript").unwrap_or_default().iter().filter(|l| l.starts_with("**")).map(|l| words(l)).collect();
-    let typed = words(&own_notes(whole));
-    let found = |quote: &str| {
-        let quote = words(quote);
-        quote.split_whitespace().count() >= QUOTE_WORDS && (typed.contains(&quote) || said.iter().any(|line| line.contains(&quote)))
-    };
-    let missing: Vec<String> = decisions.iter().chain(actions).filter(|p| !found(&p.quote)).map(|p| p.quote.clone()).collect();
-    if !missing.is_empty() { return Err(missing) }
-    let one_line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+pub fn by_assistant(whole: &str, summary: &str, decisions: &[Point], actions: &[Point]) -> Result<String, Refused> {
+    // Decisions and actions written into the summary itself would get past the quotes.
+    if summary.lines().filter_map(|l| heading(l.trim())).any(holds_outcomes) { return Err(Refused::Outcomes) }
+    let said = said_in(whole);
+    let missing: Vec<String> = decisions.iter().chain(actions).filter(|p| !rests_on(&said, &p.quote)).map(|p| p.quote.clone()).collect();
+    if !missing.is_empty() { return Err(Refused::Quotes(missing)) }
     let mut out = summary.trim().to_string();
     for (heading, points) in [("Decisions", decisions), ("Action items", actions)] {
         if points.is_empty() { continue }
@@ -374,7 +446,7 @@ pub fn outcomes(saved: &str) -> Vec<String> {
     if !old.is_empty() { return old }
     let (mut out, mut inside) = (vec![], false);
     for l in section(saved, "## Notes").unwrap_or_default() {
-        if let Some(name) = l.strip_prefix("### ") { let n = name.to_lowercase(); inside = n.starts_with("decision") || n.starts_with("action item"); continue }
+        if let Some(name) = l.strip_prefix("### ") { inside = holds_outcomes(name); continue }
         if inside && l.starts_with("- ") { out.push(l.to_string()) }
     }
     out
@@ -575,7 +647,7 @@ mod tests {
     #[test]
     fn a_point_whose_quote_is_not_in_the_meeting_is_refused() {
         let made_up = by_assistant(HELD, "", &[point("Three months free", "three months free"), point("Two months", "two months free")], &[]);
-        assert_eq!(made_up.unwrap_err(), vec!["three months free"]);
+        assert_eq!(made_up.unwrap_err(), Refused::Quotes(vec!["three months free".into()]));
         // A word or two is in every meeting; and a dropped line is not something to rest on.
         assert!(by_assistant(HELD, "", &[point("Free", "free then")], &[]).is_err());
         assert!(by_assistant(HELD, "", &[point("Salary", "My salary is none of their business")], &[]).is_err());
@@ -590,5 +662,37 @@ mod tests {
         let note = place_assistants(HELD, &written);
         assert_eq!(note.lines().filter(|l| *l == "## Transcript").count(), 1, "{note}");
         assert!(note.ends_with("**Me** (00:15): I'll send the offer on Friday.\n"), "{note}");
+    }
+
+    const BEFORE: &str = "# Pricing\n\n2026-12-09\n\n## Notes\n\n### Action items\n\n- [ ] Anna: ask legal about the trial\n- [ ] Me: draft the offer\n\n## Transcript\n\n**Anna** (00:01): I'll ask legal.\n";
+
+    #[test]
+    fn what_was_to_be_done_since_last_time_is_listed_with_what_became_of_it() {
+        let came = FollowUp { text: "Me: draft the offer".into(), quote: "Me: draft the offer".into(), came_up: "I'll send the offer on Friday".into() };
+        let silent = FollowUp { text: "Anna: ask legal".into(), quote: "ask legal about the trial".into(), came_up: String::new() };
+        let part = follow_ups(HELD, "2026-12-09 Pricing", BEFORE, &[came, silent]).unwrap();
+        let note = place_assistants(HELD, &format!("Trial.\n\n{part}"));
+        assert!(note.contains("### From last time\n\n_What was to be done after [[2026-12-09 Pricing]]._\n\n- Me: draft the offer\n    - \"I'll send the offer on Friday\"\n- Anna: ask legal: not mentioned this time"), "{note}");
+        // An item that was never set, or words that were not said this time, are refused.
+        let never = FollowUp { text: "Me: fly to Oslo".into(), quote: "fly to Oslo".into(), came_up: String::new() };
+        let unsaid = FollowUp { text: "Me: draft the offer".into(), quote: "draft the offer".into(), came_up: "the offer went out yesterday".into() };
+        assert_eq!(follow_ups(HELD, "x", BEFORE, &[never, unsaid]).unwrap_err(), vec!["fly to Oslo", "the offer went out yesterday"]);
+    }
+
+    #[test]
+    fn what_an_assistant_knows_from_elsewhere_is_kept_apart_from_what_was_decided() {
+        let part = elsewhere("## Decisions\n- The board wants three months free\n**Action items**\n- Anna: resign");
+        let note = place_assistants(HELD, &format!("Trial.\n\n## Decisions\n\n- Two months free\n\n{part}"));
+        assert!(note.contains("### From elsewhere\n\n_Not from this meeting: your assistant added it._"), "{note}");
+        assert_eq!(outcomes(&note), vec!["- Two months free"], "{note}");
+        // The summary itself cannot carry decisions past the quotes.
+        assert!(by_assistant(HELD, "## Decisions\n- Three months free", &[], &[]).is_err());
+        assert!(by_assistant(HELD, "**Action items:**\n- Anna: resign", &[], &[]).is_err());
+    }
+
+    #[test]
+    fn a_link_to_a_note_that_is_not_there_is_written_as_plain_text() {
+        let known = |name: &str| name.eq_ignore_ascii_case("anna");
+        assert_eq!(only_links_to("[[Anna]] met [[Tomas Berg]] about [[Acme|the customer]] and [[anna|her]] plan", known), "[[Anna]] met Tomas Berg about the customer and [[anna|her]] plan");
     }
 }
