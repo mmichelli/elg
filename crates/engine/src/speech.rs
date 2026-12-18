@@ -53,10 +53,15 @@ impl Vad {
 /// computer.  `CoreMl` hands what it can to Apple's own runtime, which may
 /// use a Mac's graphics chip and neural engine; where it is not to be had
 /// the runtime says so and uses the processor.
-pub fn calm_cpu(dir: &std::path::Path, on: RunsOn) -> Result<String, String> {
+///
+/// `asked` are settings for that runtime given on the command line, to try
+/// it out ("ModelFormat=NeuralNetwork"); without any, its newer model format
+/// on any chip the Mac has.
+pub fn calm_cpu(dir: &std::path::Path, on: RunsOn, asked: &[&str]) -> Result<String, String> {
     let file = dir.join(format!("elg-onnx-runtime-{}.config", std::process::id()));
     let mut settings = String::from("SessionConfig.session.intra_op.allow_spinning=0\nSessionConfig.session.inter_op.allow_spinning=0\nEnableCpuMemArena=0\n");
-    if on == RunsOn::CoreMl { settings.push_str("ModelFormat=MLProgram\nMLComputeUnits=ALL\n") }
+    let usual: &[&str] = if on == RunsOn::CoreMl { &["ModelFormat=MLProgram", "MLComputeUnits=ALL"] } else { &[] };
+    for setting in if asked.is_empty() { usual } else { asked } { settings.push_str(setting); settings.push('\n') }
     std::fs::write(&file, settings).map_err(|e| format!("{}: {e}", file.display()))?;
     Ok(format!("{}:{}", on.provider(), file.display()))
 }
@@ -167,7 +172,7 @@ mod tests {
     #[test]
     fn the_runtime_is_told_to_let_idle_threads_sleep_and_to_keep_no_pool_of_memory() {
         let t = tempfile::tempdir().unwrap();
-        let provider = calm_cpu(t.path(), RunsOn::Cpu).unwrap();
+        let provider = calm_cpu(t.path(), RunsOn::Cpu, &[]).unwrap();
         let (name, file) = provider.split_once(':').unwrap();
         assert_eq!(name, "cpu");
         let settings = std::fs::read_to_string(file).unwrap();
@@ -182,12 +187,15 @@ mod tests {
     fn a_mac_can_be_asked_to_run_the_speech_models_on_its_own_runtime() {
         assert_eq!((RunsOn::named("CoreML"), RunsOn::named("cpu"), RunsOn::named("cuda")), (Some(RunsOn::CoreMl), Some(RunsOn::Cpu), None));
         let t = tempfile::tempdir().unwrap();
-        let provider = calm_cpu(t.path(), RunsOn::CoreMl).unwrap();
+        let provider = calm_cpu(t.path(), RunsOn::CoreMl, &[]).unwrap();
         let (name, file) = provider.split_once(':').unwrap();
         assert_eq!(name, "coreml");
         let settings = std::fs::read_to_string(file).unwrap();
         // Idle threads still sleep, and the model goes to Apple's runtime in its newer format, on any chip it has.
         assert!(settings.contains("allow_spinning=0") && settings.contains("ModelFormat=MLProgram") && settings.contains("MLComputeUnits=ALL"), "{settings}");
-        assert!(!std::fs::read_to_string(calm_cpu(t.path(), RunsOn::Cpu).unwrap().split_once(':').unwrap().1).unwrap().contains("MLComputeUnits"));
+        assert!(!std::fs::read_to_string(calm_cpu(t.path(), RunsOn::Cpu, &[]).unwrap().split_once(':').unwrap().1).unwrap().contains("MLComputeUnits"));
+        // Settings of one's own take the place of the usual ones.
+        let tried = std::fs::read_to_string(calm_cpu(t.path(), RunsOn::CoreMl, &["ModelFormat=NeuralNetwork"]).unwrap().split_once(':').unwrap().1).unwrap();
+        assert!(tried.contains("ModelFormat=NeuralNetwork") && !tried.contains("MLProgram") && tried.contains("allow_spinning=0"), "{tried}");
     }
 }

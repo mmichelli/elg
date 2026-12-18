@@ -383,12 +383,13 @@ fn run() -> Result<(), String> {
     // The folder the user asked for comes first.
     folders.sort_by_key(|p| (wanted.is_empty() || !p.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase().contains(&wanted)), p.clone()));
     let threads = arg("--threads").and_then(|n| n.parse().ok()).filter(|&n| n > 0).unwrap_or_else(|| std::thread::available_parallelism().map_or(2, |n| n.get().min(4)) as i32);
-    // To try on a Mac: --provider coreml.  The processor until it is measured to be better.
-    let runs_on = match arg("--provider") {
-        Some(name) => speech::RunsOn::named(&name).ok_or(format!("--provider {name}: cpu or coreml"))?,
-        None => speech::RunsOn::default(),
-    };
-    let provider = speech::calm_cpu(&std::env::temp_dir(), runs_on).unwrap_or_else(|e| { eprintln!("elg-engine: {e}; idle threads will spin"); "cpu".into() });
+    // To try on a Mac: --provider coreml, or with settings of one's own, --provider coreml:ModelFormat=NeuralNetwork,MLComputeUnits=CPUAndGPU.
+    // The processor until the other is measured to be better.
+    let asked = arg("--provider").unwrap_or_else(|| "cpu".into());
+    let (name, settings) = asked.split_once(':').unwrap_or((&asked, ""));
+    let runs_on = speech::RunsOn::named(name).ok_or(format!("--provider {name}: cpu or coreml"))?;
+    let settings: Vec<&str> = settings.split(',').map(str::trim).filter(|s| !s.is_empty()).collect();
+    let provider = speech::calm_cpu(&std::env::temp_dir(), runs_on, &settings).unwrap_or_else(|e| { eprintln!("elg-engine: {e}; idle threads will spin"); "cpu".into() });
     let file = |dir: &Path, stem: &str| ["int8.onnx", "onnx"].iter().map(|ext| dir.join(format!("{stem}.{ext}"))).find(|p| p.exists()).map(|p| p.display().to_string());
 
     // A service instead of the speech models here: then only speech detection and voices need models.
