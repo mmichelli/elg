@@ -23,14 +23,14 @@ is built.
    and timing beside it, and always next to two baselines: a note every N
    turns, and notes at random. On the usual single score those baselines do
    about as well as real methods ([When F1 fails](https://arxiv.org/abs/2512.17083)).
-2. **Let the agenda items compete, and treat order as a small extra.** The
-   first reading of our measurement said agenda order carries more than the
-   matching does. Testing it showed that was wrong; see "Does agenda order
-   help?" below. What looks worth having is a running estimate of which
-   item the meeting is on, where the items compete with each other and with
-   "none of them", in place of a separate bar for each item. Order can then
-   be a mild preference inside that estimate. Matching against a stretch of
-   talk and adding word overlap, which
+2. **Keep a running estimate of which item the meeting is on, and let
+   agenda order steer it.** This came out of our own measurement, not a
+   paper; see "Does agenda order help?" below. On 395 meetings it raises
+   the right notes from 36% to 46% of the items at the same number of bad
+   notes. About half of that comes from letting the items compete with each
+   other and with "none of them" in place of a separate bar for each item,
+   and half from preferring the next item on the list. Matching against a
+   stretch of talk and adding word overlap, which
    [topic-to-timestamp](https://arxiv.org/abs/2606.20890) found worth 18
    points, Elg already does: the head reads the last eight turns and has a
    word-overlap input.
@@ -131,11 +131,13 @@ types. A note just before a topic's stretch counts as wrong. The script is
 
 ## Does agenda order help?
 
-Run on 2026-12-18 on the same 84 meetings, always fitted on four fifths of
-them and scored on the rest. The agenda was given three ways: in the order
-the items came up, with one neighbouring pair swapped, and shuffled. The
-shuffled agenda is the check: a gain that comes from order has to vanish
-there.
+Yes, used softly. Run on 2026-12-18, first on the 84 meetings above, where
+nothing was outside chance, and then on all 395 usable TCR meetings (2,100
+items). Settings were always picked on four fifths of the meetings and
+scored on the rest, with the sessions of one recording kept together. The
+agenda was given three ways: in the order the items came up, with one
+neighbouring pair swapped, and shuffled. The shuffled agenda is the check:
+a gain that comes from order has to vanish there.
 
 Two designs were tried.
 
@@ -144,7 +146,7 @@ Two designs were tried.
   One early wrong note moves the place on the list and everything after it
   is judged from the wrong place. Refitting the head on these meetings,
   with every turn inside a topic's stretch as a positive, was also worse
-  than the shipped head: 26% right against 37%.
+  than the shipped head: 26% right against 37% on the 84 meetings.
 - **A running estimate of the current item**, on top of the shipped
   scores. Each turn the estimate may stay, move to the next item, jump
   elsewhere, or go off the agenda, and an item is noted once it holds
@@ -152,26 +154,34 @@ Two designs were tried.
   item, the same machinery has no sense of order, which separates the two
   effects.
 
-Right notes and bad notes (wrong time or never discussed) out of 447 items,
-with the settings picked to give no more bad notes than the shipped head at
-that bar:
+Right notes and bad notes (wrong time or never discussed) out of 2,100
+items, with the settings picked to give no more bad notes than the shipped
+head at that bar:
 
-| Shipped bar | Shipped | Estimate, no order | With order | Order, agenda shuffled |
-|---|---|---|---|---|
-| 0.5 (as shipped) | 167 / 114 | 173 / 108 | 175 / 95 | 174 / 92 |
-| 1 | 149 / 84 | 159 / 81 | 163 / 81 | 159 / 83 |
-| 1.5 | 127 / 62 | 138 / 63 | 154 / 61 | 143 / 59 |
-| 2 | 109 / 48 | 134 / 54 | 135 / 51 | 129 / 51 |
+| Shipped bar | Shipped | Estimate, no order | With order | One pair swapped | Agenda shuffled |
+|---|---|---|---|---|---|
+| 0 | 827 / 822 | 902 / 793 | 988 / 817 | 965 / 821 | 790 / 807 |
+| 0.5 (as shipped) | 759 / 634 | 847 / 623 | 959 / 625 | 936 / 626 | 761 / 640 |
+| 1 | 674 / 454 | 776 / 439 | 863 / 451 | 841 / 455 | 691 / 455 |
+| 1.5 | 576 / 336 | 676 / 324 | 738 / 330 | 723 / 326 | 597 / 311 |
+| 2 | 492 / 237 | 575 / 232 | 617 / 239 | 610 / 240 | 472 / 221 |
 
 What it says:
 
-- The estimate does a little better than the shipped bar at every row, with
-  or without order. Letting the items compete is the part that helps.
-- Order adds a few items at the stricter rows and nothing at the shipped
-  one. Shuffling the agenda costs little, so a wrong order would not hurt.
-- None of these differences is safely outside chance on 84 meetings. A
-  resampling over meetings puts every one of them within reach of zero.
-  The same test is being rerun on all 395 usable TCR meetings.
+- Letting the items compete is worth about 90 more right notes at the
+  shipped bar. Resampling recordings gives a range of +41 to +158 for right
+  minus bad, so it is outside chance.
+- Order adds about 110 more on top (range +44 to +176). Together that is
+  36% of the items right going to 46%, at the same number of bad notes.
+- An agenda with one pair out of order loses about a fifth of the order
+  gain. A fully shuffled agenda loses all of it and the gain from
+  competing too, and lands where the shipped head is today. So a wrong
+  order costs the improvement, and no more than that.
+- The first reading of the 84-meeting scorecard ("order is worth more than
+  the matching") was still wrong. That baseline leaned on knowing the
+  meeting's length. The real gain is ten points, not thirty.
+
+The scripts are `order.py` and `track.py`, beside `card.py`.
 
 ## Not worth trying
 
