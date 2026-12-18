@@ -1,6 +1,6 @@
 //! Where the audio comes from: the microphone and whatever the computer is
 //! playing (the other people in the call), each as 16 kHz mono.
-use crate::{Audio, RATE};
+use crate::{Input, RATE};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use elg_core::Channel;
 use std::sync::mpsc::Sender;
@@ -36,7 +36,7 @@ impl Downmix {
     }
 }
 
-fn open(device: &cpal::Device, loopback: bool, chan: Channel, tx: Sender<Audio>) -> Result<cpal::Stream, String> {
+fn open(device: &cpal::Device, loopback: bool, chan: Channel, tx: Sender<Input>) -> Result<cpal::Stream, String> {
     let config = if loopback { device.default_output_config() } else { device.default_input_config() }.map_err(|e| format!("{}: {e}", name(device)))?;
     let format = config.sample_format();
     let mut mix = Downmix::new(config.channels() as usize, config.sample_rate());
@@ -45,7 +45,7 @@ fn open(device: &cpal::Device, loopback: bool, chan: Channel, tx: Sender<Audio>)
         device.build_input_stream(config.into(), move |data: &[$t], _: &_| {
             let mut out = Vec::with_capacity(data.len() / 3 + 1);
             mix.push(data.iter().map($conv), &mut out);
-            if !out.is_empty() { let _ = tx.send((chan, out)); }
+            if !out.is_empty() { let _ = tx.send(Input::heard(chan, out)); }
         }, err, None)
     } }
     let stream = match format {
@@ -59,7 +59,7 @@ fn open(device: &cpal::Device, loopback: bool, chan: Channel, tx: Sender<Audio>)
 }
 
 /// Start listening.  The returned streams must be kept alive.
-pub fn start(tx: Sender<Audio>, mic: Option<String>, system: Option<String>) -> Result<Vec<cpal::Stream>, String> {
+pub fn start(tx: Sender<Input>, mic: Option<String>, system: Option<String>) -> Result<Vec<cpal::Stream>, String> {
     let host = host();
     let inputs: Vec<cpal::Device> = host.input_devices().map(|d| d.collect()).unwrap_or_default();
     let by_name = |want: &str| inputs.iter().find(|d| name(d).to_lowercase().contains(&want.to_lowercase())).cloned();
@@ -97,7 +97,7 @@ pub fn start(tx: Sender<Audio>, mic: Option<String>, system: Option<String>) -> 
 }
 
 /// Testing: feed recordings as if they were being heard now.
-pub fn play_files(tx: Sender<Audio>, mic: Option<String>, system: Option<String>, paced: bool) -> Result<(), String> {
+pub fn play_files(tx: Sender<Input>, mic: Option<String>, system: Option<String>, paced: bool) -> Result<(), String> {
     let read = |p: Option<String>| -> Result<Vec<f32>, String> {
         let Some(p) = p else { return Ok(vec![]) };
         let (samples, rate) = crate::speech::read_wav(&p)?;
@@ -110,14 +110,14 @@ pub fn play_files(tx: Sender<Audio>, mic: Option<String>, system: Option<String>
 
 /// Feed recorded audio in blocks of a tenth of a second: as fast as it is
 /// taken, or `paced`, each block when it would have been heard live.
-fn replay(tx: Sender<Audio>, m: Vec<f32>, s: Vec<f32>, paced: bool) {
+fn replay(tx: Sender<Input>, m: Vec<f32>, s: Vec<f32>, paced: bool) {
     std::thread::spawn(move || {
         let block = RATE as usize / 10;
         let started = std::time::Instant::now();
         for i in (0..m.len().max(s.len())).step_by(block) {
             if paced { std::thread::sleep(std::time::Duration::from_secs_f64(i as f64 / RATE as f64).saturating_sub(started.elapsed())) }
             for (chan, data) in [(Channel::System, &s), (Channel::Mic, &m)] {
-                if i < data.len() { let _ = tx.send((chan, data[i..(i + block).min(data.len())].to_vec())); }
+                if i < data.len() { let _ = tx.send(Input::heard(chan, data[i..(i + block).min(data.len())].to_vec())); }
             }
         }
     });

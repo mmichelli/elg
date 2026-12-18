@@ -754,11 +754,13 @@ public sealed partial class MainWindow : Window
     {
         if (transcriptScroll.Visibility != Visibility.Visible) return;
         var segments = core.State["segments"]?.AsArray() ?? new JsonArray();
-        var key = string.Join("|", segments.Select(x => x!["speaker"]!.GetValue<string>() + x["keep"]!.GetValue<bool>()));
+        var saying = core.State["saying"]?.AsArray() ?? new JsonArray();
+        var key = string.Join("|", segments.Select(x => x!["speaker"]!.GetValue<string>() + x["keep"]!.GetValue<bool>()))
+            + "\n" + string.Join("|", saying.Select(x => x!["speaker"]!.GetValue<string>() + x["text"]!.GetValue<string>()));
         if (key == transcriptKey) return;
         transcriptKey = key;
         transcript.Children.Clear();
-        if (segments.Count == 0) transcript.Children.Add(Quiet("Nothing has been said yet."));
+        if (segments.Count == 0 && saying.Count == 0) transcript.Children.Add(Quiet("Nothing has been said yet."));
         foreach (var x in segments)
         {
             var keep = x!["keep"]!.GetValue<bool>();
@@ -771,6 +773,14 @@ public sealed partial class MainWindow : Window
                 Opacity = keep ? 1 : 0.6, TextDecorations = keep ? TextDecorations.None : TextDecorations.Strikethrough });
             transcript.Children.Add(line);
         }
+        // Words on their way: not the transcript yet, and shown as such.
+        foreach (var x in saying)
+        {
+            var line = new StackPanel { Spacing = 2 };
+            line.Children.Add(new TextBlock { Text = x!["speaker"]!.GetValue<string>(), FontWeight = FontWeights.SemiBold, FontSize = 13 });
+            line.Children.Add(new TextBlock { Text = x["text"]!.GetValue<string>() + " …", TextWrapping = TextWrapping.Wrap, Opacity = 0.6, FontStyle = Windows.UI.Text.FontStyle.Italic });
+            transcript.Children.Add(line);
+        }
         transcriptScroll.UpdateLayout();
         transcriptScroll.ChangeView(null, transcriptScroll.ScrollableHeight, null);
     }
@@ -778,6 +788,8 @@ public sealed partial class MainWindow : Window
     private void ToggleTranscript()
     {
         transcriptScroll.Visibility = transcriptScroll.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        // Only while the transcript is open does the engine report words as they are said.
+        core.Send("watching", new JsonObject { ["on"] = transcriptScroll.Visibility == Visibility.Visible });
         transcriptKey = "\u0000";
         FillTranscript();
     }

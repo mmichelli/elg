@@ -1,6 +1,8 @@
 //! A pretend transcription engine for trying the app without a microphone.
 //! It prints a scripted conversation as engine events, one line at a time.
 //! Start it at a given line with `--from N` (used when a recording resumes).
+//! While the transcript is looked at (`--live`, or "live on" on standard
+//! input), the first words of each line are reported while it is being said.
 use elg_core::{Channel::*, EngineEvent};
 use std::{io::Write, thread::sleep, time::Duration};
 
@@ -20,9 +22,17 @@ fn main() {
     ];
     // "stop" on standard input (or the app going away): finish the line being said, then say so and end.
     let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let asked = stop.clone();
+    let live = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(args.iter().any(|a| a == "--live")));
+    let (asked, watched) = (stop.clone(), live.clone());
     std::thread::spawn(move || {
-        for line in std::io::stdin().lines() { if line.map_or(true, |l| l.trim() == "stop") { break } }
+        for line in std::io::stdin().lines().map_while(Result::ok) {
+            match line.trim() {
+                "stop" => break,
+                "live on" => watched.store(true, std::sync::atomic::Ordering::SeqCst),
+                "live off" => watched.store(false, std::sync::atomic::Ordering::SeqCst),
+                _ => {}
+            }
+        }
         asked.store(true, std::sync::atomic::Ordering::SeqCst);
     });
     let stopped = || stop.load(std::sync::atomic::Ordering::SeqCst);
@@ -35,6 +45,10 @@ fn main() {
         sleep(pause / 2);
         let at = 8.0 + i as f32 * 21.0;
         say(EngineEvent::Talking { chan: *chan, on: true, at, speaker: if i >= 4 { speaker.to_string() } else { String::new() } });
+        if live.load(std::sync::atomic::Ordering::SeqCst) {
+            let so_far = text.split_whitespace().take(4).collect::<Vec<_>>().join(" ");
+            say(EngineEvent::Saying { chan: *chan, at, speaker: speaker.to_string(), text: so_far });
+        }
         sleep(pause / 2);
         say(EngineEvent::Talking { chan: *chan, on: false, at: at + 3.0, speaker: String::new() });
         say(EngineEvent::Heard { chan: *chan });

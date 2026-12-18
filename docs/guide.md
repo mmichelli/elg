@@ -523,6 +523,16 @@ never its whole transcript.
 During a meeting, **Transcript** (Ctrl T) shows what is being said beside your
 notes. Notes are shown as formatted Markdown while you type.
 
+While somebody is still talking, their words so far are shown in grey under
+the last line, a few seconds after they are said. When they stop, the finished
+line takes their place. The grey words are a first reading and can be a little
+off; the finished line is the transcript, and only that is saved, summed up
+and held against your agenda. Elg reads ahead like this only while the
+transcript is open, because it is extra work for the computer; with the
+transcript closed nothing is different. It works for English and the other
+languages of the main speech model. Norwegian turns, and meetings a service
+transcribes, are written when the turn is finished, as before.
+
 A voice signature is a list of numbers, not audio; speech cannot be played
 back from it. It stays on this computer. Delete a name from `voices.json` to
 forget that person.

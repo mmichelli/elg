@@ -230,6 +230,8 @@ struct ContentView: View {
                 TranscriptPanel().frame(width: 340)
             }
         }
+        // Only while the transcript is open does the engine report words as they are said.
+        .onChange(of: showTranscript) { _, open in core.send("watching", ["on": open]) }
     }
 
     var notesSide: some View {
@@ -422,10 +424,11 @@ struct TranscriptPanel: View {
     @EnvironmentObject var core: Core
     var body: some View {
         let segments = core.state.segments ?? []
+        let saying = core.state.saying ?? []
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    if segments.isEmpty { Text("Nothing has been said yet.").foregroundStyle(.secondary) }
+                    if segments.isEmpty && saying.isEmpty { Text("Nothing has been said yet.").foregroundStyle(.secondary) }
                     ForEach(segments) { s in
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 8) {
@@ -435,10 +438,20 @@ struct TranscriptPanel: View {
                             Text(s.text).strikethrough(!s.keep).foregroundStyle(s.keep ? .primary : .secondary).textSelection(.enabled)
                         }.id(s.index)
                     }
+                    // Words on their way: not the transcript yet, and shown as such.
+                    VStack(alignment: .leading, spacing: 14) {
+                        ForEach(Array(saying.enumerated()), id: \.offset) { _, s in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(s.speaker).font(.callout.weight(.bold))
+                                Text(s.text + " …").italic().foregroundStyle(.secondary)
+                            }
+                        }
+                    }.id("saying")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(18)
             }
             .onChange(of: segments.count) { _, n in if n > 0 { proxy.scrollTo(n - 1, anchor: .bottom) } }
+            .onChange(of: saying.map(\.text)) { _, now in if !now.isEmpty { proxy.scrollTo("saying", anchor: .bottom) } }
         }
     }
 }

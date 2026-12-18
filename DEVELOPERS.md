@@ -151,6 +151,18 @@ of speech and answers each, in order, with one `segment` or `nothing`. Told
 and ends. The apps ask it to stop and do not kill it. A meeting is saved
 once every piece is answered.
 
+Beside the contract, and never part of the meeting: while the transcript is
+open on screen the app tells the engine so (`live on` on its input, `live
+off` when it is closed, `--live` at the start), and the engine then reports
+the words of a turn while it is still being said (`saying`). The core shows
+them under the transcript and drops them when the turn's `segment` or
+`nothing` arrives; they are not saved, not sent to the checker and not in the
+record the spec is checked against. The turn is still transcribed as a whole
+when it ends: transcribed in pieces, about one word in twenty comes out
+different, so the pieces are only for looking at (`crates/engine/src/live.rs`).
+The pieces go to the main speech model alone. A turn for NB-Whisper, another
+Whisper or a transcription service is written when it ends, as before.
+
 ## Tests
 
     cargo test --workspace --exclude elg-engine

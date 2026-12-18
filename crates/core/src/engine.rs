@@ -21,6 +21,11 @@ pub enum EngineEvent {
     /// Somebody started (`on`) or stopped talking on a channel, `at` seconds into the meeting.
     /// `speaker` is filled in as soon as the voice is recognised, while they are still talking.
     Talking { chan: Channel, on: bool, at: f32, #[serde(default)] speaker: String },
+    /// The words so far of a turn somebody on `chan` is still in the middle of,
+    /// which began `at` seconds into the meeting: to show, never to keep.  The
+    /// turn is still answered by its `Segment` (or `Nothing`), which takes
+    /// their place.  Empty words: there is nothing to show any more.
+    Saying { chan: Channel, at: f32, #[serde(default)] speaker: String, text: String },
     /// How far behind the microphone the transcript is, in seconds.
     Lag { seconds: f32 },
     /// A piece of speech was heard on `chan` and is being transcribed (spec:
@@ -37,6 +42,17 @@ impl EngineEvent {
     pub fn parse(line: &str) -> Option<Self> {
         serde_json::from_str(line.trim()).ok()
     }
+}
+
+/// The argument that starts an engine with the transcript already looked at.
+pub const WATCHED: &str = "--live";
+
+/// Tell a running engine whether the user is looking at the transcript.  Only
+/// then does it report words while they are being said (`Saying`): that is
+/// more work for it, and nobody would see them otherwise.
+pub fn watch(engine: &mut impl std::io::Write, on: bool) -> std::io::Result<()> {
+    writeln!(engine, "live {}", if on { "on" } else { "off" })?;
+    engine.flush()
 }
 
 /// How the app starts the engine.  `configured` is a command line (split on
@@ -337,6 +353,12 @@ mod tests {
         assert_eq!(s.args(), vec!["--languages", "en,no", "--system", "off", "--one-remote-speaker"]);
         std::fs::write(t.path().join("transcriber.json"), r#"{"in_room":true}"#).unwrap();
         assert_eq!(Transcriber::load(t.path()).args(), vec!["--in-room"]);
+        let mut told = vec![];
+        watch(&mut told, true).unwrap();
+        watch(&mut told, false).unwrap();
+        assert_eq!(told, b"live on\nlive off\n");
+        let on_its_way = r#"{"event":"saying","chan":"system","at":4.5,"text":"So the price"}"#;
+        assert_eq!(EngineEvent::parse(on_its_way), Some(EngineEvent::Saying { chan: Channel::System, at: 4.5, speaker: String::new(), text: "So the price".into() }));
         let old = r#"{"event":"segment","at":1.0,"chan":"mic","text":"hi"}"#;
         assert_eq!(EngineEvent::parse(old), Some(EngineEvent::Segment { at: 1.0, chan: Channel::Mic, speaker: String::new(), text: "hi".into(), lang: String::new() }));
     }

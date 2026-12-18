@@ -39,11 +39,18 @@ impl Vad {
 /// each step.  The main model is three models, each with its own threads,
 /// that spin between every word: three times the processor for the same
 /// transcript.  Told to sleep instead, it costs a third, and the transcript
-/// is a fraction of a second later.  sherpa takes the setting from a file
-/// named with the provider ("cpu:FILE"); it is written into `dir`.
+/// is a fraction of a second later.
+///
+/// The runtime also keeps a pool of memory as large as the longest turn it
+/// has transcribed, for the rest of the meeting.  Without the pool the same
+/// meeting needs a fifth less memory, for the same processor time and the
+/// same transcript, so it is switched off.
+///
+/// sherpa takes the settings from a file named with the provider
+/// ("cpu:FILE"); it is written into `dir`.
 pub fn calm_cpu(dir: &std::path::Path) -> Result<String, String> {
     let file = dir.join(format!("elg-onnx-runtime-{}.config", std::process::id()));
-    std::fs::write(&file, "SessionConfig.session.intra_op.allow_spinning=0\nSessionConfig.session.inter_op.allow_spinning=0\n")
+    std::fs::write(&file, "SessionConfig.session.intra_op.allow_spinning=0\nSessionConfig.session.inter_op.allow_spinning=0\nEnableCpuMemArena=0\n")
         .map_err(|e| format!("{}: {e}", file.display()))?;
     Ok(format!("cpu:{}", file.display()))
 }
@@ -129,7 +136,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_runtime_is_told_to_let_idle_threads_sleep() {
+    fn the_runtime_is_told_to_let_idle_threads_sleep_and_to_keep_no_pool_of_memory() {
         let t = tempfile::tempdir().unwrap();
         let provider = calm_cpu(t.path()).unwrap();
         let (name, file) = provider.split_once(':').unwrap();
@@ -137,6 +144,7 @@ mod tests {
         let settings = std::fs::read_to_string(file).unwrap();
         assert!(settings.contains("SessionConfig.session.intra_op.allow_spinning=0"), "{settings}");
         assert!(settings.contains("SessionConfig.session.inter_op.allow_spinning=0"), "{settings}");
+        assert!(settings.lines().any(|l| l == "EnableCpuMemArena=0"), "{settings}");
         calm_cpu_done(t.path());
         assert!(!std::path::Path::new(file).exists());
     }
