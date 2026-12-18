@@ -895,7 +895,7 @@ checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
 name = "elg"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "ashpd",
  "async-channel",
@@ -911,7 +911,7 @@ dependencies = [
 
 [[package]]
 name = "elg-checker"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "elg-core",
  "ndarray",
@@ -923,7 +923,7 @@ dependencies = [
 
 [[package]]
 name = "elg-core"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -934,7 +934,7 @@ dependencies = [
 
 [[package]]
 name = "elg-engine"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "cpal",
  "elg-core",
@@ -947,7 +947,7 @@ dependencies = [
 
 [[package]]
 name = "elg-engine-demo"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "elg-core",
  "serde_json",
@@ -955,7 +955,7 @@ dependencies = [
 
 [[package]]
 name = "elg-mcp"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "elg-core",
  "serde_json",
@@ -964,7 +964,7 @@ dependencies = [
 
 [[package]]
 name = "elg-service"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "elg-core",
  "serde",
@@ -974,7 +974,7 @@ dependencies = [
 
 [[package]]
 name = "elg-writer"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "llama-cpp-2",
 ]
