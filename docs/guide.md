@@ -540,6 +540,11 @@ from then on, which is what you want when one person was heard as two; it
 cannot be taken apart again. The written notes keep the old label until you
 press **Write notes** again.
 
+One meeting is one note. If saving is cut short, by a crash or by a disk that
+says no, it is finished later under the name it had chosen, never started
+over under another, and a file that is already in your vault under a name is
+never written over.
+
 ## Your editor and Elg on the same note
 
 A saved meeting is a file in your vault, and you may have it open in Obsidian

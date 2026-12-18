@@ -58,6 +58,12 @@ pub struct Meeting {
     /// nothing in it yet: closed like that, it is not worth a note.
     #[serde(default)]
     pub carried: String,
+    /// The file name a save has chosen for this meeting.  It is written down
+    /// before the first file is, so a save that was cut short, by a crash or
+    /// by a disk that said no, is finished under that name and not started
+    /// over under another: one meeting is one note.
+    #[serde(default)]
+    pub saving_as: String,
     pub segments: Vec<Segment>,
     pub elapsed: f32,
     /// Signatures of voices first heard in this meeting, by the label the engine gave them.
@@ -110,7 +116,7 @@ pub struct Noted { pub line: usize, pub text: String }
 impl Meeting {
     fn idle() -> Self {
         Meeting { phase: Phase::Idle, title: String::new(), date: String::new(), notes: String::new(),
-                  loaded_from: vec![], carried: String::new(), segments: vec![], elapsed: 0.0, voices: BTreeMap::new(), names: BTreeMap::new(), people: vec![],
+                  loaded_from: vec![], carried: String::new(), saving_as: String::new(), segments: vec![], elapsed: 0.0, voices: BTreeMap::new(), names: BTreeMap::new(), people: vec![],
                   user_boxes: vec![], ticks: BTreeMap::new(), waiting: vec![],
                   captured: 0, answered: 0, flushing: vec![], unheard: vec![], in_room: false, offered: vec![] }
     }
@@ -870,29 +876,74 @@ impl Store {
         let mut cut = safe.trim().len().min(140);
         while !safe.trim().is_char_boundary(cut) { cut -= 1 }
         let base = format!("{} {}", self.meeting.date, safe.trim()[..cut].trim_end());
-        let mut path = dir.join(format!("{base}.md"));
-        let mut n = 2;
-        // A name is free when neither a note nor a transcript has it: a note the user moved
-        // elsewhere in the vault leaves its transcript here, and that is never written over.
-        while path.exists() || transcript_path(&path).exists() { path = dir.join(format!("{base} ({n}).md")); n += 1 }
-        // The transcript is a file of its own, written first: the note is what makes the meeting
-        // saved, so a crash in between leaves nothing that looks like a meeting.
-        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or(&base).to_string();
-        if !self.meeting.segments.is_empty() {
-            let transcript = transcript_path(&path);
-            if let Some(dir) = transcript.parent() { fs::create_dir_all(dir)? }
-            write_atomic(&transcript, render_transcript(&self.meeting, &title, &stem).as_bytes())?;
-        }
-        write_atomic(&path, render(&self.meeting, &title, &stem).as_bytes())?;
+        let stem_of = |path: &Path| path.file_stem().and_then(|s| s.to_str()).unwrap_or(&base).to_string();
+        // Whether what stands under a name is this meeting, from a save that was cut short: its
+        // transcript word for word, or with nothing said, its note word for word.  Anything
+        // else is the user's, or another meeting.
+        let ours = |m: &Meeting, note: &Path| {
+            let stem = stem_of(note);
+            if m.segments.is_empty() {
+                fs::read_to_string(note).is_ok_and(|text| text == render(m, &title, &stem))
+            } else {
+                fs::read_to_string(transcript_path(note)).is_ok_and(|said| said == render_transcript(m, &title, &stem))
+            }
+        };
+        let taken = |e: &std::io::Error| e.kind() == std::io::ErrorKind::AlreadyExists;
+        let path = loop {
+            // A save that was cut short goes on under the name it had chosen, when what stands there
+            // is its own.  Only that name is looked at: another meeting of the same title, even one
+            // that reads the same, is another meeting and keeps its own note.
+            let chosen = (!self.meeting.saving_as.is_empty()).then(|| dir.join(&self.meeting.saving_as));
+            let path = match chosen {
+                // The note is what makes a meeting saved, and it is there: the user may have worked in it since.
+                Some(note) if note.exists() && ours(&self.meeting, &note) => break note,
+                Some(note) if !note.exists() && (!transcript_path(&note).exists() || ours(&self.meeting, &note)) => note,
+                _ => {
+                    let mut path = dir.join(format!("{base}.md"));
+                    let mut n = 2;
+                    // A name is free when neither a note nor a transcript has it: a note the user moved
+                    // elsewhere in the vault leaves its transcript here, and that is never written over.
+                    while path.exists() || transcript_path(&path).exists() { path = dir.join(format!("{base} ({n}).md")); n += 1 }
+                    path
+                }
+            };
+            // The name is on disk before the files are.  When it cannot be written down the save
+            // goes on all the same: the meeting in the vault is what matters.
+            self.meeting.saving_as = path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
+            let _ = self.persist();
+            // The transcript is a file of its own, written first: the note is what makes the meeting
+            // saved, so a crash in between leaves nothing that looks like a meeting.  Both are made
+            // as new files: if another program took the name since it was chosen, theirs stays
+            // and another name is chosen.
+            let (stem, transcript) = (stem_of(&path), transcript_path(&path));
+            let mut said_now = false;
+            if !self.meeting.segments.is_empty() && !transcript.exists() {
+                if let Some(dir) = transcript.parent() { fs::create_dir_all(dir)? }
+                match crate::write_new(&transcript, render_transcript(&self.meeting, &title, &stem).as_bytes()) {
+                    Ok(()) => said_now = true,
+                    Err(e) if taken(&e) => { self.meeting.saving_as.clear(); continue }
+                    Err(e) => return Err(e.into()),
+                }
+            }
+            match crate::write_new(&path, render(&self.meeting, &title, &stem).as_bytes()) {
+                Ok(()) => break path,
+                Err(e) if taken(&e) => {
+                    if said_now { let _ = fs::remove_file(&transcript); }
+                    self.meeting.saving_as.clear();
+                }
+                Err(e) => return Err(e.into()),
+            }
+        };
+        // From here on the meeting is saved, and nothing that fails makes it unsaved again.
         // Voices nobody has named yet are kept aside, so naming them later still works.
         let unnamed = std::mem::take(&mut self.meeting.voices);
         if !unnamed.is_empty() {
             let mut book = VoiceBook::load(&self.data_dir);
             book.park(&path, unnamed);
-            book.save(&self.data_dir)?;
+            let _ = book.save(&self.data_dir);
         }
         self.meeting = Meeting::idle();
-        self.persist()?;
+        let _ = self.persist();
         Ok(path)
     }
 
@@ -1976,6 +2027,55 @@ mod tests {
         assert!(transcript_path(&path).exists());
         // The whole title is in the note; only the file's name is cut.
         assert!(fs::read_to_string(&path).unwrap().starts_with(&format!("# {}\n", long.trim())));
+    }
+
+    /// The meeting file as it stood when a save had chosen `name` and the app then died.
+    fn died_while_saving(data: &Path, stopped: &str, name: &str) {
+        let mut m: serde_json::Value = serde_json::from_str(stopped).unwrap();
+        m["saving_as"] = name.into();
+        fs::write(data.join("current.json"), m.to_string()).unwrap();
+    }
+
+    #[test]
+    fn a_meeting_is_saved_once_however_the_save_was_cut_short() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Weekly").unwrap();
+        s.set_notes("- [ ] Pricing").unwrap();
+        s.engine_event(seg(Channel::System, "Anna", "We ship the pricing page on Friday.")).unwrap();
+        s.stop().unwrap();
+        let stopped = fs::read_to_string(d.join("current.json")).unwrap();
+        let note = s.save().unwrap();
+        let name = note.file_name().unwrap().to_str().unwrap().to_string();
+        let notes_in = |v: &Path| fs::read_dir(v.join(MEETINGS_DIR)).unwrap().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "md")).count();
+
+        // The app died after the note was written, before the meeting was forgotten; the user
+        // has ticked a box in the note since.  It is not saved again, and their tick stays.
+        fs::write(&note, fs::read_to_string(&note).unwrap().replace("- [ ] Pricing", "- [x] Pricing")).unwrap();
+        died_while_saving(&d, &stopped, &name);
+        let mut s = Store::open(&d, &v).unwrap();
+        assert_eq!(s.meeting.phase, Phase::Stopped);
+        assert_eq!(s.save().unwrap(), note);
+        assert_eq!((notes_in(&v), s.meeting.phase), (1, Phase::Idle));
+        assert!(fs::read_to_string(&note).unwrap().contains("- [x] Pricing"));
+
+        // It died with the transcript written and the note not yet: the save is finished under the same name.
+        fs::remove_file(&note).unwrap();
+        died_while_saving(&d, &stopped, &name);
+        let mut s = Store::open(&d, &v).unwrap();
+        assert_eq!(s.save().unwrap(), note);
+        assert_eq!(notes_in(&v), 1);
+        assert!(fs::read_to_string(&note).unwrap().contains("- [ ] Pricing"));
+
+        // Somebody else's note stands under the chosen name: it is not ours, so it is left alone and ours gets another.
+        fs::remove_file(transcript_path(&note)).unwrap();
+        fs::write(&note, "# My own note\n\nNothing to do with the meeting.\n").unwrap();
+        died_while_saving(&d, &stopped, &name);
+        let mut s = Store::open(&d, &v).unwrap();
+        let other = s.save().unwrap();
+        assert_ne!(other, note);
+        assert_eq!(fs::read_to_string(&note).unwrap(), "# My own note\n\nNothing to do with the meeting.\n");
+        assert!(fs::read_to_string(&other).unwrap().contains("- [ ] Pricing"));
     }
 
     #[test]

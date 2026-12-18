@@ -63,6 +63,30 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     fs::rename(&tmp, path)
 }
 
+/// Write a file that must not be there yet, whole or not at all.  When
+/// another program made one under that name meanwhile, theirs stays and
+/// the error says `AlreadyExists`: a vault is shared, and a name that was
+/// free a moment ago may not be.
+pub fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let tmp = path.with_extension("tmp~");
+    {
+        let mut f = fs::File::create(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+    }
+    // A link is made only when nothing has the name, and it is the whole file at once.
+    let linked = fs::hard_link(&tmp, path);
+    let done = match linked {
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(e),
+        // A disk that cannot link (some network and USB disks): the name is looked at, then taken.
+        Err(_) if path.exists() => Err(std::io::ErrorKind::AlreadyExists.into()),
+        Err(_) => return fs::rename(&tmp, path),
+        Ok(()) => Ok(()),
+    };
+    let _ = fs::remove_file(&tmp);
+    done
+}
+
 /// What became of an edit to a file that other programs may change too.
 #[derive(Debug, PartialEq)]
 pub enum Kept {
@@ -89,6 +113,18 @@ pub fn write_unless_changed(path: &Path, known: &str, new: &str) -> std::io::Res
 #[cfg(test)]
 mod shared_file_tests {
     use super::*;
+
+    #[test]
+    fn a_new_file_never_takes_the_place_of_one_that_is_there() {
+        let t = tempfile::tempdir().unwrap();
+        let note = t.path().join("note.md");
+        write_new(&note, b"first").unwrap();
+        assert_eq!(fs::read_to_string(&note).unwrap(), "first");
+        // Somebody got there first: theirs stays, whole, and nothing of ours is left lying about.
+        assert_eq!(write_new(&note, b"second").unwrap_err().kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read_to_string(&note).unwrap(), "first");
+        assert_eq!(fs::read_dir(t.path()).unwrap().count(), 1);
+    }
 
     #[test]
     fn a_note_changed_or_taken_away_by_another_program_is_not_written_over() {

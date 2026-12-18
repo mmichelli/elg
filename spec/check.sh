@@ -4,9 +4,11 @@
 set -u
 JAR=${1:?path to tla2tools.jar}
 cd "$(dirname "$0")"
-for c in Library Vault Load Full Meeting People Calendar Editor Provider Assistant Speech Checklist Mentions Edit Room Questions; do
+for c in Library Vault Load Full Meeting People Calendar Editor Provider Assistant Speech Checklist Mentions Edit Room Questions SharedNote Trouble; do
   echo "== $c"
-  module=MeetingNotes; [ "$c" = Questions ] && module=Questions
+  module=MeetingNotes
+  # These are modules of their own, each with one configuration of the same name.
+  case $c in Questions|SharedNote|Trouble) module=$c;; esac
   java -XX:+UseParallelGC -cp "$JAR" tlc2.TLC -workers auto -metadir "${TMPDIR:-/tmp}/tlc-$c-$$" \
        -config $c.cfg $module 2>&1 |
     grep --line-buffered -E "Error|violated|No error|distinct states found, 0|Finished in|line [0-9]+"
