@@ -227,16 +227,23 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     transcript.set_margin_top(18); transcript.set_margin_bottom(24); transcript.set_margin_start(18); transcript.set_margin_end(18);
     let transcript_scroll = gtk::ScrolledWindow::builder().child(&transcript).hscrollbar_policy(gtk::PolicyType::Never).width_request(360).css_classes(["transcript"]).build();
     // The newest line stays in view while the user is at the end; scrolled up to read, they are
-    // left where they are.  The panel follows when it grows, once the new line has its height.
+    // left where they are.  The panel follows when it grows, once the new line has its height
+    // (so after the layout that gave it one), and from the end again each time it is opened:
+    // closed, it has no height, and nothing can be read from where it stands.
+    let transcript_rev = gtk::Revealer::builder().child(&transcript_scroll).transition_type(gtk::RevealerTransitionType::SlideLeft).reveal_child(false).build();
     {
         let (a, following) = (transcript_scroll.vadjustment(), Rc::new(std::cell::Cell::new(true)));
         let f = following.clone();
-        a.connect_value_changed(move |a| f.set(a.value() + a.page_size() >= a.upper() - 48.0));
-        let grew = move |a: &gtk::Adjustment| if following.get() { a.set_value((a.upper() - a.page_size()).max(a.lower())) };
-        a.connect_upper_notify(grew.clone());
-        a.connect_page_size_notify(grew);
+        a.connect_value_changed(move |a| if a.page_size() > 1.0 { f.set(a.value() + a.page_size() >= a.upper() - 48.0) });
+        let f = following.clone();
+        let to_end = move |a: &gtk::Adjustment| if f.get() {
+            let a = a.clone();
+            glib::idle_add_local_once(move || a.set_value((a.upper() - a.page_size()).max(a.lower())));
+        };
+        a.connect_upper_notify(to_end.clone());
+        a.connect_page_size_notify(to_end.clone());
+        transcript_rev.connect_reveal_child_notify(move |r| if r.reveals_child() { following.set(true); to_end(&a) });
     }
-    let transcript_rev = gtk::Revealer::builder().child(&transcript_scroll).transition_type(gtk::RevealerTransitionType::SlideLeft).reveal_child(false).build();
     let meeting = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     meeting.append(&notes_side); meeting.append(&transcript_rev);
 
