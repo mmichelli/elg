@@ -1,88 +1,159 @@
-# Papers worth reading for Elg
+# What the papers say Elg should try
 
-Found on alphaXiv on 2026-12-18 and saved there in the folder "Elg". Each
-entry says what the paper does and what Elg could take from it. None of this
-is built; it is a reading list. I read the first four in full or nearly;
-the rest are judged from their abstracts, so check before relying on a line.
+Found on alphaXiv on 2026-12-18 and saved there in the folder "Elg". The
+first version of this page was a reading list judged mostly from abstracts.
+This version comes from reading the sixteen papers in full and following
+about forty of the papers they cite. Several things the first version said
+turned out to be wrong, and they are listed below.
 
-## Knowing when the talk comes to an agenda item
+How far to trust it: the sixteen were read whole. The cited papers were read
+for method and main results, some only in part. The numbers behind each
+recommendation were checked against the paper text. Licences are as the
+papers state them; read the repository before using any data. Nothing here
+is built.
 
-This is Elg's weakest part: about two items of three noted on real meetings.
+## What to try, in order
 
-- [ATLAS: agenda tracking in streaming clinical dialogues](https://arxiv.org/abs/2612.16521).
-  Keeps an agenda state up to date one utterance at a time, with each item
-  unaddressed, addressed or fully addressed. A small entailment model takes
-  the clear cases and only the uncertain band goes to a bigger model, which
-  cut those calls by about 83% at the same accuracy. **For Elg:** the same
-  three-way split, with the uncertain band going nowhere (stay quiet) or, for
-  people who have set one up, to their own model. Its "fully addressed" is
-  close to the "settled" idea Elg dropped; read how they derive it from
-  recorded events before trying that again.
-- [Topic-to-timestamp alignment by constrained evidence selection](https://arxiv.org/abs/2606.20890).
-  Given a topic and a municipal meeting transcript, find when it was
-  discussed. Letting the model pick among retrieved, timestamped chunks beats
-  asking it for a time: Recall@5 went from 32% to 50%. **For Elg:** the same
-  kind of meetings we test on, and an honest picture of how hard this is.
-  The idea of choosing among candidates is what Elg already does; their
-  retrieval mix (sparse and dense, fused) is worth trying for the after-meeting
-  pass, where there is no hurry.
-- [Zero-shot cue-grounded topic segmentation of spoken documents](https://arxiv.org/abs/2609.34425).
-  First looks for phrases that say a new topic starts ("next", "moving on
-  to"), and only falls back to meaning when there are too few. Holds up on
-  noisy transcripts. **For Elg:** a cue such as "next item" just before a
-  turn is cheap evidence that an item is starting, and could raise or lower
-  the bar for marking it. Code is public.
-- [Query-conditioned topic localization reusing speech representations](https://arxiv.org/abs/2609.21844).
-  Finds the span of a transcript that a topic title is about, with a light
-  model, and adds what the speech recogniser already computed. Clear gains on
-  prepared speech, weak or mixed on spontaneous meetings. **For Elg:** mostly
-  a warning that the audio adds little for real meetings.
-- [CobSeg: coherence boundary modelling for dialogue topic segmentation](https://arxiv.org/abs/2605.30668)
-  and [When F1 fails: granularity-aware evaluation](https://arxiv.org/abs/2512.17083).
-  **For Elg:** the second one matters for how we measure. Agenda items come
-  in different sizes, and a single score hides that.
+1. **Measure differently before building anything.** Our agenda test is
+   city council meetings, where the chair announces each item. That is the
+   easy end: the same method scores 0.98 there and 0.75 to 0.87 on research
+   meetings ([TCR](https://arxiv.org/abs/2411.00038)). TCR has agenda-style
+   topics for ordinary meetings and a script that adds items nobody
+   discussed, which is our false-note case. Score per item, with false notes
+   and timing beside it, and always next to two baselines: a note every N
+   turns, and notes at random. On the usual single score those baselines do
+   about as well as real methods ([When F1 fails](https://arxiv.org/abs/2512.17083)).
+2. **Match an agenda item against the last minute or so of talk, not only
+   the current turn.** On council meetings, 90-second windows found the
+   right moment in the top five 41.9% of the time against 31.9% for
+   30-second ones. Adding plain word overlap, merged by rank, took it to
+   50.0% ([topic-to-timestamp](https://arxiv.org/abs/2606.20890)). Neither
+   needs a new model. Word overlap helps with names and numbers and does
+   nothing for a pure rewording.
+3. **Give each agenda item several spoken-style wordings and take the best
+   match.** On real call transcripts, a list of phrasings scored 0.708
+   against 0.660 for one description, and six embedding models of different
+   sizes all landed in the same place
+   ([Dialpad](https://arxiv.org/abs/2609.00330)). A bigger model will not fix
+   "worded differently from how people talk"; more wordings might. Elg
+   already does this for Q&A notes.
+4. **Replace the fixed "80% sure" bar for answers.** An absolute score is
+   the weakest signal for deciding whether to show anything; how far the
+   best match stands out from the rest is better
+   ([Magnitude mirage](https://arxiv.org/abs/2609.15578),
+   [abstention in reranking](https://arxiv.org/abs/2402.12997)). That needs
+   a background to stand out from, and a folder with five notes has none.
+   One way round it, which is our own idea and in no paper: ship a few
+   hundred generic meeting questions and compare against those. The same
+   measure can drop entries two and three from the Ctrl+Shift+A list when
+   they do not stand out.
+   [Conformal prediction](https://arxiv.org/abs/2403.18973) is the textbook
+   way to size such a list.
+5. **Make `save_summary` check more than the quote.** A study of 1,049
+   assistant failures on meetings found the commonest kinds are vague talk
+   turned into a definite claim (27.3%), invented counts (16.9%), the wrong
+   speaker (16.0%), an open matter reported as decided (13.4%) and made-up
+   action items (10.4%)
+   ([Evaluation-as-search](https://arxiv.org/abs/2608.20392)). Plain rules
+   catch a good part: a number or date in a point must be in the quoted
+   lines, an owner must be the speaker or named there, "everyone agreed"
+   needs more than one speaker, and each point says whether it was decided,
+   proposed or left open. The rules are our proposal; the list of failures
+   is the paper's, and it doubles as a test set.
+6. **For a question that leans on the turn before** ("and with you?"),
+   search twice: once with the turn as said, once with a few words added
+   from the previous turn, and merge the two lists with the first counting
+   double. Never rewrite what was said
+   ([faithful query resolution](https://arxiv.org/abs/2610.15034),
+   [QuReTeC](https://arxiv.org/abs/2005.11723)).
+7. **Try the agenda model for answers too.** Elg ships two embedding
+   models. On a [Scandinavian benchmark](https://arxiv.org/abs/2406.02396)
+   the one used for the agenda (multilingual-e5-base) averages 57.9 and the
+   one used for answers (paraphrase-multilingual-mpnet-base-v2) 53.2. The
+   benchmark is general, not question matching, so this is a cheap test and
+   not a conclusion. If it holds, the download gets smaller as well.
 
-## Answers from the Q&A folder
+Lower down, worth a look later:
 
-- [FAQ retrieval using query-question similarity and query-answer relevance](https://arxiv.org/abs/1905.02851).
-  Scores a question against the stored question and against the stored
-  answer, and combines the two. **For Elg:** the list behind Ctrl+Shift+A
-  compares with the questions only; adding the answer text may fix the
-  unrelated third entry.
-- [Question-to-question retrieval](https://arxiv.org/abs/2501.11301).
-  Writes several questions for each stored passage and matches against
-  those. **For Elg:** Elg already lets a note carry several wordings; this is
-  the case for generating more of them, once, when a note is added.
-- [Faithful query resolution for conversational search](https://arxiv.org/abs/2610.15034).
-  Rewriting a question with its context finds more but can add a need the
-  person never expressed. **For Elg:** "and with you?" needs the turn before
-  it; keep the rewrite minimal and search with both.
+- An entailment check between a summary point and its quote, as a warning
+  and never a refusal. Small models are right about three times in four on
+  meeting text ([MiniCheck](https://arxiv.org/abs/2404.10774),
+  [SAUCE](https://arxiv.org/abs/2611.06812)) and swap speakers and tenses.
+  None has been tested in Norwegian.
+- Cue phrases ("next item") as one more input to the checker, never as a
+  trigger. See the correction below.
+- Using the words to shorten or lengthen the wait for silence before the
+  answer key acts. Silence stays the trigger.
 
-## Summaries that can be checked
+## Not worth trying
 
-- [FRAME: fact-based meeting summarization](https://arxiv.org/abs/2509.15901).
-  Pulls out facts first, then writes the summary from them. **For Elg:** the
-  same shape as `save_summary`'s quotes.
-- [SAUCE: summary analysis using conversation entailment](https://arxiv.org/abs/2611.06812)
-  and [VeriTrail](https://arxiv.org/abs/2505.21786).
-  Check each claim of a summary against the conversation. **For Elg:** the
-  quote check shows something was said, not that the point is a fair account
-  of it. An entailment check between point and quote would close part of
-  that gap, on the computer, with a small model.
-- [Evaluation-as-search: grounding failures in meeting assistants](https://arxiv.org/abs/2608.20392).
-  Looks for the kinds of question assistants get wrong: who committed to
-  what, disagreement, items scattered through the meeting. **For Elg:** a
-  list of cases to test an assistant's summary on.
-- [OSynth: longitudinal, context-sensitive meeting understanding](https://arxiv.org/abs/2610.29319).
-  From Otter.ai. Earlier meetings, calendar and documents make summaries
-  better on names and entities. **For Elg:** evidence for "From last time"
-  and for checking names against the vault, and 570 hours of synthetic
-  meetings to test on if the licence allows.
-- [Meeting action item detection with regularized context modelling](https://arxiv.org/abs/2303.16763).
-  **For Elg:** the local picker of action items, if it is ever retrained.
+- **"Settled" or "decided".** Fine-tuned models reach about 40 F1 on real
+  meetings for action items
+  ([action item detection](https://arxiv.org/abs/2303.16763)), people agree
+  with each other at kappa 0.36 to 0.47, and even ATLAS's "fully addressed"
+  only means no question is left hanging. Elg marking "talked about" and
+  nothing more is the right call.
+- **Telling from the words alone that someone has finished speaking.** On
+  real conversation, text-only detectors gave about ten false alarms per
+  correct detection ([TurnTurk](https://arxiv.org/abs/2610.42010)), and
+  adding text to sound made things worse
+  ([Less can be more](https://arxiv.org/abs/2609.11066)).
+- **Feeding the checker more context.** Three papers found it hurts or does
+  nothing.
+- **Sound features for the agenda**
+  ([topic localization](https://arxiv.org/abs/2609.21844): nothing on real
+  meetings), **a language model on every utterance** (ATLAS: 1.5 seconds
+  each, and still only 48% of items found), **a live topic segmenter**, and
+  **a bigger embedding model or a small reranker**
+  ([benchmark](https://arxiv.org/abs/2603.11991)).
 
-## Small models on top of frozen ones
+## What the first version got wrong
 
-- [SetFit: efficient few-shot learning without prompts](https://arxiv.org/abs/2209.11055).
-  **For Elg:** the standard for a small head on a frozen sentence model,
-  which is what the checker is.
+- **ATLAS.** It said the cascade saved 83% of calls "at the same accuracy".
+  That holds for linking answers. For deciding a question went unanswered,
+  the extra model did slightly worse than the small one alone (27 of 43
+  against 34). And ATLAS finds 193 of 403 agenda items, fewer than Elg.
+- **Cue phrases.** It suggested them as cheap evidence. Even a large model
+  reading the whole meeting finds about half the topic changes, half of them
+  wrong, on ordinary meetings; it does well only on councils
+  ([CGS](https://arxiv.org/abs/2609.34425)). No measured cue list for
+  meetings exists in what was read, and none for Norwegian.
+- **Adding the answer text.** It said this "may fix the unrelated third
+  entry". The gains in [the paper](https://arxiv.org/abs/1905.02851) came
+  from a trained model paired with word matching, and the paper itself shows
+  the answer text pulling in related wrong answers. Unproven for us.
+- **Generating more wordings.** The [paper](https://arxiv.org/abs/2501.11301)
+  cited for it has no evaluation. Where it was measured, filtering generated
+  wordings mattered far more than their number
+  ([Doc2Query--](https://arxiv.org/abs/2301.03266)).
+- **Earlier meetings as context.** [OSynth](https://arxiv.org/abs/2610.29319)
+  found that a system's own earlier summaries add almost nothing (owner
+  accuracy 0.485 to 0.504). What helped was a list of names, the agenda and
+  documents (0.690). "From last time" passes earlier action items with their
+  quotes, not a summary, which is the form that fits.
+- **FRAME.** Facts first, then the summary, was never compared with quoting
+  afterwards, and it carries no quotes at all, so nothing in it can be
+  checked the way Elg's points can.
+- **SetFit.** Its gain comes from retraining the sentence model, which Elg
+  does not do.
+
+## Data we could test on
+
+| Data | What it gives | Licence as stated |
+|---|---|---|
+| [TCR](https://arxiv.org/abs/2411.00038) | 1,506 meetings with agenda-style topics, councils and ordinary meetings; adds never-discussed items | CC BY-SA 4.0, code MIT |
+| [QMSum](https://arxiv.org/abs/2104.05938) | 232 real meetings with topic spans | MIT; AMI and ICSI underneath are CC BY |
+| [MeeQA](https://arxiv.org/abs/2305.08502) | 48,000 questions asked in meetings, answered or not | not stated |
+| [Topic-to-timestamp](https://arxiv.org/abs/2606.20890) | 600 topic and start-time pairs on council meetings | not stated |
+| [OSynth](https://arxiv.org/abs/2610.29319) | Meeting series with action items opened and closed; written by a model | not stated for the corpus |
+| [TofuEval](https://arxiv.org/abs/2402.13249) | Sentences of meeting summaries marked right or wrong by people | not checked |
+
+None of it is Norwegian. No paper was found on matching indirect speech
+(not phrased as a question) to stored questions, in any language.
+
+## Not read
+
+Four older papers the readers wanted are not on alphaXiv: Jang et al. 2025
+(the ATLAS feasibility study), Liu et al. 2025 (agenda-aware summarisation),
+Galley et al. 2003 (cue phrases in meetings) and Mass et al. 2020 (FAQ
+retrieval with generated questions).
