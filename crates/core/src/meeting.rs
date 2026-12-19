@@ -1014,7 +1014,8 @@ impl Store {
         let mut v: Vec<SavedMeeting> = fs::read_dir(self.vault.join(MEETINGS_DIR)).into_iter().flatten().flatten()
             .filter_map(|e| {
                 let path = e.path();
-                if path.extension()? != "md" { return None }
+                // Only a file is a meeting: a folder or a pipe with a note's name is not opened.
+                if path.extension()? != "md" || !path.is_file() { return None }
                 let stem = path.file_stem()?.to_str()?.to_string();
                 let (date, title) = match stem.split_once(' ') {
                     Some((d, t)) if d.len() == 10 && d.as_bytes()[4] == b'-' => (d.to_string(), t.to_string()),

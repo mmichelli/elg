@@ -509,8 +509,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
 }
 
 pub fn fill_sidebar(ui: &Rc<Ui>) {
-    ui.sidebar.remove_all();
-    ui.home_list.remove_all();
+    thread_local! { static LISTED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
     let mut paths = vec![];
     let person = ui.home_person.borrow().clone();
     let mut home_paths = vec![];
@@ -586,15 +585,28 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     ui.models_btn.set_label(if downloading { "Downloading the models…" } else { "Get the models" });
     if let Some(p) = ui.home_person.borrow().as_ref() { ui.home_text.set_text(&format!("Meetings with {p}. Click the name again to see all.")) }
     let guard = ui.store.borrow();
-    let Some(store) = guard.as_ref() else { return };
+    let Some(store) = guard.as_ref() else { ui.sidebar.remove_all(); ui.home_list.remove_all(); LISTED.set(0); return };
     let n = ui.home_picked.borrow().len();
     rename_button(&ui.home_start, &match n { 0 => "New meeting".to_string(), 1 => "New meeting · follows 1".to_string(), n => format!("New meeting · follows {n}") });
     let open = match store.meeting.phase { Phase::Ready => Some("Not started yet"), Phase::Recording => Some("Recording now"), Phase::Stopped => Some("Stopped, not saved yet"), Phase::Idle => None };
+    // The lists are built again only when what they show has changed: this runs every second
+    // of a meeting, and a few thousand rows built each time leave the window no time for anything else.
+    let library = store.library();
+    let shown = {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (&person, &*ui.home_picked.borrow(), open.map(|state| (&store.meeting.title, state))).hash(&mut h);
+        for m in &library { (&m.path, &m.people).hash(&mut h) }
+        h.finish() | 1
+    };
+    if LISTED.replace(shown) == shown { return }
+    ui.sidebar.remove_all();
+    ui.home_list.remove_all();
     if let Some(state) = open {
         side_row(&store.meeting.title, state); paths.push(None);
         if person.is_none() { home_row(&store.meeting.title, "", state, None); home_paths.push(None) }
     }
-    for m in store.library() {
+    for m in library {
         side_row(&m.title, &m.date); paths.push(Some(m.path.clone()));
         if person.as_ref().is_none_or(|p| m.people.contains(p)) { home_row(&m.title, &m.people.join(", "), &m.date, Some(&m.path)); home_paths.push(Some(m.path)) }
     }

@@ -96,7 +96,7 @@ impl Server {
     fn meetings(&self) -> Result<Vec<(PathBuf, String, String, Vec<String>)>, String> {
         let mut all: Vec<_> = std::fs::read_dir(self.vault()?.join(meeting::MEETINGS_DIR)).into_iter().flatten().flatten().filter_map(|e| {
             let path = e.path();
-            if path.extension()? != "md" { return None }
+            if path.extension()? != "md" || !path.is_file() { return None }
             let stem = path.file_stem()?.to_str()?.to_string();
             let (date, title) = match stem.split_once(' ') {
                 Some((d, t)) if d.len() == 10 && d.as_bytes()[4] == b'-' => (d.to_string(), t.to_string()),

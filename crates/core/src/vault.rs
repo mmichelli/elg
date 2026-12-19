@@ -16,6 +16,9 @@ pub struct VaultIndex {
     questions: Vec<Entry>,
 }
 
+/// So many letters of a line are kept: a note that is one line of five million is still one hit.
+const LINE: usize = 400;
+
 /// So many questions at most, so that they never push every note out of a list.
 const MOST_QUESTIONS: usize = 5;
 
@@ -41,7 +44,10 @@ pub(crate) fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         let p = e.path();
         let hidden = p.file_name().and_then(|n| n.to_str()).map_or(true, |n| n.starts_with('.'));
         if hidden { continue }
-        if p.is_dir() { walk(&p, out) } else if p.extension().map_or(false, |x| x == "md") { out.push(p) }
+        // A link to a folder is not followed: it may lead back here, or out of the vault.  And only
+        // a file is read: a pipe with a note's name would be waited on for ever.
+        let linked = e.file_type().is_ok_and(|t| t.is_symlink());
+        if p.is_dir() { if !linked { walk(&p, out) } } else if p.is_file() && p.extension().is_some_and(|x| x == "md") { out.push(p) }
     }
 }
 
@@ -65,13 +71,16 @@ impl VaultIndex {
         walk(root, &mut files);
         files.sort();
         for path in files {
-            let Ok(text) = fs::read_to_string(&path) else { continue };
+            // A note that cannot be read, or is not all text, is still a note that is there: it is
+            // listed with what could be read of it, so that the index and the folder agree.
+            let text = fs::read(&path).map(|bytes| String::from_utf8_lossy(&bytes).replace('\0', " ")).unwrap_or_default();
             let modified = fs::metadata(&path).and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
             let title = path.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
             let folder = folder_of(&path, root);
             let id = ix.docs.len();
             for w in tokens(&title).chain(tokens(&text)) { ix.words.entry(w).or_default().insert(id); }
-            let lines = text.lines().map(str::trim).filter(|l| !l.is_empty() && *l != "---").map(String::from).collect();
+            // A line is kept as far as anybody would read of it in a list of hits.
+            let lines = text.lines().map(str::trim).filter(|l| !l.is_empty() && *l != "---").map(|l| l.chars().take(LINE).collect()).collect();
             ix.docs.push(Doc { path, title, folder, modified, lines });
         }
         ix
@@ -157,6 +166,27 @@ impl VaultIndex {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    #[test]
+    fn only_files_are_read_and_what_cannot_be_read_does_not_keep_the_index_stale() {
+        let t = tempfile::tempdir().unwrap();
+        fs::create_dir_all(t.path().join("Sub")).unwrap();
+        fs::write(t.path().join("Sub/Real.md"), "zebra crossing\n").unwrap();
+        // A pipe, a folder and a link back up, each named like a note or leading round in a ring.
+        assert!(std::process::Command::new("mkfifo").arg(t.path().join("pipe.md")).status().unwrap().success());
+        fs::create_dir_all(t.path().join("folder.md")).unwrap();
+        std::os::unix::fs::symlink(t.path(), t.path().join("Sub/up")).unwrap();
+        // Bytes that are no text, and a line longer than anybody reads.
+        fs::write(t.path().join("Latin.md"), b"caf\xe9 zebra\n").unwrap();
+        fs::write(t.path().join("Long.md"), "zebra ".repeat(100_000)).unwrap();
+        let ix = VaultIndex::build(t.path(), &t.path().join("Q&A"));
+        assert_eq!(ix.len(), 3);
+        assert!(!ix.is_stale());
+        let hits = ix.search("zebra", 10);
+        assert_eq!(hits.len(), 3);
+        assert!(hits.iter().all(|h| h.excerpt.chars().count() <= LINE));
+    }
+
     #[test]
     fn finds_notes_and_the_matching_line_and_notices_changes() {
         let t = tempfile::tempdir().unwrap();
