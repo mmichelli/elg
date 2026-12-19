@@ -82,6 +82,11 @@ pub fn languages_shown(codes: &[String]) -> String {
 /// "Norwegian", "norsk").  None for what is neither.
 pub fn language_code(typed: &str) -> Option<String> {
     let typed = typed.trim().to_lowercase();
+    // "nb-NO", "en_US.UTF-8": the language is what stands before the country.
+    let typed = match typed.split_once(['-', '_']) {
+        Some((language, _)) if (2..=3).contains(&language.len()) && language.bytes().all(|b| b.is_ascii_lowercase()) => language.to_string(),
+        _ => typed,
+    };
     if let Some((code, _)) = LANGUAGE_NAMES.iter().find(|(code, names)| *code == typed || names.contains(&typed.as_str())) { return Some(code.to_string()) }
     // Any other code a Whisper knows is passed on.
     WHISPER_LANGUAGES.split(' ').any(|code| code == typed).then_some(typed)
@@ -373,6 +378,10 @@ mod tests {
         assert_eq!(language_code("og"), None);
         assert_eq!(language_code("Norwegian").as_deref(), Some("no"));
         assert_eq!(language_code(" norsk ").as_deref(), Some("no"));
+        // A code with its country, as computers write it, is its language.
+        for (typed, code) in [("nb-NO", "no"), ("nn_NO", "no"), ("en-GB", "en"), ("en_US.UTF-8", "en"), ("pt-BR", "pt")] {
+            assert_eq!(language_code(typed).as_deref(), Some(code), "{typed}");
+        }
         assert_eq!(language_code("Bokmål").as_deref(), Some("no"));
         assert_eq!(language_code("English").as_deref(), Some("en"));
         assert_eq!(language_code("engelsk").as_deref(), Some("en"));
