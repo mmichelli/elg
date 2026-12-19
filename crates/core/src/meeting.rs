@@ -132,13 +132,14 @@ impl Meeting {
 }
 
 #[derive(Debug)]
-pub enum Error { WrongPhase(&'static str), NoSuchLine, Io(std::io::Error) }
+pub enum Error { WrongPhase(&'static str), NoSuchLine, Io(std::io::Error), Said(String) }
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             // Said in the user's language where it is shown: the sentence itself is the key.
             Error::WrongPhase(m) => write!(f, "{}", crate::words::t(m)),
             Error::NoSuchLine => write!(f, "{}", crate::words::t("That line does not exist")),
+            Error::Said(m) => write!(f, "{m}"),
             // Said as a person would: what went wrong and what to do, with the system's own words last.
             Error::Io(e) => match e.kind() {
                 std::io::ErrorKind::PermissionDenied => write!(f, "{}", crate::words::fill("I'm not allowed to write to that folder. Your meeting stays open here until I can. ({e})", &[("e", e)])),
@@ -245,6 +246,16 @@ fn citable(name: &str) -> bool { !anonymous(name) && !name.contains(['[', ']', '
 pub fn anonymous(label: &str) -> bool { label.is_empty() || label.starts_with("Speaker ") || label == "Them" }
 
 pub const MEETINGS_DIR: &str = "Meetings";
+
+/// Make a folder the meeting is saved in.  A file of that name in its place is said by name:
+/// the system's words for it ("File exists") tell nobody what to do.
+fn folder(dir: &Path) -> Result<()> {
+    if dir.exists() && !dir.is_dir() {
+        let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or(MEETINGS_DIR);
+        return Err(Error::Said(crate::words::fill("There's a file called {name} in your vault where Elg keeps its folder. Rename it, then save again.", &[("name", &name)])));
+    }
+    Ok(fs::create_dir_all(dir)?)
+}
 /// Inside the meetings folder: what was said, one file per meeting.
 pub const TRANSCRIPTS_DIR: &str = "Transcripts";
 
@@ -869,7 +880,7 @@ impl Store {
         if self.meeting.phase != Phase::Stopped { return Err(Error::WrongPhase("Stop the meeting before saving")) }
         if self.meeting.answered < self.meeting.captured { return Err(Error::WrongPhase("Still transcribing the end of the meeting")) }
         let dir = self.vault.join(MEETINGS_DIR);
-        fs::create_dir_all(&dir)?;
+        folder(&dir)?;
         let title = if self.meeting.title.is_empty() { "Untitled meeting".to_string() } else { self.meeting.title.clone() };
         let safe: String = title.chars().map(|c| if "/\\:*?\"<>|#^[]".contains(c) { '-' } else { c }).collect();
         // A file's name holds 255 bytes on most disks, and " (12) transcript.md" must fit after
@@ -919,7 +930,7 @@ impl Store {
             let (stem, transcript) = (stem_of(&path), transcript_path(&path));
             let mut said_now = false;
             if !self.meeting.segments.is_empty() && !transcript.exists() {
-                if let Some(dir) = transcript.parent() { fs::create_dir_all(dir)? }
+                if let Some(dir) = transcript.parent() { folder(dir)? }
                 match crate::write_new(&transcript, render_transcript(&self.meeting, &title, &stem).as_bytes()) {
                     Ok(()) => said_now = true,
                     Err(e) if taken(&e) => { self.meeting.saving_as.clear(); continue }
@@ -2215,6 +2226,20 @@ mod tests {
         assert!(said(std::io::ErrorKind::PermissionDenied).starts_with("I'm not allowed to write to that folder. Your meeting stays open"));
         assert!(said(std::io::ErrorKind::StorageFull).starts_with("The disk is full."));
         assert!(said(std::io::ErrorKind::Other).contains("Your meeting stays open here") && said(std::io::ErrorKind::Other).ends_with("(os words)"));
+    }
+
+    #[test]
+    fn a_file_where_the_meetings_folder_goes_is_named_when_saving() {
+        let (_t, d, v) = dirs();
+        fs::write(v.join(MEETINGS_DIR), "not a folder").unwrap();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Pricing").unwrap();
+        s.engine_event(seg(Channel::System, "Speaker 1", "We decided to ship.")).unwrap();
+        s.stop().unwrap();
+        let said = s.save().unwrap_err().to_string();
+        assert_eq!(said, "There's a file called Meetings in your vault where Elg keeps its folder. Rename it, then save again.");
+        // Nothing is lost: the meeting is still there to save.
+        assert_eq!(s.meeting.phase, Phase::Stopped);
     }
 
     #[test]

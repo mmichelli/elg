@@ -350,5 +350,6 @@
   "In {file}, the translation of \"{text}\" isn't a text, so nothing in the file is used.": "I {file} er oversettelsen av «{text}» ikke en tekst, så ingenting i filen brukes.",
   "In {file}, the translation of \"{text}\" must have {names} in it, as the text has. Until it does, nothing in the file is used.": "I {file} må oversettelsen av «{text}» ha med {names}, slik teksten har. Til den har det, brukes ingenting i filen.",
   "In {file}, the translation of \"{text}\" has {names} in it, which the text has not. Until that is gone, nothing in the file is used.": "I {file} har oversettelsen av «{text}» med {names}, som teksten ikke har. Til det er borte, brukes ingenting i filen.",
-  "This note isn't plain text, so it's shown here but not changed.": "Dette notatet er ikke ren tekst, så det vises her, men endres ikke."
+  "This note isn't plain text, so it's shown here but not changed.": "Dette notatet er ikke ren tekst, så det vises her, men endres ikke.",
+  "There's a file called {name} in your vault where Elg keeps its folder. Rename it, then save again.": "Det ligger en fil som heter {name} i mappen din, der Elg legger mappen sin. Gi filen et annet navn, og lagre igjen."
 }
