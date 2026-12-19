@@ -107,6 +107,14 @@
 (*      crash, and a meeting that was not started is never saved by        *)
 (*      itself.  Starting at once is the user's choice, in the settings.   *)
 (*                                                                         *)
+(*  18. A PAUSE IS ON THE RECORD - when recording carries on after a stop, *)
+(*      whether the user stopped it or a crash did (A10), the meeting      *)
+(*      marks the place: how much had been captured.  The saved meeting   *)
+(*      keeps every mark at its place in the transcript, the writer and    *)
+(*      the assistant are given the marks with the meeting, and nothing    *)
+(*      the app does takes one away.  (The file is the user's: they can    *)
+(*      still edit a mark out, as they can edit anything in it.)           *)
+(*                                                                         *)
 (* WHAT THE SPEC ASSUMES (the implementation must make these true)         *)
 (*   A1. The mic channel carries only the local voice: echo of the remote  *)
 (*       side is cancelled (or headphones are worn) before capture.        *)
@@ -198,7 +206,7 @@ ASSUME /\ Me \notin Remote /\ Remote # {} /\ Auto \notin Remote /\ Keyed \notin 
        /\ Features \subseteq {"lookup", "summary", "facts", "crash", "library", "load",
                          "people", "followup", "transcript",
                          "write", "calendar", "editor", "provider", "speech", "checklist", "edit", "hush",
-                         "room", "assistant"}
+                         "room", "assistant", "pause"}
 
 VARIABLES
     \* ---- durable: survives a crash ----
@@ -214,6 +222,7 @@ VARIABLES
     index,       \* the app's local snapshot of the vault
     people,      \* the people in the meeting that is open
     known,       \* people whose voice the app remembers, across meetings
+    gaps,        \* (18) where recording carried on after a stop: how much was captured by then
     \* ---- volatile: gone after a crash ----
     facts,       \* fact cards on screen
     pending,     \* the lookup the user just asked for, or NoQuery
@@ -228,7 +237,7 @@ VARIABLES
     inflight,    \* what was typed and has not reached the app's core yet
     dialog       \* TRUE while a dialog is open and has the keyboard
 
-durable  == <<phase, audio, notes, transcript, heard, library, vault, index, people, known>>
+durable  == <<phase, audio, notes, transcript, heard, library, vault, index, people, known, gaps>>
 volatile == <<facts, pending, shown, ask, summary, panel>>
 vars     == <<durable, volatile, sent, editor, inflight, dialog>>
 
@@ -246,7 +255,8 @@ Typed   == [at : 0..MaxChunks, topic : Topics,
             yours : BOOLEAN]                    \* TRUE once the user set or cleared the box
 Line    == [speaker : Speakers, topic : Topics, kind : Kinds, keep : BOOLEAN]
 Export  == [mine : Seq(Typed), ai : SUBSET Topics, outside : SUBSET Topics, transcript : Seq(Line),
-            people : SUBSET Remote]         \* who was in it, besides the user
+            people : SUBSET Remote,         \* who was in it, besides the user
+            gaps : Seq(0..MaxChunks)]       \* (18) each pause: how many lines came before it
 \* A new notepad line.  With the checklist on, every line is a task.
 Box == IF On("checklist") THEN "open" ELSE "none"
 \* (6) What the checker may judge a turn to be about.  In the model that is
@@ -315,6 +325,7 @@ Init ==
     /\ pending = NoQuery  /\ shown = NoAnswer
     /\ ask = None  /\ summary = None
     /\ people = {} /\ known = {} /\ panel = FALSE
+    /\ gaps = <<>>
     /\ sent = {}
     /\ editor = <<>> /\ inflight = <<>> /\ dialog = FALSE
 
@@ -324,13 +335,13 @@ Prepare ==
     /\ phase = "idle" /\ ~dialog
     /\ Len(library) < MaxMeetings
     /\ phase' = "ready"
-    /\ UNCHANGED <<audio, notes, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
+    /\ UNCHANGED <<gaps, audio, notes, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* (17) Everyone is here: start listening.
 Begin ==
     /\ phase = "ready"
     /\ phase' = "recording"
-    /\ UNCHANGED <<audio, notes, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
+    /\ UNCHANGED <<gaps, audio, notes, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* (17) Close a meeting that was never started and has nothing of the
 \* user's in it: empty, or holding only what a follow-up carried over from
@@ -343,25 +354,31 @@ Discard ==
     /\ phase' = "idle" /\ notes' = <<>>
     /\ facts' = {} /\ ask' = None /\ summary' = None /\ panel' = FALSE
     /\ people' = {} /\ editor' = <<>> /\ inflight' = <<>>
-    /\ UNCHANGED <<audio, transcript, heard, library, vault, index, known, pending, shown, sent, dialog>>
+    /\ UNCHANGED <<gaps, audio, transcript, heard, library, vault, index, known, pending, shown, sent, dialog>>
 
 \* Open a meeting and listen at once: the user's setting.
 Start ==
     /\ phase = "idle" /\ ~dialog
     /\ Len(library) < MaxMeetings
     /\ phase' = "recording"
-    /\ UNCHANGED <<audio, notes, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
+    /\ UNCHANGED <<gaps, audio, notes, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 Stop ==
     /\ phase \in {"recording", "ready"}
     /\ phase' = "stopped"
-    /\ UNCHANGED <<audio, notes, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
+    /\ UNCHANGED <<gaps, audio, notes, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Undo the stop: carry on recording the same meeting.  Possible until the
 \* meeting is saved (the app waits a few seconds before saving).
+\* (18) The place is marked: how much had been captured when it stopped.
+\* The app always marks it; the model explores the marks in the
+\* configurations with "pause", at most MaxChunks a meeting (model
+\* checking only), and elsewhere leaves them out to keep the search small.
 Resume ==
     /\ phase = "stopped"
+    /\ On("pause") => Len(gaps) < MaxChunks
     /\ phase' = "recording"
+    /\ gaps' = IF On("pause") THEN Append(gaps, Len(audio)) ELSE gaps
     /\ UNCHANGED <<audio, notes, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Drop a line from the summary and the saved note, or restore it.
@@ -369,7 +386,7 @@ ToggleKeep(i) ==
     /\ On("summary")
     /\ i \in 1..Len(transcript)
     /\ transcript' = [transcript EXCEPT ![i].keep = ~@]
-    /\ UNCHANGED <<heard, phase, audio, notes, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
+    /\ UNCHANGED <<gaps, heard, phase, audio, notes, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Type a new line into the notepad.
 TypeNote(t) ==
@@ -377,7 +394,7 @@ TypeNote(t) ==
     /\ phase # "idle"
     /\ Len(notes) < MaxNotes
     /\ notes' = Append(notes, NewLine(Len(audio), t, Keyed))
-    /\ UNCHANGED <<phase, audio, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
+    /\ UNCHANGED <<gaps, phase, audio, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* (16) Type a line.  It shows at once and is on its way to the core.
 EdType(t) ==
@@ -425,7 +442,7 @@ Deliver ==
     /\ inflight # <<>>
     /\ notes' = Head(inflight)
     /\ inflight' = Tail(inflight)
-    /\ UNCHANGED <<phase, audio, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, dialog>>
+    /\ UNCHANGED <<gaps, phase, audio, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, dialog>>
 
 \* (16) The editor takes the core's notes: a loaded note, an earlier
 \* meeting.  Only when nothing typed is still on its way.
@@ -457,7 +474,7 @@ LoadNote(n) ==
     /\ Len(notes) < MaxNotes
     /\ vault[n] # NoNote
     /\ notes' = Append(notes, NewLine(Len(audio), vault[n], n))
-    /\ UNCHANGED <<phase, audio, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
+    /\ UNCHANGED <<gaps, phase, audio, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Rewrite a line already in the notepad.
 EditNote(i, t) ==
@@ -465,7 +482,7 @@ EditNote(i, t) ==
     /\ i \in 1..Len(notes)
     /\ notes[i].topic # t
     /\ notes' = [notes EXCEPT ![i].topic = t]
-    /\ UNCHANGED <<phase, audio, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
+    /\ UNCHANGED <<gaps, phase, audio, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Fix a speaker.  The choice is remembered: the diarizer may never change it.
 Relabel(i, s) ==
@@ -476,7 +493,7 @@ Relabel(i, s) ==
     /\ people' = IF On("people") /\ s \in Remote THEN people \cup {s} ELSE people
     /\ known'  = IF On("people") /\ s \in Remote /\ transcript[i].chan = "system"
                  THEN known \cup {s} ELSE known
-    /\ UNCHANGED <<heard, phase, audio, notes, library, vault, index, volatile, sent, editor, inflight, dialog>>
+    /\ UNCHANGED <<gaps, heard, phase, audio, notes, library, vault, index, volatile, sent, editor, inflight, dialog>>
 
 \* Put a person on the list of the meeting, or take them off.
 AddPerson(p) ==
@@ -484,20 +501,20 @@ AddPerson(p) ==
     /\ phase # "idle"
     /\ p \in Remote \ people
     /\ people' = people \cup {p}
-    /\ UNCHANGED <<phase, audio, notes, transcript, heard, library, vault, index, known, volatile, sent, editor, inflight, dialog>>
+    /\ UNCHANGED <<gaps, phase, audio, notes, transcript, heard, library, vault, index, known, volatile, sent, editor, inflight, dialog>>
 
 RemovePerson(p) ==
     /\ On("people")
     /\ p \in people
     /\ people' = people \ {p}
-    /\ UNCHANGED <<phase, audio, notes, transcript, heard, library, vault, index, known, volatile, sent, editor, inflight, dialog>>
+    /\ UNCHANGED <<gaps, phase, audio, notes, transcript, heard, library, vault, index, known, volatile, sent, editor, inflight, dialog>>
 
 \* Forget somebody's voice.
 ForgetVoice(p) ==
     /\ On("people")
     /\ p \in known
     /\ known' = known \ {p}
-    /\ UNCHANGED <<phase, audio, notes, transcript, heard, library, vault, index, people, volatile, sent, editor, inflight, dialog>>
+    /\ UNCHANGED <<gaps, phase, audio, notes, transcript, heard, library, vault, index, people, volatile, sent, editor, inflight, dialog>>
 
 \* Start a meeting that follows saved meeting m: same people, and a copy
 \* of what was decided there.  Meeting m itself is only read.
@@ -509,7 +526,7 @@ FollowUp(m) ==
     /\ phase' \in {"recording", "ready"}
     /\ notes' = Carry(m)
     /\ people' = library[m].people
-    /\ UNCHANGED <<audio, transcript, heard, library, vault, index, known, volatile, sent, editor, inflight, dialog>>
+    /\ UNCHANGED <<gaps, audio, transcript, heard, library, vault, index, known, volatile, sent, editor, inflight, dialog>>
 
 \* (15) Start from a calendar event: the people it lists, and, when m is
 \* not 0, as a follow-up of saved meeting m (the last one of that name).
@@ -521,7 +538,7 @@ StartEvent(ps, m) ==
     /\ phase' \in {"recording", "ready"}
     /\ notes' = IF m = 0 THEN <<>> ELSE Carry(m)
     /\ people' = ps \cup (IF m = 0 THEN {} ELSE library[m].people)
-    /\ UNCHANGED <<audio, transcript, heard, library, vault, index, known, volatile, sent, editor, inflight, dialog>>
+    /\ UNCHANGED <<gaps, audio, transcript, heard, library, vault, index, known, volatile, sent, editor, inflight, dialog>>
 
 \* Bring another earlier meeting into the one that is open (a meeting can
 \* follow several): its decisions and action items go after the notes
@@ -533,7 +550,7 @@ BringIn(m) ==
     /\ Len(notes) + Len(Carry(m)) <= MaxNotes
     /\ notes' = notes \o Carry(m)
     /\ people' = people \cup library[m].people
-    /\ UNCHANGED <<phase, audio, transcript, heard, library, vault, index, known, volatile, sent, editor, inflight, dialog>>
+    /\ UNCHANGED <<gaps, phase, audio, transcript, heard, library, vault, index, known, volatile, sent, editor, inflight, dialog>>
 
 \* Open or close the transcript panel.
 TogglePanel ==
@@ -554,7 +571,7 @@ Mention(i, j) ==
     /\ notes[i].box = "open" /\ ~notes[i].yours /\ notes[i].tick = 0
     /\ notes[i].topic \in transcript[j].about
     /\ notes' = [notes EXCEPT ![i].tick = j]
-    /\ UNCHANGED <<phase, audio, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
+    /\ UNCHANGED <<gaps, phase, audio, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* The user ticks or unticks a box.  From then on it is theirs.  Ticking
 \* keeps the moment beside it, and unticking takes it away.
@@ -566,7 +583,7 @@ ToggleBox(i) ==
     /\ phase # "idle"
     /\ i \in 1..Len(notes) /\ notes[i].box # "none"
     /\ notes' = [notes EXCEPT ![i] = Flip(@)]
-    /\ UNCHANGED <<phase, audio, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
+    /\ UNCHANGED <<gaps, phase, audio, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* (16) The same in the editor: it shows at once and is on its way, like typing.
 EdToggle(i) ==
@@ -596,7 +613,7 @@ LibAddNote(m, t) ==
     /\ Len(library[m].mine) < MaxNotes
     /\ library' = [library EXCEPT ![m].mine =
                       Append(@, NewLine(Len(library[m].transcript), t, Keyed))]
-    /\ UNCHANGED <<phase, audio, notes, transcript, heard, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
+    /\ UNCHANGED <<gaps, phase, audio, notes, transcript, heard, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Rewrite a line in the notes of saved meeting m.
 LibEditNote(m, i, t) ==
@@ -605,7 +622,7 @@ LibEditNote(m, i, t) ==
     /\ i \in 1..Len(library[m].mine)
     /\ library[m].mine[i].topic # t
     /\ library' = [library EXCEPT ![m].mine[i].topic = t]
-    /\ UNCHANGED <<phase, audio, notes, transcript, heard, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
+    /\ UNCHANGED <<gaps, phase, audio, notes, transcript, heard, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Fix a speaker in saved meeting m.
 LibRelabel(m, i, s) ==
@@ -616,7 +633,7 @@ LibRelabel(m, i, s) ==
     \* The file's list of people follows the rename.
     /\ library' = [library EXCEPT ![m].transcript[i].speaker = s,
                                   ![m].people = IF On("people") /\ s \in Remote THEN @ \cup {s} ELSE @]
-    /\ UNCHANGED <<phase, audio, notes, transcript, heard, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
+    /\ UNCHANGED <<gaps, phase, audio, notes, transcript, heard, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* (14) What the writer is given for a saved meeting: its notes and the
 \* transcript lines the user kept.
@@ -632,15 +649,15 @@ WriteNotes(m) ==
           \* What an assistant brought from elsewhere goes with the summary it was in.
           /\ library' = [library EXCEPT ![m].ai = w, ![m].outside = {}]
     \* (2) With a provider chosen, what the writer is given goes to it.
-    /\ sent' = IF On("provider") THEN sent \cup {<<"notes", m, Given(library[m])>>} ELSE sent
-    /\ UNCHANGED <<phase, audio, notes, transcript, heard, vault, index, volatile, people, known, panel, editor, inflight, dialog>>
+    /\ sent' = IF On("provider") THEN sent \cup {<<"notes", m, Given(library[m]), library[m].gaps>>} ELSE sent
+    /\ UNCHANGED <<gaps, phase, audio, notes, transcript, heard, vault, index, volatile, people, known, panel, editor, inflight, dialog>>
 
 \* (2c) The assistant the user connected reads saved meeting m.  That one
 \* meeting goes to it, as the writer is given it.
 AssistantReads(m) ==
     /\ On("assistant")
     /\ m \in 1..Len(library)
-    /\ sent' = sent \cup {<<"read", m, Given(library[m])>>}
+    /\ sent' = sent \cup {<<"read", m, Given(library[m]), library[m].gaps>>}
     /\ UNCHANGED <<durable, volatile, editor, inflight, dialog>>
 
 \* (14) The assistant saves the summary it wrote of saved meeting m.  A
@@ -662,13 +679,13 @@ AssistantWrites(m) ==
     /\ \E w \in SUBSET Given(library[m]), o \in SUBSET Topics :
           /\ w # library[m].ai \/ o # library[m].outside
           /\ library' = [library EXCEPT ![m].ai = w, ![m].outside = o]
-    /\ UNCHANGED <<phase, audio, notes, transcript, heard, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
+    /\ UNCHANGED <<gaps, phase, audio, notes, transcript, heard, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Edit the vault in Obsidian: create, rewrite or delete a note.
 EditVault(n, t) ==
     /\ vault[n] # t
     /\ vault' = [vault EXCEPT ![n] = t]
-    /\ UNCHANGED <<phase, audio, notes, transcript, heard, library, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
+    /\ UNCHANGED <<gaps, phase, audio, notes, transcript, heard, library, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* The hotkey: ask the vault about q.  Allowed in every phase.
 KeyPress(q) ==
@@ -698,14 +715,14 @@ Crash ==
     /\ ask' = None /\ summary' = None /\ panel' = FALSE
     \* The app comes back showing the notes the core has; key presses on their way are gone (A8).
     /\ editor' = notes /\ inflight' = <<>> /\ dialog' = FALSE
-    /\ UNCHANGED <<audio, notes, transcript, heard, library, vault, index, people, known, sent>>
+    /\ UNCHANGED <<gaps, audio, notes, transcript, heard, library, vault, index, people, known, sent>>
 
 (*************************** the app *************************************)
 Capture(c) ==
     /\ phase = "recording"
     /\ Len(audio) < MaxChunks
     /\ audio' = Append(audio, c)
-    /\ UNCHANGED <<phase, notes, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
+    /\ UNCHANGED <<gaps, phase, notes, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Transcribe the next chunk, strictly in order - trailing the recording
 \* while it runs, finishing the tail after it stops.  What is written
@@ -731,7 +748,7 @@ Transcribe ==
           /\ people' = IF On("people") /\ s \in known THEN people \cup {s} ELSE people
     \* (2b) With a transcription service chosen, this piece of audio goes to it.
     /\ sent' = IF On("speech") THEN sent \cup {<<"audio", audio[heard + 1]>>} ELSE sent
-    /\ UNCHANGED <<phase, audio, notes, library, vault, index, known, volatile, editor, inflight, dialog>>
+    /\ UNCHANGED <<gaps, phase, audio, notes, library, vault, index, known, volatile, editor, inflight, dialog>>
 
 \* (A10) The transcriber found no words in the next chunk - noise, or the
 \* call heard again through the microphone - and goes on to the next one.
@@ -741,7 +758,7 @@ Hush ==
     /\ heard < Len(audio)
     /\ heard' = heard + 1
     /\ sent' = IF On("speech") THEN sent \cup {<<"audio", audio[heard']>>} ELSE sent
-    /\ UNCHANGED <<phase, audio, notes, transcript, library, vault, index, people, known, volatile, editor, inflight, dialog>>
+    /\ UNCHANGED <<gaps, phase, audio, notes, transcript, library, vault, index, people, known, volatile, editor, inflight, dialog>>
 
 \* With more audio the diarizer may re-cluster: a system-audio segment the
 \* user has not fixed moves to another remote speaker.
@@ -752,7 +769,7 @@ Rediarize(i, s) ==
     /\ transcript[i].fixed = Auto
     /\ s \in Remote \ {transcript[i].speaker}
     /\ transcript' = [transcript EXCEPT ![i].speaker = s]
-    /\ UNCHANGED <<heard, phase, audio, notes, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
+    /\ UNCHANGED <<gaps, heard, phase, audio, notes, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Re-read one note from disk.  Fact cards that the new content no longer
 \* supports are withdrawn in the same step.
@@ -760,7 +777,7 @@ Reindex(n) ==
     /\ index[n] # vault[n]
     /\ index' = [index EXCEPT ![n] = vault[n]]
     /\ facts' = {f \in facts : f.note # n \/ f.topic = vault[n]}
-    /\ UNCHANGED <<phase, audio, notes, transcript, heard, library, vault,
+    /\ UNCHANGED <<gaps, phase, audio, notes, transcript, heard, library, vault,
                    pending, shown, ask, summary, people, known, panel, sent, editor, inflight, dialog>>
 
 \* Show a fact card: segment i mentions what indexed note n is about.
@@ -794,6 +811,8 @@ Highlight ==
 \* asking.
 \* The transcript lines that came from the first n captured chunks.
 Covered(n) == Len(SelectSeq(transcript, LAMBDA x : x.from <= n))
+\* (18) The marks at their place in the transcript: the lines before each.
+Placed == [i \in 1..Len(gaps) |-> Covered(gaps[i])]
 
 Summarize ==
     /\ ask # None
@@ -814,12 +833,13 @@ Save ==
     /\ \E ai \in SUBSET KeptSaid :
           library' = Append(library,
                 [mine |-> Latest, ai |-> ai, outside |-> {}, transcript |-> Render(transcript),
-                 people |-> people \cup Named])
+                 people |-> people \cup Named, gaps |-> Placed])
     /\ phase' = "idle"
     /\ audio' = <<>> /\ notes' = <<>> /\ transcript' = <<>> /\ heard' = 0
     /\ facts' = {} /\ ask' = None /\ summary' = None
     /\ people' = {} /\ panel' = FALSE
     /\ editor' = <<>> /\ inflight' = <<>>    \* the screen leaves the meeting
+    /\ gaps' = <<>>
     /\ UNCHANGED <<vault, index, pending, shown, known, sent, dialog>>
 
 -----------------------------------------------------------------------------
@@ -887,6 +907,7 @@ TypeOK ==
     /\ ask \in 0..MaxChunks \cup {None}
     /\ summary \in 0..MaxChunks \cup {None}
     /\ people \subseteq Remote /\ known \subseteq Remote /\ panel \in BOOLEAN
+    /\ gaps \in Seq(0..MaxChunks) /\ Len(gaps) <= MaxChunks
     /\ editor \in Seq(Typed) /\ Len(editor) <= MaxNotes
     /\ inflight \in Seq(Seq(Typed)) /\ Len(inflight) <= 1 /\ dialog \in BOOLEAN
 
@@ -904,12 +925,12 @@ NoEgress ==
 OnlyWritingSends ==
     [][ sent' # sent =>
           \/ /\ Writes
-             /\ \E m \in 1..Len(library) : sent' = sent \cup {<<"notes", m, Given(library[m])>>}
+             /\ \E m \in 1..Len(library) : sent' = sent \cup {<<"notes", m, Given(library[m]), library[m].gaps>>}
           \* (2b) ... or when a piece of audio is transcribed: that piece, nothing more.
           \/ /\ heard' = heard + 1
              /\ sent' = sent \cup {<<"audio", audio[heard']>>}
           \* (2c) ... or when the assistant reads a saved meeting: that meeting, nothing more.
-          \/ \E m \in 1..Len(library) : sent' = sent \cup {<<"read", m, Given(library[m])>>} ]_vars
+          \/ \E m \in 1..Len(library) : sent' = sent \cup {<<"read", m, Given(library[m]), library[m].gaps>>} ]_vars
 
 \* (1) The transcript is a faithful, in-order prefix of the audio: nothing
 \* invented, nothing skipped, nothing reordered.
@@ -963,7 +984,7 @@ IdleIsClean ==
     phase = "idle" =>
         /\ audio = <<>> /\ notes = <<>> /\ transcript = <<>>
         /\ facts = {} /\ ask = None /\ summary = None
-        /\ people = {} /\ ~panel
+        /\ people = {} /\ ~panel /\ gaps = <<>>
 
 \* (17) Nothing is heard before the user starts the meeting.
 NothingHeardBeforeStart ==
@@ -1230,6 +1251,26 @@ IndexCatchesUp == \A n \in NoteIds : (index[n] # vault[n]) ~> (index[n] = vault[
 \* user resumes it first.  (PhaseOrder
 \* shows those are the only two ways out.)
 EventuallySaved == (phase = "stopped") ~> (phase # "stopped")
+
+\* (18) Carrying on after a stop marks the place, and only that adds a
+\* mark; only saving clears them, into the saved meeting.  A crash keeps
+\* them, and the Resume after it marks the place the crash cut off.
+PauseMarked ==
+    [][ /\ On("pause") /\ phase = "stopped" /\ phase' = "recording" => gaps' = Append(gaps, Len(audio))
+        /\ gaps' # gaps => (phase = "stopped" /\ phase' = "recording") \/ (Save /\ gaps' = <<>>) ]_vars
+
+\* (18) The saved meeting has every mark, each at its place in the transcript.
+SaveKeepsPauses ==
+    [][ Len(library') > Len(library) => library'[Len(library')].gaps = Placed ]_vars
+
+\* (18) Nothing the app does takes a mark out of a saved meeting.
+PausesStay ==
+    [][ \A m \in 1..Len(library) : library'[m].gaps = library[m].gaps ]_vars
+
+\* (18) Whoever writes the notes, and the assistant reading a meeting, is
+\* given its marks with it.
+PausesGiven ==
+    [][ \A x \in sent' \ sent : x[1] \in {"notes", "read"} => x[4] = library[x[2]].gaps ]_vars
 
 \* (16) Everything typed reaches the core.
 TypedArrives == (inflight # <<>>) ~> (inflight = <<>>)
