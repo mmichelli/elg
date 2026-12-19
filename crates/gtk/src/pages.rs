@@ -409,6 +409,11 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         if key == gtk::gdk::Key::Tab && typed.is_editing() { typed.stop_editing(true); glib::Propagation::Stop } else { glib::Propagation::Proceed }
     });
     ui.title.add_controller(keys);
+    // One click on the title renames it: it looks like a heading, and a heading is not double-clicked.
+    let click = gtk::GestureClick::new();
+    let typed = ui.title.clone();
+    click.connect_released(move |_, _, _, _| if !typed.is_editing() { typed.start_editing() });
+    ui.title.add_controller(click);
     let u = ui.clone();
     ui.title.connect_editing_notify(move |t| {
         if !t.is_editing() && u.stack.visible_child_name().as_deref() == Some("meeting") && u.phase() != Phase::Idle {
