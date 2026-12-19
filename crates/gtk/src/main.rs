@@ -338,6 +338,11 @@ impl Ui {
                     self.toast("I can't hear the meeting any more. Your notes are safe: Stop, then Resume, tries again.");
                 }
             }
+            // It ended by itself without falling over: nothing is listening, and the page must not say otherwise.
+            AfterDrain::Nothing if self.phase() == Phase::Recording => {
+                self.checker.borrow_mut().take();
+                self.toast("The listening has ended. Your notes are safe: Stop saves the meeting, and Resume listens again.");
+            }
             AfterDrain::Nothing => self.checker.borrow_mut().take().map_or((), drop),
         }
     }

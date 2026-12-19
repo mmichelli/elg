@@ -580,6 +580,16 @@ pub fn too_thin(saved: &str) -> bool {
     said + own_notes(saved).split_whitespace().count() < 40
 }
 
+/// Whether what a writer sent back is notes to read, and not data: a model given a very
+/// long meeting sometimes answers with a JSON object in place of Markdown.
+pub fn reads_as_notes(written: &str) -> bool {
+    let text = written.trim().trim_start_matches("```json").trim_start_matches("```").trim_start();
+    // An object, or a list of them, opens with a brace and then a name in quotes.  Cut short
+    // by the writer's length limit it no longer parses, so it is known by how it starts.
+    let inside = text.strip_prefix("[").map_or(text, str::trim_start).strip_prefix('{');
+    !inside.is_some_and(|rest| rest.trim_start().starts_with('"'))
+}
+
 /// Notes somebody wrote from a meeting, a model as a rule, with the lines
 /// taken out that the meeting does not bear out, and how many those were:
 /// a figure nobody said, a task for somebody who was not there, a name
@@ -854,6 +864,7 @@ impl Job {
         if !why.is_empty() { return Err(std::io::Error::other(format!("The notes could not be written: {why}"))) }
         let ok = self.child.wait().is_ok_and(|s| s.success());
         if !ok || self.text.trim().is_empty() { return Err(std::io::Error::other("The notes could not be written")) }
+        if !reads_as_notes(&self.text) { return Err(std::io::Error::other("The notes came back as data, not as notes to read, so I left them out. \"Write the notes again\" under Actions tries once more.")) }
         let saved = std::fs::read_to_string(&self.path)?;
         // Whoever wrote them, the notes keep only what the meeting bears out, and say so.
         let whole = crate::meeting::whole(&self.path).unwrap_or_else(|_| saved.clone());
@@ -1061,6 +1072,15 @@ mod tests {
         // The moments Elg noted beside the items are the app's, not mine, and say nothing to a writer.
         assert!(asked.contains("My notes:\n- [ ] New tiers\n- [x] Discount\nPlain line\n"), "{asked}");
         assert!(!asked.contains("💬") && !asked.contains("t-0214") && !asked.contains("✓"));
+    }
+
+    #[test]
+    fn what_comes_back_as_data_is_not_notes() {
+        assert!(!reads_as_notes("{\n  \"executive_summary\": \"This kickoff meeting\",\n  \"detailed_notes\": {}\n}"));
+        assert!(!reads_as_notes("```json\n{\"summary\": \"x\"}\n```"));
+        assert!(!reads_as_notes("[{\"topic\": \"x\"}]"));
+        assert!(reads_as_notes("### Pricing\n- Tiers before the holidays"));
+        assert!(reads_as_notes("[Anna](x) said the tiers go live.\n- {curly} in a line is fine"));
     }
 
     #[test]
