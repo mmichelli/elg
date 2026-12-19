@@ -196,6 +196,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     pad.set_margin_top(36);
     pad.append(&title); pad.append(&people_scroll); pad.append(&loaded_from);
     pad.append(&gtk::ScrolledWindow::builder().child(&notes).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
+    clear_of_the_bar(&notes);
 
     let plain = |label: &str, tip: &str, action: &str| gtk::Button::builder().label(label).tooltip_text(tip).action_name(action).css_classes(["flat", "pill"]).build();
     let rec_bar = gtk::Box::new(gtk::Orientation::Horizontal, 2);
@@ -282,6 +283,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     asked_row.append(&asked_text); asked_row.append(&asked_open);
     saved_page.append(&asked_row);
     saved_page.append(&gtk::ScrolledWindow::builder().child(&saved_text).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
+    clear_of_the_bar(&saved_text);
     let all = pill(&t("All meetings"), "");
     let mut note_actions = vec![];
     let write = pill(&t("Write notes"), &t("Have the notes written again from your notes and the transcript"));
@@ -893,4 +895,25 @@ fn rename_speaker(ui: &Rc<Ui>) {
     });
     d.present(Some(&ui.win));
     field.grab_focus();
+}
+
+/// The bar floats over the bottom of the page.  A text view scrolls the cursor only to its own
+/// edge, which is behind the bar: the line being typed, or the last one after Ctrl+End, is then
+/// hidden.  When the cursor moves, the page is scrolled on until its line is above the bar.
+fn clear_of_the_bar(view: &gtk::TextView) {
+    const BAR: f64 = 100.0;
+    let buffer = view.buffer();
+    let v = view.clone();
+    buffer.connect_mark_set(move |b, _, mark| {
+        if *mark != b.get_insert() || !v.has_focus() { return }
+        let v = v.clone();
+        // After the view has done its own scrolling.
+        glib::idle_add_local_once(move || {
+            let (Some(adj), b) = (v.vadjustment(), v.buffer()) else { return };
+            let at = v.iter_location(&b.iter_at_mark(&b.get_insert()));
+            let bottom = (at.y() + at.height()) as f64 + v.top_margin() as f64;
+            let room = adj.value() + adj.page_size() - BAR;
+            if bottom > room { adj.set_value((adj.value() + bottom - room).min(adj.upper() - adj.page_size())) }
+        });
+    });
 }
