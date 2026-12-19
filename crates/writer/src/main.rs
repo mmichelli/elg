@@ -14,14 +14,15 @@
 use llama_cpp_2::context::params::LlamaContextParams;
 use llama_cpp_2::llama_backend::LlamaBackend;
 use llama_cpp_2::llama_batch::LlamaBatch;
-use llama_cpp_2::model::{params::LlamaModelParams, LlamaModel};
+use llama_cpp_2::model::{params::LlamaModelParams, LlamaChatMessage, LlamaModel};
 use llama_cpp_2::sampling::LlamaSampler;
 use std::io::{Read, Write};
 use std::num::NonZeroU32;
 
 const SYSTEM: &str = "You are an expert meeting analyst. Analyze the transcript carefully and provide clear, accurate information based on the content.";
-/// The longest notes, in tokens (about 900 words).
-const LONGEST: usize = 1200;
+/// The longest notes, in tokens (about 1,500 English words, fewer Norwegian
+/// ones): at 1,200 a long meeting's notes ran out before the action items.
+const LONGEST: usize = 2000;
 /// The prompt is read in pieces of this many tokens.
 const PIECE: usize = 512;
 
@@ -46,7 +47,19 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let (before, after) = match architecture.as_str() {
         "lfm2" => (format!("<|startoftext|><|im_start|>system\n{SYSTEM}<|im_end|>\n<|im_start|>user\n"), "<|im_end|>\n<|im_start|>assistant\n"),
         "qwen3" => (format!("<|im_start|>system\n{SYSTEM}<|im_end|>\n<|im_start|>user\n"), " /no_think<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"),
-        other => return Err(format!("this program cannot run a \"{other}\" model").into()),
+        // Its own template, which this llama.cpp does not know yet.  It thinks only when the
+        // system turn starts with <|think|>, so it is left out.
+        "gemma4" => (format!("<bos><|turn>system\n{SYSTEM}<turn|>\n<|turn>user\n"), "<turn|>\n<|turn>model\n"),
+        // Any other model says itself how it is talked to.  The meeting is not put through its
+        // template: a place is held for it, and the frame is what stands before and after.
+        other => {
+            const PLACE: &str = "[[ELG-MEETING-GOES-HERE]]";
+            let asked = [LlamaChatMessage::new("system".into(), SYSTEM.into())?, LlamaChatMessage::new("user".into(), PLACE.into())?];
+            let framed = model.chat_template(None).ok().and_then(|template| model.apply_chat_template(&template, &asked, true).ok())
+                .ok_or_else(|| format!("this \"{other}\" model does not say how it is to be asked"))?;
+            let (before, after) = framed.split_once(PLACE).ok_or_else(|| format!("this \"{other}\" model's way of asking has no place for the meeting"))?;
+            (before.to_string(), &*after.to_string().leak())
+        }
     };
     // Only the frame around the meeting may hold the model's control marks: what was said
     // in the meeting is read as plain text, so nobody can speak one into the notes.

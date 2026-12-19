@@ -663,7 +663,7 @@ public sealed partial class MainWindow : Window
         {
             var busy = core.Text("models") == "downloading";
             var downloaded = core.Text("downloaded");
-            var get = Plain(!busy ? "Get the models" : downloaded == "" ? "Downloading the models…" : $"Downloading the models… {downloaded} so far", "Download the models that write the transcript, follow the agenda, and write the notes (about 3 GB, once). Without them a meeting is your typed notes only.", () => core.Send("get_models"));
+            var get = Plain(!busy ? "Get the models" : downloaded == "" ? "Downloading the models…" : $"Downloading the models… {downloaded} so far", "Download the models that write the transcript, follow the agenda, and write the notes (about 5 GB, once). Without them a meeting is your typed notes only.", () => core.Send("get_models"));
             get.IsEnabled = !busy;
             footer.Content = FloatBar(Plain("Settings", "Vault, languages, microphone, and remembered voices", () => Settings(), key: KeyOf("settings")), get, Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "", () => NewMeeting(), accent: true, key: KeyOf("new")));
         }

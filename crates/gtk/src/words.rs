@@ -21,7 +21,7 @@ const FROM_CORE: &[(&str, &[&str])] = &[
         "Nothing was transcribed in this meeting",
         "There's too little in this meeting to write notes from, and I won't make any up. What was said is quoted in the note.",
         "The model that writes the notes isn't here yet. \"Get the models\" on the home screen fetches it.",
-        "This meeting isn't in English, and the notes model for other languages isn't here yet. \"Get the models\" on the home screen fetches it.",
+        "This computer hasn't the memory to spare for writing the notes itself. A provider under Settings → Written notes can write them, or your own assistant through Elg's MCP server.",
         "The notes couldn't be started", "The notes could not be written",
         "The notes came back as data, not as notes to read, so I left them out. \"Write the notes again\" under Actions tries once more.",
         "The notes that came back named people and figures that weren't in the meeting, so I left them out.",

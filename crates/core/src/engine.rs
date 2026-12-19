@@ -183,8 +183,10 @@ pub fn fetch_models(models: &std::path::Path) -> Option<std::process::Command> {
     c.arg(found).arg(models);
     // Nothing big is needed when a service transcribes and the notes are not written here.
     if models.parent().is_some_and(|d| !Transcriber::load(d).local() && !crate::writer::By::load(d).local()) { c.arg("light"); }
-    // With a language other than English set, also the notes model for other languages.
+    // With a language other than English set, also the speech model for Norwegian.
     else if models.parent().is_some_and(|d| Transcriber::load(d).languages.iter().any(|l| l != "en")) { c.arg("any"); }
+    // The notes model only where the notes are written with it (spec 19).
+    if models.parent().is_some_and(|d| !crate::writer::By::load(d).local()) || crate::writer::too_small(crate::writer::memory()) { c.env("ELG_NO_WRITER", "1"); }
     Some(c)
 }
 

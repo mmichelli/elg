@@ -201,7 +201,7 @@ impl App {
             // True when a download would bring something: speech models, the checklist's, or the one that writes the notes.
             "missing_models": elg_core::engine::fetch_models(&self.data_dir.join("models")).is_some() && self.models != "downloading"
                 && (self.engine_cmd.is_empty() || elg_core::checker::missing(&self.data_dir.join("models"))
-                    || (elg_core::writer::By::load(&self.data_dir).local() && elg_core::writer::missing(&self.data_dir.join("models"), &settings.languages))),
+                    || (elg_core::writer::By::load(&self.data_dir).local() && elg_core::writer::missing(&self.data_dir.join("models")))),
             "last_remote": s.last_remote().map(|(index, speaker, unnamed)| json!({"index": index, "speaker": speaker, "unnamed": unnamed, "text": s.meeting.segments[index].text})),
             "known_voices": s.known_voices(),
             "people": s.meeting.people,

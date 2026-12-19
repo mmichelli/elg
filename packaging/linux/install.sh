@@ -14,4 +14,4 @@ install -m644 "$HERE/elg.svg" "$DATA/icons/hicolor/scalable/apps/com.github.mmic
 sed "s|^Exec=.*|Exec=$LIB/elg|" "$HERE/elg.desktop" > "$DATA/applications/com.github.mmichelli.Elg.desktop"
 command -v update-desktop-database >/dev/null && update-desktop-database "$DATA/applications" 2>/dev/null || true
 echo "Installed. Start Elg from your applications, or run: $HOME/.local/bin/elg"
-echo "The first time, press \"Get the models\" in the app (about 3 GB, once)."
+echo "The first time, press \"Get the models\" in the app (about 5 GB, once)."

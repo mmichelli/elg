@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 const ASK: &str = "Write the notes for this meeting in Markdown. Start from my own notes: keep my headings and points and complete them with the details from the transcript, as short bullet points under a few topic headings. End with a section \"Decisions\" and a section \"Action items\", each action item starting with the name of the person who will do it. Say each thing once. Leave out small talk. Use only what was said in the transcript or written in my notes; if something was left open, say that it is open.";
 /// Told when the recording was paused, so no point joins what was said on either side.
 const PAUSED: &str = " A line in square brackets marks a pause in the recording: nothing was heard there, so do not join what was said before it with what was said after it.";
+const PAUSED_NB: &str = " En linje i hakeparenteser markerer en pause i opptaket: ingenting ble hørt der, så ikke slå sammen det som ble sagt før og etter den.";
 /// Whether a transcript line is the mark of a pause in the recording.
 fn pause(line: &str) -> bool { line.starts_with("_Paused at ") || line.starts_with("_Recording cut off at ") }
 const SYSTEM: &str = "You write the notes of a meeting from its transcript and the user's own notes. Reply with the notes only, in Markdown.";
@@ -150,9 +151,15 @@ const MOST: usize = 90_000;
 
 /// Added to the request for a meeting that was not held in English.
 const SAME_LANGUAGE: &str = " Write the notes in the language the meeting was held in, but keep the two headings \"Decisions\" and \"Action items\" in English. Do not copy lines from the transcript and do not write who said what: sum up what was said, in your own words. Do not repeat the title, date or participants.";
-/// The folder of the model that writes English, and of the one that writes other languages too.
-const ENGLISH: &str = "writer";
-const ANY: &str = "writer-any";
+/// What a Norwegian meeting is asked, in Norwegian: a small model writes in
+/// the language it is asked in, whatever it is told about the meeting's.
+const ASK_NB: &str = "Skriv referatet fra dette møtet på norsk (bokmål), i Markdown. Start fra mine egne notater: behold overskriftene og punktene mine, og fyll dem ut med detaljene fra transkripsjonen, som korte kulepunkter under noen få emneoverskrifter. Avslutt med en del \"Beslutninger\" og en del \"Oppgaver\", der hver oppgave starter med navnet på den som skal gjøre den. Si hver ting én gang. Utelat småprat. Bruk bare det som ble sagt i transkripsjonen eller står i notatene mine; er noe uavklart, si at det er uavklart. Ikke kopier linjer fra transkripsjonen og ikke skriv hvem som sa hva: oppsummer med egne ord. Ikke gjenta tittel, dato eller deltakere.";
+/// The folder of the model that writes the notes, in every language (spec 19).
+/// The folders of earlier versions' models ("writer", "writer-any") are not it.
+const WRITER: &str = "writer-gemma4";
+/// Memory a computer needs to write the notes itself: the model takes about
+/// 5.5 GB while it writes, so a computer of 8 GB can and one of 6 GB cannot.
+const ENOUGH: u64 = 8_000_000_000;
 
 fn model_in(models: &Path, name: &str) -> Option<PathBuf> {
     let dir = models.join(name);
@@ -160,29 +167,62 @@ fn model_in(models: &Path, name: &str) -> Option<PathBuf> {
     has("gguf").then_some(dir)
 }
 
-/// The folder with a notes model, when one has been downloaded.
-pub fn model_dir(models: &Path) -> Option<PathBuf> { model_in(models, ENGLISH).or_else(|| model_in(models, ANY)) }
+/// The folder with the notes model, when it has been downloaded.
+pub fn model_dir(models: &Path) -> Option<PathBuf> { model_in(models, WRITER) }
 
-/// Whether a notes model is still to be downloaded, given the languages the
-/// transcriber is set to: the English one always, the other one when a
-/// language other than English is among them.
-pub fn missing(models: &Path, languages: &[String]) -> bool {
-    model_in(models, ENGLISH).is_none() || (languages.iter().any(|l| l != "en") && model_in(models, ANY).is_none())
+/// Whether the notes model is still to be downloaded.  Not on a computer too
+/// small to write with it: there is nothing to fetch for that one.
+pub fn missing(models: &Path) -> bool { model_dir(models).is_none() && !too_small(memory()) }
+
+/// Whether a computer with this much memory is too small to write the notes
+/// itself.  Memory that could not be read is not held against it.
+pub fn too_small(memory: Option<u64>) -> bool { memory.is_some_and(|m| m < ENOUGH) }
+
+/// Why the notes are not written on this computer, when it is too small: the
+/// other writers are offered, and no weaker one stands in (spec 19).
+pub fn refusal(memory: Option<u64>) -> Option<&'static str> {
+    too_small(memory).then_some("This computer hasn't the memory to spare for writing the notes itself. A provider under Settings → Written notes can write them, or your own assistant through Elg's MCP server.")
 }
 
-/// Whether the model for other languages is there.
-pub fn has_any_language(models: &Path) -> bool { model_in(models, ANY).is_some() }
+/// How much memory this computer has, read once.
+pub fn memory() -> Option<u64> {
+    static READ: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    *READ.get_or_init(|| {
+        if cfg!(target_os = "linux") {
+            let info = std::fs::read_to_string("/proc/meminfo").ok()?;
+            let kb: u64 = info.lines().find_map(|l| l.strip_prefix("MemTotal:"))?.trim().trim_end_matches("kB").trim().parse().ok()?;
+            Some(kb * 1024)
+        } else if cfg!(target_os = "macos") {
+            let out = Command::new("sysctl").args(["-n", "hw.memsize"]).output().ok()?;
+            String::from_utf8_lossy(&out.stdout).trim().parse().ok()
+        } else if cfg!(windows) {
+            let mut c = Command::new("powershell");
+            c.args(["-NoProfile", "-Command", "(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory"]);
+            #[cfg(windows)] { use std::os::windows::process::CommandExt; c.creation_flags(0x0800_0000); }
+            String::from_utf8_lossy(&c.output().ok()?.stdout).trim().parse().ok()
+        } else { None }
+    })
+}
 
-/// Whether a text is English, by how many of its words are among the
-/// commonest English ones.  Only English or not: that decides which model writes.
-pub fn english(text: &str) -> bool {
-    const COMMON: [&str; 14] = ["the", "and", "that", "you", "this", "what", "with", "are", "have", "will", "they", "not", "of", "it"];
+/// Whether a text is Norwegian, by how many of its words are among the commonest Norwegian ones.
+pub fn norwegian(text: &str) -> bool {
+    common_share(text, &["og", "det", "er", "som", "på", "ikke", "jeg", "vi", "har", "med", "til", "av", "en", "at", "for", "skal"], 12)
+}
+
+/// Whether at least `percent` of the words of a text are among `common`.
+fn common_share(text: &str, common: &[&str], percent: usize) -> bool {
     let (mut words, mut hits) = (0usize, 0usize);
     for w in text.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()) {
         words += 1;
-        if COMMON.iter().any(|c| w.eq_ignore_ascii_case(c)) { hits += 1 }
+        if common.iter().any(|c| w.to_lowercase() == *c) { hits += 1 }
     }
-    words > 0 && hits * 100 >= words * 8
+    words > 0 && hits * 100 >= words * percent
+}
+
+/// Whether a text is English, by how many of its words are among the
+/// commonest English ones: that decides the language the model is asked in.
+pub fn english(text: &str) -> bool {
+    common_share(text, &["the", "and", "that", "you", "this", "what", "with", "are", "have", "will", "they", "not", "of", "it"], 8)
 }
 
 /// Whether a saved meeting was held in English, all but a few words of it:
@@ -213,15 +253,13 @@ fn spoken(saved: &str) -> String {
     section(saved, "## Transcript").unwrap_or_default().iter().filter_map(|l| l.split_once("): ").map(|(_, said)| said)).collect::<Vec<_>>().join(" ")
 }
 
-/// The helper program with the model that suits this meeting, when both are
-/// installed: the English model for a meeting in English, the other one for
-/// any other language.  No model that suits means no written notes: the
-/// meeting keeps its picked-out lines rather than notes in the wrong language.
-pub fn command(models: &Path, saved: &str) -> Option<Command> {
+/// The helper program with the notes model, when both are installed.  One
+/// model writes every language: it is asked in the meeting's own (spec 19).
+pub fn command(models: &Path) -> Option<Command> {
     let exe = std::env::current_exe().ok()?;
     let writer = exe.parent()?.join(if cfg!(windows) { "elg-writer.exe" } else { "elg-writer" });
     if !writer.exists() { return None }
-    let dir = if held_in_english(saved) { model_dir(models) } else { model_in(models, ANY) }?;
+    let dir = model_dir(models)?;
     let mut c = Command::new(writer);
     c.arg(dir);
     Some(c)
@@ -336,15 +374,18 @@ pub fn request(saved: &str) -> Option<String> {
     let when = head.find(|l| !l.trim().is_empty()).unwrap_or("");
     let (date, length) = when.split_once(" · ").unwrap_or((when, ""));
     let people = crate::meeting::people_in(saved);
-    let same = if held_in_english(saved) { "" } else { SAME_LANGUAGE };
-    let gap = if paused { PAUSED } else { "" };
-    let mut o = format!("{ASK}{same}{gap}\n\nTitle: {title}\nDate: {date}\n");
-    if !length.is_empty() { o.push_str(&format!("Duration: {length}\n")) }
-    if !people.is_empty() { o.push_str(&format!("Participants: Me, {}\n", people.join(", "))) }
+    let nb = !held_in_english(saved) && norwegian(&spoken(saved));
+    let same = if held_in_english(saved) || nb { "" } else { SAME_LANGUAGE };
+    let gap = match (paused, nb) { (false, _) => "", (true, false) => PAUSED, (true, true) => PAUSED_NB };
+    let (ask, words) = if nb { (ASK_NB, ["Tittel", "Dato", "Varighet", "Deltakere: Meg", "Mine notater"]) } else { (ASK, ["Title", "Date", "Duration", "Participants: Me", "My notes"]) };
+    let [t, d, l, p, n] = words;
+    let mut o = format!("{ask}{same}{gap}\n\n{t}: {title}\n{d}: {date}\n");
+    if !length.is_empty() { o.push_str(&format!("{l}: {length}\n")) }
+    if !people.is_empty() { o.push_str(&format!("{p}, {}\n", people.join(", "))) }
     // My notes as I wrote them: the moments the app noted beside the items are not mine.
     let notes = own_notes(saved);
     let notes = notes.lines().map(|l| crate::checklist::moment_span(l).map_or(l, |(from, _)| &l[..from])).collect::<Vec<_>>().join("\n");
-    if !notes.is_empty() { o.push_str(&format!("\nMy notes:\n{notes}\n")) }
+    if !notes.is_empty() { o.push_str(&format!("\n{n}:\n{notes}\n")) }
     o.push_str(&format!("----------\n{said}"));
     Some(o)
 }
@@ -379,7 +420,7 @@ fn heading(bare: &str) -> Option<&str> {
     (bare.starts_with('#') || bold).then(|| bare.trim_start_matches('#').trim().trim_matches('*').trim().trim_end_matches(':').trim_end_matches('*'))
 }
 /// Whether a heading with this name is where decisions or action items are read from.
-fn holds_outcomes(name: &str) -> bool { let n = name.to_lowercase(); n.starts_with("decision") || n.starts_with("action item") }
+fn holds_outcomes(name: &str) -> bool { let n = name.to_lowercase(); ["decision", "action item", "beslutning", "oppgave", "vedtak"].iter().any(|w| n.starts_with(w)) }
 
 /// The model's text as it goes into the file: its headings one level under
 /// "Notes", plain "-" bullets, and action items as tasks Obsidian can tick.
@@ -394,7 +435,7 @@ fn tidy(written: &str, title: &str) -> String {
             let lower = name.to_lowercase();
             // A heading that only repeats the meeting's title is left out.
             if std::mem::take(&mut first) && (lower.contains(&title.to_lowercase()) || lower.contains("meeting notes")) { continue }
-            tasks = lower.starts_with("action item");
+            tasks = lower.starts_with("action item") || lower.starts_with("oppgave");
             out.push_str(&format!("### {name}\n"));
             continue;
         }
@@ -811,7 +852,7 @@ pub struct Job { child: Child, pub path: PathBuf, pub text: String, by: String, 
 /// Whether notes can be written at all with what is installed and set.
 pub fn able(data: &Path) -> bool {
     let by = By::load(data);
-    if by.local() { model_dir(&data.join("models")).is_some() } else { by.lacks(data).is_none() }
+    if by.local() { model_dir(&data.join("models")).is_some() && !too_small(memory()) } else { by.lacks(data).is_none() }
 }
 
 impl Job {
@@ -836,7 +877,10 @@ impl Job {
                 c.args([if cfg!(windows) { "/C" } else { "-c" }, by.command.trim()]);
                 (c, request)
             }
-            _ => (command(&data.join("models"), &saved).ok_or(if held_in_english(&saved) { "The model that writes the notes isn't here yet. \"Get the models\" on the home screen fetches it." } else { "This meeting isn't in English, and the notes model for other languages isn't here yet. \"Get the models\" on the home screen fetches it." })?, request),
+            _ => {
+                if let Some(why) = refusal(memory()) { return Err(why.into()) }
+                (command(&data.join("models")).ok_or("The model that writes the notes isn't here yet. \"Get the models\" on the home screen fetches it.")?, request)
+            }
         };
         let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| crate::words::fill("The notes couldn't be started. ({e})", &[("e", &e)]))?;
         let (Some(mut stdin), Some(mut out)) = (child.stdin.take(), child.stdout.take()) else { return Err("The notes couldn't be started".into()) };
@@ -1149,6 +1193,55 @@ mod tests {
         assert!(!english("Wir müssen heute mit dem Preismodell fertig werden und das ist wichtig"));
         let t = tidy("**Date:** 2026-12-15\n**Participants:** Me\n\n- punkt\n\n**Action items**\n- Tomas: plan til fredag\n", "Prismøte");
         assert_eq!(t, "- punkt\n\n### Action items\n- [ ] Tomas: plan til fredag");
+    }
+
+    #[test]
+    fn a_norwegian_meeting_is_asked_in_norwegian() {
+        let meeting = |line: &str| format!("# Prising\n\n2026-12-19 · 3 min\n\nPeople: [[Kari]]\n\n## Notes\n\n- prismodell\n\n## Transcript\n\n**Kari** (00:10): {line}\n\n**Me** (00:20): {line}\n");
+        let r = request(&meeting("Vi må bli ferdige med prismodellen i dag, og salg ønsker den fra første januar neste år.")).unwrap();
+        assert!(r.starts_with("Skriv referatet fra dette møtet på norsk"), "{r}");
+        assert!(r.contains("\n\nTittel: Prising\nDato: 2026-12-19\nVarighet: 3 min\nDeltakere: Meg, Kari\n\nMine notater:\n- prismodell\n----------\n**Kari**: Vi må"), "{r}");
+        assert!(!r.contains("Write the notes"), "{r}");
+        // Another language than English or Norwegian is asked in English, to write in its own.
+        let r = request(&meeting("Wir müssen heute mit dem Preismodell fertig werden, und der Vertrieb will es ab Januar haben.")).unwrap();
+        assert!(r.starts_with("Write the notes") && r.contains(SAME_LANGUAGE), "{r}");
+        // English is asked in English, as before.
+        let r = request(&meeting("We want the new tiers live before the holidays and that is what you asked for last week.")).unwrap();
+        assert!(r.starts_with("Write the notes") && !r.contains(SAME_LANGUAGE), "{r}");
+    }
+
+    #[test]
+    fn norwegian_headings_for_decisions_and_action_items_are_read_as_such() {
+        let written = "## Prismodell\n- Tre nivåer.\n\n## Beslutninger\n- To måneder gratis.\n\n## Oppgaver\n- Kari: sende e-posten\n";
+        assert_eq!(tidy(written, "Prising"), "### Prismodell\n- Tre nivåer.\n\n### Beslutninger\n- To måneder gratis.\n\n### Oppgaver\n- [ ] Kari: sende e-posten");
+        let saved = place_by("# Prising\n\n## Notes\n\n_No notes typed._\n", written, "_Written on this computer from your notes and the transcript._");
+        assert_eq!(outcomes(&saved).len(), 2, "{saved}");
+    }
+
+    #[test]
+    fn one_model_writes_every_language_and_the_old_ones_are_not_it() {
+        let t = tempfile::tempdir().unwrap();
+        let models = t.path();
+        for old in ["writer", "writer-any"] {
+            std::fs::create_dir_all(models.join(old)).unwrap();
+            std::fs::write(models.join(old).join("old.gguf"), "x").unwrap();
+        }
+        assert!(missing(models) && model_dir(models).is_none(), "the models of earlier versions are not this one");
+        std::fs::create_dir_all(models.join(WRITER)).unwrap();
+        std::fs::write(models.join(WRITER).join("gemma-4-E2B-it-Q4_K_M.gguf"), "x").unwrap();
+        assert!(!missing(models));
+        assert_eq!(model_dir(models), Some(models.join(WRITER)));
+    }
+
+    #[test]
+    fn a_computer_without_the_memory_offers_the_other_writers() {
+        // About 5.5 GB while it writes: a computer of 8 GB can, one of 4 or 6 GB cannot.
+        for small in [4_000_000_000u64, 6_400_000_000, 7_900_000_000] { assert!(too_small(Some(small)), "{small}") }
+        for big in [8_200_000_000u64, 16_000_000_000] { assert!(!too_small(Some(big)), "{big}") }
+        assert!(!too_small(None), "memory that could not be read is not held against it");
+        let why = refusal(Some(4_000_000_000)).unwrap();
+        assert!(why.contains("Settings") && why.contains("assistant"), "{why}");
+        assert!(refusal(Some(16_000_000_000)).is_none());
     }
 
     const WRITTEN: &str = "## Pricing Sync - Meeting Notes\n\n### Pricing\n* Tiers go live on 21 December.\n\n### Decisions\n* Two months free.\n\n### Action Items\n* **Tomas:** Draft the email by Friday.\n";

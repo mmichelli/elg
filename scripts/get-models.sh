@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Download the models the app needs, once: speech (about 900 MB), telling
 # languages apart (86 MB), the checklist and questions (about 575 MB) and the one
-# that writes the notes (about 1.6 GB).  With "any" as second argument, for
-# meetings in languages other than English, also Norwegian speech (375 MB)
-# and the one that writes notes in other languages (2.5 GB).
+# that writes the notes, in every language (3.1 GB).  With "any" as second
+# argument, for meetings in languages other than English, also Norwegian
+# speech (375 MB).  With ELG_NO_WRITER set, the notes model is left out: the
+# notes are not written on this computer.
 # They are stored where the app looks for them; pass a folder to override.
 set -euo pipefail
 case "$(uname -s)" in
@@ -52,24 +53,21 @@ if [ ! -f "$LID/tiny-tokens.txt" ]; then
   curl -fL -o lid.tar.bz2 "$BASE/asr-models/$LID.tar.bz2"
   tar xjf lid.tar.bz2 && rm lid.tar.bz2 && rm -rf "$LID/test_wavs"
 fi
-# The model that writes the notes after a meeting.  English; see the README
-# for other languages.  Downloaded under another name first, so a download
-# that was cut off is never taken for the model.
-HF=https://huggingface.co/LiquidAI
-mkdir -p writer
-if ! ls writer/*.gguf >/dev/null 2>&1; then
-  curl -fL -o writer/model.part "$HF/LFM2-2.6B-Transcript-GGUF/resolve/main/LFM2-2.6B-Transcript-Q4_K_M.gguf"
-  mv writer/model.part writer/LFM2-2.6B-Transcript-Q4_K_M.gguf
+# The model that writes the notes after a meeting, in every language: Gemma 4
+# E2B (Apache 2.0), the file Elg was measured with, checked against its sha256
+# and kept under another name until it is.  The models of earlier versions go
+# once it is in.
+if [ -z "${ELG_NO_WRITER:-}" ] && [ ! -f writer-gemma4/gemma-4-E2B-it-Q4_K_M.gguf ]; then
+  mkdir -p writer-gemma4
+  curl -fL -o writer-gemma4/model.part "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/0314792d7f1f7e229411f620751375812bb9faf2/gemma-4-E2B-it-Q4_K_M.gguf"
+  echo "740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8  writer-gemma4/model.part" | shasum -a 256 -c - >/dev/null || { rm -f writer-gemma4/model.part; echo "writer-gemma4: wrong checksum" >&2; exit 1; }
+  mv writer-gemma4/model.part writer-gemma4/gemma-4-E2B-it-Q4_K_M.gguf
 fi
+[ -f writer-gemma4/gemma-4-E2B-it-Q4_K_M.gguf ] && rm -rf writer writer-any
 if [ "${2:-}" = any ]; then
   # Norwegian speech: the National Library of Norway's Whisper.
   fetch languages-1 nb-whisper-small nb-whisper-small-encoder.int8.onnx b4c6c42131bb0072240edd3a82eb929520f4a19feafeb2a559eb9928d4257a3b
   fetch languages-1 nb-whisper-small nb-whisper-small-decoder.int8.onnx eeeb850839c9d0852995dd31e57e1af7699a34b13bc70be3aafa5e75b9c6c345
   fetch languages-1 nb-whisper-small nb-whisper-small-tokens.txt b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126
-  mkdir -p writer-any
-  if ! ls writer-any/*.gguf >/dev/null 2>&1; then
-    curl -fL -o writer-any/model.part "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf"
-    mv writer-any/model.part writer-any/Qwen3-4B-Q4_K_M.gguf
-  fi
 fi
 echo "Models are in $DIR"

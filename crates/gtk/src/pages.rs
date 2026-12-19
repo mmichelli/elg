@@ -169,7 +169,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     home_page.append(&gtk::ScrolledWindow::builder().child(&home_list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     let start = with_key_of(pill(&t("New meeting"), ""), "new"); start.set_action_name(Some("win.new")); start.remove_css_class("flat"); start.add_css_class("suggested-action");
     let vault_btn = pill(&t("Choose your vault…"), &t("Your Obsidian vault, or any folder")); vault_btn.set_action_name(Some("win.vault"));
-    let models_btn = pill(&t("Get the models"), &t("Download the models that write the transcript, follow the agenda, and write the notes (about 3 GB, once). Without them a meeting is your typed notes only."));
+    let models_btn = pill(&t("Get the models"), &t("Download the models that write the transcript, follow the agenda, and write the notes (about 5 GB, once). Without them a meeting is your typed notes only."));
     models_btn.set_action_name(Some("win.models"));
     let settings_btn = with_key_of(pill(&t("Settings"), &t("Vault, languages, microphone, and remembered voices")), "settings"); settings_btn.set_action_name(Some("win.settings"));
     let home = floating(&column(&home_page, READING), &[&vault_btn, &settings_btn, &models_btn, &start]);
@@ -616,7 +616,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     let downloading = ui.models_job.borrow().is_some();
     let data = glib::user_data_dir().join("elg");
     let models = data.join("models");
-    let no_writer = || elg_core::writer::By::load(&data).local() && elg_core::writer::missing(&models, &elg_core::Transcriber::load(&data).languages);
+    let no_writer = || elg_core::writer::By::load(&data).local() && elg_core::writer::missing(&models);
     let missing = (ui.config.borrow().engine.is_none() || elg_core::checker::missing(&models) || no_writer()) && elg_core::engine::fetch_models(&models).is_some();
     ui.models_btn.set_visible(missing || downloading);
     ui.vault_btn.set_visible(ui.store.borrow().is_none());

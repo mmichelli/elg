@@ -1,8 +1,9 @@
 # Download the models the app needs, once: speech (about 900 MB), telling
 # languages apart (86 MB), the checklist and questions (about 575 MB) and the one
-# that writes the notes (about 1.6 GB).  With "any" as second argument, for
-# meetings in languages other than English, also Norwegian speech (375 MB)
-# and the one that writes notes in other languages (2.5 GB).
+# that writes the notes, in every language (3.1 GB).  With "any" as second
+# argument, for meetings in languages other than English, also Norwegian
+# speech (375 MB).  With ELG_NO_WRITER set, the notes model is left out: the
+# notes are not written on this computer.
 param([string]$Dir = "$env:LOCALAPPDATA\Elg\data\models", [string]$More = "")
 $ErrorActionPreference = "Stop"
 $Base = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
@@ -48,26 +49,22 @@ if (-not (Test-Path "$Lid\tiny-tokens.txt")) {
   curl.exe -fL -o lid.tar.bz2 "$Base/asr-models/$Lid.tar.bz2"
   tar -xjf lid.tar.bz2; Remove-Item lid.tar.bz2
 }
-# The model that writes the notes after a meeting.  English; see the README
-# for other languages.  Downloaded under another name first, so a download
-# that was cut off is never taken for the model.
-$Hf = "https://huggingface.co/LiquidAI"
-New-Item -ItemType Directory -Force writer | Out-Null
-if (-not (Test-Path writer\*.gguf)) {
-  curl.exe -fL -o writer\model.part "$Hf/LFM2-2.6B-Transcript-GGUF/resolve/main/LFM2-2.6B-Transcript-Q4_K_M.gguf"
+# The model that writes the notes after a meeting, in every language: Gemma 4
+# E2B (Apache 2.0), the file Elg was measured with, checked against its sha256
+# and kept under another name until it is.  The models of earlier versions go
+# once it is in.
+if (-not $env:ELG_NO_WRITER -and -not (Test-Path writer-gemma4\gemma-4-E2B-it-Q4_K_M.gguf)) {
+  New-Item -ItemType Directory -Force writer-gemma4 | Out-Null
+  curl.exe -fL -o writer-gemma4\model.part "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/0314792d7f1f7e229411f620751375812bb9faf2/gemma-4-E2B-it-Q4_K_M.gguf"
   if ($LASTEXITCODE -ne 0) { throw "download failed" }
-  Move-Item writer\model.part writer\LFM2-2.6B-Transcript-Q4_K_M.gguf
+  if ((Get-FileHash writer-gemma4\model.part -Algorithm SHA256).Hash -ne "740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8".ToUpper()) { Remove-Item writer-gemma4\model.part; throw "writer-gemma4: wrong checksum" }
+  Move-Item writer-gemma4\model.part writer-gemma4\gemma-4-E2B-it-Q4_K_M.gguf
 }
+if (Test-Path writer-gemma4\gemma-4-E2B-it-Q4_K_M.gguf) { Remove-Item -Recurse -Force -ErrorAction SilentlyContinue writer, writer-any }
 if ($More -eq "any") {
   # Norwegian speech: the National Library of Norway's Whisper.
   Fetch "languages-1" "nb-whisper-small" "nb-whisper-small-encoder.int8.onnx" "b4c6c42131bb0072240edd3a82eb929520f4a19feafeb2a559eb9928d4257a3b"
   Fetch "languages-1" "nb-whisper-small" "nb-whisper-small-decoder.int8.onnx" "eeeb850839c9d0852995dd31e57e1af7699a34b13bc70be3aafa5e75b9c6c345"
   Fetch "languages-1" "nb-whisper-small" "nb-whisper-small-tokens.txt" "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126"
-  New-Item -ItemType Directory -Force writer-any | Out-Null
-  if (-not (Test-Path writer-any\*.gguf)) {
-    curl.exe -fL -o writer-any\model.part "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf"
-    if ($LASTEXITCODE -ne 0) { throw "download failed" }
-    Move-Item writer-any\model.part writer-any\Qwen3-4B-Q4_K_M.gguf
-  }
 }
 Write-Host "Models are in $Dir"

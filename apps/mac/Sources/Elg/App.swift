@@ -552,7 +552,7 @@ struct Home: View {
             if hasVault && (core.state.missing_models == true || core.state.models == "downloading") {
                 let busy = core.state.models == "downloading"
                 Button(busy ? core.state.downloaded.map { "Downloading the models… \($0) so far" } ?? "Downloading the models…" : "Get the models") { core.send("get_models") }.disabled(busy)
-                    .help("Download the models that write the transcript, follow the agenda, and write the notes (about 3 GB, once). Without them a meeting is your typed notes only.")
+                    .help("Download the models that write the transcript, follow the agenda, and write the notes (about 5 GB, once). Without them a meeting is your typed notes only.")
             }
             if hasVault {
                 Button(action: newMeeting) {
