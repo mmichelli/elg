@@ -10,7 +10,7 @@
 //!   { "key": "ctrl+m", "command": "-summary" } ]
 //! ```
 
-use crate::Phase;
+use crate::{words::fill, Phase};
 use std::{fmt, path::Path};
 
 /// The user's keymap file, beside the app's other settings.
@@ -150,7 +150,7 @@ impl Keymap {
         let mut wrong = vec![];
         let plain = without_comments(text);
         if plain.trim().is_empty() { return (map, wrong) }
-        let lines: Vec<Line> = match serde_json::from_str(&plain) { Ok(l) => l, Err(e) => return (map, vec![format!("The keymap file could not be read: {e}")]) };
+        let lines: Vec<Line> = match serde_json::from_str(&plain) { Ok(l) => l, Err(e) => return (map, vec![fill("The keymap file could not be read: {e}", &[("e", &e)])]) };
         for line in lines {
             if let Err(why) = map.add(&line) { wrong.push(why) }
         }
@@ -160,12 +160,12 @@ impl Keymap {
     pub fn load(file: &Path, mac: bool) -> (Keymap, Vec<String>) { Keymap::read(&std::fs::read_to_string(file).unwrap_or_default(), mac) }
 
     fn add(&mut self, line: &Line) -> Result<(), String> {
-        let keys: Vec<Key> = line.key.split_whitespace().map(|k| Key::parse(k, self.mac).ok_or_else(|| format!("There is no key \"{k}\""))).collect::<Result<_, _>>()?;
+        let keys: Vec<Key> = line.key.split_whitespace().map(|k| Key::parse(k, self.mac).ok_or_else(|| fill("There is no key \"{k}\"", &[("k", &k)]))).collect::<Result<_, _>>()?;
         let (gone, id) = match line.command.strip_prefix('-') { Some(id) => (true, id), None => (false, line.command.as_str()) };
-        let Some(action) = ACTIONS.iter().find(|a| a.id == id) else { return Err(format!("There is no command \"{id}\"")) };
+        let Some(action) = ACTIONS.iter().find(|a| a.id == id) else { return Err(fill("There is no command \"{id}\"", &[("id", &id)])) };
         if gone { self.bindings.retain(|b| b.keys != keys || b.id != action.id); return Ok(()) }
-        let Some(first) = keys.first().filter(|_| keys.len() <= 2) else { return Err(format!("\"{}\" is not one key, or two after each other", line.key)) };
-        if first.types() { return Err(format!("\"{first}\" alone is for typing: hold Ctrl, Alt or Cmd with it")) }
+        let Some(first) = keys.first().filter(|_| keys.len() <= 2) else { return Err(fill("\"{key}\" is not one key, or two after each other", &[("key", &line.key)])) };
+        if first.types() { return Err(fill("\"{first}\" alone is for typing: hold Ctrl, Alt or Cmd with it", &[("first", first)])) }
         // A key has one meaning: a first key of two is not also a key of its own.
         self.bindings.retain(|b| !b.keys.starts_with(&keys) && !keys.starts_with(&b.keys));
         self.bindings.push(Binding { keys, id: action.id });
@@ -246,9 +246,13 @@ pub fn can(id: &str, phase: Phase, answer: bool) -> bool {
 pub fn of_the_note(id: &str) -> bool { id == "write" || id.starts_with("note-") }
 
 /// The actions the palette lists for what was typed, best first.
-pub fn find(typed: &str) -> Vec<&'static Action> {
+pub fn find(typed: &str) -> Vec<&'static Action> { find_as(typed, &crate::words::t) }
+
+/// The same, where `said` gives an action's name in the user's language.  The
+/// English name is known too: it is what the guide and other people call it.
+pub fn find_as(typed: &str, said: &dyn Fn(&str) -> String) -> Vec<&'static Action> {
     let typed = typed.trim().to_lowercase();
-    let mut found: Vec<(u32, &Action)> = ACTIONS.iter().filter(|a| a.id != "palette").filter_map(|a| Some((fit(&typed, a.title)?, a))).collect();
+    let mut found: Vec<(u32, &Action)> = ACTIONS.iter().filter(|a| a.id != "palette").filter_map(|a| Some((fit(&typed, &said(a.title)).into_iter().chain(fit(&typed, a.title)).min()?, a))).collect();
     found.sort_by_key(|(how, _)| *how);
     found.into_iter().map(|(_, a)| a).collect()
 }
@@ -380,6 +384,17 @@ mod tests {
         assert_eq!(ids("sett"), ["settings"]);
         assert_eq!(ids("ssf")[0], "summary", "first letters");
         assert!(ids("qqq").is_empty());
+    }
+
+    #[test]
+    fn the_palette_finds_by_the_name_in_the_users_language_and_in_english() {
+        let said = |title: &str| match title { "Settings" => "Innstillinger".to_string(), "New meeting" => "Nytt møte".to_string(), other => other.to_string() };
+        let ids = |q: &str| find_as(q, &said).iter().map(|a| a.id).collect::<Vec<_>>();
+        assert_eq!(ids("innst"), ["settings"]);
+        assert_eq!(ids("sett"), ["settings"], "the English name is still known");
+        assert_eq!(ids("nytt møte")[0], "new");
+        assert_eq!(ids("new meeting")[0], "new");
+        assert_eq!(ids("").len(), ACTIONS.len() - 1);
     }
 
     #[test]

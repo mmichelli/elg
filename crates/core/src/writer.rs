@@ -824,7 +824,7 @@ impl Job {
             }
             _ => (command(&data.join("models"), &saved).ok_or(if held_in_english(&saved) { "The model that writes the notes isn't here yet. \"Get the models\" on the home screen fetches it." } else { "This meeting isn't in English, and the notes model for other languages isn't here yet. \"Get the models\" on the home screen fetches it." })?, request),
         };
-        let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| format!("Could not start writing the notes: {e}"))?;
+        let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| crate::words::fill("Could not start writing the notes: {e}", &[("e", &e)]))?;
         let (Some(mut stdin), Some(mut out)) = (child.stdin.take(), child.stdout.take()) else { return Err("Could not start writing the notes".into()) };
         let trouble = Arc::new(Mutex::new(String::new()));
         let (events, failed) = (!by.local() && by.by != "command", trouble.clone());
@@ -861,7 +861,7 @@ impl Job {
     /// so edits made while the model was writing are kept.
     pub fn finish(mut self) -> std::io::Result<()> {
         let why = self.trouble.lock().unwrap().clone();
-        if !why.is_empty() { return Err(std::io::Error::other(format!("The notes could not be written: {why}"))) }
+        if !why.is_empty() { return Err(std::io::Error::other(crate::words::fill("The notes could not be written: {why}", &[("why", &why)]))) }
         let ok = self.child.wait().is_ok_and(|s| s.success());
         if !ok || self.text.trim().is_empty() { return Err(std::io::Error::other("The notes could not be written")) }
         if !reads_as_notes(&self.text) { return Err(std::io::Error::other("The notes came back as data, not as notes to read, so I left them out. \"Write the notes again\" under Actions tries once more.")) }

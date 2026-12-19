@@ -136,14 +136,15 @@ pub enum Error { WrongPhase(&'static str), NoSuchLine, Io(std::io::Error) }
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            Error::WrongPhase(m) => write!(f, "{m}"),
-            Error::NoSuchLine => write!(f, "That line does not exist"),
+            // Said in the user's language where it is shown: the sentence itself is the key.
+            Error::WrongPhase(m) => write!(f, "{}", crate::words::t(m)),
+            Error::NoSuchLine => write!(f, "{}", crate::words::t("That line does not exist")),
             // Said as a person would: what went wrong and what to do, with the system's own words last.
             Error::Io(e) => match e.kind() {
-                std::io::ErrorKind::PermissionDenied => write!(f, "I'm not allowed to write to that folder. Your meeting stays open here until I can. ({e})"),
-                std::io::ErrorKind::StorageFull => write!(f, "The disk is full. Your meeting stays open here; make some room and save again. ({e})"),
-                std::io::ErrorKind::NotFound => write!(f, "A file or folder I needed is gone. ({e})"),
-                _ => write!(f, "The disk said no. Your meeting stays open here. ({e})"),
+                std::io::ErrorKind::PermissionDenied => write!(f, "{}", crate::words::fill("I'm not allowed to write to that folder. Your meeting stays open here until I can. ({e})", &[("e", e)])),
+                std::io::ErrorKind::StorageFull => write!(f, "{}", crate::words::fill("The disk is full. Your meeting stays open here; make some room and save again. ({e})", &[("e", e)])),
+                std::io::ErrorKind::NotFound => write!(f, "{}", crate::words::fill("A file or folder I needed is gone. ({e})", &[("e", e)])),
+                _ => write!(f, "{}", crate::words::fill("The disk said no. Your meeting stays open here. ({e})", &[("e", e)])),
             },
         }
     }
