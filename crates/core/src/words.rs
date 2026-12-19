@@ -96,6 +96,12 @@ pub fn set(dir: &Path, code: &str) -> Option<String> {
 }
 
 /// The code of the language now spoken.
+/// A size as people say it: "350 MB", or "1.3 GB" ("1,3 GB" in Norwegian).
+pub fn amount(bytes: u64, language: &str) -> String {
+    let said = if bytes < 1_000_000_000 { format!("{} MB", bytes / 1_000_000) } else { format!("{:.1} GB", bytes as f64 / 1e9) };
+    if language == "en" { said } else { said.replace('.', ",") }
+}
+
 pub fn language() -> String { now(|(code, _)| if code.is_empty() { "en".to_string() } else { code.clone() }) }
 
 /// The languages there are, by code and by name: the ones the app comes
@@ -155,6 +161,14 @@ fn words(dir: &Path, code: &str) -> (Words, Option<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_amount_is_said_in_megabytes_or_gigabytes_with_the_language_s_decimal_mark() {
+        assert_eq!(amount(350_000_000, "en"), "350 MB");
+        assert_eq!(amount(1_260_000_000, "en"), "1.3 GB");
+        assert_eq!(amount(1_260_000_000, "no"), "1,3 GB");
+        assert_eq!(amount(0, "en"), "0 MB");
+    }
 
     fn file(dir: &Path, code: &str, text: &str) {
         std::fs::create_dir_all(dir.join(DIR)).unwrap();

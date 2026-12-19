@@ -157,14 +157,18 @@ impl Ui {
         if self.models_job.borrow().is_some() { return }
         let Some(mut command) = elg_core::engine::fetch_models(&glib::user_data_dir().join("elg").join("models")) else { return };
         match command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
-            Ok(child) => *self.models_job.borrow_mut() = Some(child),
+            Ok(child) => { *self.models_job.borrow_mut() = Some(child); self.models_btn.set_label(&t("Downloading the models…")); self.models_btn.add_css_class("counting") }
             Err(e) => { self.toast(&fill("The download didn't start. Check the connection and try again. ({e})", &[("e", &e)])); return }
         }
         self.refresh();
         let ui = self.clone();
         glib::timeout_add_seconds_local(1, move || {
             let done = ui.models_job.borrow_mut().as_mut().and_then(|c| c.try_wait().ok().flatten());
-            let Some(status) = done else { return glib::ControlFlow::Continue };
+            let Some(status) = done else {
+                let so_far = elg_core::engine::downloaded(&glib::user_data_dir().join("elg").join("models"));
+                ui.models_btn.set_label(&fill("Downloading the models… {amount} so far", &[("amount", &elg_core::words::amount(so_far, &elg_core::words::language()))]));
+                return glib::ControlFlow::Continue
+            };
             ui.models_job.borrow_mut().take();
             if status.success() {
                 let engine = load_config().engine;

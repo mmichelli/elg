@@ -188,6 +188,17 @@ pub fn fetch_models(models: &std::path::Path) -> Option<std::process::Command> {
     Some(c)
 }
 
+/// How many bytes are in the models folder so far, the parts still coming
+/// down included: shown while the models are downloaded.
+pub fn downloaded(models: &std::path::Path) -> u64 {
+    let Ok(entries) = std::fs::read_dir(models) else { return 0 };
+    entries.flatten().map(|e| match e.file_type() {
+        Ok(kind) if kind.is_dir() => downloaded(&e.path()),
+        Ok(kind) if kind.is_file() => e.metadata().map_or(0, |m| m.len()),
+        _ => 0,
+    }).sum()
+}
+
 /// The microphones and other audio inputs the engine can listen to, by
 /// name.  Empty when the engine is not installed next to the app.
 pub fn inputs() -> Vec<String> {
@@ -364,6 +375,15 @@ impl Transcriber {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn what_has_come_down_counts_every_file_under_the_folder() {
+        let t = tempfile::tempdir().unwrap();
+        std::fs::write(t.path().join("speaker.onnx"), vec![0; 300]).unwrap();
+        std::fs::create_dir_all(t.path().join("writer")).unwrap();
+        std::fs::write(t.path().join("writer/model.part"), vec![0; 50]).unwrap();
+        assert_eq!(downloaded(t.path()), 350);
+        assert_eq!(downloaded(&t.path().join("not there")), 0);
+    }
     #[test]
     fn a_language_can_be_given_by_its_name_and_what_is_not_one_is_told_apart() {
         // Shown back by name, and a name shown is a name taken.

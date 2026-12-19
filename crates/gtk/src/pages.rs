@@ -11,6 +11,7 @@ use std::{path::PathBuf, cell::{Cell, RefCell}, rc::Rc, sync::{Arc, RwLock}};
 // largest of them.  Reading text is set open (1.5), headings close (1.15 to 1.25) and the
 // large ones a little tighter between the letters; times are set in figures of one width.
 const CSS: &str = "
+.counting { font-feature-settings: 'tnum'; }
 .notepad { font-size: 1.0625em; line-height: 1.5; }
 .notepad text { background: none; }
 .doc-title { font-size: 1.836em; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
@@ -590,7 +591,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     ui.models_btn.set_visible(missing || downloading);
     ui.vault_btn.set_visible(ui.store.borrow().is_none());
     ui.models_btn.set_sensitive(!downloading);
-    ui.models_btn.set_label(&if downloading { t("Downloading the models…") } else { t("Get the models") });
+    if !downloading { ui.models_btn.set_label(&t("Get the models")) }
     if let Some(p) = ui.home_person.borrow().as_ref() { ui.home_text.set_text(&fill("Meetings with {name}. Click the name again to see all.", &[("name", p)])) }
     let guard = ui.store.borrow();
     let Some(store) = guard.as_ref() else { ui.sidebar.remove_all(); ui.home_list.remove_all(); LISTED.set(0); return };
