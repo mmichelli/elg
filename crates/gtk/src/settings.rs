@@ -181,7 +181,7 @@ pub fn open(ui: &Rc<Ui>) {
             command.set_visible(kind == "command");
             about.set_title(&match kind { "" => t("Nothing leaves this computer"), "command" => t("Your command is given the meeting"), _ => t("The meeting is sent to the provider") });
             about.set_subtitle(&match kind {
-                "" => t("A model on this computer writes the notes. It takes about a minute."),
+                "" => t("A model on this computer writes the notes: about a minute for a short meeting, a few for a long one."),
                 "command" => t("When a meeting's notes are written, its notes and transcript are handed to the command. Where they go from there is up to the command."),
                 _ => t("When a meeting's notes are written, its notes and transcript are sent to the provider, under your own account and key. Audio is never sent, and nothing else is. This needs an API key, which is separate from a chat subscription."),
             });

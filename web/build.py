@@ -512,7 +512,7 @@ def notes(lang):
   {facts([
     (t("People pages", "Personsider"), t("Everyone in a meeting is a link, so in Obsidian each person's page lists the meetings they were in.", "Alle i et møte er en lenke, så i Obsidian viser hver persons side møtene de var med i.")),
     (t("A summary that only quotes", "Et sammendrag som bare siterer"), t("The key points are lines people actually said, with who and when. Ask for it any time, even mid-meeting.", "Hovedpunktene er replikker folk faktisk sa, med hvem og når. Be om det når som helst, også midt i møtet.")),
-    (t("Written notes, on your laptop", "Skrevne notater, på maskinen din"), t("After the meeting a small language model writes proper notes from the transcript, on your computer. It takes about a minute.", "Etter møtet skriver en liten språkmodell ordentlige notater fra transkripsjonen, på maskinen din. Det tar rundt et minutt.")),
+    (t("Written notes, on your laptop", "Skrevne notater, på maskinen din"), t("After the meeting a small language model writes proper notes from the transcript, on your computer. It takes about a minute for a short meeting, a few for a long one.", "Etter møtet skriver en liten språkmodell ordentlige notater fra transkripsjonen, på maskinen din. Det tar rundt et minutt for et kort møte, noen minutter for et langt.")),
     (t("Any folder works", "Alle mapper fungerer"), t("Obsidian is the nicest way to read them, but they're plain Markdown files. Any editor will do.", "Obsidian er den fineste måten å lese dem på, men det er vanlige Markdown-filer. Alle redigeringsprogrammer går.")),
     (t("For your assistant", "For assistenten din"), t("Claude, or a model on your own computer, can look things up in your meetings. ", "Claude, eller en modell på din egen maskin, kan slå opp i møtene dine. ") + a(url(lang, "assistant"), t("How that works", "Slik fungerer det")) + "."),
   ])}
@@ -945,7 +945,7 @@ def how(lang):
   ], " night")}
   {phase(t("After", "Etter"), [
     (t("A note in your vault", "Et notat i hvelvet"), t("The agenda with the time each item came up, the people as links, decisions and action items, and the transcript beside it.", "Agendaen med tidspunktet hvert punkt kom opp, personene som lenker, beslutninger og oppgaver, og transkripsjonen ved siden av.")),
-    (t("Written notes", "Skrevne notater"), t("A small language model on your laptop writes proper notes from the transcript in about a minute.", "En liten språkmodell på maskinen din skriver ordentlige notater fra transkripsjonen på rundt et minutt.")),
+    (t("Written notes", "Skrevne notater"), t("A small language model on your laptop writes proper notes from the transcript: about a minute for a short meeting, a few for a long one.", "En liten språkmodell på maskinen din skriver ordentlige notater fra transkripsjonen: rundt et minutt for et kort møte, noen minutter for et langt.")),
     (t("Questions worth keeping", "Spørsmål verdt å ta vare på"), t("The end screen lists the questions that were asked. Add the ones you want to the Q&amp;A folder.", "Sluttskjermen viser spørsmålene som ble stilt. Legg de du vil ha, i Q&amp;A-mappen.")),
     (t("Find it later", "Finn det igjen"), t("Each person's page lists their meetings, and the time beside an agenda item links to that moment in the transcript.", "Hver persons side viser møtene deres, og tidspunktet ved et punkt lenker til det øyeblikket i transkripsjonen.")),
   ])}
@@ -1006,7 +1006,7 @@ def guide(lang):
             t("Press <b>Stop</b>. You have a few seconds to change your mind with <b>Resume</b>, and then the meeting is saved.", "Trykk <b>Stop</b>. Du har noen sekunder på å ombestemme deg med <b>Resume</b>, og så lagres møtet."),
         ], "stopped", t("A stopped meeting, not saved yet, with Resume and Save now", "Et stoppet møte som ikke er lagret ennå, med Resume og Save now")),
         (t("read", "les"), t("Read the notes, and check them", "Les notatene, og sjekk dem"), [
-            t("A small language model writes them on your computer, in about a minute. They're in your vault, in the <b>Meetings</b> folder, with your own notes and a link to the transcript.", "En liten språkmodell skriver dem på maskinen din, på rundt et minutt. De ligger i hvelvet, i mappen <b>Meetings</b>, med dine egne notater og en lenke til transkripsjonen."),
+            t("A small language model writes them on your computer: about a minute for a short meeting, a few for a long one. They're in your vault, in the <b>Meetings</b> folder, with your own notes and a link to the transcript.", "En liten språkmodell skriver dem på maskinen din: rundt et minutt for et kort møte, noen minutter for et langt. De ligger i hvelvet, i mappen <b>Meetings</b>, med dine egne notater og en lenke til transkripsjonen."),
             t("It can get things wrong. Read it through, with the transcript one click away.", "Den kan ta feil. Les gjennom, med transkripsjonen ett klikk unna."),
             t("<b>Rename speaker</b> fixes a name through the whole meeting. <b>Follow-up</b> starts the next one.", "<b>Rename speaker</b> retter et navn gjennom hele møtet. <b>Follow-up</b> starter det neste."),
         ], "saved", t("The saved meeting with written notes and links to the people and the transcript", "Det lagrede møtet med skrevne notater og lenker til personene og transkripsjonen")),
