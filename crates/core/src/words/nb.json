@@ -363,5 +363,11 @@
   "Downloading the models… {amount} so far": "Laster ned modellene… {amount} så langt",
   "Show {n} older meetings": "Vis {n} eldre møter",
   "Finish the meeting first, then change the vault.": "Gjør ferdig møtet først, og bytt mappe etterpå.",
-  "Elg closed while recording, so the meeting stopped there. Resume carries on.": "Elg ble lukket under opptaket, så møtet stoppet der. «Fortsett» tar opp videre."
+  "Elg closed while recording, so the meeting stopped there. Resume carries on.": "Elg ble lukket under opptaket, så møtet stoppet der. «Fortsett» tar opp videre.",
+  "Calendar read. Nothing on it today.": "Kalenderen er lest. Ingenting i den i dag.",
+  "Calendar read: one meeting today.": "Kalenderen er lest: ett møte i dag.",
+  "Calendar read: {n} meetings today.": "Kalenderen er lest: {n} møter i dag.",
+  "There's no calendar file there. Check the path.": "Det ligger ingen kalenderfil der. Sjekk stien.",
+  "That isn't a calendar. Use the .ics file, or the calendar's private address.": "Det er ikke en kalender. Bruk .ics-filen, eller kalenderens private adresse.",
+  "That address didn't answer. Check it, and the connection.": "Adressen svarte ikke. Sjekk den, og nettforbindelsen."
 }

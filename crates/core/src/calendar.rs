@@ -218,24 +218,54 @@ pub fn next(events: &[Event], now: DateTime<Local>) -> Option<&Event> {
     events.iter().find(|e| e.start > now && e.start.date_naive() == now.date_naive())
 }
 
+/// How many meetings today's calendar has, or why it could not be read.
+pub fn checked(source: &str, data_dir: &Path) -> Result<usize, Unread> {
+    fetched(source, data_dir).map(|ics| events(&ics, Local::now().date_naive(), &[]).len())
+}
+
+/// Why a calendar the user pointed at could not be read.
+#[derive(Debug, PartialEq)]
+pub enum Unread { NoFile, NotCalendar, NoConnection }
+
+impl Unread {
+    /// What the user is told, in English: the app says it in theirs.
+    pub fn said(&self) -> &'static str {
+        match self {
+            Unread::NoFile => "There's no calendar file there. Check the path.",
+            Unread::NotCalendar => "That isn't a calendar. Use the .ics file, or the calendar's private address.",
+            Unread::NoConnection => "That address didn't answer. Check it, and the connection.",
+        }
+    }
+}
+
 /// Read the calendar the user pointed at: a file, or an address that is
 /// downloaded with the system's `curl`.  A copy is kept in the data folder,
 /// so the calendar still works when the network does not.
 pub fn fetch(source: &str, data_dir: &Path) -> Option<String> {
+    if source.trim().is_empty() { return None }
+    fetched(source, data_dir).ok()
+}
+
+/// The same, saying why when it cannot: shown once the user gives a calendar.
+pub fn fetched(source: &str, data_dir: &Path) -> Result<String, Unread> {
     let source = source.trim();
-    if source.is_empty() { return None }
     let kept = data_dir.join("calendar.ics");
     let address = source.replacen("webcal://", "https://", 1);
-    if !address.starts_with("https://") && !address.starts_with("http://") { return std::fs::read_to_string(source).ok() }
+    if !address.starts_with("https://") && !address.starts_with("http://") {
+        let text = std::fs::read_to_string(source).map_err(|_| Unread::NoFile)?;
+        return if text.trim_start_matches('\u{feff}').trim_start().starts_with("BEGIN:VCALENDAR") { Ok(text) } else { Err(Unread::NotCalendar) };
+    }
     let mut c = std::process::Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
     c.args(["-fsSL", "--max-time", "20", "--proto", "=https,http", &address]).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null());
     #[cfg(windows)] { use std::os::windows::process::CommandExt; c.creation_flags(0x0800_0000); }   // no console window
     match c.output() {
         Ok(out) if out.status.success() && out.stdout.starts_with(b"BEGIN:VCALENDAR") => {
             let _ = crate::write_atomic(&kept, &out.stdout);
-            Some(String::from_utf8_lossy(&out.stdout).into_owned())
+            Ok(String::from_utf8_lossy(&out.stdout).into_owned())
         }
-        _ => std::fs::read_to_string(kept).ok(),
+        // An answer that is not a calendar: often a page asking to sign in.
+        Ok(out) if out.status.success() => Err(Unread::NotCalendar),
+        _ => std::fs::read_to_string(kept).map_err(|_| Unread::NoConnection),
     }
 }
 
@@ -245,6 +275,20 @@ mod tests {
     fn at(y: i32, mo: u32, d: u32, h: u32, mi: u32) -> DateTime<Local> { Local.with_ymd_and_hms(y, mo, d, h, mi, 0).unwrap() }
 
     const ICS: &str = "BEGIN:VCALENDAR\r\nX-WR-CALNAME:me@example.com\r\nBEGIN:VEVENT\r\nUID:1\r\nSUMMARY:Pricing sync\\, weekly\r\nDTSTART:20261201T140000\r\nDTEND:20261201T143000\r\nRRULE:FREQ=WEEKLY;BYDAY=TU\r\nEXDATE:20261222T140000\r\nORGANIZER;CN=Me Myself:mailto:me@example.com\r\nATTENDEE;CN=\"Berg: Anna\";ROLE=REQ-PARTICIPANT:mailto:anna@example.com\r\nATTENDEE;CUTYPE=INDIVIDUAL:mailto:tomas.\r\n lind@example.com\r\nATTENDEE;CUTYPE=ROOM;CN=Room 4:mailto:room4@example.com\r\nBEGIN:VALARM\r\nSUMMARY:Reminder\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:2\r\nSUMMARY:Holiday\r\nDTSTART;VALUE=DATE:20261215\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:3\r\nSUMMARY:Board\r\nDTSTART:20261215T160000\r\nDTEND:20261215T170000\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:4\r\nSUMMARY:One to one\r\nDTSTART:20261215T153000\r\nDTEND:20261215T160000\r\nATTENDEE;CN=Anna Berg:mailto:anna@example.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+
+    #[test]
+    fn a_calendar_that_cannot_be_read_says_why() {
+        let t = tempfile::tempdir().unwrap();
+        let file = t.path().join("me.ics");
+        assert_eq!(fetched(file.to_str().unwrap(), t.path()), Err(Unread::NoFile));
+        std::fs::write(&file, "<html>Sign in</html>").unwrap();
+        assert_eq!(fetched(file.to_str().unwrap(), t.path()), Err(Unread::NotCalendar));
+        std::fs::write(&file, ICS).unwrap();
+        assert_eq!(fetched(&format!("  {}  ", file.display()), t.path()).unwrap(), ICS);
+        assert!(checked(file.to_str().unwrap(), t.path()).is_ok());
+        // An address that does not answer, with no copy kept from before.
+        assert_eq!(fetched("http://127.0.0.1:9/cal.ics", t.path()), Err(Unread::NoConnection));
+    }
 
     #[test]
     fn todays_meetings_come_with_their_people_and_without_me() {

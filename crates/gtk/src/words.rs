@@ -28,6 +28,11 @@ const FROM_CORE: &[(&str, &[&str])] = &[
     ]),
     ("engine.rs", &["Name the transcription model in Settings", "The transcription service's address must start with https://", "Add the transcription service's API key in Settings", "Choose a folder inside your vault"]),
     ("questions.rs", &["Write the question first", "That question already has an answer"]),
+    ("calendar.rs", &[
+        "There's no calendar file there. Check the path.",
+        "That isn't a calendar. Use the .ics file, or the calendar's private address.",
+        "That address didn't answer. Check it, and the connection.",
+    ]),
 ];
 
 /// A string of the source that opens at `at`: what it says, and where the source goes on.

@@ -150,6 +150,25 @@ pub fn open(ui: &Rc<Ui>) {
     let s = save.clone(); colours.connect_selected_notify(move |_| s());
     let s2 = applied.clone(); questions.connect_apply(move |_| s2());
     let s2 = applied.clone(); calendar.connect_apply(move |_| s2());
+    // A calendar given is read at once, aside, and the user told what came of it.
+    let (field, say_read, data_read) = (calendar.clone(), say.clone(), data.clone());
+    calendar.connect_apply(move |_| {
+        let source = field.text().trim().to_string();
+        if source.is_empty() { return }
+        let (tx, rx) = async_channel::bounded(1);
+        let data = data_read.clone();
+        std::thread::spawn(move || { let _ = tx.send_blocking(elg_core::calendar::checked(&source, &data)); });
+        let say = say_read.clone();
+        glib::spawn_future_local(async move {
+            let Ok(read) = rx.recv().await else { return };
+            say(&match read {
+                Ok(0) => t("Calendar read. Nothing on it today."),
+                Ok(1) => t("Calendar read: one meeting today."),
+                Ok(n) => fill("Calendar read: {n} meetings today.", &[("n", &n)]),
+                Err(why) => t(why.said()),
+            });
+        });
+    });
     let s = save.clone(); by_service.connect_selected_notify(move |_| s());
     let s2 = applied.clone(); service_key.connect_apply(move |_| s2());
     for row in [&service_model, &service_address] { let s2 = applied.clone(); row.connect_apply(move |_| s2()); }

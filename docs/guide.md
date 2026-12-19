@@ -328,7 +328,10 @@ In **Settings**, *Calendar* takes an `.ics` file or the private address of
 one (Google Calendar: Settings, your calendar, "Secret address in iCal
 format"; Outlook: Calendar settings, Shared calendars, Publish, ICS link). It
 is read when the app starts and every ten minutes; an address is downloaded
-with the system's `curl` and nothing is sent to it. The home screen then
+with the system's `curl` and nothing is sent to it. On Linux, giving it in
+Settings reads it at once and says how many meetings are on today, or why it
+could not be read: no file there, not a calendar (often a sign-in page), or no
+answer from the address. The home screen then
 shows what is on now or next, and **New meeting** during an event (from ten
 minutes before it) starts with the event's title and its people, without you
 and without meeting rooms. If a saved meeting has the same title, the new one
