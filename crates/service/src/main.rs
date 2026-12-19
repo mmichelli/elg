@@ -49,7 +49,9 @@ enum Msg { Line(String), Engine(String), Models(bool), Written(u32, elg_core::wr
     /// Something to tell the user once, in a message: what came of reading a calendar they gave.
     Said(String),
     /// The newer version there is, if any (spec 2d).
-    Newer(Option<String>) }
+    Newer(Option<elg_core::update::Newer>),
+    /// The update the user asked for, downloaded and shown to be signed, or why not.
+    Fetched(Result<PathBuf, String>) }
 
 struct App {
     store: Option<Store>, index: VaultIndex, engine_cmd: String, engine: Option<Child>,
@@ -76,8 +78,8 @@ struct App {
     checker: Option<Checker>,
     /// The answers above the bar, as the app was last told of them.
     answers_told: Value,
-    /// A newer version of Elg, as "0.4.0", when there is one.
-    newer: Option<String>,
+    /// A newer version of Elg, when there is one, and whether it is being downloaded.
+    newer: Option<elg_core::update::Newer>, updating: bool,
     /// The engine was asked to stop and is finishing what it heard: since when, and the
     /// requests that wait for it (save, resume, start).  `engines` tells one engine's end from the next.
     draining: Option<Instant>, waiting: Vec<Req>, engine_in: Option<std::process::ChildStdin>, engines: u32,
@@ -114,7 +116,7 @@ impl App {
     fn new(tx: mpsc::Sender<Msg>) -> App {
         App { store: None, index: VaultIndex::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0,
               data_dir: PathBuf::new(), engine_given: false, models: "missing", writing: None, job: 0, notes_from: 0, notes_rev: 0,
-              editing: Editing::default(), events: vec![], events_age: 0, from_file: vec![], from_system: vec![], checker: None, answers_told: Value::Null, newer: None,
+              editing: Editing::default(), events: vec![], events_age: 0, from_file: vec![], from_system: vec![], checker: None, answers_told: Value::Null, newer: None, updating: false,
               draining: None, waiting: vec![], engine_in: None, engines: 0, watching: false }
     }
 
@@ -238,7 +240,10 @@ impl App {
                 "next": elg_core::calendar::next(&self.events, elg_core::calendar::now()).map(event) },
             "offer_on_call": settings.offer_on_call, "ask_for_updates": settings.ask_for_updates,
             // A newer version of Elg, as "0.4.0", and where to get it; gone at once when the user turns the asking off.
-            "newer": self.newer.as_ref().filter(|_| settings.ask_for_updates), "download": elg_core::update::DOWNLOAD,
+            "newer": self.newer.as_ref().filter(|_| settings.ask_for_updates).map(|n| &n.version), "download": elg_core::update::DOWNLOAD,
+            // Whether "Update now" can install it: signed, and this copy is one the app can replace. Only while no meeting is open.
+            "can_update": self.newer.as_ref().is_some_and(|n| n.signed) && elg_core::update::can_install(),
+            "update_waits": !self.idle(), "updating": self.updating,
             "can_write": elg_core::writer::able(&self.data_dir),
             // True when the user chose a provider or a command to write the notes: then a meeting does leave the computer.
             "notes_leave": !elg_core::writer::By::load(&self.data_dir).local(),
@@ -253,6 +258,20 @@ impl App {
     fn ask_for_update(&self) {
         let (tx, data) = (self.tx.clone(), self.data_dir.clone());
         thread::spawn(move || { let _ = tx.send(Msg::Newer(elg_core::update::available(&data, elg_core::update::ask))); });
+    }
+
+    /// No meeting open and no notes being written: the only time an update installs (spec 2d).
+    fn idle(&self) -> bool { self.writing.is_none() && self.store.as_ref().is_none_or(|s| s.meeting.phase == Phase::Idle) }
+
+    /// "Update now": download the newer version aside, and check it was signed.
+    fn update_now(&mut self) -> Result<(), String> {
+        let Some(n) = self.newer.clone().filter(|n| n.signed) else { return Err("There's no update to install from here. Get it from the website.".into()) };
+        if !self.idle() { return Err("Elg updates once no meeting is open.".into()) }
+        if self.updating { return Ok(()) }
+        self.updating = true;
+        let (tx, data) = (self.tx.clone(), self.data_dir.clone());
+        thread::spawn(move || { let _ = tx.send(Msg::Fetched(elg_core::update::fetch(&data, &n.version))); });
+        Ok(())
     }
 
     /// A new meeting is open: start its clock and the engine, or hold them until it begins.
@@ -402,6 +421,10 @@ impl App {
             self.find_engine();
             self.read_calendar();
             self.ask_for_update();
+            return Ok(Value::Null);
+        }
+        if r.cmd == "update_now" {
+            self.update_now()?;
             return Ok(Value::Null);
         }
         if r.cmd == "write_notes" {
@@ -653,6 +676,17 @@ fn main() {
                 }
             }
             Msg::Newer(v) => { if v != app.newer { app.newer = v; send(json!({"event": "changed", "state": app.state()})) } }
+            // Downloaded and signed: installed once the app has quit, which it does when told.
+            Msg::Fetched(got) => {
+                app.updating = false;
+                #[cfg(unix)] let pid = std::os::unix::process::parent_id();
+                #[cfg(not(unix))] let pid = 0;
+                let done = got.and_then(|file| if app.idle() { elg_core::update::install(&file, pid) } else { Err("Elg updates once no meeting is open.".into()) });
+                match done {
+                    Ok(()) => send(json!({"event": "update_installing"})),
+                    Err(text) => send(json!({"event": "said", "text": text, "state": app.state()})),
+                }
+            }
             Msg::Calendar(events) => {
                 app.from_file = events;
                 let changed = app.join_calendars();
@@ -804,6 +838,21 @@ mod tests {
         // The same calendar again is not read and said again.
         app.handle(req(json!({"id": 3, "cmd": "set_settings", "text": settings}))).unwrap();
         assert!(rx.recv_timeout(Duration::from_millis(300)).into_iter().all(|m| !matches!(m, Msg::Said(_))));
+    }
+
+    #[test]
+    fn an_update_installs_only_when_signed_and_no_meeting_is_open() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        assert!(app.handle(req(json!({"cmd": "update_now"}))).is_err(), "nothing newer: nothing to install");
+        app.newer = Some(elg_core::update::Newer { version: "99.0.0".into(), signed: false });
+        assert!(app.handle(req(json!({"cmd": "update_now"}))).is_err(), "not signed: the website, not the app");
+        app.newer = Some(elg_core::update::Newer { version: "99.0.0".into(), signed: true });
+        app.handle(req(json!({"cmd": "start", "title": "Sync", "now": true}))).unwrap();
+        assert_eq!(app.state()["update_waits"], true);
+        let e = app.handle(req(json!({"cmd": "update_now"}))).unwrap_err();
+        assert_eq!(e, "Elg updates once no meeting is open.");
+        assert!(!app.updating);
     }
 
     fn opened(t: &tempfile::TempDir) -> App {

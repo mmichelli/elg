@@ -1,58 +1,171 @@
-//! Whether there is a newer version of Elg (spec 2d).  The app asks
-//! GitHub's public list of its releases, at most once a day, unless the user
-//! turned that off.  The question carries nothing of the user's, and the
-//! answer is only shown: updating is the user's to do.
+//! Whether there is a newer version of Elg, and installing it (spec 2d).
+//! The app asks GitHub's public list of its releases, at most once a day,
+//! unless the user turned that off; the question carries nothing of the
+//! user's.  Only when the user says so is the new version downloaded, and it
+//! is installed only if its manifest is signed with Elg's own key and the
+//! download is the file the manifest names.  The key is kept off GitHub, so
+//! whoever could change a release there still could not sign one.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
 /// Where the releases are listed, and where a newer one is downloaded from.
 const RELEASES: &str = "https://api.github.com/repos/mmichelli/elg/releases?per_page=30";
+const FILES: &str = "https://github.com/mmichelli/elg/releases/download";
 pub const DOWNLOAD: &str = "https://elg.michelli.no/download/";
+/// The public half of the key releases are signed with (Ed25519).
+const KEY: [u8; 32] = [0xcf, 0x7a, 0xcd, 0x50, 0x20, 0x2c, 0x4b, 0x47, 0xbc, 0x67, 0x38, 0x7a, 0xa4, 0x4b, 0x68, 0xae,
+                       0xf0, 0xd2, 0xcb, 0x3f, 0x4a, 0x67, 0xb1, 0xb3, 0xcf, 0x8c, 0x29, 0xcc, 0x04, 0x1e, 0xa5, 0x80];
+/// What a release of this platform is downloaded as.
+const ASSET: &str = if cfg!(target_os = "macos") { "Elg.dmg" } else if cfg!(windows) { "Elg-Setup.exe" } else { "elg-linux-x86_64.tar.gz" };
 const DAY: i64 = 24 * 60 * 60;
+
+/// A newer version, and whether its release is signed so it can be installed from the app.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Newer { pub version: String, pub signed: bool }
 
 /// When the app last asked, and what the newest version was then.
 #[derive(serde::Serialize, serde::Deserialize, Default)]
-struct Asked { at: i64, newest: String }
+struct Asked { at: i64, newest: String, #[serde(default)] signed: bool }
 
-/// The newer version there is, as "0.4.0", if any.  `ask` is put to GitHub
-/// only when a day has passed since the last time; its answer is kept.
-pub fn available(data: &Path, ask: impl FnOnce() -> Option<String>) -> Option<String> {
+/// A release's signed list of its files and their sha256.
+#[derive(serde::Deserialize)]
+struct Manifest { version: String, files: std::collections::HashMap<String, String> }
+
+/// The newer version there is, if any.  `ask` is put to GitHub only when a
+/// day has passed since the last time; its answer is kept.
+pub fn available(data: &Path, ask: impl FnOnce() -> Option<(String, bool)>) -> Option<Newer> {
     if !crate::Transcriber::load(data).ask_for_updates { return None }
     let file = data.join("update.json");
     let mut asked: Asked = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     let now = chrono::Utc::now().timestamp();
     if due(asked.at, now) {
         asked.at = now;
-        if let Some(v) = ask() { asked.newest = v }
+        if let Some((v, signed)) = ask() { asked.newest = v; asked.signed = signed }
         let _ = crate::write_atomic(&file, &serde_json::to_vec(&asked).unwrap_or_default());
     }
-    later(env!("CARGO_PKG_VERSION"), &asked.newest).then_some(asked.newest)
+    later(env!("CARGO_PKG_VERSION"), &asked.newest).then(|| Newer { version: asked.newest, signed: asked.signed })
 }
 
 /// Ask GitHub for the newest version, with the system's `curl`.  Run it off
 /// the window's thread: it can take seconds, or time out.
-pub fn ask() -> Option<String> {
-    let mut c = std::process::Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
-    c.args(["-fsSL", "--max-time", "15", "--proto", "=https", "-H", "Accept: application/vnd.github+json", RELEASES])
-        .stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-    #[cfg(windows)] { use std::os::windows::process::CommandExt; c.creation_flags(0x0800_0000); }   // no console window
-    let out = c.output().ok().filter(|o| o.status.success())?;
-    newest(&String::from_utf8_lossy(&out.stdout))
+pub fn ask() -> Option<(String, bool)> {
+    let out = curl(&["-H", "Accept: application/vnd.github+json", RELEASES]).output().ok().filter(|o| o.status.success())?;
+    newest_release(&String::from_utf8_lossy(&out.stdout))
+}
+
+/// Whether this copy of Elg is one the app can replace itself: one installed
+/// from the release, not by a package manager, which keeps its own.
+pub fn can_install() -> bool {
+    let Ok(exe) = std::env::current_exe() else { return false };
+    if cfg!(target_os = "macos") { exe.ancestors().any(|a| a.extension().is_some_and(|e| e == "app")) }
+    else if cfg!(windows) { true }
+    else { std::env::var_os("HOME").is_some_and(|h| exe.starts_with(Path::new(&h).join(".local/lib/elg"))) }
+}
+
+/// Download the version the user asked for into the data folder, and give
+/// the file once it is shown to be the one Elg signed.
+pub fn fetch(data: &Path, version: &str) -> Result<PathBuf, String> {
+    const FAILED: &str = "The update couldn't be downloaded. Try again later, or get it from the website.";
+    if parts(version).is_none() { return Err(FAILED.into()) }
+    let dir = data.join("update");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).map_err(|_| FAILED)?;
+    let get = |name: &str| -> Result<PathBuf, String> {
+        let to = dir.join(name);
+        let ok = curl(&["-o", &to.to_string_lossy(), &format!("{FILES}/v{version}/{name}")]).status().is_ok_and(|s| s.success());
+        if ok { Ok(to) } else { Err(FAILED.into()) }
+    };
+    let (manifest, sig) = (std::fs::read(get("update.json")?).map_err(|_| FAILED)?, std::fs::read(get("update.json.sig")?).map_err(|_| FAILED)?);
+    let m = checked(&manifest, &sig, &KEY, version)?;
+    let want = m.files.get(ASSET).ok_or(FAILED)?;
+    let file = get(ASSET)?;
+    if !same(&file, want) { let _ = std::fs::remove_file(&file); return Err(UNSIGNED.into()) }
+    Ok(file)
+}
+
+const UNSIGNED: &str = "The update wasn't signed by Elg, so it wasn't installed.";
+
+/// Install a downloaded update once this app, process `pid`, has quit, and
+/// start the new version.  The caller quits straight after.
+pub fn install(file: &Path, pid: u32) -> Result<(), String> {
+    const FAILED: &str = "The update couldn't be installed. Get it from the website instead.";
+    let f = file.to_string_lossy().to_string();
+    if cfg!(windows) {
+        // The installer closes this app, puts the new one in its place, and starts it.
+        let mut c = Command::new(file);
+        c.args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS"]);
+        return c.spawn().map(|_| ()).map_err(|_| FAILED.into());
+    }
+    let wait = format!("while kill -0 {pid} 2>/dev/null; do sleep 0.5; done");
+    let script = if cfg!(target_os = "macos") {
+        let exe = std::env::current_exe().map_err(|_| FAILED)?;
+        let app = exe.ancestors().find(|a| a.extension().is_some_and(|e| e == "app")).ok_or(FAILED)?.to_string_lossy().to_string();
+        let mnt = file.with_extension("mount").to_string_lossy().to_string();
+        format!("{wait}; hdiutil attach -nobrowse -readonly -mountpoint {m} {f} && rm -rf {a}.old && mv {a} {a}.old && ditto {m}/Elg.app {a} && rm -rf {a}.old; [ -d {a} ] || mv {a}.old {a}; hdiutil detach {m} -quiet; open {a}",
+            m = quote(&mnt), f = quote(&f), a = quote(&app))
+    } else {
+        let to = file.with_extension("new").to_string_lossy().to_string();
+        let home = std::env::var("HOME").map_err(|_| FAILED)?;
+        format!("{wait}; rm -rf {t} && mkdir -p {t} && tar -xzf {f} -C {t} && {t}/elg-linux-x86_64/install.sh >/dev/null; setsid {e} >/dev/null 2>&1 &",
+            t = quote(&to), f = quote(&f), e = quote(&format!("{home}/.local/lib/elg/elg")))
+    };
+    Command::new("sh").args(["-c", &script]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
+        .spawn().map(|_| ()).map_err(|_| FAILED.into())
+}
+
+/// A path in single quotes for `sh`.
+fn quote(s: &str) -> String { format!("'{}'", s.replace('\'', "'\\''")) }
+
+/// `curl` as Elg uses it: quiet, https only, and with no window on Windows.
+fn curl(args: &[&str]) -> Command {
+    let mut c = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
+    c.args(["-fsSL", "--max-time", "600", "--proto", "=https"]).args(args).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    #[cfg(windows)] { use std::os::windows::process::CommandExt; c.creation_flags(0x0800_0000); }
+    c
+}
+
+/// The manifest, when it is signed with `key`, is of the version asked for,
+/// and that version is newer than this one.
+fn checked(manifest: &[u8], sig: &[u8], key: &[u8; 32], version: &str) -> Result<Manifest, String> {
+    use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+    let sig = Signature::from_slice(sig).map_err(|_| UNSIGNED)?;
+    VerifyingKey::from_bytes(key).and_then(|k| k.verify(manifest, &sig)).map_err(|_| UNSIGNED)?;
+    let m: Manifest = serde_json::from_slice(manifest).map_err(|_| UNSIGNED)?;
+    if m.version != version || !later(env!("CARGO_PKG_VERSION"), &m.version) { return Err(UNSIGNED.into()) }
+    Ok(m)
+}
+
+/// Whether a file's sha256 is `hex`.
+fn same(file: &Path, hex: &str) -> bool {
+    use sha2::{Digest, Sha256};
+    let Ok(mut f) = std::fs::File::open(file) else { return false };
+    let mut h = Sha256::new();
+    if std::io::copy(&mut f, &mut h).is_err() { return false }
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect::<String>() == hex.to_ascii_lowercase()
 }
 
 /// Whether a day has passed since the app last asked.
 fn due(at: i64, now: i64) -> bool { now - at >= DAY }
 
-/// The newest release of the app in GitHub's list: a "v" tag, neither a
-/// draft nor a pre-release.  The models' releases, in the same list, are not.
-fn newest(list: &str) -> Option<String> {
+/// The newest release of the app in GitHub's list, and whether it is signed:
+/// a "v" tag, neither a draft nor a pre-release.  The models' releases, in
+/// the same list, are not.
+fn newest_release(list: &str) -> Option<(String, bool)> {
     let list: Vec<serde_json::Value> = serde_json::from_str(list).ok()?;
     list.iter()
         .filter(|r| r["draft"] == false && r["prerelease"] == false)
-        .filter_map(|r| r["tag_name"].as_str()?.strip_prefix('v').map(str::to_string))
-        .filter(|v| parts(v).is_some())
-        .max_by_key(|v| parts(v))
+        .filter_map(|r| {
+            let v = r["tag_name"].as_str()?.strip_prefix('v')?.to_string();
+            parts(&v)?;
+            let signed = r["assets"].as_array().is_some_and(|a| a.iter().any(|x| x["name"] == "update.json.sig"));
+            Some((v, signed))
+        })
+        .max_by_key(|(v, _)| parts(v))
 }
+
+#[cfg(test)]
+fn newest(list: &str) -> Option<String> { newest_release(list).map(|(v, _)| v) }
 
 /// Whether `newest` is a later version than `current`.
 fn later(current: &str, newest: &str) -> bool { matches!((parts(current), parts(newest)), (Some(c), Some(n)) if n > c) }
@@ -68,6 +181,58 @@ mod tests {
     fn only_a_later_app_version_counts() {
         assert!(later("0.3.1", "0.4.0") && later("0.3.1", "0.3.2") && later("0.9.0", "0.10.0") && later("0.3.1", "1.0.0"));
         assert!(!later("0.3.1", "0.3.1") && !later("0.4.0", "0.3.9") && !later("0.3.1", "") && !later("0.3.1", "nonsense"));
+    }
+
+    use ed25519_dalek::{Signer, SigningKey};
+
+    fn signed(manifest: &str) -> (Vec<u8>, Vec<u8>, [u8; 32]) {
+        let key = SigningKey::from_bytes(&[7; 32]);
+        (manifest.as_bytes().to_vec(), key.sign(manifest.as_bytes()).to_bytes().to_vec(), key.verifying_key().to_bytes())
+    }
+
+    #[test]
+    fn only_a_newer_version_signed_with_our_key_is_taken() {
+        let m = r#"{"version": "99.0.0", "files": {"Elg.dmg": "ab", "Elg-Setup.exe": "cd", "elg-linux-x86_64.tar.gz": "ef"}}"#;
+        let (bytes, sig, key) = signed(m);
+        assert_eq!(checked(&bytes, &sig, &key, "99.0.0").unwrap().files["Elg.dmg"], "ab");
+        // Changed by one letter after it was signed.
+        assert!(checked(m.replace("ab", "aa").as_bytes(), &sig, &key, "99.0.0").is_err());
+        // Signed, but with another key.
+        let (_, other, _) = { let k = SigningKey::from_bytes(&[8; 32]); (0, k.sign(m.as_bytes()).to_bytes().to_vec(), 0) };
+        assert!(checked(&bytes, &other, &key, "99.0.0").is_err());
+        assert!(checked(&bytes, b"short", &key, "99.0.0").is_err());
+        // A signed manifest of another version than the one asked for, or of an older one, is not it.
+        assert!(checked(&bytes, &sig, &key, "98.0.0").is_err());
+        let (old, old_sig, key) = signed(r#"{"version": "0.0.1", "files": {}}"#);
+        assert!(checked(&old, &old_sig, &key, "0.0.1").is_err(), "never back to an older version");
+    }
+
+    #[test]
+    fn the_key_in_the_app_is_the_one_releases_are_signed_with() {
+        // Signed with the release key by scripts/sign-release.sh's own command.
+        let m = include_bytes!("../tests-data/signed-manifest.json");
+        let sig = include_bytes!("../tests-data/signed-manifest.json.sig");
+        assert!(checked(m, sig, &KEY, "99.0.0").is_ok());
+    }
+
+    #[test]
+    fn a_download_must_be_the_file_that_was_signed() {
+        let t = tempfile::tempdir().unwrap();
+        let f = t.path().join("Elg.dmg");
+        std::fs::write(&f, "hello").unwrap();
+        assert!(same(&f, "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"));
+        assert!(same(&f, "2CF24DBA5FB0A30E26E83B2AC5B9E29E1B161E5C1FA7425E73043362938B9824"));
+        assert!(!same(&f, "00f24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"));
+        assert!(!same(&t.path().join("missing"), ""));
+    }
+
+    #[test]
+    fn a_release_is_offered_to_install_only_once_it_is_signed() {
+        let list = r#"[{"tag_name": "v0.5.0", "draft": false, "prerelease": false, "assets": [{"name": "Elg.dmg"}, {"name": "update.json"}, {"name": "update.json.sig"}]},
+                       {"tag_name": "v0.4.0", "draft": false, "prerelease": false, "assets": [{"name": "Elg.dmg"}]}]"#;
+        assert_eq!(newest_release(list), Some(("0.5.0".into(), true)));
+        let unsigned = r#"[{"tag_name": "v0.4.0", "draft": false, "prerelease": false, "assets": [{"name": "Elg.dmg"}]}]"#;
+        assert_eq!(newest_release(unsigned), Some(("0.4.0".into(), false)));
     }
 
     #[test]
@@ -103,11 +268,11 @@ mod tests {
     fn the_answer_is_kept_for_the_day_and_shown_only_when_newer() {
         let t = tempfile::tempdir().unwrap();
         let mut asked = 0;
-        assert_eq!(available(t.path(), || { asked += 1; Some("99.0.0".into()) }).as_deref(), Some("99.0.0"));
-        assert_eq!(available(t.path(), || { asked += 1; None }).as_deref(), Some("99.0.0"), "the day's answer is kept");
+        assert_eq!(available(t.path(), || { asked += 1; Some(("99.0.0".into(), true)) }), Some(Newer { version: "99.0.0".into(), signed: true }));
+        assert_eq!(available(t.path(), || { asked += 1; None }).map(|n| n.version).as_deref(), Some("99.0.0"), "the day's answer is kept");
         assert_eq!(asked, 1);
         let t = tempfile::tempdir().unwrap();
-        assert_eq!(available(t.path(), || Some(env!("CARGO_PKG_VERSION").into())), None, "the same version is not news");
+        assert_eq!(available(t.path(), || Some((env!("CARGO_PKG_VERSION").into(), true))), None, "the same version is not news");
         // No network: nothing to say, and no asking again until tomorrow.
         let t = tempfile::tempdir().unwrap();
         assert_eq!(available(t.path(), || None), None);

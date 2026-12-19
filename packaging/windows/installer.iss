@@ -32,3 +32,5 @@ Name: "desktopicon"; Description: "Put a shortcut on the desktop"; Flags: unchec
 
 [Run]
 Filename: "{app}\Elg.exe"; Description: "Start Elg"; Flags: nowait postinstall skipifsilent
+; Installed from the app's "Update now": start the new version in its place.
+Filename: "{app}\Elg.exe"; Flags: nowait skipifnotsilent

@@ -113,6 +113,7 @@ public sealed partial class MainWindow : Window
         core.Changed += Render;
         core.Failed += message => _ = Tell(message);
         core.Said += message => _ = Tell(message);
+        core.UpdateInstalling += () => Application.Current.Exit();
         AppWindow.Closing += (_, e) => { if (!ReadyToClose()) e.Cancel = true; };
         trouble.CloseButtonClick += (_, _) => trouble.IsOpen = false;
         Closed += (_, _) => { if (core.Phase != "none" && core.Phase != "idle") PushNotes(); core.Close(); };
@@ -688,7 +689,22 @@ public sealed partial class MainWindow : Window
         p.Children.Add(Quiet(homePerson is null ? text : $"Meetings with {homePerson}. Click the name again to see all."));
         // A newer version, when there is one: a line to the side, gone once it is installed.
         if (core.State["newer"]?.GetValue<string>() is string newer && Uri.TryCreate(core.Text("download"), UriKind.Absolute, out var page))
-            p.Children.Add(new HyperlinkButton { Content = $"Elg {newer} is out. Get it from the website.", NavigateUri = page, Padding = new Thickness(0) });
+        {
+            if (core.State["can_update"]?.GetValue<bool>() == true)
+            {
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+                var busy = core.State["updating"]?.GetValue<bool>() == true;
+                var waits = core.State["update_waits"]?.GetValue<bool>() == true;
+                row.Children.Add(new TextBlock { Text = $"Elg {newer} is out.", VerticalAlignment = VerticalAlignment.Center });
+                var update = Pill(busy ? "Updating…" : "Update now", () => core.Send("update_now"));
+                update.IsEnabled = !busy && !waits;
+                ToolTipService.SetToolTip(update, waits ? "Elg updates once no meeting is open." : "Download it, check that it was signed by Elg, and install it. Elg starts again; nothing of yours changes.");
+                row.Children.Add(update);
+                row.Children.Add(new HyperlinkButton { Content = "What's new", NavigateUri = page, Padding = new Thickness(0) });
+                p.Children.Add(row);
+            }
+            else p.Children.Add(new HyperlinkButton { Content = $"Elg {newer} is out. Get it from the website.", NavigateUri = page, Padding = new Thickness(0) });
+        }
         // Everyone met so far: click a person to see only their meetings.
         var everyone = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         foreach (var e in core.State["everyone"]?.AsArray() ?? new JsonArray())

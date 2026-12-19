@@ -495,7 +495,17 @@ struct Home: View {
             Text(hasVault ? (core.state.speech_leaves == true ? "Saved to your vault as Markdown. What is said is sent to the transcription service you chose in Settings; no audio is kept." : core.state.notes_leave == true ? "Saved to your vault as Markdown. Audio stays on this Mac; finished notes are written by the provider you chose in Settings." : "Notes and transcripts stay on this Mac, saved to your vault as Markdown.")
                           : "Choose the folder your notes go in: your Obsidian vault, or any other. Notes and transcripts stay on this Mac.").foregroundStyle(.secondary)
             if let v = core.state.newer, let page = URL(string: core.state.download ?? "") {
-                Link("Elg \(v) is out. Get it from the website.", destination: page).font(.callout)
+                if core.state.can_update == true {
+                    HStack(spacing: 10) {
+                        Text("Elg \(v) is out.").font(.callout)
+                        Button(core.state.updating == true ? "Updating…" : "Update now") { core.send("update_now") }
+                            .disabled(core.state.updating == true || core.state.update_waits == true)
+                            .help(core.state.update_waits == true ? "Elg updates once no meeting is open." : "Download it, check that it was signed by Elg, and install it. Elg starts again; nothing of yours changes.")
+                        Link("What's new", destination: page).font(.callout)
+                    }
+                } else {
+                    Link("Elg \(v) is out. Get it from the website.", destination: page).font(.callout)
+                }
             }
             OfferBanner(start: newMeeting)
             // Everyone met so far: click a person to see only their meetings.

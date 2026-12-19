@@ -378,5 +378,14 @@
   "Elg {version} is out. Get it from the website.": "Elg {version} er ute. Hent den på nettsiden.",
   "Updates": "Oppdateringer",
   "Ask once a day whether there's a newer version": "Spør én gang om dagen om det finnes en nyere versjon",
-  "Elg asks GitHub, and the question carries nothing of yours. When there is one, the home screen says so.": "Elg spør GitHub, og spørsmålet tar ikke med noe av ditt. Finnes det en, sier hjemskjermen fra."
+  "Elg asks GitHub, and the question carries nothing of yours. When there is one, the home screen says so.": "Elg spør GitHub, og spørsmålet tar ikke med noe av ditt. Finnes det en, sier hjemskjermen fra.",
+  "Elg {version} is out.": "Elg {version} er ute.",
+  "What's new": "Hva er nytt",
+  "Update now": "Oppdater nå",
+  "Updating…": "Oppdaterer …",
+  "Download it, check that it was signed by Elg, and install it. Elg starts again; nothing of yours changes.": "Last den ned, sjekk at Elg har signert den, og installer den. Elg starter på nytt; ingenting av ditt endres.",
+  "Elg updates once no meeting is open.": "Elg oppdaterer seg når ingen møter er åpne.",
+  "The update couldn't be downloaded. Try again later, or get it from the website.": "Oppdateringen kunne ikke lastes ned. Prøv igjen senere, eller hent den på nettsiden.",
+  "The update wasn't signed by Elg, so it wasn't installed.": "Oppdateringen var ikke signert av Elg, så den ble ikke installert.",
+  "The update couldn't be installed. Get it from the website instead.": "Oppdateringen kunne ikke installeres. Hent den på nettsiden i stedet."
 }

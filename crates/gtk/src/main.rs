@@ -79,8 +79,9 @@ pub struct Ui {
     pub saved_people: gtk::Box,
     /// How many questions the saved meeting on screen had, and the ones in the vault without an answer.
     pub asked_row: gtk::Box, pub asked_text: gtk::Label, pub home_open: gtk::Box,
-    /// "Elg 0.4.0 is out", when there is a newer version (spec 2d).
-    pub newer: gtk::LinkButton,
+    /// "Elg 0.4.0 is out", when there is a newer version (spec 2d): with
+    /// "Update now" when it is signed and this copy can be replaced, else a link.
+    pub newer: gtk::Box, pub newer_text: gtk::Label, pub newer_link: gtk::LinkButton, pub update_btn: gtk::Button,
     pub home_person: RefCell<Option<String>>,
     pub home_paths: RefCell<Vec<Option<PathBuf>>>,
     /// Earlier meetings ticked on the home screen, for the next meeting to follow.
@@ -493,8 +494,34 @@ impl Ui {
         let ui = self.clone();
         glib::spawn_future_local(async move {
             let Ok(newer) = rx.recv().await else { return };
-            if let Some(v) = &newer { ui.newer.set_label(&fill("Elg {version} is out. Get it from the website.", &[("version", v)])) }
+            if let Some(n) = &newer {
+                let here = n.signed && elg_core::update::can_install();
+                ui.newer_text.set_text(&fill("Elg {version} is out.", &[("version", &n.version)]));
+                ui.newer_text.set_visible(here);
+                ui.update_btn.set_visible(here);
+                ui.newer_link.set_label(&if here { t("What's new") } else { fill("Elg {version} is out. Get it from the website.", &[("version", &n.version)]) });
+            }
             ui.newer.set_visible(newer.is_some());
+        });
+    }
+
+    /// "Update now": download the newer version aside, check it was signed,
+    /// and install it once this window has gone; only while no meeting is open.
+    pub fn update_now(self: &Rc<Self>) {
+        if self.phase() != Phase::Idle || self.writing.borrow().is_some() { self.toast(&t("Elg updates once no meeting is open.")); return }
+        let Some(version) = self.newer_text.text().split_whitespace().nth(1).map(str::to_string) else { return };
+        self.update_btn.set_sensitive(false);
+        self.update_btn.set_label(&t("Updating…"));
+        let (tx, rx) = async_channel::bounded(1);
+        std::thread::spawn(move || { let _ = tx.send_blocking(elg_core::update::fetch(&glib::user_data_dir().join("elg"), &version)); });
+        let ui = self.clone();
+        glib::spawn_future_local(async move {
+            let Ok(got) = rx.recv().await else { return };
+            let done = got.and_then(|file| if ui.phase() == Phase::Idle { elg_core::update::install(&file, std::process::id()) } else { Err(t("Elg updates once no meeting is open.")) });
+            match done {
+                Ok(()) => if let Some(app) = ui.win.application() { app.quit() },
+                Err(e) => { ui.toast(&t(&e)); ui.update_btn.set_sensitive(true); ui.update_btn.set_label(&t("Update now")) }
+            }
         });
     }
 
@@ -968,6 +995,7 @@ fn main() -> glib::ExitCode {
         add("sidebar", |u| u.split.set_show_sidebar(!u.split.shows_sidebar()));
         // As the window's own close button: the notes are kept first.
         add("quit", |u| u.win.close());
+        add("update", |u| u.update_now());
 
         commands::listen(&ui);
 

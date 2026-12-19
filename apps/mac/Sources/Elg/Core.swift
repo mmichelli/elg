@@ -43,6 +43,10 @@ struct AppState: Decodable {
     /// A newer version of Elg, as "0.4.0", and the page to get it from.
     var newer: String?
     var download: String?
+    /// "Update now" can install it, a meeting is open so it waits, or it is downloading.
+    var can_update: Bool?
+    var update_waits: Bool?
+    var updating: Bool?
     var can_write: Bool?
     var notes_leave: Bool?
     var speech_leaves: Bool?
@@ -179,6 +183,8 @@ final class Core: ObservableObject {
             if let s = reply.state { state = s }
             if reply.ok == false, let e = reply.error { message = e }
             if reply.event == "said", let text = reply.text { message = text }
+            // The update is downloaded and checked; it installs once this app has quit.
+            if reply.event == "update_installing" { NSApplication.shared.terminate(nil) }
             if state.cut_off == true && !cutOffSaid {
                 cutOffSaid = true
                 message = "Elg closed while recording, so the meeting stopped there. Resume carries on."
