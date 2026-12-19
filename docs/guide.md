@@ -9,7 +9,10 @@ The models are not bundled. **Get the models** on the home screen downloads
 them (from GitHub, and the notes model from Hugging Face). Nothing about your
 meetings leaves the computer. The app goes online to download the models, when
 you ask it to, to read a calendar address if you gave one, and once a day to
-ask GitHub whether there's a newer version (Settings turns that off). If you yourself
+ask GitHub whether there's a newer version (Settings turns that off). **Update now**
+on the home screen installs it, once no meeting is open, and only if it was signed
+with Elg's release key: releases are signed by `scripts/sign-release.sh`, with a key
+that is kept off GitHub. If you yourself
 chose an outside service to transcribe or to write the notes, the speech or
 the notes go to that service. The same script can be run by hand:
 

@@ -772,6 +772,8 @@ def faq(lang):
          t("Yes. Elg listens to your microphone and to what your computer plays, so any call app works, in the browser too.", "Ja. Elg lytter til mikrofonen din og til det maskinen spiller av, så alle samtaleprogrammer virker, også i nettleseren.")),
         (t("Do I need to be online?", "Må jeg være på nett?"),
          t("Only once, to download the models. After that Elg works offline. When it can, it asks GitHub once a day whether there's a newer version, and the home screen says if there is. If you give it a calendar address, it reads that too.", "Bare én gang, for å laste ned modellene. Etter det virker Elg uten nett. Når den kan, spør den GitHub én gang om dagen om det finnes en nyere versjon, og hjemskjermen sier fra om det gjør det. Gir du den en kalenderadresse, leser den den også.")),
+        (t("How do I update?", "Hvordan oppdaterer jeg?"),
+         t("When the home screen says a newer version is out, press Update now. Elg downloads it, checks that we signed it, and installs it once no meeting is open, then starts again. Nothing of yours changes. You can also download it from this site and install it over the old one.", "Når hjemskjermen sier at en nyere versjon er ute, trykker du Oppdater nå. Elg laster den ned, sjekker at vi har signert den, og installerer den når ingen møter er åpne, før den starter igjen. Ingenting av ditt endres. Du kan også laste den ned fra denne siden og installere den over den gamle.")),
         (t("Is the audio saved?", "Lagres lyden?"),
          t("No. It's held in memory until it's turned into text, then dropped.", "Nei. Den holdes i minnet til den er gjort om til tekst, og så forkastes den.")),
         (t("Where do my meetings end up?", "Hvor havner møtene mine?"),
