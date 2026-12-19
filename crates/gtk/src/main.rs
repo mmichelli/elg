@@ -841,6 +841,7 @@ fn main() -> glib::ExitCode {
         add("palette", commands::palette);
         add("keymap", commands::edit_keymap);
         add("new", |u| u.new_meeting(auto_start()));
+        add("home", |u| pages::show_person(u, None));
         add("stop", |u| u.stop());
         add("begin", |u| u.begin());
         // One key starts the meeting that is waiting and stops the one being recorded.

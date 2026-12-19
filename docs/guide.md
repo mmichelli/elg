@@ -468,6 +468,7 @@ for Ctrl in this table.
 | --- | --- | --- |
 | Show all commands | `palette` | Ctrl+Shift+P |
 | New meeting | `new` | Ctrl+N |
+| All meetings | `home` | |
 | Start or stop the meeting | `start-stop` | Ctrl+Shift+S |
 | Resume the meeting | `resume` | |
 | Save the meeting now | `save` | |

@@ -25,6 +25,7 @@ const fn action(id: &'static str, title: &'static str, keys: &'static str) -> Ac
 pub const ACTIONS: &[Action] = &[
     action("palette", "Show all commands", "mod+shift+p"),
     action("new", "New meeting", "mod+n"),
+    action("home", "All meetings", ""),
     action("start-stop", "Start or stop the meeting", "mod+shift+s"),
     action("resume", "Resume the meeting", ""),
     action("save", "Save the meeting now", ""),
@@ -233,7 +234,7 @@ pub fn can(id: &str, phase: Phase, answer: bool) -> bool {
         "close-meeting" => phase == Phase::Ready,
         "start-stop" => matches!(phase, Phase::Ready | Phase::Recording),
         "load" | "transcript" | "summary" => phase != Phase::Idle,
-        "new" => phase == Phase::Idle,
+        "new" | "home" => phase == Phase::Idle,
         id if of_the_note(id) => phase == Phase::Idle,
         "answer-open" | "answer-link" => answer,
         "answer-find" => phase == Phase::Recording,
