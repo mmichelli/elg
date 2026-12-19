@@ -98,7 +98,9 @@ fn heading(text: &str) -> gtk::Label {
 const READING: i32 = 640;
 
 fn column(child: &impl IsA<gtk::Widget>, width: i32) -> adw::Clamp {
-    adw::Clamp::builder().maximum_size(width).child(child).margin_start(18).margin_end(18).build()
+    let clamp = adw::Clamp::builder().maximum_size(width).child(child).margin_start(18).margin_end(18).build();
+    crate::look::column(&clamp);
+    clamp
 }
 
 pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> Rc<Ui> {

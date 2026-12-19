@@ -577,6 +577,7 @@ def assistant(lang):
     (t("Follow your templates", "Følge malene dine"), t("Write a note saying how a kind of meeting should be summed up, and put it in the <code>Templates</code> folder of your vault. A meeting with the note's name in its title, like \"One-to-one with Lena\", is summarised that way. Decisions and action items are still checked against the meeting.", "Skriv et notat om hvordan en type møte skal oppsummeres, og legg det i mappen <code>Templates</code> i hvelvet. Et møte med notatets navn i tittelen, som «One-to-one with Lena», oppsummeres slik. Beslutninger og oppgaver sjekkes fortsatt mot møtet.")),
     (t("Tidy up", "Rydde"), t("Put a name on a speaker through a whole meeting, have the notes written again, or forget a voice.", "Sette navn på en taler gjennom hele møtet, få notatene skrevet på nytt, eller glemme en stemme.")),
     (t("Change settings", "Endre innstillinger"), t("Languages, microphone, telling voices apart, and the offer to take notes when a call starts.", "Språk, mikrofon, å skille stemmer, og tilbudet om å ta notater når en samtale starter.")),
+    (t("Change how Elg looks", "Endre hvordan Elg ser ut"), t("Bigger text, a narrower column, another typeface or colour. Ask, and the open app follows in a second or two. On Linux for now.", "Større tekst, smalere spalte, en annen skrift eller farge. Spør, og appen følger etter på et sekund eller to. Foreløpig på Linux.")),
   ])}
 </section>
 <section class="more">

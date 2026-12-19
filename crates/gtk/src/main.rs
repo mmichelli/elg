@@ -5,6 +5,7 @@ mod commands;
 mod editing;
 mod markdown;
 mod answer;
+mod look;
 mod lookup;
 mod pages;
 mod questions;
@@ -234,6 +235,7 @@ impl Ui {
     /// `offer` is what it can do for the user, done on a click.
     pub fn tip(self: &Rc<Self>, text: &str, offer: Option<(&str, Box<dyn Fn()>)>) {
         const STAYS: u64 = 9;
+        if !look::now().tips { return }
         self.tip_text.set_text(text);
         self.tip_act.set_visible(offer.is_some());
         // Only a tip with something to click takes clicks: the others let them through to the page.
@@ -797,6 +799,7 @@ fn main() -> glib::ExitCode {
             a.connect_activate(move |_, _| f(&u));
             ui.win.add_action(&a);
         };
+        look::follow(&ui);
         add("palette", commands::palette);
         add("keymap", commands::edit_keymap);
         add("new", |u| u.new_meeting(auto_start()));

@@ -135,6 +135,12 @@ says. The decisions and action items are still listed and checked as before.
 With a cloud assistant, what it reads goes to its provider. Elg's own summary,
 written on your computer, is still what you get when you don't ask.
 
+The assistant can also change how Elg looks. Ask for bigger text, a narrower
+column, another typeface or colour, and the open app follows in a second or
+two. Each value has a range in which the app still reads well, so the look
+can't be broken by asking (Linux for now; the look is a small file you can
+also edit by hand).
+
 [Connect it over MCP](https://elg.michelli.no/assistant/)
 
 ## "Let me get back to you on that"

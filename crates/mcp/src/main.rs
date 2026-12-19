@@ -12,7 +12,7 @@
 //! said in a meeting.  So what it can change here is bounded: it cannot set
 //! a command to run, an address to send meetings to, or an API key.  Those
 //! are set by the user, in the app's Settings.
-use elg_core::{meeting, templates::{self, Template}, voices::VoiceBook, writer, Transcriber, VaultIndex};
+use elg_core::{look::Look, meeting, templates::{self, Template}, voices::VoiceBook, writer, Transcriber, VaultIndex};
 use serde_json::{json, Value};
 use std::{io::{BufRead, Write}, path::{Path, PathBuf}};
 
@@ -28,6 +28,19 @@ fn data_dir() -> PathBuf {
         else { (var("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local/share")), "notetaker", "elg") };
     elg_core::move_from_old_name(&base.join(old), &base.join(new));
     if cfg!(windows) { base.join(new).join("data") } else { base.join(new) }
+}
+
+/// What `change_look` takes: every value of the look, with its range, and "reset".
+fn look_schema() -> Value {
+    let mut props = serde_json::Map::new();
+    for (name, about, range) in elg_core::look::FIELDS {
+        let kind = if range.is_some() { "number" } else if matches!(*name, "keys" | "tips") { "boolean" } else { "string" };
+        let mut prop = json!({"type": kind, "description": about});
+        if let Some((least, most)) = range { prop["minimum"] = json!(least); prop["maximum"] = json!(most) }
+        props.insert(name.to_string(), prop);
+    }
+    props.insert("reset".into(), json!({"type": "boolean", "description": "Put Elg's own look back first"}));
+    Value::Object(props)
 }
 
 fn tools() -> Value {
@@ -68,6 +81,8 @@ fn tools() -> Value {
                    "speech_transcribed_by": {"type": "string", "enum": ["computer", "service"], "description": "Who turns speech into text. \"service\" sends what is said to the transcription service, which must already be set up in the app's Settings."},
                    "notes_written_by": {"type": "string", "enum": ["computer", "anthropic", "openai", "command"], "description": "Who writes the notes. Anything but \"computer\" must already be set up in the app's Settings."},
                    "notes_model": {"type": "string", "description": "The provider's name for the model that writes the notes"}}), &[]),
+        tool("get_look", "How the app looks: the size of the text, how open and how wide it is set, the typeface, the colour, whether buttons show their keys and whether tips are given. Says what each can be.", json!({}), &[]),
+        tool("change_look", "Change how the app looks; anything left out stays as it is, and the app follows within a couple of seconds, while it runs. All of a change is made or none of it. \"reset\": true puts Elg's own look back.", look_schema(), &[]),
         tool("forget_voice", "Forget a remembered voice, so that person is no longer recognised.", json!({"name": {"type": "string"}}), &["name"]),
     ])
 }
@@ -276,6 +291,29 @@ impl Server {
                    else { format!("Renamed {n} line{}", if n == 1 { "" } else { "s" }) })
             }
             "get_settings" => Ok(pretty(self.settings())),
+            "get_look" => {
+                let (look, wrong) = Look::load(&self.data);
+                let can_be: Vec<String> = elg_core::look::FIELDS.iter().map(|(name, about, range)| match range {
+                    Some((least, most)) => format!("{name}: {about}, from {least} to {most}"),
+                    None => format!("{name}: {about}"),
+                }).collect();
+                Ok(format!("{}\n\n{}{}", pretty(look.to_json()), can_be.join("\n"), wrong.map(|w| format!("\n\n{w}")).unwrap_or_default()))
+            }
+            "change_look" => {
+                let mut changes = a.as_object().cloned().unwrap_or_default();
+                let reset = match changes.remove("reset") { None => false, Some(Value::Bool(on)) => on, Some(_) => return Err("\"reset\" is true or false. Nothing was changed.".into()) };
+                // A file that is wrong is not built on: the change starts from Elg's own look.
+                let was = if reset { Look::default() } else { Look::load(&self.data).0 };
+                let now = was.with(&changes).map_err(|why| format!("{why} Nothing was changed."))?;
+                let (before, after) = (was.to_json(), now.to_json());
+                let shown = |v: &Value| match v { Value::String(s) if s.is_empty() => "Elg's own".to_string(), Value::String(s) => s.clone(), other => other.as_f64().filter(|n| n.fract() == 0.0).map_or(other.to_string(), |n| format!("{n:.0}")) };
+                let changed: Vec<String> = elg_core::look::FIELDS.iter().map(|(name, ..)| *name).filter(|name| before[name] != after[name])
+                    .map(|name| format!("{name} {} → {}", shown(&before[name]), shown(&after[name]))).collect();
+                if !reset && changed.is_empty() { return Ok("That is how it looks already.".into()) }
+                now.save(&self.data).map_err(|e| format!("The look could not be written down: {e}"))?;
+                const FOLLOWS: &str = "The app follows within a couple of seconds.";
+                Ok(if changed.is_empty() { format!("The look is Elg's own again. {FOLLOWS}") } else { format!("Changed: {}. {FOLLOWS}", changed.join(", ")) })
+            }
             "change_settings" => {
                 let mut t = Transcriber::load(&self.data);
                 if !a["languages"].is_null() {
@@ -458,13 +496,23 @@ mod tests {
         let s = Server { data: data.clone(), vault: Some(vault.clone()) };
         let call = |name: &str, a: Value| s.answer(&json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": a}})).unwrap()["result"].clone();
         assert!(s.answer(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).is_none());
-        assert_eq!(s.answer(&json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap()["result"]["tools"].as_array().unwrap().len(), 12);
+        assert_eq!(s.answer(&json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap()["result"]["tools"].as_array().unwrap().len(), 14);
         assert!(call("list_meetings", json!({"person": "anna"}))["content"][0]["text"].as_str().unwrap().contains("2026-12-16 Pricing.md"));
         assert!(call("read_meeting", json!({"meeting": "pricing", "part": "both"}))["content"][0]["text"].as_str().unwrap().contains("Two months free"));
         // Only meetings can be read: a path out of the folder matches nothing.
         assert_eq!(call("read_meeting", json!({"meeting": "../../data/writer-key"}))["isError"], true);
         assert_eq!(call("rename_speaker", json!({"meeting": "Pricing", "from": "Speaker 1", "to": "Tomas"}))["content"][0]["text"], "Renamed 1 line");
         assert!(std::fs::read_to_string(vault.join("Meetings/2026-12-16 Pricing.md")).unwrap().contains("People: [[Anna]], [[Tomas]]"));
+        // The look: read with its ranges, changed whole or not at all, and put back.
+        let look = call("get_look", json!({}))["content"][0]["text"].as_str().unwrap().to_string();
+        assert!(look.contains("\"text\": 17") && look.contains("from 13 to 26"), "{look}");
+        assert_eq!(call("change_look", json!({"text": 20, "accent": "#AA3355"}))["content"][0]["text"], "Changed: text 17 → 20, accent Elg's own → #aa3355. The app follows within a couple of seconds.");
+        assert_eq!(elg_core::look::Look::load(&data).0.text, 20.0);
+        assert_eq!(call("change_look", json!({"text": 21, "line": 9}))["isError"], true);
+        assert_eq!(elg_core::look::Look::load(&data).0.text, 20.0, "nothing of a refused change is made");
+        assert_eq!(call("change_look", json!({"text": 20}))["content"][0]["text"], "That is how it looks already.");
+        assert_eq!(call("change_look", json!({"reset": true}))["content"][0]["text"], "The look is Elg's own again. The app follows within a couple of seconds.");
+        assert_eq!(elg_core::look::Look::load(&data).0, elg_core::look::Look::default());
         assert_eq!(call("change_settings", json!({"languages": ["en", "NO"], "noise_removal": true}))["isError"], false);
         assert_eq!(Transcriber::load(&data).languages, vec!["en", "no"]);
         // A provider that the user has not set up cannot be switched on from here, and nothing else is saved with it.

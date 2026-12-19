@@ -156,11 +156,46 @@ The assistant can then:
 - read and change the settings: languages, microphone, telling speakers apart,
   echo and noise, the offer when a call starts, who transcribes and who writes
   the notes;
+- change how the app looks (below);
 - say how the app is set up (models installed, a meeting in progress), and
   forget a remembered voice.
 
 There is no tool for editing your notes: they are Markdown files in your vault,
 which an assistant edits as files.
+
+### How Elg looks
+
+Elg is mostly text, so how the text is set is most of how it looks. You can
+change that by asking: "make the text bigger", "a narrower column", "use
+Atkinson Hyperlegible", "hide the keys on the buttons". The assistant changes
+it and the open app follows within a second or two.
+
+| | What it is | Can be | Elg's own |
+|---|---|---|---|
+| `text` | Size of the text you read and write, in pixels | 13 to 26 | 17 |
+| `line` | Line height, as a multiple of the text size | 1.2 to 2 | 1.5 |
+| `scale` | How much larger each heading is than the one below it | 1.1 to 1.5 | 1.2 |
+| `column` | Width the text is set in, in pixels | 420 to 1100 | 640 |
+| `font` | Typeface, by its name on your computer | a name | the system's |
+| `accent` | Colour of buttons, links and marks | `#rrggbb` | Elg's blue |
+| `keys` | Whether buttons show their keys | true or false | true |
+| `tips` | Whether Elg gives tips | true or false | true |
+
+Every value has a range inside which the app still reads well. A change
+outside it is refused whole, with the reason, so the look is never left half
+changed. "Put it back" resets it.
+
+The look is a small file, `look.json`, beside the app's other settings
+(`~/.local/share/elg` on Linux). It holds only what you changed, and you can
+edit it by hand:
+
+```json
+{ "text": 19, "column": 560 }
+```
+
+A file with a mistake in it changes nothing: Elg says what is wrong and wears
+its own look until the file is put right. For now the Linux app follows the
+look; the Mac and Windows apps are next.
 
 ### A summary from your assistant
 

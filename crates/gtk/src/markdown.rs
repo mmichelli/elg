@@ -24,6 +24,24 @@ fn patterns() -> &'static [(Regex, &'static str, usize); 5] {
     ])
 }
 
+/// Have a view's headings and links follow the look: each heading so much
+/// larger than the one below it, and links in the look's colour if it has one.
+pub fn wear(view: &gtk::TextView, look: &elg_core::look::Look) {
+    let tags = view.buffer().tag_table();
+    for (name, scale) in ["h3", "h2", "h1"].into_iter().zip(look.headings()) {
+        if let Some(tag) = tags.lookup(name) { tag.set_scale(scale) }
+    }
+    let link = gtk::gdk::RGBA::parse(&look.accent).unwrap_or(LINK);
+    if let Some(tag) = tags.lookup("link") { tag.set_foreground_rgba(Some(&link)) }
+    // Bullets and hanging lines are placed by the width of the letters, which has just changed:
+    // once the new size is in the view, they are placed again.
+    let view = view.clone();
+    glib::timeout_add_local_once(std::time::Duration::from_millis(150), move || if tags.lookup("h1").is_some() { restyle(&view) });
+}
+
+/// The colour of a link, in Elg's own look.
+const LINK: gtk::gdk::RGBA = gtk::gdk::RGBA::new(0.18, 0.37, 0.68, 1.0);
+
 /// Show a text view's Markdown formatted.  `toggle` is told the line when the
 /// user ticks or unticks a box, by a click or Ctrl+Enter; it changes the text
 /// with [`toggle()`], and the box follows the text.
@@ -39,7 +57,7 @@ pub fn attach(view: &gtk::TextView, toggle: impl Fn(i32) + 'static) {
     b.create_tag(Some("gap"), &[("scale", &0.5)]);
     b.create_tag(Some("italic"), &[("style", &gtk::pango::Style::Italic)]);
     b.create_tag(Some("code"), &[("family", &"monospace"), ("scale", &0.92)]);
-    b.create_tag(Some("link"), &[("foreground-rgba", &gtk::gdk::RGBA::new(0.18, 0.37, 0.68, 1.0))]);
+    b.create_tag(Some("link"), &[("foreground-rgba", &LINK)]);
     b.create_tag(Some("quote"), &[("style", &gtk::pango::Style::Italic), ("foreground-rgba", &grey), ("left-margin", &14)]);
     b.create_tag(Some("mark"), &[("foreground-rgba", &grey)]);
     b.create_tag(Some("hide"), &[("invisible", &true)]);
