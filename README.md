@@ -84,7 +84,10 @@ item links to that moment in it.
 <p align="center"><img src="site/img/guide/saved.webp" width="640" alt="A saved meeting in Elg, with the written notes and the people who were there"></p>
 
 The notes are written by a small language model, so read them through. It can
-get a detail wrong, and the transcript is there to check against.
+get a detail wrong, and the transcript is there to check against. Elg checks
+them first: a line with a figure nobody said, or a task for somebody who
+wasn't in the meeting, is left out, and the note says how many were. When
+almost nothing was said, Elg writes no notes at all instead of making some up.
 
 **Follow-up** starts the next meeting with the same people and the last one's
 decisions and action items already in it. If you don't use Obsidian, any folder

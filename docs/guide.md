@@ -114,6 +114,16 @@ still transcribed on your computer whichever you pick, and audio is never sent.
 A chat subscription (Claude Pro, ChatGPT Plus) does not include API access;
 the first two choices need an API key, which is billed by use.
 
+Whoever writes the notes, Elg reads them before they go into the file. A line
+is left out when it has a figure nobody said (as a figure or in words), gives
+a task to somebody who was not in the meeting, or says that somebody did or
+said something when nobody by that name was mentioned. The note then ends with
+how many lines were left out. This catches what was plainly never in the
+meeting; it does not prove the rest, so the transcript is still the record.
+A meeting with fewer than forty words said and typed gets no written notes:
+there is too little to write from, and what was said is quoted in the note
+anyway.
+
 What is sent, and when: only when a meeting's notes are written (after it is
 saved, and when you choose **Write the notes again**), the provider gets that meeting's
 title, date, people, your notes and the transcript lines you did not drop.

@@ -535,6 +535,151 @@ fn was_there(whole: &str, said: &[String], who: &str) -> bool {
     })
 }
 
+/// Whoever a task is for when it is for nobody in particular.
+const NOBODY: [&str; 26] = ["team", "all", "everyone", "everybody", "we", "i", "me", "you", "action", "item", "task", "todo", "note", "owner", "open", "tbd", "unassigned", "nobody", "alle", "vi", "jeg", "meg", "du", "deg", "laget", "ingen"];
+
+/// Words that follow a name when notes say what somebody said or thought.  Not "is" or
+/// "will": those follow any noun, and "Target is the holidays" names nobody.
+const REPORTS: [&str; 22] = ["said", "says", "raised", "noted", "suggested", "proposed", "asked", "agreed", "mentioned", "confirmed", "expressed", "wants", "wanted",
+    "thinks", "thought", "volunteered", "offered", "sa", "sier", "foreslo", "mente", "lovet"];
+
+/// How the tens and the teens are said, in English and Norwegian.
+const TENS: [(u64, &[&str]); 17] = [(13, &["thirteen", "tretten"]), (14, &["fourteen", "fjorten"]), (15, &["fifteen", "femten"]), (16, &["sixteen", "seksten"]),
+    (17, &["seventeen", "sytten"]), (18, &["eighteen", "atten"]), (19, &["nineteen", "nitten"]), (20, &["twenty", "tjue", "tyve"]), (30, &["thirty", "tretti", "tredve"]),
+    (40, &["forty", "førti"]), (50, &["fifty", "femti", "half", "halv", "halvparten"]), (60, &["sixty", "seksti"]), (70, &["seventy", "sytti"]), (80, &["eighty", "åtti"]),
+    (90, &["ninety", "nitti"]), (100, &["hundred", "hundre"]), (1000, &["thousand", "tusen"])];
+
+/// The words a figure is said with, each as the ways to say it: 45 is "forty" and "five",
+/// 1200 is "twelve" and "hundred" or "one" and "thousand" and "two" and "hundred".  `None`
+/// for a figure too long to be said.
+fn said_as(n: u64) -> Option<Vec<&'static [&'static str]>> {
+    let of = |n: u64| -> &'static [&'static str] {
+        TENS.iter().find(|(m, _)| *m == n).map(|(_, w)| *w).or_else(|| SPOKEN.iter().find(|(f, _)| f.parse() == Ok(n)).map(|(_, w)| *w)).unwrap_or(&[])
+    };
+    let mut parts = vec![];
+    let (millions, thousands, hundreds, rest) = (n / 1_000_000, n / 1000 % 1000, n / 100 % 10, n % 100);
+    if millions > 0 { return (millions < 1000 && n % 1_000_000 == 0).then(|| vec![&["million", "millioner", "millions"][..]]) }
+    if thousands > 0 { parts.extend(said_as(thousands)?); parts.push(of(1000)) }
+    if hundreds > 0 { parts.push(of(hundreds)); parts.push(of(100)) }
+    if rest > 0 {
+        if !of(rest).is_empty() { parts.push(of(rest)) } else { parts.push(of(rest / 10 * 10)); parts.push(of(rest % 10)) }
+    }
+    Some(parts)
+}
+
+/// Words that start a sentence in notes and are nobody's name.
+const COMMON: [&str; 24] = ["the", "this", "that", "they", "there", "team", "everyone", "nobody", "someone", "management", "marketing", "sales", "engineering", "design",
+    "support", "finance", "legal", "customers", "users", "participants", "attendees", "speakers", "laget", "alle"];
+
+/// Whether so little was said and typed that notes written from it would be mostly made up.
+pub fn too_thin(saved: &str) -> bool {
+    let said: usize = section(saved, "## Transcript").unwrap_or_default().iter().filter(|l| l.starts_with("**"))
+        .map(|l| l.split_once("): ").map_or(*l, |(_, said)| said).split_whitespace().count()).sum();
+    said + own_notes(saved).split_whitespace().count() < 40
+}
+
+/// Notes somebody wrote from a meeting, a model as a rule, with the lines
+/// taken out that the meeting does not bear out, and how many those were:
+/// a figure nobody said, a task for somebody who was not there, a name
+/// nobody mentioned.  It is a sieve and not a proof: what it lets through
+/// is not thereby true, but what it holds back was never in the meeting.
+pub fn honest(whole: &str, written: &str) -> (String, usize) {
+    // What the meeting holds: its head, what was typed and what was said.  Not notes written
+    // before: what a model made up last time is no evidence this time.
+    let head: Vec<&str> = whole.lines().take_while(|l| !l.starts_with("## ")).collect();
+    let said = said_in(whole);
+    let figures = |text: &str| -> String {
+        // "40,000" is one figure.
+        let chars: Vec<char> = text.chars().collect();
+        (0..chars.len()).filter(|&i| !(matches!(chars[i], ',' | '.') && i > 0 && i + 1 < chars.len() && chars[i - 1].is_ascii_digit() && chars[i + 1].is_ascii_digit())).map(|i| chars[i]).collect()
+    };
+    let known = words(&figures(&[head.join(" "), section(whole, "## Transcript").unwrap_or_default().join(" "), own_notes(whole)].join(" ")));
+    let digits = |token: &str| -> String { token.chars().filter(char::is_ascii_digit).collect() };
+    let known_figures: Vec<String> = known.split_whitespace().map(digits).filter(|d| !d.is_empty()).collect();
+    let has = |word: &str| known.contains(&format!(" {} ", word.to_lowercase()));
+    // Who spoke, by the labels in front of their lines.
+    let people: Vec<String> = section(whole, "## Transcript").unwrap_or_default().into_iter()
+        .filter_map(|l| l.trim_start_matches('~').strip_prefix("**")?.split_once("** (").map(|(name, _)| name.to_string())).collect();
+    // In languages that write every noun with a capital, a capital says nothing about names.
+    let names_told = held_in_english(whole) || ["og", "ikke", "jeg", "skal", "blir", "dem"].iter().filter(|w| has(w)).count() >= 2;
+
+    // What in a line the meeting does not bear out, if anything.
+    let unfounded = |line: &str, tasks: bool| -> Option<String> {
+        let body = line.trim_start().trim_start_matches(['-', '*', '+']).trim_start();
+        let body = body.strip_prefix("[ ] ").or_else(|| body.strip_prefix("[x] ")).unwrap_or(body);
+        // "1." in front of a line counts the line.
+        let body = body.split_once(['.', ')']).filter(|(n, rest)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) && rest.starts_with(' ')).map_or(body, |(_, rest)| rest.trim_start());
+        // A figure nobody said, as a figure or in words.  "Speaker 2" is what somebody is called.
+        let numbered = body.replace("**", "");
+        let tokens: Vec<&str> = numbered.split_whitespace().collect();
+        for (n, token) in tokens.iter().enumerate() {
+            if n > 0 && tokens[n - 1].trim_matches(|c: char| !c.is_alphanumeric()) == "Speaker" { continue }
+            // "12.50" is said "twelve fifty", and "40,000" "forty thousand": the whole or each piece.
+            let pieces: Vec<String> = token.split(|c: char| !c.is_alphanumeric()).map(digits).filter(|d| !d.is_empty()).collect();
+            let whole_figure = digits(&figures(token));
+            let borne = |d: &String| known_figures.contains(d) || d.parse().ok().and_then(said_as).is_some_and(|parts| !parts.is_empty() && parts.iter().all(|ways| ways.iter().any(|w| has(w))));
+            if !pieces.is_empty() && !borne(&whole_figure) && !pieces.iter().all(borne) { return Some(format!("figure {token}")) }
+        }
+        // A task for somebody who was not there.  A label with nothing after it is no task.
+        let listed = ["- ", "* ", "+ "].iter().any(|mark| line.trim_start().starts_with(mark));
+        let boxed = body.len() < line.trim_start().len() && line.contains("[ ] ") || line.contains("[x] ");
+        if (tasks || boxed) && listed {
+            let bare = body.replace("**", "");
+            if let Some(who) = owner(&bare).filter(|who| bare.trim().len() > who.len() + 1) {
+                let nobody = words(who).split_whitespace().all(|w| NOBODY.contains(&w));
+                // "Speaker 3" was there only if a speaker has that label.
+                let there = if who.starts_with("Speaker ") { whole.contains(&format!("**{who}**")) } else { was_there(whole, &said, who) };
+                // "Notes: Anna sends them round" is a task with a label, when Anna was there.
+                let label = people.iter().any(|name| bare[who.len()..].contains(name.as_str()));
+                if !nobody && !there && !label { return Some(format!("owner {who}")) }
+            }
+        }
+        // Somebody the writer could not name: "[Name]", "[Your Name]".
+        if body.contains("[Name") || body.contains("Name]") || body.contains("[Team Member") { return Some("nobody named".into()) }
+        if !names_told { return None }
+        // A name nobody mentioned: a word with a capital that the notes say did or said
+        // something ("Sarah raised").  Labels in bold are the notes' own words, and any other
+        // word with a capital may be too: "with Acme" is not told from "with Marketing".
+        let mut plain = String::new();
+        for (n, piece) in body.split("**").enumerate() { if n % 2 == 0 { plain.push_str(piece) } else { plain.push_str(". ") } }
+        let tokens: Vec<&str> = plain.split_whitespace().collect();
+        for (n, token) in tokens.iter().enumerate() {
+            let word = token.trim_matches(|c: char| !c.is_alphanumeric());
+            let named = word.chars().count() > 2 && token.starts_with(char::is_uppercase) && word.chars().skip(1).all(char::is_lowercase);
+            if !named || has(word) || COMMON.contains(&word.to_lowercase().as_str()) { continue }
+            let reports = token.ends_with(char::is_alphanumeric) && tokens.get(n + 1).is_some_and(|next| REPORTS.contains(&next.to_lowercase().as_str()));
+            if reports { return Some(format!("name {word}")) }
+        }
+        None
+    };
+
+    let (mut kept, mut dropped, mut tasks): (Vec<&str>, usize, bool) = (vec![], 0, false);
+    for line in written.lines() {
+        let bare = line.trim();
+        if let Some(name) = heading(bare) {
+            let name = name.to_lowercase();
+            tasks = ["action", "task", "next step", "to do", "oppgave", "tiltak"].iter().any(|w| name.contains(w));
+            kept.push(line);
+        } else if bare.is_empty() { kept.push(line) } else {
+            match unfounded(line, tasks) {
+                None => kept.push(line),
+                Some(what) => { dropped += 1; if std::env::var_os("ELG_NOTES").is_some() { eprintln!("[{what}] {line}") } }
+            }
+        }
+    }
+    // A heading with nothing left under it says nothing.
+    let mut out: Vec<&str> = vec![];
+    for (n, line) in kept.iter().enumerate() {
+        if dropped > 0 && heading(line.trim()).is_some() {
+            let empty = kept[n + 1..].iter().find(|l| !l.trim().is_empty()).is_none_or(|next| heading(next.trim()).is_some());
+            if empty { continue }
+        }
+        if line.trim().is_empty() && out.last().is_none_or(|l| l.trim().is_empty()) { continue }
+        out.push(line);
+    }
+    (out.join("\n").trim_end().to_string(), dropped)
+}
+
 /// Something that was to be done after the meeting before: the words there
 /// that set it, and the words of this meeting where it came up again, if it did.
 pub struct FollowUp { pub text: String, pub quote: String, pub came_up: String }
@@ -651,6 +796,7 @@ impl Job {
         // The note and, from its own file, what was said.
         let saved = crate::meeting::whole(path).map_err(|e| e.to_string())?;
         let request = request(&saved).ok_or("Nothing was transcribed in this meeting")?;
+        if too_thin(&saved) { return Err("There's too little in this meeting to write notes from, and I won't make any up. What was said is quoted in the note.".into()) }
         let by = By::load(data);
         if let Some(why) = by.lacks(data) { return Err(why.into()) }
         let (mut command, given) = match by.by.as_str() {
@@ -707,7 +853,16 @@ impl Job {
         let ok = self.child.wait().is_ok_and(|s| s.success());
         if !ok || self.text.trim().is_empty() { return Err(std::io::Error::other("The notes could not be written")) }
         let saved = std::fs::read_to_string(&self.path)?;
-        crate::write_atomic(&self.path, place_by(&saved, &self.text, &self.by).as_bytes())
+        // Whoever wrote them, the notes keep only what the meeting bears out, and say so.
+        let whole = crate::meeting::whole(&self.path).unwrap_or_else(|_| saved.clone());
+        let (mut text, dropped) = honest(&whole, &self.text);
+        if text.trim().is_empty() { return Err(std::io::Error::other("The notes that came back named people and figures that weren't in the meeting, so I left them out.")) }
+        match dropped {
+            0 => {}
+            1 => text.push_str("\n\n_One line was left out: it named somebody or a figure that wasn't in the meeting._"),
+            n => text.push_str(&format!("\n\n_{n} lines were left out: they named somebody or a figure that wasn't in the meeting._")),
+        }
+        crate::write_atomic(&self.path, place_by(&saved, &text, &self.by).as_bytes())
     }
 }
 
@@ -852,6 +1007,60 @@ mod tests {
         set_key(t.path(), "").unwrap();
         assert_eq!(key(t.path()), "");
         assert!(place_by(SAVED, "- x", &by.line()).contains("_Written by Claude (claude-opus-5-5) from your notes and the transcript._"));
+    }
+
+    #[test]
+    fn written_notes_keep_only_what_the_meeting_bears_out() {
+        let whole = "# Pricing sync\n\n2026-12-19 · 3 min\n\nPeople: [[Anna]]\n\n## Notes\n\n- [ ] New tiers\nAnna thinks two months free is enough\n\n## Transcript\n\n**Me** (00:08): Thanks for joining. Let's settle the pricing page today.\n**Speaker 1** (00:29): We want the new tiers live before the holidays.\n**Tomas** (01:53): I'll draft the migration email for existing customers by Friday.\n**Speaker 1** (02:14): Agreed, the new pricing tiers go live on 21 December.\n";
+        let written = "### Discussion Points\n- **New Tiers:** The new pricing tiers are scheduled to launch on December 21st.\n- **Discount:** Two months free, as Anna noted.\n- **Budget:** The launch budget was set at 40000 dollars.\n- **Partners:** The team will coordinate with Marketing on the rollout.\n- **Trial:** Thirty days, at 12.50 a month.\n\n### Decisions\n- The tiers go live before the holidays.\n\n### Action Items\n- [ ] **Tomas:** Draft the migration email by Friday.\n- [ ] **John:** Lead the quarterly review process.\n- [ ] **Team:** Prepare for the launch.\n\n### Risks\n- Sarah raised a concern about churn.\n";
+        let (kept, dropped) = honest(whole, written);
+        // Two numbers nobody said and two people who were not there: gone.
+        assert_eq!(dropped, 4);
+        for gone in ["40000", "12.50", "John", "Sarah"] { assert!(!kept.contains(gone), "{gone} in {kept}") }
+        // What was said stays, however it is worded: the date the other way round, a label in capitals, a task for everybody.
+        for stays in ["December 21st", "**New Tiers:**", "as Anna noted", "**Tomas:** Draft", "**Team:** Prepare", "before the holidays", "with Marketing"] { assert!(kept.contains(stays), "{stays} not in {kept}") }
+        // A heading with nothing left under it goes with it.
+        assert!(!kept.contains("Risks"), "{kept}");
+        assert!(kept.contains("### Decisions") && kept.contains("### Action Items"));
+        // Nothing wrong, nothing touched.
+        let fine = "### Decisions\n- The tiers go live on 21 December.\n";
+        assert_eq!(honest(whole, fine), (fine.trim_end().to_string(), 0));
+        // Figures said in words are said: "thirty days" is 30, "twelve fifty" 12.50, "forty thousand" 40,000.
+        let spoken = whole.replace("on 21 December.", "on 21 December. The trial is thirty days at twelve fifty a month, forty thousand in all.");
+        assert_eq!(honest(&spoken, "- A 30 day trial at €12.50, 40,000 in total.\n- [ ] **Speaker 1:** Confirm the trial.\n").1, 0);
+        assert_eq!(honest(&spoken, "- A 60 day trial.\n- [ ] **Speaker 3:** Confirm the trial.\n- [ ] **Notes:** Tomas sends them round.\n").1, 2);
+        // A numbered list is not a number, and neither is the date of the meeting.
+        assert_eq!(honest(whole, "1. Tiers before the holidays.\n2. Meeting held 2026-12-19.\n").1, 0);
+    }
+
+    /// Not a test of anything: `ELG_NOTES=folder cargo test honest_on_real -- --nocapture`
+    /// shows what the sieve would take out of the written notes in a folder of meetings.
+    #[test]
+    fn honest_on_real_notes() {
+        let Some(dir) = std::env::var_os("ELG_NOTES") else { return };
+        let (mut notes, mut lines, mut out) = (0, 0, 0);
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.extension().is_none_or(|e| e != "md") { continue }
+            let Ok(whole) = crate::meeting::whole(&path) else { continue };
+            let Some(written) = parts(&whole).written else { continue };
+            let written = written.join("\n");
+            let (kept, dropped) = honest(&whole, &written);
+            notes += 1; lines += written.lines().filter(|l| !l.trim().is_empty()).count(); out += dropped;
+            let _ = kept;
+        }
+        println!("{notes} notes, {lines} lines, {out} taken out");
+    }
+
+    #[test]
+    fn too_little_was_said_to_write_notes_from() {
+        let meeting = |said: &str, typed: &str| format!("# M\n\n2026-12-19 · 1 min\n\n## Notes\n\n{typed}\n\n## Transcript\n\n{said}\n");
+        assert!(too_thin(&meeting("**Me** (00:08): Thanks for joining. Let's settle the pricing page today.", "Alpha")));
+        // Enough was said, or enough was typed.
+        let said: String = (0..6).map(|i| format!("**Anna** (0{i}:00): We want the new tiers live before the holidays and that is what you asked for.\n")).collect();
+        assert!(!too_thin(&meeting(&said, "_No notes typed._")));
+        let typed = "Pricing: the new tiers go live before the holidays, the annual discount stays at two months free, and Tomas drafts the migration email for existing customers by Friday; enterprise keeps the twelve month minimum with a break clause after six.";
+        assert!(!too_thin(&meeting("**Me** (00:08): Thanks for joining.", typed)));
     }
 
     #[test]
