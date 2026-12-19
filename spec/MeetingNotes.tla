@@ -18,7 +18,8 @@
 (*      split into remote speakers by a diarizer that may revise its       *)
 (*      labels, but never one the user has set by hand.                    *)
 (*   2. LOCAL UNLESS YOU CHOOSE OTHERWISE - nothing leaves the device,     *)
-(*      with three exceptions, each of which the user has to set up.       *)
+(*      with four exceptions.  The user sets up (a) to (c); (d) is on      *)
+(*      until the user turns it off.                                       *)
 (*      (a) Having the notes written by a provider of their choice         *)
 (*      instead of the model on this device.  Then writing a meeting's     *)
 (*      notes sends the provider what the writer is given (14) for that    *)
@@ -28,6 +29,9 @@
 (*      (c) Connecting an AI assistant of their own to Elg.  Then a saved  *)
 (*      meeting goes to that assistant when it reads it: that one meeting, *)
 (*      its notes and kept transcript lines, as the writer is given (14).  *)
+(*      (d) Asking whether there is a newer version of Elg.  The app asks  *)
+(*      the public page of its releases, at most once a day: the question  *)
+(*      carries nothing of the user's, and the answer is only shown.       *)
 (*      Nothing else is ever sent: no other meeting, nothing from the      *)
 (*      vault, no dropped line, and no audio unless (b) is on.             *)
 (*   3. VAULT IS READ-ONLY - only the user changes existing notes.         *)
@@ -214,7 +218,7 @@ ASSUME /\ Me \notin Remote /\ Remote # {} /\ Auto \notin Remote /\ Keyed \notin 
        /\ Features \subseteq {"lookup", "summary", "facts", "crash", "library", "load",
                          "people", "followup", "transcript",
                          "write", "small", "calendar", "editor", "provider", "speech", "checklist", "edit", "hush",
-                         "room", "assistant", "pause"}
+                         "room", "assistant", "pause", "update"}
 
 VARIABLES
     \* ---- durable: survives a crash ----
@@ -567,6 +571,12 @@ TogglePanel ==
     /\ panel' = ~panel
     /\ UNCHANGED <<durable, facts, pending, shown, ask, summary, sent, editor, inflight, dialog>>
 
+\* (2d) Asking whether there is a newer version: the question is all that goes.
+AskVersion ==
+    /\ On("update")
+    /\ sent' = sent \cup {<<"version">>}
+    /\ UNCHANGED <<durable, volatile, editor, inflight, dialog>>
+
 \* --- the live checklist (6)(16) ---
 \* The checker judged that segment j is about open line i, the first time it
 \* comes up: that is noted beside the line.  The box stays open.  Never for
@@ -886,7 +896,7 @@ Next ==
     \/ Prepare \/ Begin \/ Discard
     \/ Start \/ Stop \/ Resume \/ UserDrops \/ UserNotes \/ UserRelabels \/ UserLibEdits \/ UserEdits
     \/ \E q \in Topics : KeyPress(q)
-    \/ AskSummary \/ Crash
+    \/ AskSummary \/ Crash \/ AskVersion
     \/ \E c \in Chunk : Capture(c)
     \/ Transcribe \/ Hush
     \/ \E i \in 1..MaxChunks, s \in Remote : Rediarize(i, s)
@@ -928,6 +938,7 @@ NoEgress ==
     /\ ~On("speech") => \A x \in sent : x[1] # "audio"
     /\ ~On("provider") => \A x \in sent : x[1] # "notes"
     /\ ~On("assistant") => \A x \in sent : x[1] # "read"
+    /\ ~On("update") => \A x \in sent : x[1] # "version"
 
 \* (2) With a provider, something is sent only when a meeting's notes are
 \* written, and it is what the writer is given for that meeting: its notes
@@ -940,7 +951,9 @@ OnlyWritingSends ==
           \/ /\ heard' = heard + 1
              /\ sent' = sent \cup {<<"audio", audio[heard']>>}
           \* (2c) ... or when the assistant reads a saved meeting: that meeting, nothing more.
-          \/ \E m \in 1..Len(library) : sent' = sent \cup {<<"read", m, Given(library[m]), library[m].gaps>>} ]_vars
+          \/ \E m \in 1..Len(library) : sent' = sent \cup {<<"read", m, Given(library[m]), library[m].gaps>>}
+          \* (2d) ... or when it asks about a newer version: the question alone.
+          \/ sent' = sent \cup {<<"version">>} ]_vars
 
 \* (1) The transcript is a faithful, in-order prefix of the audio: nothing
 \* invented, nothing skipped, nothing reordered.
