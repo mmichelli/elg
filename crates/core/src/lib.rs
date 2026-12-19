@@ -112,9 +112,29 @@ pub fn write_unless_changed(path: &Path, known: &str, new: &str) -> std::io::Res
     }
 }
 
+/// A note as a page shows it: line breaks as `\n`, and without the mark some
+/// Windows editors put first.
+pub fn for_page(file: &str) -> String { file.strip_prefix('\u{feff}').unwrap_or(file).replace("\r\n", "\n") }
+
+/// The page written back in the form `file` came in: its line breaks, and its mark if it had one.
+pub fn for_file(page: &str, file: &str) -> String {
+    let mut text = if file.contains("\r\n") { page.replace('\n', "\r\n") } else { page.to_string() };
+    if file.starts_with('\u{feff}') { text.insert(0, '\u{feff}') }
+    text
+}
+
 #[cfg(test)]
 mod shared_file_tests {
     use super::*;
+
+    #[test]
+    fn a_note_from_windows_is_shown_plain_and_written_back_as_it_came() {
+        let file = "\u{feff}# Plan\r\n- [ ] Pricing\r\n";
+        let page = for_page(file);
+        assert_eq!(page, "# Plan\n- [ ] Pricing\n");
+        assert_eq!(for_file(&page.replace("[ ]", "[x]"), file), "\u{feff}# Plan\r\n- [x] Pricing\r\n");
+        assert_eq!(for_file("a\nb", "a\nb"), "a\nb");
+    }
 
     #[test]
     fn a_new_file_never_takes_the_place_of_one_that_is_there() {

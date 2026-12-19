@@ -641,9 +641,10 @@ impl Ui {
     /// then theirs is read in, and a file that was moved or deleted is not put back.
     pub fn save_saved(self: &Rc<Self>) {
         let Some(p) = self.saved_path.borrow().clone() else { return };
+        if !self.saved_text.is_editable() { return }
         let b = self.saved_text.buffer();
-        let new = b.text(&b.start_iter(), &b.end_iter(), true).to_string();
         let known = self.saved_known.borrow().clone();
+        let new = elg_core::for_file(&b.text(&b.start_iter(), &b.end_iter(), true), &known);
         match elg_core::write_unless_changed(&p, &known, &new) {
             Ok(elg_core::Kept::Written) => *self.saved_known.borrow_mut() = new,
             // Not from inside the edit that brought us here: the page is filled once it is over.
@@ -723,21 +724,29 @@ impl Ui {
     }
 
     pub fn open_saved(self: &Rc<Self>, path: PathBuf) {
-        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        // The file as it is, to tell later whether another program changed it; the page shows it
+        // with plain line breaks.  A file that is not text is shown as far as it can be, and not changed.
+        let (text, plain) = match String::from_utf8(std::fs::read(&path).unwrap_or_default()) {
+            Ok(text) => { let plain = !text.contains('\0'); (text, plain) }
+            Err(e) => (String::from_utf8_lossy(e.as_bytes()).into_owned(), false),
+        };
+        let page = if plain { elg_core::for_page(&text) } else { text.replace('\0', " ") };
+        self.saved_text.set_editable(plain);
+        if !plain { self.toast(&t("This note isn't plain text, so it's shown here but not changed.")) }
         let of = elg_core::meeting::note_of(&path);
         let note = of.clone().unwrap_or_else(|| path.clone());
         self.said_btn.set_label(&if of.is_some() { t("Notes") } else { t("Transcript") });
         self.said_btn.set_visible(of.is_some() || elg_core::meeting::transcript_path(&note).exists());
         self.loading.set(true);
         *self.saved_known.borrow_mut() = text.clone();
-        self.saved_text.buffer().set_text(&text);
+        self.saved_text.buffer().set_text(&page);
         pages::fill_saved_people(self, &if of.is_some() { std::fs::read_to_string(&note).unwrap_or_default() } else { text.clone() });
         self.loading.set(false);
         // On the meeting itself, not on its transcript.
         questions::show_count(self, of.is_none().then_some(note.as_path()));
         self.saved_title.set_text(&path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default());
         // A note that opens with its own title is not given the file's name above it as well.
-        self.saved_title.set_visible(!text.starts_with("# "));
+        self.saved_title.set_visible(!page.starts_with("# "));
         self.title.set_text(path.file_stem().and_then(|s| s.to_str()).unwrap_or(""));
         *self.saved_path.borrow_mut() = Some(path);
         self.show_writing();
