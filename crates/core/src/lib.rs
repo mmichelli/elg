@@ -57,12 +57,18 @@ pub fn move_from_old_name(old: &Path, new: &Path) {
 /// never half of each (spec assumption A3).
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let tmp = path.with_extension("tmp~");
-    {
-        let mut f = fs::File::create(&tmp)?;
-        f.write_all(bytes)?;
-        f.sync_all()?;
-    }
+    written_with(&tmp, |f| f.write_all(bytes))?;
     fs::rename(&tmp, path)
+}
+
+/// Make `tmp` and fill it with `write`, on the disk for good; when that
+/// fails (a full disk), the part made is taken away again, so no stray
+/// file is left in the vault.
+fn written_with(tmp: &Path, write: impl FnOnce(&mut fs::File) -> std::io::Result<()>) -> std::io::Result<()> {
+    let mut f = fs::File::create(tmp)?;
+    let done = write(&mut f).and_then(|()| f.sync_all());
+    if done.is_err() { drop(f); let _ = fs::remove_file(tmp); }
+    done
 }
 
 /// Write a file that must not be there yet, whole or not at all.  When
@@ -71,11 +77,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 /// free a moment ago may not be.
 pub fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let tmp = path.with_extension("tmp~");
-    {
-        let mut f = fs::File::create(&tmp)?;
-        f.write_all(bytes)?;
-        f.sync_all()?;
-    }
+    written_with(&tmp, |f| f.write_all(bytes))?;
     // A link is made only when nothing has the name, and it is the whole file at once.
     let linked = fs::hard_link(&tmp, path);
     let done = match linked {
@@ -223,5 +225,22 @@ mod runtime_tests {
     fn without_it_there_is_none() {
         let t = tempfile::tempdir().unwrap();
         assert_eq!(runtime_in(t.path(), None), None);
+    }
+}
+
+#[cfg(test)]
+mod writing_tests {
+    use super::*;
+
+    #[test]
+    fn a_write_that_fails_halfway_leaves_nothing_behind() {
+        // A full disk: the file is made, then the bytes do not fit.
+        let t = tempfile::tempdir().unwrap();
+        let tmp = t.path().join("Meeting.tmp~");
+        let full = written_with(&tmp, |_| Err(std::io::Error::other("No space left on device")));
+        assert!(full.is_err());
+        assert!(!tmp.exists());
+        written_with(&tmp, |f| f.write_all(b"whole")).unwrap();
+        assert_eq!(std::fs::read_to_string(&tmp).unwrap(), "whole");
     }
 }
