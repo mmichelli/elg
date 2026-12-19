@@ -333,7 +333,9 @@ pub fn request(saved: &str) -> Option<String> {
     let mut o = format!("{ASK}{same}\n\nTitle: {title}\nDate: {date}\n");
     if !length.is_empty() { o.push_str(&format!("Duration: {length}\n")) }
     if !people.is_empty() { o.push_str(&format!("Participants: Me, {}\n", people.join(", "))) }
+    // My notes as I wrote them: the moments the app noted beside the items are not mine.
     let notes = own_notes(saved);
+    let notes = notes.lines().map(|l| crate::checklist::moment_span(l).map_or(l, |(from, _)| &l[..from])).collect::<Vec<_>>().join("\n");
     if !notes.is_empty() { o.push_str(&format!("\nMy notes:\n{notes}\n")) }
     o.push_str(&format!("----------\n{said}"));
     Some(o)
@@ -1050,6 +1052,15 @@ mod tests {
             let _ = kept;
         }
         println!("{notes} notes, {lines} lines, {out} taken out");
+    }
+
+    #[test]
+    fn the_writer_is_asked_with_my_notes_as_i_wrote_them() {
+        let saved = "# Pricing\n\n2026-12-19 · 3 min\n\n## Notes\n\n- [ ] New tiers 💬 [[2026-12-19 Pricing transcript#^t-0214|02:14]]\n- [x] Discount ✓ Anna 00:50\nPlain line\n\n## Transcript\n\n**Anna** (00:50): Two months free stays.\n";
+        let asked = request(saved).unwrap();
+        // The moments Elg noted beside the items are the app's, not mine, and say nothing to a writer.
+        assert!(asked.contains("My notes:\n- [ ] New tiers\n- [x] Discount\nPlain line\n"), "{asked}");
+        assert!(!asked.contains("💬") && !asked.contains("t-0214") && !asked.contains("✓"));
     }
 
     #[test]
