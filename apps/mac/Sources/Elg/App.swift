@@ -214,7 +214,7 @@ struct ContentView: View {
             if phase == "recording" {
                 let recording = "Recording · \(core.state.elapsed ?? "")"
                 HStack(spacing: 6) {
-                    if core.state.has_engine != true { Text("Notes only: speech models not installed").font(.caption).foregroundStyle(.secondary) }
+                    if core.state.has_engine != true { Text("Notes only: no speech models yet").font(.caption).foregroundStyle(.secondary) }
                     Image(systemName: "circle.fill").font(.system(size: 8)).foregroundStyle(.red).accessibilityLabel(recording)
                 }.padding(6).contentShape(Rectangle()).help(recording)
             }
@@ -281,7 +281,7 @@ struct ContentView: View {
         .floatBar {
             if phase == "stopped" {
                 Text(countdown > 0 ? "Stopped · saving in \(countdown) s" : "Stopped · not saved yet").padding(.horizontal, 10)
-                Button(action: resume) { WithKey("Resume", "⌘Z") }.keyboardShortcut("z").help("Keep recording")
+                Button(action: resume) { WithKey("Resume", "⌘Z") }.keyboardShortcut("z").help("Carry on recording")
                 Button("Save now", action: save).buttonStyle(.borderedProminent)
             } else if phase == "ready" {
                 Text("Not listening yet").padding(.horizontal, 10)
@@ -524,7 +524,7 @@ struct Home: View {
         .frame(maxWidth: 720, maxHeight: .infinity, alignment: .topLeading).padding(.horizontal, 24).padding(.top, 28)
         .frame(maxWidth: .infinity)
         .floatBar {
-            if !hasVault { Button("Vault folder…") { core.chooseVault() }.help("Choose your Obsidian vault") }
+            if !hasVault { Button("Choose your vault…") { core.chooseVault() }.help("Your Obsidian vault, or any folder") }
             Button(action: settings) { WithKey("Settings", keys.shown["settings"]) }.help("Vault, languages, microphone, remembered voices")
             if hasVault && (core.state.missing_models == true || core.state.models == "downloading") {
                 let busy = core.state.models == "downloading"

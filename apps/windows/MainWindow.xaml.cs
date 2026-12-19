@@ -490,7 +490,7 @@ public sealed partial class MainWindow : Window
         var recording = $"Recording · {core.Text("elapsed")}";
         status.Inlines.Clear();
         if (core.State["has_engine"]?.GetValue<bool>() != true)
-            status.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "Notes only: speech models not installed   ", Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
+            status.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "Notes only: no speech models yet   ", Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
         status.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "●", Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"] });
         ToolTipService.SetToolTip(status, recording);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(status, recording);
@@ -992,7 +992,7 @@ public sealed partial class MainWindow : Window
 
     private FrameworkElement StoppedBar() => FloatBar(
         new TextBlock { Text = countdown > 0 ? $"Stopped · saving in {countdown} s" : "Stopped · not saved yet", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, Margin = new Thickness(14, 0, 8, 0) },
-        Plain("Resume", "Keep recording", Resume, key: "Ctrl Z"),
+        Plain("Resume", "Carry on recording", Resume, key: "Ctrl Z"),
         Plain("Save now", "", Save, accent: true));
 
     private FrameworkElement SummaryPage()
@@ -1284,7 +1284,7 @@ public sealed partial class MainWindow : Window
             : typing ? "↑ ↓ move    Enter insert the line at your cursor    Esc close" : "↑ ↓ move    Enter open the note    Esc close" });
         var dialog = new ContentDialog
         {
-            XamlRoot = Root.XamlRoot, Title = load ? "Load a note from your vault" : "Look up in vault", Content = panel,
+            XamlRoot = Root.XamlRoot, Title = load ? "Load a note from your vault" : "Look up in your vault", Content = panel,
             PrimaryButtonText = load ? "Load" : typing ? "Insert" : "Open", SecondaryButtonText = typing && !load ? "Open" : "", CloseButtonText = "Close", DefaultButton = ContentDialogButton.Primary,
         };
         box.KeyDown += (_, e) =>
@@ -1408,7 +1408,7 @@ public sealed partial class MainWindow : Window
         WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
         var file = await picker.PickSaveFileAsync();
         if (file is null) return;
-        try { File.Copy(path, file.Path, overwrite: true); } catch (IOException e) { await Tell("Could not save the copy: " + e.Message); }
+        try { File.Copy(path, file.Path, overwrite: true); } catch (IOException e) { await Tell("The copy wasn't saved. (" + e.Message + ")"); }
     }
 
     // ---------- the lookup key, from any app ----------

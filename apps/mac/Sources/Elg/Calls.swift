@@ -203,7 +203,7 @@ struct CallEndedBanner: View {
         if let ended = watch.ended, core.state.phase == "recording" {
             HStack(spacing: 10) {
                 Text("\(ended) has left the microphone. Has the call ended?").frame(maxWidth: .infinity, alignment: .leading)
-                Button("Keep recording") { watch.ended = nil; Calls.withdraw() }
+                Button("Carry on recording") { watch.ended = nil; Calls.withdraw() }
                 Button("Stop and save", action: stop).buttonStyle(.borderedProminent)
             }
             .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 10)

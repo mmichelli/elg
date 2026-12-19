@@ -125,7 +125,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
 
     // --- header ---
     let header = adw::HeaderBar::new();
-    let toggle = gtk::Button::builder().icon_name("sidebar-show-symbolic").tooltip_text(t("Show or hide meetings")).action_name("win.sidebar").build();
+    let toggle = gtk::Button::builder().icon_name("sidebar-show-symbolic").tooltip_text(t("Show or hide the list of meetings")).action_name("win.sidebar").build();
     commands::show_key("sidebar", &toggle, None);
     header.pack_start(&toggle);
     let title = gtk::EditableLabel::builder().text("").tooltip_text(t("Rename meeting")).build();
@@ -158,7 +158,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let offer = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(8).css_classes(["offer"]).visible(false).build();
     let offer_text = gtk::Label::builder().xalign(0.0).hexpand(true).wrap(true).build();
     let offer_no = pill(&t("Not now"), ""); offer_no.set_action_name(Some("win.not-now"));
-    let offer_start = pill(&t("Start notes"), &t("Start taking notes")); offer_start.set_action_name(Some("win.new")); commands::show_key("new", &offer_start, None); offer_start.remove_css_class("flat"); offer_start.add_css_class("suggested-action");
+    let offer_start = pill(&t("Start notes"), ""); offer_start.set_action_name(Some("win.new")); commands::show_key("new", &offer_start, None); offer_start.remove_css_class("flat"); offer_start.add_css_class("suggested-action");
     offer.append(&offer_text); offer.append(&offer_no); offer.append(&offer_start);
     home_page.append(&offer);
     // Questions nobody could answer, until somebody has.
@@ -166,7 +166,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     home_page.append(&home_open);
     home_page.append(&gtk::ScrolledWindow::builder().child(&home_list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     let start = with_key_of(pill(&t("New meeting"), ""), "new"); start.set_action_name(Some("win.new")); start.remove_css_class("flat"); start.add_css_class("suggested-action");
-    let vault_btn = pill(&t("Vault folder…"), &t("Choose your Obsidian vault")); vault_btn.set_action_name(Some("win.vault"));
+    let vault_btn = pill(&t("Choose your vault…"), &t("Your Obsidian vault, or any folder")); vault_btn.set_action_name(Some("win.vault"));
     let models_btn = pill(&t("Get the models"), &t("Download the models that write the transcript, follow the agenda and write the notes (about 3 GB, once). Without them a meeting is your typed notes only."));
     models_btn.set_action_name(Some("win.models"));
     let settings_btn = with_key_of(pill(&t("Settings"), &t("Vault, languages, microphone, remembered voices")), "settings"); settings_btn.set_action_name(Some("win.settings"));
@@ -200,7 +200,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let plain = |label: &str, tip: &str, action: &str| gtk::Button::builder().label(label).tooltip_text(tip).action_name(action).css_classes(["flat", "pill"]).build();
     let rec_bar = gtk::Box::new(gtk::Orientation::Horizontal, 2);
     rec_bar.append(&with_key_of(plain(&t("Look up"), &t("Find something in your vault"), "win.lookup"), "lookup"));
-    rec_bar.append(&with_key_of(plain(&t("Transcript"), &t("Show or hide what is being said"), "win.transcript"), "transcript"));
+    rec_bar.append(&with_key_of(plain(&t("Transcript"), &t("Show or hide the transcript"), "win.transcript"), "transcript"));
     rec_bar.append(&with_key_of(plain(&t("Summary"), &t("Summary so far"), "win.summary"), "summary"));
     let stop = with_key_of(plain(&t("Stop"), &t("Stop recording"), "win.stop"), "start-stop"); stop.add_css_class("stop");
     rec_bar.append(&stop);
@@ -213,7 +213,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let stopped_bar = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     let stopped_text = gtk::Label::builder().margin_start(14).margin_end(8).build();
     stopped_bar.append(&stopped_text);
-    stopped_bar.append(&with_key(plain(&t("Resume"), &t("Keep recording"), "win.resume"), "Ctrl Z"));
+    stopped_bar.append(&with_key(plain(&t("Resume"), &t("Carry on recording"), "win.resume"), "Ctrl Z"));
     let save = plain(&t("Save now"), "", "win.save"); save.remove_css_class("flat"); save.add_css_class("suggested-action");
     stopped_bar.append(&save);
     let footer = gtk::Stack::builder().hhomogeneous(false).halign(gtk::Align::Center).css_classes(["floatbar"]).build();
@@ -500,7 +500,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         let u2 = u.clone();
         gtk::FileDialog::builder().title(t("Download a copy")).initial_name(name).build().save(Some(&u.win), gtk::gio::Cancellable::NONE, move |res| {
             if let Some(to) = res.ok().and_then(|f| f.path()) {
-                match std::fs::copy(&p, &to) { Ok(_) => u2.toast(&t("Copy saved")), Err(e) => u2.toast(&fill("Could not save the copy: {e}", &[("e", &e)])) }
+                match std::fs::copy(&p, &to) { Ok(_) => u2.toast(&t("Copy saved")), Err(e) => u2.toast(&fill("The copy wasn't saved. ({e})", &[("e", &e)])) }
             }
         });
     });
@@ -685,7 +685,7 @@ pub fn show_summary(ui: &Rc<Ui>, extend: bool) {
             b.append(&row);
         }
     }
-    if upto > 0 && lines.is_empty() && points.is_empty() { b.append(&gtk::Label::builder().label(t("Nothing to summarise yet: no decisions, action items or questions, and too little said for key points.")).xalign(0.0).css_classes(["dim-label"]).build()) }
+    if upto > 0 && lines.is_empty() && points.is_empty() { b.append(&gtk::Label::builder().label(t("Nothing to sum up yet. Decisions, action items and questions show up here as they're said.")).xalign(0.0).css_classes(["dim-label"]).build()) }
     ui.summary_more.set_label(&fill("Add what was said since {time}", &[("time", &clock(until))]));
     ui.summary_more.set_sensitive(m.segments.len() > upto);
     drop(guard);

@@ -84,7 +84,7 @@ pub fn show(ui: &Ui) {
 /// The key: find the answers to what was just said, or go to the next one in the list.
 pub fn find(ui: &Rc<Ui>) {
     let asked = ui.store.borrow_mut().as_mut().map(|s| s.find_answers().is_ok());
-    if asked != Some(true) { ui.toast(&t("Answers are found while the meeting is recorded")) }
+    if asked != Some(true) { ui.toast(&t("Answers turn up while a meeting is being recorded")) }
     show(ui);
 }
 

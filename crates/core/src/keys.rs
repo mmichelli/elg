@@ -47,7 +47,7 @@ pub const ACTIONS: &[Action] = &[
     action("keymap", "Change the keys", ""),
     action("sidebar", "Show or hide the list of meetings", "f9"),
     action("vault", "Choose your vault folder", ""),
-    action("models", "Download the speech models", ""),
+    action("models", "Get the models", ""),
 ];
 
 /// What the keymap file holds when it is first opened.
@@ -150,7 +150,7 @@ impl Keymap {
         let mut wrong = vec![];
         let plain = without_comments(text);
         if plain.trim().is_empty() { return (map, wrong) }
-        let lines: Vec<Line> = match serde_json::from_str(&plain) { Ok(l) => l, Err(e) => return (map, vec![fill("The keymap file could not be read: {e}", &[("e", &e)])]) };
+        let lines: Vec<Line> = match serde_json::from_str(&plain) { Ok(l) => l, Err(e) => return (map, vec![fill("The file with your keys has a mistake in it, so Elg's own keys are used. ({e})", &[("e", &e)])]) };
         for line in lines {
             if let Err(why) = map.add(&line) { wrong.push(why) }
         }

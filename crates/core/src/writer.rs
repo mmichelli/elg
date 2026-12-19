@@ -92,7 +92,7 @@ pub fn set_key(data: &Path, new: &str) -> std::io::Result<()> {
 pub fn keep_secret(file: &Path, new: &str, before: &str) -> std::io::Result<()> {
     let (file, new) = (file.to_path_buf(), new.trim());
     if new.is_empty() { return match std::fs::remove_file(&file) { Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e), _ => Ok(()) } }
-    if !new.chars().all(|c| c.is_ascii_graphic() && c != '"' && c != '\\') { return Err(std::io::Error::other("That does not look like an API key")) }
+    if !new.chars().all(|c| c.is_ascii_graphic() && c != '"' && c != '\\') { return Err(std::io::Error::other("That doesn't look like an API key")) }
     let mut o = std::fs::OpenOptions::new();
     o.write(true).create(true).truncate(true);
     #[cfg(unix)]
@@ -824,8 +824,8 @@ impl Job {
             }
             _ => (command(&data.join("models"), &saved).ok_or(if held_in_english(&saved) { "The model that writes the notes isn't here yet. \"Get the models\" on the home screen fetches it." } else { "This meeting isn't in English, and the notes model for other languages isn't here yet. \"Get the models\" on the home screen fetches it." })?, request),
         };
-        let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| crate::words::fill("Could not start writing the notes: {e}", &[("e", &e)]))?;
-        let (Some(mut stdin), Some(mut out)) = (child.stdin.take(), child.stdout.take()) else { return Err("Could not start writing the notes".into()) };
+        let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| crate::words::fill("The notes couldn't be started. ({e})", &[("e", &e)]))?;
+        let (Some(mut stdin), Some(mut out)) = (child.stdin.take(), child.stdout.take()) else { return Err("The notes couldn't be started".into()) };
         let trouble = Arc::new(Mutex::new(String::new()));
         let (events, failed) = (!by.local() && by.by != "command", trouble.clone());
         std::thread::spawn(move || {

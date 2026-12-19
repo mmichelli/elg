@@ -253,7 +253,7 @@ impl App {
     fn get_models(&mut self) -> Result<(), String> {
         if self.models == "downloading" { return Ok(()) }
         let mut command = elg_core::engine::fetch_models(&self.data_dir.join("models")).ok_or("This copy of the app cannot download the speech models")?;
-        let mut child = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| format!("Could not start the download: {e}"))?;
+        let mut child = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| format!("The download didn't start. Check the connection and try again. ({e})"))?;
         self.models = "downloading";
         let tx = self.tx.clone();
         thread::spawn(move || { let ok = child.wait().is_ok_and(|s| s.success()); let _ = tx.send(Msg::Models(ok)); });

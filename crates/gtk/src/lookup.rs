@@ -14,11 +14,11 @@ pub enum Mode { Lookup, Load }
 pub fn open_note(ui: &Rc<Ui>, path: &Path) {
     let u = ui.clone();
     if gio::AppInfo::default_for_uri_scheme("obsidian").is_none() {
-        gtk::FileLauncher::new(Some(&gio::File::for_path(path))).launch(Some(&ui.win), gio::Cancellable::NONE, move |r| if r.is_err() { u.toast(&t("Could not open the note")) });
+        gtk::FileLauncher::new(Some(&gio::File::for_path(path))).launch(Some(&ui.win), gio::Cancellable::NONE, move |r| if r.is_err() { u.toast(&t("That note didn't open. Is it still in your vault?")) });
         return;
     }
     let uri = format!("obsidian://open?path={}", glib::Uri::escape_string(path.to_string_lossy().as_ref(), None::<&str>, true));
-    gtk::UriLauncher::new(&uri).launch(Some(&ui.win), gio::Cancellable::NONE, move |r| if r.is_err() { u.toast(&t("Could not open Obsidian")) });
+    gtk::UriLauncher::new(&uri).launch(Some(&ui.win), gio::Cancellable::NONE, move |r| if r.is_err() { u.toast(&t("Obsidian didn't open. Is it installed?")) });
 }
 
 /// A note's line as it reads: bold words, and a checkbox before a task.
@@ -57,7 +57,7 @@ pub fn open(ui: &Rc<Ui>, mode: Mode) {
     body.append(&gtk::ScrolledWindow::builder().child(&list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     body.append(&hint);
     let win = adw::Dialog::builder().content_width(680).content_height(440)
-        .title(if mode == Mode::Lookup { t("Look up in vault") } else { t("Load a note from your vault") }).child(&body).focus_widget(&entry).build();
+        .title(if mode == Mode::Lookup { t("Look up in your vault") } else { t("Load a note from your vault") }).child(&body).focus_widget(&entry).build();
     win.add_css_class("spot");
 
     let hits: Rc<RefCell<Vec<Hit>>> = Rc::default();

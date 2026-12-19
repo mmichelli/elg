@@ -41,7 +41,7 @@ pub fn open(ui: &Rc<Ui>) {
     let mut spoken = vec![t("Follow the system")];
     spoken.extend(known.iter().map(|(_, name)| name.clone()));
     let refs: Vec<&str> = spoken.iter().map(String::as_str).collect();
-    let language = adw::ComboRow::builder().title(t("Language of the interface")).subtitle(t("Elg speaks it from the next time it starts."))
+    let language = adw::ComboRow::builder().title(t("Language of the interface")).subtitle(t("From the next time Elg starts."))
         .model(&gtk::StringList::new(&refs)).selected(known.iter().position(|(code, _)| *code == look.language).map_or(0, |at| at as u32 + 1)).build();
     group.add(&language);
     let (d, said) = (data.clone(), say.clone());
@@ -49,13 +49,13 @@ pub fn open(ui: &Rc<Ui>) {
         let code = match row.selected() as usize { 0 => String::new(), at => known.get(at - 1).map(|(code, _)| code.clone()).unwrap_or_default() };
         // Read again, so that what was changed elsewhere meanwhile is kept.
         let look = elg_core::look::Look { language: code, ..elg_core::look::Look::load(&d).0 };
-        if let Err(e) = look.save(&d) { said(&fill("Could not save the settings: {e}", &[("e", &e)])) }
+        if let Err(e) = look.save(&d) { said(&fill("The setting wasn't saved. ({e})", &[("e", &e)])) }
     });
     page.add(&group);
 
     let group = adw::PreferencesGroup::builder().title(t("Writing")).build();
     let styles = Style::ALL.map(|(_, _, name)| name);
-    let editor = adw::ComboRow::builder().title(t("Keys in the notes")).subtitle(t("The keys your hands know from another editor."))
+    let editor = adw::ComboRow::builder().title(t("Keys in the notes")).subtitle(t("The keys you're used to from another editor."))
         .model(&gtk::StringList::new(&styles)).selected(Style::ALL.iter().position(|s| s.1 == now.editor).unwrap_or(0) as u32).build();
     group.add(&editor);
     page.add(&group);
@@ -121,7 +121,7 @@ pub fn open(ui: &Rc<Ui>) {
                 service_model: service_model.text().trim().to_string(), service_address: service_address.text().trim().to_string(),
             };
             for row in [service_about.upcast_ref::<gtk::Widget>(), service_key.upcast_ref(), service_model.upcast_ref(), service_address.upcast_ref()] { row.set_visible(!t.local()) }
-            if let Err(e) = t.save(&data) { say_here(&fill("Could not save the settings: {e}", &[("e", &e)])); return }
+            if let Err(e) = t.save(&data) { say_here(&fill("The setting wasn't saved. ({e})", &[("e", &e)])); return }
             crate::colours::wear();
             crate::editing::follow(&ui);
             let typed = service_key.text();
@@ -169,7 +169,7 @@ pub fn open(ui: &Rc<Ui>) {
             let kind = KINDS[who.selected() as usize % 4];
             key.set_visible(kind == "anthropic" || kind == "openai");
             model.set_visible(kind == "anthropic" || kind == "openai");
-            model.set_title(&if kind == "anthropic" { fill("Model (empty for {model})", &[("model", &elg_core::writer::CLAUDE)]) } else { t("Model, by the provider's name for it") });
+            model.set_title(&if kind == "anthropic" { fill("Model (empty for {model})", &[("model", &elg_core::writer::CLAUDE)]) } else { t("Model, as the provider names it") });
             address.set_visible(kind == "openai");
             command.set_visible(kind == "command");
             about.set_title(&match kind { "" => t("Nothing leaves this computer"), "command" => t("Your command is given the meeting"), _ => t("The meeting is sent to the provider") });
@@ -187,7 +187,7 @@ pub fn open(ui: &Rc<Ui>) {
         Rc::new(move || {
             show();
             let by = elg_core::writer::By { by: KINDS[who.selected() as usize % 4].into(), model: model.text().trim().into(), address: address.text().trim().into(), command: command.text().trim().into() };
-            if let Err(e) = by.save(&data) { say(&fill("Could not save the settings: {e}", &[("e", &e)])); return }
+            if let Err(e) = by.save(&data) { say(&fill("The setting wasn't saved. ({e})", &[("e", &e)])); return }
             let typed = key.text();
             if !typed.is_empty() {
                 match elg_core::writer::set_key(&data, &typed) {

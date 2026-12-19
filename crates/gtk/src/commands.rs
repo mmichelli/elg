@@ -95,7 +95,7 @@ pub fn listen(ui: &Rc<Ui>) {
 /// Open the keymap file in the text editor; the first time it gets an explanation and an example.
 pub fn edit_keymap(ui: &Rc<Ui>) {
     let path = file();
-    if let Err(e) = keys::make_file(&path) { ui.toast(&fill("Could not make the keymap file: {e}", &[("e", &e)])); return }
+    if let Err(e) = keys::make_file(&path) { ui.toast(&fill("I couldn't make the file for your keys. ({e})", &[("e", &e)])); return }
     let u = ui.clone();
     gtk::FileLauncher::new(Some(&gio::File::for_path(&path))).launch(Some(&ui.win), gio::Cancellable::NONE, move |opened| if opened.is_err() {
         u.toast(&fill("Your keys are in {path}", &[("path", &file().display())]));

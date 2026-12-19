@@ -158,7 +158,7 @@ impl Ui {
         let Some(mut command) = elg_core::engine::fetch_models(&glib::user_data_dir().join("elg").join("models")) else { return };
         match command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
             Ok(child) => *self.models_job.borrow_mut() = Some(child),
-            Err(e) => { self.toast(&fill("Could not start the download: {e}", &[("e", &e)])); return }
+            Err(e) => { self.toast(&fill("The download didn't start. Check the connection and try again. ({e})", &[("e", &e)])); return }
         }
         self.refresh();
         let ui = self.clone();
@@ -171,7 +171,7 @@ impl Ui {
                 ui.config.borrow_mut().engine = engine;
                 if ui.phase() == Phase::Recording { ui.start_engine() }
                 ui.toast(&t("Models installed. Meetings are transcribed and their notes written from now on."));
-            } else { ui.toast(&t("The download did not finish. Check the connection and try again.")) }
+            } else { ui.toast(&t("The download didn't finish. Check the connection and try again.")) }
             ui.refresh();
             glib::ControlFlow::Break
         });
@@ -309,7 +309,7 @@ impl Ui {
                 }
                 *self.engine.borrow_mut() = Some(child);
             }
-            Err(e) => self.toast(&fill("Could not start transcription: {e}", &[("e", &e)])),
+            Err(e) => self.toast(&fill("The transcription didn't start. Your notes are safe. ({e})", &[("e", &e)])),
         }
     }
     /// The checker learns which questions have an answer; one that is gone goes from the screen too.
@@ -498,7 +498,7 @@ impl Ui {
                         self.toasts.add_toast(toast.clone());
                         *self.ended.borrow_mut() = Some(toast);
                         let n = gio::Notification::new(&t("Has the call ended?"));
-                        n.set_body(Some(&t("The notes are still recording.")));
+                        n.set_body(Some(&t("Elg is still recording.")));
                         n.set_default_action("app.stop-notes");
                         n.add_button(&t("Stop and save"), "app.stop-notes");
                         // With the notes in front, the line in the window is enough.
@@ -697,7 +697,7 @@ impl Ui {
         // A red dot while recording; the time is there on hover.  Only trouble takes words.
         self.status.set_visible(in_meeting && phase == Phase::Recording);
         let lag = self.lag.get();
-        let trouble = if self.config.borrow().engine.is_none() { t("Notes only: speech models not installed") }
+        let trouble = if self.config.borrow().engine.is_none() { t("Notes only: no speech models yet") }
             else if lag >= 1.0 { fill("Transcript is {n} s behind", &[("n", &lag.round())]) } else { String::new() };
         self.status.set_markup(&format!("<span alpha=\"60%\">{}</span>  <span foreground=\"#e01b24\">●</span>", glib::markup_escape_text(&trouble)));
         let recording = fill("Recording \u{00b7} {time}", &[("time", &clock(self.elapsed()))]);
@@ -779,7 +779,7 @@ impl Ui {
                 // but with time to press Resume: the call may still be going on.
                 if self.phase() == Phase::Stopped { self.begin_countdown(30) }
             }
-            Err(e) => self.toast(&fill("Could not open that folder: {e}", &[("e", &e)])),
+            Err(e) => self.toast(&fill("I can't use that folder. Choose another one. ({e})", &[("e", &e)])),
         }
     }
 
@@ -800,7 +800,7 @@ async fn global_key(ui: Rc<Ui>) -> ashpd::Result<()> {
     use futures_util::StreamExt;
     let portal = GlobalShortcuts::new().await?;
     let session = portal.create_session().await?;
-    let key = NewShortcut::new("lookup", t("Look up in vault")).preferred_trigger(Some("CTRL+SHIFT+space"));
+    let key = NewShortcut::new("lookup", t("Look up in your vault")).preferred_trigger(Some("CTRL+SHIFT+space"));
     portal.bind_shortcuts(&session, &[key], &ashpd::WindowIdentifier::default()).await?.response()?;
     let mut pressed = portal.receive_activated().await?;
     while pressed.next().await.is_some() {
