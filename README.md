@@ -91,6 +91,13 @@ them first: a line with a figure nobody said, or a task for somebody who
 wasn't in the meeting, is left out, and the note says how many went. When
 almost nothing was said, Elg writes no notes at all rather than invent some.
 
+One model writes every language: [Gemma 4 E2B](https://huggingface.co/google/gemma-4-E2B-it),
+asked in the language the meeting was held in. It needs about 5.5 GB of memory
+while it writes. On a computer that can't spare that, Elg still records,
+transcribes, and sums up, and offers two ways to have the notes written: a
+provider of your choice, or your own assistant through Elg's MCP server.
+There's no weaker model standing in.
+
 **Follow-up** starts the next meeting with the same people and the last one's
 decisions and action items already in it. If you don't use Obsidian, any folder
 works.
@@ -209,8 +216,8 @@ git clone https://github.com/mmichelli/elg && cd elg/packaging/arch && makepkg -
 
 1. Choose your Obsidian vault, or any folder.
 2. In **Settings**, list the languages your meetings use, such as `English, Norwegian` (or `en, no`).
-3. Press **Get the models** on the home screen. It downloads about 3 GB, once.
-   With Norwegian or another language besides English, it's about 6 GB.
+3. Press **Get the models** on the home screen. It downloads about 5 GB, once,
+   for every language.
 
 Until the models are there, a meeting is only the notes you type. The
 [guide](https://elg.michelli.no/guide/) takes you through a meeting with
@@ -225,6 +232,5 @@ Elg is a hobby project from Norway. Bugs and ideas are welcome in
 see how it works, start with [DEVELOPERS.md](DEVELOPERS.md).
 
 The app is open source under the [MIT licence](LICENSE). The models have their
-own licences, listed in the [credits](https://elg.michelli.no/credits/). One to
-know about: the model that writes English notes is free for personal use and
-for companies under 10 million USD in yearly revenue.
+own licences, listed in the [credits](https://elg.michelli.no/credits/), and
+all of them are open for any use, at home or at work.

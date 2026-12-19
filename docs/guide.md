@@ -38,27 +38,24 @@ example after renaming a speaker. Tasks you ticked in the written notes stay
 ticked; one the new notes no longer have is kept, ticked, under **Already done**.
 The helper runs the model with
 [llama.cpp](https://github.com/ggml-org/llama.cpp) and ends when it is done, so
-it only uses memory (about 3 GB) while it writes. On the four-core test
-computer (no graphics chip) a three-minute meeting takes about half a minute
-and ten minutes of talk about a minute, growing with the length of the
-meeting; a Mac uses its graphics chip and should be quicker (not yet measured). On an Intel or AMD processor without AVX2 (older than about 2013)
+it only uses memory (about 5.5 GB) while it writes. On the test computer
+(eight processor threads, no graphics chip) a quarter of an hour of talk takes
+about a minute, an hour about three, and an hour and a half about five and a
+half; a Mac uses its graphics chip and should be quicker (not yet measured). On an Intel or AMD processor without AVX2 (older than about 2013)
 the helper says it cannot run, and a provider can write the notes instead.
 
-- The model is [LFM2-2.6B-Transcript](https://huggingface.co/LiquidAI/LFM2-2.6B-Transcript),
-  made for meeting notes on a laptop. Its licence (LFM Open License 1.0) is free
-  for personal use and for companies under 10 million USD in yearly revenue;
-  read it before using the app in a larger company.
-- It writes **English**. For meetings in other languages there is a second
-  model, [Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B) (Apache 2.0, 2.5 GB
-  more). Put a language other than `en` in *Languages spoken* in Settings and
-  **Get the models** appears again and downloads it. The app looks at each
-  meeting and uses the English model for English and the other one for
-  anything else; the notes are in the meeting's language, with the headings
-  *Decisions* and *Action items* kept in English. In our Norwegian test the
-  decisions and action items were right, in about a minute, but the notes
-  were shorter than the English model's. Without the second model, a meeting
-  in another language keeps the lines the app picks out, never notes in the
-  wrong language.
+- The model is [Gemma 4 E2B](https://huggingface.co/google/gemma-4-E2B-it)
+  from Google DeepMind (Apache 2.0, 3.1 GB). Of six small models we measured
+  on the same meetings, its notes had by far the fewest sentences a checking
+  model could not find in the transcript.
+- It writes **every language** the meeting may be held in. Elg asks it in that
+  language, so a Norwegian meeting gets Norwegian notes under Norwegian
+  headings, and gives it more room to write, so the decisions and action
+  items always fit.
+- On a computer that cannot spare the memory, the app says so and offers the
+  other ways to write the notes: a provider (below), or your own assistant
+  through Elg's MCP server. No weaker model stands in. Recording, the
+  transcript and **Summary** work as before.
 - A small model can get a detail wrong (who said it, or stating something as
   decided that was left open). The transcript is one click from the notes for
   that reason.

@@ -618,7 +618,7 @@ def download(lang):
   <h2>{t("Getting started", "Kom i gang")}</h2>
   <ol>
     <li><h3>{t("Pick your vault", "Velg hvelvet ditt")}</h3><p>{t("The first time you open Elg, it asks where your Obsidian vault is. Any folder works.", "Første gang du åpner Elg, spør den hvor Obsidian-hvelvet ditt er. Alle mapper fungerer.")}</p></li>
-    <li><h3>{t("Get the models", "Hent modellene")}</h3><p>{t("A one-off download of about 3 GB, best not attempted on hotel wi-fi.", "En engangsnedlasting på rundt 3 GB. Kanskje ikke på hotell-wifi.")}</p></li>
+    <li><h3>{t("Get the models", "Hent modellene")}</h3><p>{t("A one-off download of about 5 GB, best not attempted on hotel wi-fi.", "En engangsnedlasting på rundt 5 GB. Kanskje ikke på hotell-wifi.")}</p></li>
     <li><h3>{t("Say which languages", "Velg språk")}</h3><p>{t("In Settings, list the languages your meetings use. English and Norwegian is a good start.", "I Innstillinger lister du språkene møtene dine bruker. Norsk og engelsk er en god start.")}</p></li>
     <li><h3>{t("Start a meeting", "Start et møte")}</h3><p>{t("Type the agenda, then talk. When Zoom, Teams, or Google Meet starts, Elg offers to take notes.", "Skriv agendaen og snakk. Når Zoom, Teams eller Google Meet starter, tilbyr Elg å ta notater.")}</p></li>
   </ol>
@@ -626,8 +626,8 @@ def download(lang):
 <section class="more">
   <h2>{t("What it needs", "Hva den trenger")}</h2>
   {facts([
-    (t("Disk", "Lagring"), t("About 3 GB for the models: speech 900 MB, checklist and questions 575 MB, languages 86 MB, and notes 1.6 GB.", "Rundt 3 GB til modellene: tale 900 MB, sjekkliste og spørsmål 575 MB, språk 86 MB, notater 1,6 GB.")),
-    (t("Memory", "Minne"), t("Notes are written after the meeting and need about 3 GB while they're being written.", "Notatene skrives etter møtet og trenger rundt 3 GB mens de skrives.")),
+    (t("Disk", "Lagring"), t("About 5 GB for the models: speech 900 MB, checklist and questions 575 MB, languages 86 MB, and notes 3.1 GB.", "Rundt 5 GB til modellene: tale 900 MB, sjekkliste og spørsmål 575 MB, språk 86 MB, notater 3,1 GB.")),
+    (t("Memory", "Minne"), t("Notes are written after the meeting and need up to about 5.5 GB while they're being written. A computer that can't spare that still records, transcribes, and sums up; Elg then offers to have the notes written by a provider of your choice or by your own assistant.", "Notatene skrives etter møtet og trenger opptil rundt 5,5 GB mens de skrives. En datamaskin som ikke har så mye å gi, tar likevel opp, transkriberer og oppsummerer; da tilbyr Elg å la en tjeneste du velger eller din egen assistent skrive notatene.")),
     (t("Mac", "Mac"), t("Apple silicon (M1 or newer). The notes are written on the graphics chip. Speech is turned into text on the processor, which proved faster in our tests.", "Apple silicon (M1 eller nyere). Notatene skrives på grafikkbrikken. Talen gjøres om til tekst på prosessoren, som var raskere da vi målte.")),
     (t("Help", "Hjelp"), t('The <a href="/guide/">guide</a> shows how to use it. Questions and bugs go in <a href="https://github.com/mmichelli/elg/issues">GitHub issues</a>.', '<a href="/no/veiledning/">Veiledningen</a> viser hvordan du bruker den. Spørsmål og feil legger du i <a href="https://github.com/mmichelli/elg/issues">GitHub issues</a>.')),
   ])}
@@ -807,8 +807,7 @@ def credits(lang):
         (a("https://github.com/wenet-e2e/wespeaker", "CAM++ (VoxCeleb)"), "WeSpeaker", t("Telling voices apart", "Skille stemmer"), "Apache 2.0"),
         (a(H + "intfloat/multilingual-e5-base", "multilingual-e5-base"), "Microsoft, Liang Wang et al.", t("Finds the agenda item the talk has come to", "Finner agendapunktet samtalen har kommet til"), "MIT"),
         (a(H + "sentence-transformers/paraphrase-multilingual-mpnet-base-v2", "paraphrase-multilingual-mpnet-base-v2"), "Nils Reimers et al.", t("Matches a question to one you have answered", "Kobler et spørsmål til ett du har svart på"), "Apache 2.0"),
-        (a(H + "LiquidAI/LFM2-2.6B-Transcript", "LFM2 2.6B Transcript"), "Liquid AI", t("Writing English notes", "Skrive engelske notater"), "LFM Open License 1.0"),
-        (a(H + "Qwen/Qwen3-4B", "Qwen3 4B"), "Alibaba Qwen", t("Writing notes in other languages", "Skrive notater på andre språk"), "Apache 2.0"),
+        (a(H + "google/gemma-4-E2B-it", "Gemma 4 E2B"), "Google DeepMind", t("Writing the notes, in any language", "Skrive notatene, på alle språk"), "Apache 2.0"),
     ]
     libs = [
         (a("https://github.com/k2-fsa/sherpa-onnx", "sherpa-onnx"), t("Runs the speech models", "Kjører talemodellene"), "Apache 2.0"),
@@ -846,8 +845,8 @@ def terms(lang):
     (t("No warranty", "Ingen garanti"),
      t("Elg is a hobby project, provided as is. A transcript or a mark beside an item can be wrong. Check anything that matters.", "Elg er et hobbyprosjekt, gitt som det er. En transkripsjon eller et merke ved et punkt kan være feil. Sjekk det som betyr noe.")),
     (t("The models have their own licences", "Modellene har egne lisenser"),
-     t('Most are open for any use. The English notes model (LFM Open License 1.0) is free for personal use and for companies under USD 10 million in yearly revenue. Larger companies should read it, or have a provider write the notes. See ' + a(url('en', 'credits'), 'credits') + '.',
-       'De fleste er åpne for all bruk. Modellen som skriver engelske notater (LFM Open License 1.0) er gratis til privat bruk og for selskaper under 10 millioner dollar i årlig omsetning. Større selskaper bør lese den, eller la en tjeneste skrive notatene. Se ' + a(url('no', 'credits'), 'takk til') + '.')),
+     t('All of them are open for any use, at home or at work, each under its own licence. See ' + a(url('en', 'credits'), 'credits') + '.',
+       'Alle er åpne for all bruk, hjemme eller på jobben, hver under sin egen lisens. Se ' + a(url('no', 'credits'), 'takk til') + '.')),
     (t("Tell people you're taking notes", "Si fra at du tar notater"),
      t("You're responsible for how you use Elg. Let everyone in the meeting know. In Norway and much of Europe, recording or transcribing others can need their consent.",
        "Du har ansvaret for hvordan du bruker Elg. Si fra til alle i møtet. I Norge og store deler av Europa kan opptak eller transkribering av andre kreve samtykke.")),
@@ -979,13 +978,13 @@ def summaries(lang):
     (t("Before anything is saved", "Før noe lagres"), t("Elg removes any line that gives a figure nobody said, hands a task to someone who was not there, or names someone nobody mentioned, and the note records how many lines went. This catches invention rather than every error, which is why the transcript is always a click away.", "Elg fjerner enhver linje som oppgir et tall ingen sa, gir en oppgave til noen som ikke var med, eller nevner noen ingen snakket om, og notatet sier hvor mange linjer som ble fjernet. Det fanger det som er diktet opp, ikke alle feil, og derfor er transkripsjonen alltid ett klikk unna.")),
     (t("Pauses are on the record", "Pauser står i referatet"), t("When you stop and carry on, Elg marks the place in the transcript and notes at the top of the note when the pause began and ended. Whoever writes the notes is told about it, so no point is stitched across the gap, and a crash leaves the same mark.", "Når du stopper og fortsetter, markerer Elg stedet i transkripsjonen og skriver øverst i notatet når pausen begynte og sluttet. Den som skriver notatene, får vite om den, så ingen punkter sys sammen over hullet, og et krasj etterlater det samme merket.")),
     (t("Short meetings", "Korte møter"), t("Below forty words, spoken and typed together, Elg writes no notes, because the transcript already says everything there is to say.", "Under førti ord, sagt og skrevet til sammen, skriver Elg ingen notater, for da sier transkripsjonen allerede alt som er å si.")),
-    (t("In Norwegian", "På norsk"), t("Add a language under <em>Languages spoken</em> and Elg downloads a second model for it. A meeting saved in Norwegian gets Norwegian headings, although the model still heads its own sections <em>Decisions</em> and <em>Action items</em>.", "Legg til et språk under <em>Språk som snakkes</em>, så laster Elg ned en egen modell for det. Et møte lagret på norsk får norske overskrifter, men modellen kaller fortsatt sine egne avsnitt <em>Decisions</em> og <em>Action items</em>.")),
+    (t("In Norwegian", "På norsk"), t("One model writes every language. Elg asks it in the language the meeting was held in, so a Norwegian meeting gets Norwegian notes, under Norwegian headings, with room for every decision and action item.", "Én modell skriver alle språk. Elg spør den på språket møtet ble holdt på, så et norsk møte får norske notater, med norske overskrifter og plass til hver beslutning og oppgave.")),
   ])}
 </section>
 <section class="more">
   <h2>{t("What you can change", "Hva du kan endre")}</h2>
   {rows([
-    (t("Who writes the notes", "Hvem som skriver notatene"), t("You choose under <em>Settings → Written notes → Notes are written by</em>. <em>This computer</em> is the default; the alternatives are <em>Claude (Anthropic API)</em>, <em>OpenAI, or a service like it</em>, and <em>A command of my own</em>.", "Du velger under <em>Innstillinger → Skrevne notater → Notatene skrives av</em>. <em>Denne datamaskinen</em> er standard; alternativene er <em>Claude (Anthropic API)</em>, <em>OpenAI, eller en lignende tjeneste</em> og <em>En egen kommando</em>."),
+    (t("Who writes the notes", "Hvem som skriver notatene"), t("You choose under <em>Settings → Written notes → Notes are written by</em>. <em>This computer</em> is the default; the alternatives are <em>Claude (Anthropic API)</em>, <em>OpenAI, or a service like it</em>, and <em>A command of my own</em>. On a computer too small to write them itself, Elg says so and offers a provider, or your own assistant through Elg's MCP server; there's no weaker model standing in.", "Du velger under <em>Innstillinger → Skrevne notater → Notatene skrives av</em>. <em>Denne datamaskinen</em> er standard; alternativene er <em>Claude (Anthropic API)</em>, <em>OpenAI, eller en lignende tjeneste</em> og <em>En egen kommando</em>. På en datamaskin som er for liten til å skrive dem selv, sier Elg fra og tilbyr en tjeneste, eller din egen assistent gjennom Elgs MCP-server; ingen svakere modell stiller i stedet."),
      t("Point it at Ollama, LM Studio, or llama-server on localhost, and you can use any model without anything leaving the machine.", "Pek den mot Ollama, LM Studio eller llama-server på localhost, så kan du bruke hvilken modell du vil uten at noe forlater maskinen.")),
     (t("What the writer sees", "Hva skriveren ser"), t("A provider receives the title, date, people, your notes, and the transcript of that one meeting. Lines you struck out with × during the meeting are never used or sent.", "En leverandør får tittelen, datoen, personene, notatene dine og transkripsjonen fra det ene møtet. Replikker du strøk med × under møtet, blir aldri brukt eller sendt."),
      t("Audio is never sent.", "Lyd sendes aldri.")),
@@ -1027,7 +1026,7 @@ def guide(lang):
 
     steps = [
         (t("set-up", "oppsett"), t("Set it up once", "Sett den opp én gang"), [
-            t("Elg asks where your Obsidian vault is. Any folder works. Then press <b>Get the models</b> and let it download about 3 GB.", "Elg spør hvor Obsidian-hvelvet ditt er. Alle mapper fungerer. Trykk så <b>Get the models</b> og la den laste ned rundt 3 GB."),
+            t("Elg asks where your Obsidian vault is. Any folder works. Then press <b>Get the models</b> and let it download about 5 GB.", "Elg spør hvor Obsidian-hvelvet ditt er. Alle mapper fungerer. Trykk så <b>Get the models</b> og la den laste ned rundt 5 GB."),
             t("In <b>Settings</b>, write the languages your meetings use: <code>en, no</code>. Meeting around one table? Turn on <b>Everyone is in the room</b>.", "I <b>Settings</b> skriver du språkene møtene dine bruker: <code>en, no</code>. Sitter dere rundt samme bord? Slå på <b>Everyone is in the room</b>."),
         ], "settings", t("Elg's settings: languages, microphone, and switches", "Innstillingene i Elg: språk, mikrofon og brytere")),
         (t("start", "start"), t("Start a meeting", "Start et møte"), [
@@ -1111,7 +1110,7 @@ def guide(lang):
   <h2>{t("Good to know", "Greit å vite")}</h2>
   {facts([
     (t("If the computer crashes", "Hvis maskinen krasjer"), t("Every key press is saved as you type. Open Elg again and the meeting is there. Closing Elg during a recording asks first.", "Hvert tastetrykk lagres mens du skriver. Åpne Elg igjen, så er møtet der. Lukker du Elg under et opptak, spør den først.")),
-    (t("Notes in Norwegian", "Notater på norsk"), t("Add <code>no</code> to your languages and press <b>Get the models</b> again. It fetches a second model, 2.5 GB, that writes other languages than English.", "Legg til <code>no</code> i språkene og trykk <b>Get the models</b> igjen. Den henter en modell til, på 2,5 GB, som skriver andre språk enn engelsk.")),
+    (t("Notes in Norwegian", "Notater på norsk"), t("Nothing more to download. The model that writes the notes writes Norwegian too, and Elg asks it in Norwegian when the meeting was held in Norwegian.", "Ingenting mer å laste ned. Modellen som skriver notatene, skriver norsk også, og Elg spør den på norsk når møtet ble holdt på norsk.")),
     (t("Vim, Emacs, or VS Code keys", "Vim-, Emacs- eller VS Code-taster"), t("In Settings, under <b>Keys in the notes</b>, choose Standard, VS Code, Vim, or Emacs. Vim shows its mode, and <kbd>:</kbd> opens the commands. In Emacs, <kbd>Alt</kbd> <kbd>X</kbd> does.", "I Settings, under <b>Keys in the notes</b>, velger du Standard, VS Code, Vim eller Emacs. Vim viser hvilken modus du er i, og <kbd>:</kbd> åpner kommandoene. I Emacs gjør <kbd>Alt</kbd> <kbd>X</kbd> det.")),
     (t("Words while somebody talks", "Ord mens noen snakker"), t("With the transcript open, you see the words in grey a few seconds after they are said. The finished line takes their place, and only that is saved. Norwegian lines come when the turn is finished.", "Når transkripsjonen er åpen, ser du ordene i grått noen sekunder etter at de er sagt. Den ferdige linjen tar plassen deres, og bare den lagres. Norske linjer kommer når personen er ferdig med å snakke.")),
     (t("Elg in Norwegian", "Elg på norsk"), t("On Linux, Elg speaks Norwegian by itself when your computer does; or choose Norsk bokmål in Settings, under <b>Language of the interface</b>. The Mac and Windows apps follow.", "På Linux snakker Elg norsk av seg selv når maskinen gjør det, eller du velger Norsk bokmål i Settings, under <b>Language of the interface</b>. Mac- og Windows-appene kommer etter. Knappene heter her det de heter i den engelske appen.")),
