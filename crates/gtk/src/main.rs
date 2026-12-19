@@ -927,6 +927,8 @@ fn main() -> glib::ExitCode {
         add("settings", settings::open);
         add("transcript", |u| { u.transcript_rev.set_reveal_child(!u.transcript_rev.reveals_child()); u.watch(); pages::fill_transcript(u) });
         add("sidebar", |u| u.split.set_show_sidebar(!u.split.shows_sidebar()));
+        // As the window's own close button: the notes are kept first.
+        add("quit", |u| u.win.close());
 
         commands::listen(&ui);
 

@@ -96,6 +96,7 @@ public sealed partial class MainWindow
             case "settings": Settings(); break;
             case "keymap": core.Send("keymap_file", null, reply => { if (reply["result"]?["path"]?.GetValue<string>() is { } path) _ = OpenKeymap(path); }); break;
             case "sidebar": split.IsPaneOpen = !split.IsPaneOpen; break;
+            case "quit": Close(); break;
             case "vault": ChooseVault(); break;
             case "models": if (core.State["missing_models"]?.GetValue<bool>() == true) core.Send("get_models"); break;
         }

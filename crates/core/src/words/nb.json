@@ -369,5 +369,6 @@
   "Calendar read: {n} meetings today.": "Kalenderen er lest: {n} møter i dag.",
   "There's no calendar file there. Check the path.": "Det ligger ingen kalenderfil der. Sjekk stien.",
   "That isn't a calendar. Use the .ics file, or the calendar's private address.": "Det er ikke en kalender. Bruk .ics-filen, eller kalenderens private adresse.",
-  "That address didn't answer. Check it, and the connection.": "Adressen svarte ikke. Sjekk den, og nettforbindelsen."
+  "That address didn't answer. Check it, and the connection.": "Adressen svarte ikke. Sjekk den, og nettforbindelsen.",
+  "Quit Elg": "Avslutt Elg"
 }

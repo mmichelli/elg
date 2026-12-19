@@ -164,6 +164,7 @@ struct ContentView: View {
         case "settings": settings = true
         case "keymap": core.send("keymap_file") { reply in if let path = reply.result?.path { NSWorkspace.shared.open(URL(fileURLWithPath: path)) } }
         case "sidebar": columns = columns == .detailOnly ? .all : .detailOnly
+        case "quit": NSApplication.shared.terminate(nil)
         case "vault": core.chooseVault()
         case "models": if core.state.missing_models == true { core.send("get_models") }
         default: break

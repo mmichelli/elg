@@ -49,6 +49,8 @@ pub const ACTIONS: &[Action] = &[
     action("sidebar", "Show or hide the list of meetings", "f9"),
     action("vault", "Choose your vault folder", ""),
     action("models", "Get the models", ""),
+    // Ctrl+Q is how Linux desktops quit; the Mac has Cmd+Q and Windows Alt+F4 of their own.
+    action("quit", "Quit Elg", if cfg!(target_os = "linux") { "mod+q" } else { "" }),
 ];
 
 /// What the keymap file holds when it is first opened.
@@ -365,6 +367,15 @@ mod tests {
         let (m, _) = Keymap::read("", true);
         assert_eq!(m.shown("palette"), "\u{21e7}\u{2318}P");
         assert_eq!(m.shown("lookup"), "\u{21e7}\u{2318}Space");
+    }
+
+    #[test]
+    fn quitting_has_the_desktops_own_key() {
+        // Ctrl+Q on Linux; the Mac and Windows quit by their own keys, so none is added there.
+        let (m, _) = Keymap::read("", false);
+        assert_eq!(m.shown("quit"), if cfg!(target_os = "linux") { "Ctrl Q" } else { "" });
+        assert!(ACTIONS.iter().any(|a| a.id == "quit"));
+        for phase in [Phase::Idle, Phase::Ready, Phase::Recording, Phase::Stopped] { assert!(can("quit", phase, false)) }
     }
 
     #[test]
