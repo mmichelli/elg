@@ -105,6 +105,8 @@ pub struct Ui {
     pub just_recorded: RefCell<Option<String>>,
     /// The notes being written for a saved meeting, and where its words arrive.
     pub writing: RefCell<Option<elg_core::writer::Job>>,
+    /// Meetings whose notes are written once the one being written is done, in the order they were saved.
+    pub to_write: RefCell<std::collections::VecDeque<PathBuf>>,
     pub written: RefCell<Option<std::sync::mpsc::Receiver<elg_core::writer::Progress>>>,
     pub store: RefCell<Option<Store>>,
     pub index: Arc<RwLock<VaultIndex>>,
@@ -175,6 +177,14 @@ impl Ui {
     /// Have the notes of a saved meeting written by the model on this
     /// computer.  The file is updated when they are done.
     pub fn write_notes(self: &Rc<Self>, path: &std::path::Path, asked: bool) {
+        // One meeting's notes at a time: another meeting waits its turn and is not forgotten.
+        if self.writing.borrow().as_ref().is_some_and(|job| job.path != path) {
+            let mut waiting = self.to_write.borrow_mut();
+            if !waiting.iter().any(|p| p == path) { waiting.push_back(path.to_path_buf()) }
+            drop(waiting);
+            self.show_writing();
+            return
+        }
         let (tx, rx) = std::sync::mpsc::channel();
         let job = match elg_core::writer::Job::start(&glib::user_data_dir().join("elg"), path, move |p| { let _ = tx.send(p); }) {
             Ok(job) => Some(job),
@@ -206,8 +216,14 @@ impl Ui {
             let path = job.path.clone();
             let done = job.finish();
             ui.reindex();
-            if ui.saved_path.borrow().as_deref() == Some(path.as_path()) && ui.stack.visible_child_name().as_deref() == Some("saved") { ui.open_saved(path) }
-            match done { Ok(()) => ui.toast("The notes are written"), Err(why) => ui.toast(&why.to_string()) }
+            if ui.saved_path.borrow().as_deref() == Some(path.as_path()) && ui.stack.visible_child_name().as_deref() == Some("saved") { ui.open_saved(path.clone()) }
+            match done {
+                Ok(()) => ui.toast("The notes are written"),
+                // Why not stands under the title too: a message is gone in a few seconds.
+                Err(why) => { ui.toast(&why.to_string()); *ui.unwritten.borrow_mut() = Some((path, why.to_string())); ui.show_writing() }
+            }
+            let next = ui.to_write.borrow_mut().pop_front();
+            if let Some(next) = next { ui.write_notes(&next, false) }
             glib::ControlFlow::Break
         });
     }
@@ -221,6 +237,7 @@ impl Ui {
             Some(0) => "Writing the notes: reading the meeting…".to_string(),
             Some(1) => "Writing the notes: 1 word so far…".to_string(),
             Some(n) => format!("Writing the notes: {n} words so far…"),
+            None if self.to_write.borrow().contains(&path) => "The notes are written when another meeting's are done.".to_string(),
             None => match self.unwritten.borrow().as_ref().filter(|(of, _)| *of == path) {
                 Some((_, why)) => format!("No written notes yet. {why}"),
                 None => path.strip_prefix(&vault).unwrap_or(&path).display().to_string(),
