@@ -776,19 +776,25 @@ pub fn fill_transcript(ui: &Rc<Ui>) {
     };
     // Before the first turn is finished the box holds at most a line that says so.
     if fresh || segs.is_empty() || was_said != said_key {
-        // The lines already there stay when the new ones only follow them.
-        let follows = !fresh && !was_said.is_empty() && said_key.starts_with(was_said);
-        let there = if follows { was_said.matches('\u{2}').count() } else {
-            while let Some(c) = said.first_child() { said.remove(&c) }
-            0
-        };
-        if segs.is_empty() && saying.is_empty() {
+        // Only the lines that changed are made again, each in its place.  Taking them all
+        // away emptied the panel for a moment, which read as being at its end, and somebody
+        // reading further up was taken back down whenever a speaker was named.
+        let (old, new): (Vec<&str>, Vec<&str>) = (was_said.split_terminator('\u{2}').collect(), said_key.split_terminator('\u{2}').collect());
+        if fresh || old.is_empty() { while let Some(c) = said.first_child() { said.remove(&c) } }
+        let rows: Vec<gtk::Widget> = said.observe_children().into_iter().flatten().filter_map(|c| c.downcast::<gtk::Widget>().ok()).collect();
+        for row in rows.iter().skip(segs.len()) { said.remove(row) }
+        if segs.is_empty() && saying.is_empty() && said.first_child().is_none() {
             said.append(&gtk::Label::builder().label(t("Nothing has been said yet.")).xalign(0.0).wrap(true).css_classes(["dim-label"]).build());
         }
-        for s in &segs[there..] {
+        for (i, s) in segs.iter().enumerate() {
+            if rows.get(i).is_some() && old.get(i) == new.get(i) { continue }
             let text = gtk::Label::builder().xalign(0.0).wrap(true).selectable(true).build();
             if s.keep { text.set_text(&s.text) } else { text.set_markup(&format!("<s>{}</s>", glib::markup_escape_text(&s.text))); text.add_css_class("dim-label") }
-            said.append(&turn_row(&s.speaker, Some(s.at), &text));
+            let row = turn_row(&s.speaker, Some(s.at), &text);
+            match rows.get(i) {
+                Some(was) => { said.insert_child_after(&row, Some(was)); said.remove(was) }
+                None => said.append(&row),
+            }
         }
     }
     said.set_visible(said.first_child().is_some());
