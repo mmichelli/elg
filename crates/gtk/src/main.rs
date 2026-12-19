@@ -796,6 +796,9 @@ impl Ui {
     }
 
     pub fn set_vault(self: &Rc<Self>, vault: PathBuf) {
+        // An open meeting would be read in again as if after a crash, stopped,
+        // with its engine still listening: it is finished in the vault it began in.
+        if self.phase() != Phase::Idle { self.toast(&t("Finish the meeting first, then change the vault.")); return }
         let data = glib::user_data_dir().join("elg");
         match Store::open(&data, &vault) {
             Ok(s) => {
@@ -818,6 +821,7 @@ impl Ui {
     }
 
     pub fn choose_vault(self: &Rc<Self>) {
+        if self.phase() != Phase::Idle { self.toast(&t("Finish the meeting first, then change the vault.")); return }
         let ui = self.clone();
         gtk::FileDialog::builder().title(t("Choose the folder your notes go in")).build()
             .select_folder(Some(&self.win), gio::Cancellable::NONE, move |res| {

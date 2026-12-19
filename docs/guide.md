@@ -570,9 +570,10 @@ There are no registers, no search, no ex commands and no macros.
 ## Transcriber settings and multilingual meetings
 
 **Settings** on the home screen (Ctrl , or ⌘ ,) has the vault folder, the
-languages, the microphone, the switches below, and the voices the app
+languages, the microphone, the switches below, and the voices Elg
 remembers, each with a Forget button. Changes are used from the next time a
-recording starts.
+recording starts. The vault changes only when no meeting is open: a meeting
+is finished in the vault it began in.
 
 The same settings live in `transcriber.json` in the app's data folder, which is
 `~/.local/share/elg` on Linux, `~/Library/Application Support/Elg`

@@ -351,6 +351,11 @@ impl App {
         let e = |x: elg_core::Error| x.to_string();
         let io = |x: std::io::Error| x.to_string();
         if r.cmd == "open" {
+            // An open meeting would be read in again as if after a crash, stopped, with its
+            // engine still listening: it is finished in the vault it began in.
+            if self.store.as_ref().is_some_and(|s| s.meeting.phase != elg_core::Phase::Idle) {
+                return Err("Finish the meeting first, then change the vault.".into())
+            }
             let store = Store::open(&PathBuf::from(&r.data_dir), &PathBuf::from(&r.vault)).map_err(e)?;
             self.index = index_of(&PathBuf::from(&r.data_dir), store.vault());
             self.base = store.meeting.elapsed;
@@ -666,6 +671,19 @@ mod tests {
     use super::*;
 
     fn req(v: Value) -> Req { serde_json::from_value(v).unwrap() }
+
+    #[test]
+    fn the_vault_is_not_changed_under_an_open_meeting() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        app.handle(req(json!({"id": 2, "cmd": "start", "title": "Sync", "now": true}))).unwrap();
+        let other = t.path().join("other");
+        std::fs::create_dir_all(&other).unwrap();
+        let data = t.path().join("data");
+        let refused = app.handle(req(json!({"id": 3, "cmd": "open", "data_dir": data, "vault": other})));
+        assert_eq!(refused.unwrap_err(), "Finish the meeting first, then change the vault.");
+        assert_eq!(app.state()["phase"], "recording");
+    }
 
     #[test]
     fn the_sentence_finished_after_the_stop_is_kept() {

@@ -361,5 +361,6 @@
   "You asked at {time}": "Du spurte klokken {time}",
   "{who} asked at {time}": "{who} spurte klokken {time}",
   "Downloading the models… {amount} so far": "Laster ned modellene… {amount} så langt",
-  "Show {n} older meetings": "Vis {n} eldre møter"
+  "Show {n} older meetings": "Vis {n} eldre møter",
+  "Finish the meeting first, then change the vault.": "Gjør ferdig møtet først, og bytt mappe etterpå."
 }
