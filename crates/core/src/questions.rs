@@ -33,7 +33,7 @@ impl Entry {
         let line = self.answer.lines().find(|l| !l.trim().is_empty()).unwrap_or_default();
         crate::shown::shown(line).runs.into_iter().map(|r| r.text).collect()
     }
-    fn asks(&self, question: &str) -> bool { let q = words(question); self.questions.iter().any(|w| words(w) == q) }
+    pub fn asks(&self, question: &str) -> bool { let q = words(question); self.questions.iter().any(|w| words(w) == q) }
 }
 
 /// A question without its capitals and punctuation, to tell whether two are the same.

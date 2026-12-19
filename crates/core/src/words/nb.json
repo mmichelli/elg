@@ -353,5 +353,7 @@
   "This note isn't plain text, so it's shown here but not changed.": "Dette notatet er ikke ren tekst, så det vises her, men endres ikke.",
   "There's a file called {name} in your vault where Elg keeps its folder. Rename it, then save again.": "Det ligger en fil som heter {name} i mappen din, der Elg legger mappen sin. Gi filen et annet navn, og lagre igjen.",
   "Your vault folder isn't where it was. Put it back, or choose it again in Settings, then save. Your meeting stays open here.": "Mappen din er ikke der den var. Legg den tilbake, eller velg den på nytt i Innstillinger, og lagre så. Møtet blir liggende åpent her.",
-  "The {n} that fit best": "De {n} som passer best"
+  "The {n} that fit best": "De {n} som passer best",
+  "Another note answers this too": "Et annet notat svarer på dette også",
+  "{n} more notes answer this too": "{n} notater til svarer på dette også"
 }

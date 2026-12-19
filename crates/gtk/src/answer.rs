@@ -4,7 +4,7 @@
 //! themselves (spec: Questions.tla, HintIsQuiet, ListIsQuiet).
 use crate::{commands, lookup, Ui};
 use adw::prelude::*;
-use elg_core::{questions::Entry, words::t};
+use elg_core::{questions::Entry, words::{fill, t}};
 use gtk::pango;
 use std::rc::Rc;
 
@@ -60,6 +60,9 @@ pub fn show(ui: &Ui) {
     let status = match list {
         _ if s.looking() => t("Listening\u{2026}"),
         Some([]) => t("Nothing in your Q&A for that"),
+        // The line shown is not the only answer the folder has: say so, lightly.
+        None if s.hint_also() == 1 => t("Another note answers this too"),
+        None if s.hint_also() > 1 => fill("{n} more notes answer this too", &[("n", &s.hint_also())]),
         _ => String::new(),
     };
     ui.answer.status.set_text(&status);

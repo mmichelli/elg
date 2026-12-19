@@ -184,6 +184,8 @@ pub struct Store {
     made_at: std::collections::HashMap<String, u64>,
     /// The answer on screen, to a question that was just asked, and since when (spec: hint).
     hint: Option<(Entry, Instant)>,
+    /// How many other notes in the folder answer the question of the hint.
+    hint_also: usize,
     /// The user asked for the answers to what was just said, and they are being looked for (spec: seek).
     seek: Option<Seek>,
     /// Those answers, the best first, while the list is up (spec: list).
@@ -275,7 +277,7 @@ impl Store {
             Err(_) => Meeting::idle(),
         };
         if meeting.phase == Phase::Recording { meeting.phase = Phase::Stopped }
-        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, talking: None, saying: vec![], pending: None, people_cache: Default::default(), editing_line: None, made: 0, made_at: Default::default(), hint: None, seek: None, found: None, trace: Default::default(), ev: std::cell::Cell::new("unlabelled") };
+        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, talking: None, saying: vec![], pending: None, people_cache: Default::default(), editing_line: None, made: 0, made_at: Default::default(), hint: None, hint_also: 0, seek: None, found: None, trace: Default::default(), ev: std::cell::Cell::new("unlabelled") };
         s.persist()?;
         let mut s = s;
         if let Some(path) = std::env::var_os("ELG_TRACE") { let _ = s.trace_to(Path::new(&path)); }
@@ -553,14 +555,14 @@ impl Store {
             }
         }
         if !judged.is_empty() { self.record(Some((asked.seg + 1, judged))) }
-        if let Some(entry) = verdict.answer.and_then(|i| asked.known.get(i)) { self.offer(asked.seg, entry) }
+        if let Some(entry) = verdict.answer.and_then(|i| asked.known.get(i)) { self.offer(asked.seg, entry, &asked.known) }
         self.persist()?;
         Ok(done)
     }
 
     /// Bring up the answer to a question that was just asked (spec: Offer):
     /// while the meeting is on, for the last thing said, once for each question.
-    fn offer(&mut self, seg: usize, entry: &Entry) {
+    fn offer(&mut self, seg: usize, entry: &Entry, known: &[Entry]) {
         let busy = self.seek.is_some() || self.found().is_some();
         let m = &mut self.meeting;
         let just_asked = m.phase == Phase::Recording && seg + 1 == m.segments.len() && m.segments[seg].kind == Kind::Question;
@@ -568,7 +570,11 @@ impl Store {
         if !just_asked || !entry.answered() || m.offered.contains(&entry.questions[0]) || busy { return }
         m.offered.push(entry.questions[0].clone());
         self.hint = Some((entry.clone(), Instant::now()));
+        // Two notes may answer one question, and not alike: the one shown is not the only word on it.
+        self.hint_also = known.iter().filter(|e| e.answered() && e.path != entry.path && entry.questions.iter().any(|q| e.asks(q))).count();
     }
+    /// How many other notes answer the question of the hint shown.
+    pub fn hint_also(&self) -> usize { if self.hint().is_some() { self.hint_also } else { 0 } }
     /// The answer to show beside the meeting right now, if any.  It goes away by itself.
     pub fn hint(&self) -> Option<&Entry> { self.hint.as_ref().filter(|(_, since)| since.elapsed() < HINT_STAYS).map(|(e, _)| e) }
     /// The user has seen it, or opened it; a list, or the looking for one, goes too (spec: PutAway, Leave).
@@ -1673,6 +1679,23 @@ mod tests {
         let kind = if said.ends_with('?') { Kind::Question } else { Kind::Other };
         s.checked(&a, &crate::checker::Verdict { kind: Some(kind), answer: known.iter().position(|e| e.questions[0] == about), ..Default::default() }).unwrap();
         s.hint().is_some()
+    }
+
+    #[test]
+    fn an_answer_another_note_gives_too_is_said_with_it() {
+        let (_t, d, v) = dirs();
+        let qa = d.join("qa");
+        crate::questions::add(&qa, "Can we run it ourselves?", "Yes, from the Team plan.", "").unwrap();
+        fs::write(qa.join("Self hosting.md"), "---\nquestions:\n  - \"Can we run it ourselves?\"\n---\n\nNo, cloud only.\n").unwrap();
+        crate::questions::add(&qa, "What does it cost?", "99 a month.", "").unwrap();
+        let known = std::sync::Arc::new(crate::questions::folder(&qa));
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Sync").unwrap();
+        assert!(asks(&mut s, &known, "Can we host it ourselves?", "Can we run it ourselves?"));
+        assert_eq!(s.hint_also(), 1, "the other note says something else, and it is said");
+        s.put_away();
+        assert!(asks(&mut s, &known, "And what does it cost?", "What does it cost?"));
+        assert_eq!(s.hint_also(), 0);
     }
 
     #[test]
