@@ -861,7 +861,7 @@ impl Job {
     /// so edits made while the model was writing are kept.
     pub fn finish(mut self) -> std::io::Result<()> {
         let why = self.trouble.lock().unwrap().clone();
-        if !why.is_empty() { return Err(std::io::Error::other(crate::words::fill("The notes could not be written: {why}", &[("why", &why)]))) }
+        if !why.is_empty() { return Err(std::io::Error::other(crate::words::fill("The notes could not be written: {why}", &[("why", &crate::words::t(&why))]))) }
         let ok = self.child.wait().is_ok_and(|s| s.success());
         if !ok || self.text.trim().is_empty() { return Err(std::io::Error::other("The notes could not be written")) }
         if !reads_as_notes(&self.text) { return Err(std::io::Error::other("The notes came back as data, not as notes to read, so I left them out. \"Write the notes again\" under Actions tries once more.")) }

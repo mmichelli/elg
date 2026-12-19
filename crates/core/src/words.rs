@@ -142,13 +142,14 @@ fn words(dir: &Path, code: &str) -> (Words, Option<String>) {
     let Some(text) = Some(code).filter(|c| is_code(c)).and_then(|c| std::fs::read_to_string(file(dir, c)).ok()) else { return (words, None) };
     let named = format!("{DIR}/{code}.json");
     let file: &dyn Display = &named;
-    match read(&text) {
-        Ok(own) => { words.extend(own); (words, None) }
-        Err(Wrong::NotAList) => (words, Some(fill("{file} isn't a list of texts and their translations in braces, so nothing in it is used.", &[("file", file)]))),
-        Err(Wrong::NotAText(text)) => (words, Some(fill("In {file}, the translation of \"{text}\" isn't a text, so nothing in the file is used.", &[("file", file), ("text", &text)]))),
-        Err(Wrong::Lacks(names, text)) => (words, Some(fill("In {file}, the translation of \"{text}\" must have {names} in it, as the text has. Until it does, nothing in the file is used.", &[("file", file), ("text", &text), ("names", &names)]))),
-        Err(Wrong::Adds(names, text)) => (words, Some(fill("In {file}, the translation of \"{text}\" has {names} in it, which the text has not. Until that is gone, nothing in the file is used.", &[("file", file), ("text", &text), ("names", &names)]))),
-    }
+    let wrong = match read(&text) {
+        Ok(own) => { words.extend(own); None }
+        Err(Wrong::NotAList) => Some(fill("{file} isn't a list of texts and their translations in braces, so nothing in it is used.", &[("file", file)])),
+        Err(Wrong::NotAText(text)) => Some(fill("In {file}, the translation of \"{text}\" isn't a text, so nothing in the file is used.", &[("file", file), ("text", &text)])),
+        Err(Wrong::Lacks(names, text)) => Some(fill("In {file}, the translation of \"{text}\" must have {names} in it, as the text has. Until it does, nothing in the file is used.", &[("file", file), ("text", &text), ("names", &names)])),
+        Err(Wrong::Adds(names, text)) => Some(fill("In {file}, the translation of \"{text}\" has {names} in it, which the text has not. Until that is gone, nothing in the file is used.", &[("file", file), ("text", &text), ("names", &names)])),
+    };
+    (words, wrong)
 }
 
 #[cfg(test)]
@@ -224,6 +225,7 @@ mod tests {
         let t_ = tempfile::tempdir().unwrap();
         let dir = t_.path();
         let own = words(dir, "nb").0;
+        assert_eq!(own["Stop"], "Stopp", "Norwegian comes with the app");
         assert_eq!(words(dir, "en"), (Words::new(), None));
         // One text corrected, one added: the rest is as the app came.
         file(dir, "nb", r#"{"Stop": "Stans", "A text Elg never had": "En tekst Elg aldri hadde"}"#);
