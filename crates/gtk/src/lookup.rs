@@ -3,6 +3,7 @@
 use crate::Ui;
 use adw::prelude::*;
 use gtk::{gdk, gio, glib, pango};
+use elg_core::words::{fill, t};
 use elg_core::{Hit, Phase};
 use std::{cell::RefCell, path::Path, rc::Rc};
 
@@ -13,11 +14,11 @@ pub enum Mode { Lookup, Load }
 pub fn open_note(ui: &Rc<Ui>, path: &Path) {
     let u = ui.clone();
     if gio::AppInfo::default_for_uri_scheme("obsidian").is_none() {
-        gtk::FileLauncher::new(Some(&gio::File::for_path(path))).launch(Some(&ui.win), gio::Cancellable::NONE, move |r| if r.is_err() { u.toast("Could not open the note") });
+        gtk::FileLauncher::new(Some(&gio::File::for_path(path))).launch(Some(&ui.win), gio::Cancellable::NONE, move |r| if r.is_err() { u.toast(&t("Could not open the note")) });
         return;
     }
     let uri = format!("obsidian://open?path={}", glib::Uri::escape_string(path.to_string_lossy().as_ref(), None::<&str>, true));
-    gtk::UriLauncher::new(&uri).launch(Some(&ui.win), gio::Cancellable::NONE, move |r| if r.is_err() { u.toast("Could not open Obsidian") });
+    gtk::UriLauncher::new(&uri).launch(Some(&ui.win), gio::Cancellable::NONE, move |r| if r.is_err() { u.toast(&t("Could not open Obsidian")) });
 }
 
 /// A note's line as it reads: bold words, and a checkbox before a task.
@@ -37,17 +38,17 @@ fn line_shown(line: &str) -> gtk::Box {
 }
 
 pub fn open(ui: &Rc<Ui>, mode: Mode) {
-    if ui.store.borrow().is_none() { ui.toast("Choose your vault folder first"); return }
+    if ui.store.borrow().is_none() { ui.toast(&t("Choose your vault folder first")); return }
     // Only while the meeting's notes are on screen is there somewhere to put a line.
     let typing = ui.phase() != Phase::Idle && ui.stack.visible_child_name().as_deref() == Some("meeting");
-    let entry = gtk::SearchEntry::builder().placeholder_text(if mode == Mode::Lookup { "Search your vault" } else { "Find a note to load" }).hexpand(true).build();
+    let entry = gtk::SearchEntry::builder().placeholder_text(if mode == Mode::Lookup { t("Search your vault") } else { t("Find a note to load") }).hexpand(true).build();
     entry.set_search_delay(0);
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Browse).build();
     let count = gtk::Label::builder().xalign(0.0).css_classes(["caption", "dim-label"]).margin_start(12).build();
     let hint = gtk::Label::builder().xalign(0.0).css_classes(["caption", "dim-label"]).margin_start(12).margin_bottom(8).margin_top(4)
-        .label(if mode == Mode::Lookup && typing { "Enter inserts the line into your notes  \u{00b7}  Ctrl O opens it" }
-               else if mode == Mode::Lookup { "Enter opens the note" }
-               else { "Enter copies the note into your notes" }).build();
+        .label(if mode == Mode::Lookup && typing { t("Enter inserts the line into your notes  \u{00b7}  Ctrl O opens it") }
+               else if mode == Mode::Lookup { t("Enter opens the note") }
+               else { t("Enter copies the note into your notes") }).build();
     let body = gtk::Box::new(gtk::Orientation::Vertical, 6);
     let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     top.set_margin_top(12); top.set_margin_start(12); top.set_margin_end(12);
@@ -56,7 +57,7 @@ pub fn open(ui: &Rc<Ui>, mode: Mode) {
     body.append(&gtk::ScrolledWindow::builder().child(&list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     body.append(&hint);
     let win = adw::Dialog::builder().content_width(680).content_height(440)
-        .title(if mode == Mode::Lookup { "Look up in vault" } else { "Load a note from your vault" }).child(&body).focus_widget(&entry).build();
+        .title(if mode == Mode::Lookup { t("Look up in vault") } else { t("Load a note from your vault") }).child(&body).focus_widget(&entry).build();
     win.add_css_class("spot");
 
     let hits: Rc<RefCell<Vec<Hit>>> = Rc::default();
@@ -68,9 +69,10 @@ pub fn open(ui: &Rc<Ui>, mode: Mode) {
                 Err(_) => vec![],
             };
             list.remove_all();
+            let months = [t("Jan"), t("Feb"), t("Mar"), t("Apr"), t("May"), t("Jun"), t("Jul"), t("Aug"), t("Sep"), t("Oct"), t("Nov"), t("Dec")];
             for h in &found {
                 let when: chrono::DateTime<chrono::Local> = h.modified.into();
-                let meta = [h.folder.as_str(), &format!("edited {}", when.format("%-d %b"))].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" · ");
+                let meta = [h.folder.as_str(), &fill("edited {day} {month}", &[("day", &chrono::Datelike::day(&when)), ("month", &months[chrono::Datelike::month0(&when) as usize])])].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" · ");
                 let head = gtk::Box::new(gtk::Orientation::Horizontal, 10);
                 head.append(&gtk::Label::builder().label(&h.title).css_classes(["heading"]).xalign(0.0).build());
                 head.append(&gtk::Label::builder().label(meta).css_classes(["caption", "dim-label"]).xalign(0.0).ellipsize(pango::EllipsizeMode::End).build());
@@ -82,7 +84,7 @@ pub fn open(ui: &Rc<Ui>, mode: Mode) {
             }
             if let Some(first) = list.row_at_index(0) { list.select_row(Some(&first)) }
             count.set_text(&if q.trim().is_empty() && mode == Mode::Lookup { String::new() }
-                else { format!("{} note{}", found.len(), if found.len() == 1 { "" } else { "s" }) });
+                else if found.len() == 1 { t("1 note") } else { fill("{n} notes", &[("n", &found.len())]) });
             *hits.borrow_mut() = found;
         }
     };

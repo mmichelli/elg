@@ -511,6 +511,12 @@ mod tests {
         assert_eq!(call("change_look", json!({"text": 21, "line": 9}))["isError"], true);
         assert_eq!(elg_core::look::Look::load(&data).0.text, 20.0, "nothing of a refused change is made");
         assert_eq!(call("change_look", json!({"text": 20}))["content"][0]["text"], "That is how it looks already.");
+        // The language the app speaks is part of the look: a code, and refused in English whatever the app speaks.
+        assert!(look.contains("\"language\": \"\"") && look.contains("language: Language Elg speaks"), "{look}");
+        assert_eq!(call("change_look", json!({"language": "nb"}))["content"][0]["text"], "Changed: language Elg's own → nb. The app follows within a couple of seconds.");
+        assert_eq!(elg_core::look::Look::load(&data).0.language, "nb");
+        assert_eq!(call("change_look", json!({"language": "norsk bokmål"}))["content"][0]["text"], "\"language\" is the code of a language, such as \"nb\" or \"en\"; empty to follow the computer. Nothing was changed.");
+        assert_eq!(look_schema()["language"], json!({"type": "string", "description": "Language Elg speaks, by its code, such as \"nb\" or \"en\"; empty to follow the computer's"}));
         assert_eq!(call("change_look", json!({"reset": true}))["content"][0]["text"], "The look is Elg's own again. The app follows within a couple of seconds.");
         assert_eq!(elg_core::look::Look::load(&data).0, elg_core::look::Look::default());
         assert_eq!(call("change_settings", json!({"languages": ["en", "NO"], "noise_removal": true}))["isError"], false);

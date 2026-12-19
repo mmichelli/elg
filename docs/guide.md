@@ -190,6 +190,7 @@ it and the open app follows within a second or two.
 | `accent` | Colour of buttons, links and marks | `#rrggbb` | Elg's blue |
 | `keys` | Whether buttons show their keys | true or false | true |
 | `tips` | Whether Elg gives tips | true or false | true |
+| `language` | Language Elg speaks, by its code | `en`, `nb`, or one you added | the computer's |
 
 Every value has a range inside which the app still reads well. A change
 outside it is refused whole, with the reason, so the look is never left half
@@ -206,6 +207,38 @@ edit it by hand:
 A file with a mistake in it changes nothing: Elg says what is wrong and wears
 its own look until the file is put right. For now the Linux app follows the
 look; the Mac and Windows apps are next.
+
+### The language of the interface
+
+Elg speaks English and Norwegian Bokmål. It follows the language your computer
+is set to, so on a Norwegian computer it is Norwegian from the start. To
+choose for yourself, pick one under **Settings**, **Appearance**, **Language
+of the interface**, or ask your assistant: "speak Norwegian", "back to
+English". The assistant sets `language` in the look, and Elg says so at once.
+Texts already on the pages change the next time Elg starts; what is said from
+then on is in the new language.
+
+You can add a language, or correct a text you would say differently. Put a
+file named after the language's code in a folder called `words`, beside
+`look.json` (`~/.local/share/elg/words/nb.json` for Norwegian on Linux). It
+holds the English text and what to say for it:
+
+```json
+{ "_language": "Norsk bokmål",
+  "Stop": "Stans",
+  "{n} meetings": "{n} møter" }
+```
+
+What is in your file wins over what Elg comes with, and a text you leave out
+is said as before, in English if nobody translated it. A name in braces stands
+for a value and has to be kept as it is. `_language` is the name shown in
+Settings. A file with a mistake in it changes nothing: Elg says what is wrong
+and speaks as it did.
+
+The notes Elg saves keep their English section headings (`## Notes`,
+`## Summary`, `## Transcript`) whatever the language, so that every note reads
+the same to the programs that open it. For now it is the Linux app that
+speaks other languages; the Mac and Windows apps are not translated yet.
 
 ### A summary from your assistant
 

@@ -10,9 +10,12 @@ mod lookup;
 mod pages;
 mod questions;
 mod settings;
+#[cfg(test)]
+mod words;
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
+use elg_core::words::{fill, t};
 use elg_core::{clock, Asked, Checker, EngineEvent, Noted, Phase, Store, Verdict, VaultIndex};
 use serde::{Deserialize, Serialize};
 use std::{cell::{Cell, RefCell}, io::{BufRead, BufReader}, path::PathBuf, process::{Child, Stdio},
@@ -155,7 +158,7 @@ impl Ui {
         let Some(mut command) = elg_core::engine::fetch_models(&glib::user_data_dir().join("elg").join("models")) else { return };
         match command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
             Ok(child) => *self.models_job.borrow_mut() = Some(child),
-            Err(e) => { self.toast(&format!("Could not start the download: {e}")); return }
+            Err(e) => { self.toast(&fill("Could not start the download: {e}", &[("e", &e)])); return }
         }
         self.refresh();
         let ui = self.clone();
@@ -167,8 +170,8 @@ impl Ui {
                 let engine = load_config().engine;
                 ui.config.borrow_mut().engine = engine;
                 if ui.phase() == Phase::Recording { ui.start_engine() }
-                ui.toast("Models installed. Meetings are transcribed and their notes written from now on.");
-            } else { ui.toast("The download did not finish. Check the connection and try again.") }
+                ui.toast(&t("Models installed. Meetings are transcribed and their notes written from now on."));
+            } else { ui.toast(&t("The download did not finish. Check the connection and try again.")) }
             ui.refresh();
             glib::ControlFlow::Break
         });
@@ -191,6 +194,7 @@ impl Ui {
             // Asked for, the reason is said at once.  After a save it stands under the title:
             // a meeting without written notes says why, where the notes would have been.
             Err(why) => {
+                let why = t(&why);
                 if asked { self.toast(&why) } else { *self.unwritten.borrow_mut() = Some((path.to_path_buf(), why)); self.show_writing() }
                 return
             }
@@ -218,9 +222,9 @@ impl Ui {
             ui.reindex();
             if ui.saved_path.borrow().as_deref() == Some(path.as_path()) && ui.stack.visible_child_name().as_deref() == Some("saved") { ui.open_saved(path.clone()) }
             match done {
-                Ok(()) => ui.toast("The notes are written"),
+                Ok(()) => ui.toast(&t("The notes are written")),
                 // Why not stands under the title too: a message is gone in a few seconds.
-                Err(why) => { ui.toast(&why.to_string()); *ui.unwritten.borrow_mut() = Some((path, why.to_string())); ui.show_writing() }
+                Err(why) => { let why = t(&why.to_string()); ui.toast(&why); *ui.unwritten.borrow_mut() = Some((path, why)); ui.show_writing() }
             }
             let next = ui.to_write.borrow_mut().pop_front();
             if let Some(next) = next { ui.write_notes(&next, false) }
@@ -234,12 +238,12 @@ impl Ui {
         let vault = self.store.borrow().as_ref().map(|s| s.vault().to_path_buf()).unwrap_or_default();
         let words = self.writing.borrow().as_ref().filter(|j| j.path == path).map(|j| j.text.split_whitespace().count());
         self.saved_where.set_text(&match words {
-            Some(0) => "Writing the notes: reading the meeting…".to_string(),
-            Some(1) => "Writing the notes: 1 word so far…".to_string(),
-            Some(n) => format!("Writing the notes: {n} words so far…"),
-            None if self.to_write.borrow().contains(&path) => "The notes are written when another meeting's are done.".to_string(),
+            Some(0) => t("Writing the notes: reading the meeting…"),
+            Some(1) => t("Writing the notes: 1 word so far…"),
+            Some(n) => fill("Writing the notes: {n} words so far…", &[("n", &n)]),
+            None if self.to_write.borrow().contains(&path) => t("The notes are written when another meeting's are done."),
             None => match self.unwritten.borrow().as_ref().filter(|(of, _)| *of == path) {
-                Some((_, why)) => format!("No written notes yet. {why}"),
+                Some((_, why)) => fill("No written notes yet. {why}", &[("why", why)]),
                 None => path.strip_prefix(&vault).unwrap_or(&path).display().to_string(),
             },
         });
@@ -275,7 +279,7 @@ impl Ui {
     /// Run `f` on the store and show any refusal to the user.
     pub fn with<T>(&self, f: impl FnOnce(&mut Store) -> Result<T, elg_core::Error>) -> Option<T> {
         let mut guard = self.store.borrow_mut();
-        let Some(store) = guard.as_mut() else { drop(guard); self.toast("Choose your vault folder first"); return None };
+        let Some(store) = guard.as_mut() else { drop(guard); self.toast(&t("Choose your vault folder first")); return None };
         match f(store) { Ok(v) => Some(v), Err(e) => { drop(guard); self.toast(&e.to_string()); None } }
     }
 
@@ -305,7 +309,7 @@ impl Ui {
                 }
                 *self.engine.borrow_mut() = Some(child);
             }
-            Err(e) => self.toast(&format!("Could not start transcription: {e}")),
+            Err(e) => self.toast(&fill("Could not start transcription: {e}", &[("e", &e)])),
         }
     }
     /// The checker learns which questions have an answer; one that is gone goes from the screen too.
@@ -348,17 +352,17 @@ impl Ui {
             AfterDrain::Nothing if failed && self.phase() == Phase::Recording => {
                 let tries = ENGINE_RESTARTS.with(|n| n.replace(n.get() + 1));
                 if tries < 3 {
-                    self.toast("The listening stopped by itself, so I started it again. A few seconds may be missing.");
+                    self.toast(&t("The listening stopped by itself, so I started it again. A few seconds may be missing."));
                     self.start_engine();
                 } else {
                     self.checker.borrow_mut().take();
-                    self.toast("I can't hear the meeting any more. Your notes are safe: Stop, then Resume, tries again.");
+                    self.toast(&t("I can't hear the meeting any more. Your notes are safe: Stop, then Resume, tries again."));
                 }
             }
             // It ended by itself without falling over: nothing is listening, and the page must not say otherwise.
             AfterDrain::Nothing if self.phase() == Phase::Recording => {
                 self.checker.borrow_mut().take();
-                self.toast("The listening has ended. Your notes are safe: Stop saves the meeting, and Resume listens again.");
+                self.toast(&t("The listening has ended. Your notes are safe: Stop saves the meeting, and Resume listens again."));
             }
             AfterDrain::Nothing => self.checker.borrow_mut().take().map_or((), drop),
         }
@@ -397,7 +401,7 @@ impl Ui {
         // The meeting the calendar says is on gives its title and people.
         let on = elg_core::calendar::current(&self.today.borrow(), elg_core::calendar::now()).cloned();
         let named = on.is_some();
-        if self.with(|s| match &on { Some(e) => s.start_event(&e.title, &e.people, now), None => s.start_or_prepare("Untitled meeting", now) }).is_none() { return }
+        if self.with(|s| match &on { Some(e) => s.start_event(&e.title, &e.people, now), None => s.start_or_prepare(&t("Untitled meeting"), now) }).is_none() { return }
         self.opened(now);
         if named { return }
         self.title.grab_focus();
@@ -429,13 +433,13 @@ impl Ui {
         let boxed = elg_core::checklist::as_boxes(&notes);
         if !elg_core::checklist::items(&notes).is_empty() {
             if elg_core::checker::missing(&glib::user_data_dir().join("elg").join("models")) && std::env::var_os("ELG_CHECKER").is_none() {
-                self.tip("Psst: with the models from the home screen, I can keep an eye on your agenda too.", None);
+                self.tip(&t("Psst: with the models from the home screen, I can keep an eye on your agenda too."), None);
             }
         } else if boxed != notes {
             let notes = self.notes.clone();
             // The lines as they are when the offer is taken, not as they were when it was made:
             // what was typed in between is the user's too.
-            self.tip("Give me checkboxes and I'll note when each one comes up.", Some(("Make my lines checkboxes", Box::new(move || {
+            self.tip(&t("Give me checkboxes and I'll note when each one comes up."), Some((&t("Make my lines checkboxes"), Box::new(move || {
                 let buffer = notes.buffer();
                 let now = buffer.text(&buffer.start_iter(), &buffer.end_iter(), true).to_string();
                 if !elg_core::checklist::items(&now).is_empty() { return }
@@ -453,7 +457,7 @@ impl Ui {
         if self.phase() != Phase::Ready { return }
         self.flush_notes();
         match self.with(|s| s.close()) {
-            Some(Some(path)) => { self.reindex(); self.open_saved(path); self.toast("Saved to your vault") }
+            Some(Some(path)) => { self.reindex(); self.open_saved(path); self.toast(&t("Saved to your vault")) }
             Some(None) => self.show_meeting(),
             None => {}
         }
@@ -489,14 +493,14 @@ impl Ui {
                     self.call_gone.set(self.call_gone.get() + 1);
                     if self.call_gone.get() == 2 && !self.asked_ended.replace(true) {
                         let name = self.on_call.take().unwrap_or_default();
-                        let text = format!("{name} has left the microphone. Has the call ended?");
-                        let t = adw::Toast::builder().title(&text).button_label("Stop and save").action_name("win.stop").timeout(0).build();
-                        self.toasts.add_toast(t.clone());
-                        *self.ended.borrow_mut() = Some(t);
-                        let n = gio::Notification::new("Has the call ended?");
-                        n.set_body(Some("The notes are still recording."));
+                        let text = fill("{name} has left the microphone. Has the call ended?", &[("name", &name)]);
+                        let toast = adw::Toast::builder().title(&text).button_label(t("Stop and save")).action_name("win.stop").timeout(0).build();
+                        self.toasts.add_toast(toast.clone());
+                        *self.ended.borrow_mut() = Some(toast);
+                        let n = gio::Notification::new(&t("Has the call ended?"));
+                        n.set_body(Some(&t("The notes are still recording.")));
                         n.set_default_action("app.stop-notes");
-                        n.add_button("Stop and save", "app.stop-notes");
+                        n.add_button(&t("Stop and save"), "app.stop-notes");
                         // With the notes in front, the line in the window is enough.
                         if !self.win.is_active() { app.send_notification(Some("ended"), &n) }
                     }
@@ -513,10 +517,10 @@ impl Ui {
         if caller == *self.caller.borrow() { return }
         if caller.is_none() { self.not_now.take(); app.withdraw_notification("call"); }
         if let Some(name) = &caller {
-            let n = gio::Notification::new(&format!("{name} is using the microphone"));
-            n.set_body(Some("Take notes of this call?"));
+            let n = gio::Notification::new(&fill("{name} is using the microphone", &[("name", name)]));
+            n.set_body(Some(&t("Take notes of this call?")));
             n.set_default_action("app.start-notes");
-            n.add_button("Start notes", "app.start-notes");
+            n.add_button(&t("Start notes"), "app.start-notes");
             app.send_notification(Some("call"), &n);
         }
         *self.caller.borrow_mut() = caller;
@@ -525,7 +529,7 @@ impl Ui {
 
     /// Start a meeting that follows one or more saved ones.
     pub fn follow_up(self: &Rc<Self>, earlier: &[PathBuf], now: bool) {
-        if self.phase() != Phase::Idle { self.toast("Finish the meeting that is open first"); return }
+        if self.phase() != Phase::Idle { self.toast(&t("Finish the meeting that is open first")); return }
         if self.with(|s| s.follow_up(earlier, now)).is_some() { self.opened(now) }
     }
 
@@ -580,7 +584,7 @@ impl Ui {
         if let Some(path) = self.with(|s| s.save()) {
             self.reindex();
             self.open_saved(path.clone());
-            self.toast("Saved to your vault");
+            self.toast(&t("Saved to your vault"));
             self.write_notes(&path, false);
         } else if self.phase() == Phase::Stopped {
             // It could not be saved (the user has been told why): try again in a while, and Save now still works.
@@ -645,11 +649,11 @@ impl Ui {
             // Not from inside the edit that brought us here: the page is filled once it is over.
             Ok(elg_core::Kept::Changed(_)) => {
                 let ui = self.clone();
-                glib::idle_add_local_once(move || { ui.open_saved(p); ui.toast("This note was changed in another program, so I read it in again. Your last edit here isn't in it.") });
+                glib::idle_add_local_once(move || { ui.open_saved(p); ui.toast(&t("This note was changed in another program, so I read it in again. Your last edit here isn't in it.")) });
             }
             Ok(elg_core::Kept::Gone) => {
                 let ui = self.clone();
-                glib::idle_add_local_once(move || { ui.saved_path.borrow_mut().take(); ui.show_meeting(); ui.reindex(); ui.toast("That note was moved or deleted in another program. I haven't put it back.") });
+                glib::idle_add_local_once(move || { ui.saved_path.borrow_mut().take(); ui.show_meeting(); ui.reindex(); ui.toast(&t("That note was moved or deleted in another program. I haven't put it back.")) });
             }
             Err(e) => self.toast(&elg_core::Error::Io(e).to_string()),
         }
@@ -693,22 +697,22 @@ impl Ui {
         // A red dot while recording; the time is there on hover.  Only trouble takes words.
         self.status.set_visible(in_meeting && phase == Phase::Recording);
         let lag = self.lag.get();
-        let trouble = if self.config.borrow().engine.is_none() { "Notes only: speech models not installed".to_string() }
-            else if lag >= 1.0 { format!("Transcript is {} s behind", lag.round()) } else { String::new() };
-        self.status.set_markup(&format!("<span alpha=\"60%\">{trouble}</span>  <span foreground=\"#e01b24\">●</span>"));
-        let recording = format!("Recording \u{00b7} {}", clock(self.elapsed()));
+        let trouble = if self.config.borrow().engine.is_none() { t("Notes only: speech models not installed") }
+            else if lag >= 1.0 { fill("Transcript is {n} s behind", &[("n", &lag.round())]) } else { String::new() };
+        self.status.set_markup(&format!("<span alpha=\"60%\">{}</span>  <span foreground=\"#e01b24\">●</span>", glib::markup_escape_text(&trouble)));
+        let recording = fill("Recording \u{00b7} {time}", &[("time", &clock(self.elapsed()))]);
         self.status.set_tooltip_text(Some(&recording));
         self.status.update_property(&[gtk::accessible::Property::Label(&format!("{recording}. {trouble}"))]);
         self.footer.set_visible_child_name(match phase { Phase::Ready => "ready", Phase::Stopped => "stopped", _ => "recording" });
         let n = self.countdown.get();
         self.stopped_text.set_text(&if self.countdown_timer.borrow().is_some() {
-            format!("Stopped \u{00b7} saving in {n} s")
-        } else { "Stopped \u{00b7} not saved yet".to_string() });
+            fill("Stopped \u{00b7} saving in {n} s", &[("n", &n)])
+        } else { t("Stopped \u{00b7} not saved yet") });
         pages::fill_people(self);
         pages::fill_transcript(self);
         let from = self.store.borrow().as_ref().map(|s| s.meeting.loaded_from.join(", ")).unwrap_or_default();
         self.loaded_from.set_visible(!from.is_empty());
-        self.loaded_from.set_text(&format!("Started from {from} (a copy; the original is not changed)"));
+        self.loaded_from.set_text(&fill("Started from {from} (a copy; the original is not changed)", &[("from", &from)]));
         pages::fill_sidebar(self);
     }
 
@@ -722,7 +726,7 @@ impl Ui {
         let text = std::fs::read_to_string(&path).unwrap_or_default();
         let of = elg_core::meeting::note_of(&path);
         let note = of.clone().unwrap_or_else(|| path.clone());
-        self.said_btn.set_label(if of.is_some() { "Notes" } else { "Transcript" });
+        self.said_btn.set_label(&if of.is_some() { t("Notes") } else { t("Transcript") });
         self.said_btn.set_visible(of.is_some() || elg_core::meeting::transcript_path(&note).exists());
         self.loading.set(true);
         *self.saved_known.borrow_mut() = text.clone();
@@ -761,9 +765,9 @@ impl Ui {
         let data = glib::user_data_dir().join("elg");
         match Store::open(&data, &vault) {
             Ok(s) => {
-                self.vault_label.set_text(&format!("Vault: {}", vault.display()));
+                self.vault_label.set_text(&fill("Vault: {path}", &[("path", &vault.display())]));
                 self.base_elapsed.set(s.meeting.elapsed);
-                if let Some(aside) = s.set_aside() { self.toast(&format!("The meeting that was open couldn't be read back. I kept the file for you: {}", aside.display())) }
+                if let Some(aside) = s.set_aside() { self.toast(&fill("The meeting that was open couldn't be read back. I kept the file for you: {path}", &[("path", &aside.display())])) }
                 *self.store.borrow_mut() = Some(s);
                 self.config.borrow_mut().vault = Some(vault);
                 let _ = std::fs::create_dir_all(config_path().parent().unwrap());
@@ -775,13 +779,13 @@ impl Ui {
                 // but with time to press Resume: the call may still be going on.
                 if self.phase() == Phase::Stopped { self.begin_countdown(30) }
             }
-            Err(e) => self.toast(&format!("Could not open that folder: {e}")),
+            Err(e) => self.toast(&fill("Could not open that folder: {e}", &[("e", &e)])),
         }
     }
 
     pub fn choose_vault(self: &Rc<Self>) {
         let ui = self.clone();
-        gtk::FileDialog::builder().title("Choose the folder your notes go in").build()
+        gtk::FileDialog::builder().title(t("Choose the folder your notes go in")).build()
             .select_folder(Some(&self.win), gio::Cancellable::NONE, move |res| {
                 if let Some(p) = res.ok().and_then(|f| f.path()) { ui.set_vault(p) }
             });
@@ -796,7 +800,7 @@ async fn global_key(ui: Rc<Ui>) -> ashpd::Result<()> {
     use futures_util::StreamExt;
     let portal = GlobalShortcuts::new().await?;
     let session = portal.create_session().await?;
-    let key = NewShortcut::new("lookup", "Look up in vault").preferred_trigger(Some("CTRL+SHIFT+space"));
+    let key = NewShortcut::new("lookup", t("Look up in vault")).preferred_trigger(Some("CTRL+SHIFT+space"));
     portal.bind_shortcuts(&session, &[key], &ashpd::WindowIdentifier::default()).await?.response()?;
     let mut pressed = portal.receive_activated().await?;
     while pressed.next().await.is_some() {
@@ -814,6 +818,8 @@ fn main() -> glib::ExitCode {
     app.connect_activate(|app| {
         if let Some(w) = app.active_window() { w.present(); return }
         let (tx, rx) = async_channel::unbounded::<String>();
+        // Before anything is built: what is built says its texts once, in the language of that moment.
+        let wrong_words = look::speak();
         let ui = pages::build(app, tx);
         let add = |name: &str, f: fn(&Rc<Ui>)| {
             let a = gio::SimpleAction::new(name, None);
@@ -822,6 +828,7 @@ fn main() -> glib::ExitCode {
             ui.win.add_action(&a);
         };
         look::follow(&ui);
+        if let Some(wrong) = wrong_words { ui.toast(&wrong) }
         add("palette", commands::palette);
         add("keymap", commands::edit_keymap);
         add("new", |u| u.new_meeting(auto_start()));
@@ -842,7 +849,7 @@ fn main() -> glib::ExitCode {
         let u = ui.clone();
         choose.connect_activate(move |_, n| if let Some(n) = n.and_then(|n| n.get::<u32>()) { answer::choose(&u, n as usize) });
         ui.win.add_action(&choose);
-        add("load", |u| { if u.phase() == Phase::Idle { u.toast("Start a meeting first") } else { lookup::open(u, lookup::Mode::Load) } });
+        add("load", |u| { if u.phase() == Phase::Idle { u.toast(&t("Start a meeting first")) } else { lookup::open(u, lookup::Mode::Load) } });
         // Ctrl+1..9: the person at that place in the row is the one talking.
         for n in 1..=9usize {
             let a = gio::SimpleAction::new(&format!("person{n}"), None);

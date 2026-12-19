@@ -6,6 +6,7 @@
 //! file that asks for anything else changes nothing: the look is never
 //! left half changed, and never unreadable.
 
+use crate::words::{fill, t};
 use serde_json::{json, Map, Value};
 use std::path::Path;
 
@@ -29,10 +30,12 @@ pub struct Look {
     pub keys: bool,
     /// Whether tips are given.
     pub tips: bool,
+    /// The language the app speaks, by its code; empty to follow the computer's.
+    pub language: String,
 }
 
 impl Default for Look {
-    fn default() -> Look { Look { text: 17.0, line: 1.5, scale: 1.2, column: 640.0, font: String::new(), accent: String::new(), keys: true, tips: true } }
+    fn default() -> Look { Look { text: 17.0, line: 1.5, scale: 1.2, column: 640.0, font: String::new(), accent: String::new(), keys: true, tips: true, language: String::new() } }
 }
 
 /// What can be set: its name, what it is, and for a number the least and the most.
@@ -45,11 +48,12 @@ pub const FIELDS: &[(&str, &str, Option<(f64, f64)>)] = &[
     ("accent", "Colour of buttons, links and marks, as #rrggbb; empty for Elg's own", None),
     ("keys", "Whether buttons show their keys beside their names", None),
     ("tips", "Whether Elg gives tips", None),
+    ("language", "Language Elg speaks, by its code, such as \"nb\" or \"en\"; empty to follow the computer's", None),
 ];
 
 impl Look {
     pub fn to_json(&self) -> Value {
-        json!({"text": self.text, "line": self.line, "scale": self.scale, "column": self.column, "font": self.font, "accent": self.accent, "keys": self.keys, "tips": self.tips})
+        json!({"text": self.text, "line": self.line, "scale": self.scale, "column": self.column, "font": self.font, "accent": self.accent, "keys": self.keys, "tips": self.tips, "language": self.language})
     }
 
     /// This look with `changes` made to it, or what is wrong with them, in
@@ -59,29 +63,35 @@ impl Look {
         for (name, value) in changes {
             let Some((_, _, range)) = FIELDS.iter().find(|(n, ..)| n == name) else {
                 let names: Vec<&str> = FIELDS.iter().map(|(n, ..)| *n).collect();
-                return Err(format!("There is no \"{name}\" in the look. What can be set: {}.", names.join(", ")));
+                return Err(fill("There is no \"{name}\" in the look. What can be set: {names}.", &[("name", name), ("names", &names.join(", "))]));
             };
             if let Some((least, most)) = range {
-                let Some(n) = value.as_f64().filter(|n| n.is_finite()) else { return Err(format!("\"{name}\" is a number from {least} to {most}.")) };
-                if n < *least || n > *most { return Err(format!("\"{name}\" can be from {least} to {most}; {n} would be hard to read.")) }
+                let Some(n) = value.as_f64().filter(|n| n.is_finite()) else { return Err(fill("\"{name}\" is a number from {least} to {most}.", &[("name", name), ("least", least), ("most", most)])) };
+                if n < *least || n > *most { return Err(fill("\"{name}\" can be from {least} to {most}; {n} would be hard to read.", &[("name", name), ("least", least), ("most", most), ("n", &n)])) }
                 match name.as_str() { "text" => look.text = n, "line" => look.line = n, "scale" => look.scale = n, _ => look.column = n }
                 continue;
             }
             match name.as_str() {
                 "keys" | "tips" => {
-                    let Some(on) = value.as_bool() else { return Err(format!("\"{name}\" is true or false.")) };
+                    let Some(on) = value.as_bool() else { return Err(fill("\"{name}\" is true or false.", &[("name", name)])) };
                     if name == "keys" { look.keys = on } else { look.tips = on }
                 }
                 "font" => {
-                    let Some(font) = value.as_str().map(str::trim) else { return Err("\"font\" is the name of a typeface, such as \"Inter\"; empty for the system's own.".into()) };
+                    let Some(font) = value.as_str().map(str::trim) else { return Err(t("\"font\" is the name of a typeface, such as \"Inter\"; empty for the system's own.")) };
                     // A name, and nothing that could be read as more style than a name.
-                    if font.chars().count() > 60 || !font.chars().all(|c| c.is_alphanumeric() || " -_.".contains(c)) { return Err("\"font\" is the plain name of a typeface: letters, figures, spaces and hyphens.".into()) }
+                    if font.chars().count() > 60 || !font.chars().all(|c| c.is_alphanumeric() || " -_.".contains(c)) { return Err(t("\"font\" is the plain name of a typeface: letters, figures, spaces and hyphens.")) }
                     look.font = font.to_string();
                 }
+                "language" => {
+                    // A code and nothing else: it is the name of a file too.
+                    let code = value.as_str().map(|code| code.trim().to_lowercase()).filter(|code| code.is_empty() || crate::words::is_code(code));
+                    let Some(code) = code else { return Err(t("\"language\" is the code of a language, such as \"nb\" or \"en\"; empty to follow the computer.")) };
+                    look.language = if code == "auto" { String::new() } else { code };
+                }
                 _ => {
-                    let Some(colour) = value.as_str().map(str::trim) else { return Err("\"accent\" is a colour such as \"#2E5CAB\"; empty for Elg's own.".into()) };
+                    let Some(colour) = value.as_str().map(str::trim) else { return Err(t("\"accent\" is a colour such as \"#2E5CAB\"; empty for Elg's own.")) };
                     let hex = colour.strip_prefix('#').unwrap_or("-");
-                    if !colour.is_empty() && !(hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit())) { return Err("\"accent\" is a colour as #rrggbb, such as \"#2E5CAB\"; empty for Elg's own.".into()) }
+                    if !colour.is_empty() && !(hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit())) { return Err(t("\"accent\" is a colour as #rrggbb, such as \"#2E5CAB\"; empty for Elg's own.")) }
                     look.accent = colour.to_lowercase();
                 }
             }
@@ -95,11 +105,11 @@ impl Look {
         let Ok(text) = std::fs::read_to_string(dir.join(FILE)) else { return (Look::default(), None) };
         let changes = match serde_json::from_str::<Value>(&text) {
             Ok(Value::Object(changes)) => changes,
-            _ => return (Look::default(), Some(format!("{FILE} isn't a list of settings in braces, so the look is Elg's own."))),
+            _ => return (Look::default(), Some(fill("{file} isn't a list of settings in braces, so the look is Elg's own.", &[("file", &FILE)]))),
         };
         match Look::default().with(&changes) {
             Ok(look) => (look, None),
-            Err(why) => (Look::default(), Some(format!("{why} Until {FILE} is put right, the look is Elg's own."))),
+            Err(why) => (Look::default(), Some(fill("{why} Until {file} is put right, the look is Elg's own.", &[("why", &why), ("file", &FILE)]))),
         }
     }
 
@@ -132,7 +142,7 @@ mod tests {
         for (wrong, says) in [
             (json!({"text": 19, "line": 5}), "\"line\" can be from 1.2 to 2; 5 would be hard to read."),
             (json!({"text": "big"}), "\"text\" is a number from 13 to 26."),
-            (json!({"colour": "#fff"}), "There is no \"colour\" in the look. What can be set: text, line, scale, column, font, accent, keys, tips."),
+            (json!({"colour": "#fff"}), "There is no \"colour\" in the look. What can be set: text, line, scale, column, font, accent, keys, tips, language."),
             (json!({"accent": "red"}), "\"accent\" is a colour as #rrggbb, such as \"#2E5CAB\"; empty for Elg's own."),
             (json!({"font": "Inter; } * { color: red"}), "\"font\" is the plain name of a typeface: letters, figures, spaces and hyphens."),
             (json!({"keys": "no"}), "\"keys\" is true or false."),
@@ -141,6 +151,23 @@ mod tests {
         }
         // Back to the app's own, one value at a time.
         assert_eq!(look.with(&changes(json!({"accent": "", "font": ""}))).unwrap().accent, "");
+    }
+
+    #[test]
+    fn the_language_is_a_code_or_left_to_the_system() {
+        let own = Look::default();
+        assert_eq!(own.language, "", "the system's, until one is chosen");
+        for (given, kept) in [("nb", "nb"), (" EN ", "en"), ("pt-BR", "pt-br"), ("auto", ""), ("", "")] {
+            assert_eq!(own.with(&changes(json!({"language": given}))).unwrap().language, kept, "{given}");
+        }
+        for wrong in [json!("n"), json!("norwegian"), json!("../nb"), json!("n8"), json!(47)] {
+            assert_eq!(own.with(&changes(json!({"language": wrong}))).unwrap_err(), "\"language\" is the code of a language, such as \"nb\" or \"en\"; empty to follow the computer.", "{wrong}");
+        }
+        // It is kept in the file like the rest, and only when one was chosen.
+        let t = tempfile::tempdir().unwrap();
+        Look { language: "nb".into(), ..Look::default() }.save(t.path()).unwrap();
+        assert_eq!(std::fs::read_to_string(t.path().join(FILE)).unwrap().trim(), "{\n  \"language\": \"nb\"\n}");
+        assert_eq!(Look::load(t.path()).0.language, "nb");
     }
 
     #[test]

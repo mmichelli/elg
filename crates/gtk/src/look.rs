@@ -2,7 +2,7 @@
 //! by the window and followed while the app runs.
 
 use crate::Ui;
-use elg_core::look::{Look, FILE};
+use elg_core::{look::{Look, FILE}, words};
 use gtk::glib;
 use std::{cell::RefCell, rc::Rc, time::SystemTime};
 
@@ -55,13 +55,34 @@ fn wear(ui: &Ui, look: &Look) {
     NOW.set(look.clone());
 }
 
+/// The name of the language now spoken, in that language.
+fn spoken(data: &std::path::Path) -> String {
+    let code = words::language();
+    words::available(data).into_iter().find(|(c, _)| *c == code).map_or(code, |(_, name)| name)
+}
+
+/// Speak the language the look names, or else the computer's.  Called before
+/// the window is built; says what is wrong with the user's own words, if anything is.
+pub fn speak() -> Option<String> {
+    let data = glib::user_data_dir().join("elg");
+    words::set(&data, &words::choose(&data, &Look::load(&data).0.language, &words::system()))
+}
+
 /// Wear the look in the file, and follow the file when it changes.
 pub fn follow(ui: &Rc<Ui>) {
     let file = glib::user_data_dir().join("elg").join(FILE);
     let changed = move || std::fs::metadata(&file).and_then(|m| m.modified()).ok();
     let read = |ui: &Rc<Ui>| {
-        let (look, wrong) = Look::load(&glib::user_data_dir().join("elg"));
+        let data = glib::user_data_dir().join("elg");
+        let (look, wrong) = Look::load(&data);
         wear(ui, &look);
+        // Another language: what is said from now on is in it, and what is already on the pages at the next start.
+        let code = words::choose(&data, &look.language, &words::system());
+        if code != words::language() {
+            let unread = words::set(&data, &code);
+            ui.toast(&words::fill("Elg speaks {language} from the next time it starts. Some texts change at once.", &[("language", &spoken(&data))]));
+            if let Some(unread) = unread { ui.toast(&unread) }
+        }
         if let Some(wrong) = wrong { ui.toast(&wrong) }
     };
     // Above the app's own styles and its colours: this is what the user asked for.

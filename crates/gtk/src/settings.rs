@@ -2,6 +2,7 @@
 //! voices the app remembers.  Changes are kept as they are made and used
 //! from the next time a recording starts.
 use elg_core::editing::Style;
+use elg_core::words::{fill, t};
 use crate::{load_config, Ui};
 use adw::prelude::*;
 use gtk::glib;
@@ -11,70 +12,86 @@ use std::rc::Rc;
 pub fn open(ui: &Rc<Ui>) {
     let data = glib::user_data_dir().join("elg");
     let now = Transcriber::load(&data);
-    let dialog = adw::PreferencesDialog::builder().title("Settings").build();
+    let dialog = adw::PreferencesDialog::builder().title(t("Settings")).build();
     // What is said about a setting is said here, on top, and not in the window behind.
     let over = dialog.clone();
     let say = Rc::new(move |text: &str| over.add_toast(adw::Toast::new(text)));
     let page = adw::PreferencesPage::new();
 
-    let group = adw::PreferencesGroup::builder().title("Vault").build();
-    let where_ = ui.store.borrow().as_ref().map(|s| s.vault().display().to_string()).unwrap_or_else(|| "Not chosen yet".into());
-    let vault = adw::ActionRow::builder().title("Obsidian vault folder").subtitle(where_).build();
-    let change = gtk::Button::builder().label("Change…").valign(gtk::Align::Center).css_classes(["flat"]).build();
+    let group = adw::PreferencesGroup::builder().title(t("Vault")).build();
+    let where_ = ui.store.borrow().as_ref().map(|s| s.vault().display().to_string()).unwrap_or_else(|| t("Not chosen yet"));
+    let vault = adw::ActionRow::builder().title(t("Obsidian vault folder")).subtitle(where_).build();
+    let change = gtk::Button::builder().label(t("Change…")).valign(gtk::Align::Center).css_classes(["flat"]).build();
     let (u, d) = (ui.clone(), dialog.clone());
     change.connect_clicked(move |_| { d.close(); u.choose_vault() });
     vault.add_suffix(&change);
     group.add(&vault);
-    let questions = adw::EntryRow::builder().title(format!("Questions and answers: a folder in the vault (empty for {})", elg_core::questions::QUESTIONS_DIR).as_str())
+    let questions = adw::EntryRow::builder().title(fill("Questions and answers: a folder in the vault (empty for {folder})", &[("folder", &elg_core::questions::QUESTIONS_DIR)]))
         .use_markup(false).text(&now.questions_folder).show_apply_button(true).build();
     group.add(&questions);
     page.add(&group);
 
-    let group = adw::PreferencesGroup::builder().title("Appearance").build();
-    let colours = adw::ComboRow::builder().title("Colours").subtitle("Light or dark follows the computer.")
-        .model(&gtk::StringList::new(&["Elg", "This computer"])).selected((now.colours == "computer") as u32).build();
+    let group = adw::PreferencesGroup::builder().title(t("Appearance")).build();
+    let colours = adw::ComboRow::builder().title(t("Colours")).subtitle(t("Light or dark follows the computer."))
+        .model(&gtk::StringList::new(&["Elg", t("This computer").as_str()])).selected((now.colours == "computer") as u32).build();
     group.add(&colours);
+    // The language is part of the look: the file the assistant can change too, and the app follows.
+    let look = elg_core::look::Look::load(&data).0;
+    let known = elg_core::words::available(&data);
+    let mut spoken = vec![t("Follow the system")];
+    spoken.extend(known.iter().map(|(_, name)| name.clone()));
+    let refs: Vec<&str> = spoken.iter().map(String::as_str).collect();
+    let language = adw::ComboRow::builder().title(t("Language of the interface")).subtitle(t("Elg speaks it from the next time it starts."))
+        .model(&gtk::StringList::new(&refs)).selected(known.iter().position(|(code, _)| *code == look.language).map_or(0, |at| at as u32 + 1)).build();
+    group.add(&language);
+    let (d, said) = (data.clone(), say.clone());
+    language.connect_selected_notify(move |row| {
+        let code = match row.selected() as usize { 0 => String::new(), at => known.get(at - 1).map(|(code, _)| code.clone()).unwrap_or_default() };
+        // Read again, so that what was changed elsewhere meanwhile is kept.
+        let look = elg_core::look::Look { language: code, ..elg_core::look::Look::load(&d).0 };
+        if let Err(e) = look.save(&d) { said(&fill("Could not save the settings: {e}", &[("e", &e)])) }
+    });
     page.add(&group);
 
-    let group = adw::PreferencesGroup::builder().title("Writing").build();
+    let group = adw::PreferencesGroup::builder().title(t("Writing")).build();
     let styles = Style::ALL.map(|(_, _, name)| name);
-    let editor = adw::ComboRow::builder().title("Keys in the notes").subtitle("The keys your hands know from another editor.")
+    let editor = adw::ComboRow::builder().title(t("Keys in the notes")).subtitle(t("The keys your hands know from another editor."))
         .model(&gtk::StringList::new(&styles)).selected(Style::ALL.iter().position(|s| s.1 == now.editor).unwrap_or(0) as u32).build();
     group.add(&editor);
     page.add(&group);
 
-    let group = adw::PreferencesGroup::builder().title("Transcription").description("Used from the next time a recording starts.").build();
-    let languages = adw::EntryRow::builder().title("Languages spoken, e.g. English, Norwegian (empty for any)").text(elg_core::engine::languages_shown(&now.languages)).show_apply_button(true).build();
-    let mut names = vec!["System default".to_string()];
+    let group = adw::PreferencesGroup::builder().title(t("Transcription")).description(t("Used from the next time a recording starts.")).build();
+    let languages = adw::EntryRow::builder().title(t("Languages spoken, e.g. English, Norwegian (empty for any)")).text(elg_core::engine::languages_shown(&now.languages)).show_apply_button(true).build();
+    let mut names = vec![t("System default")];
     names.extend(elg_core::engine::inputs());
     if !now.microphone.is_empty() && !names.iter().any(|n| n.to_lowercase().contains(&now.microphone.to_lowercase())) { names.push(now.microphone.clone()) }
     let refs: Vec<&str> = names.iter().map(String::as_str).collect();
     let picked = if now.microphone.is_empty() { 0 } else { names.iter().position(|n| n.to_lowercase().contains(&now.microphone.to_lowercase())).unwrap_or(0) };
-    let microphone = adw::ComboRow::builder().title("Microphone").model(&gtk::StringList::new(&refs)).selected(picked as u32).build();
-    let listen = adw::SwitchRow::builder().title("Transcribe the other people").subtitle("Listens to what the computer plays. Off: only your microphone.").active(now.system_audio != "off").build();
-    let apart = adw::SwitchRow::builder().title("Tell the other speakers apart").subtitle("By voice. Turn off for one-to-one calls.").active(now.tell_speakers_apart).build();
-    let room = adw::SwitchRow::builder().title("Everyone is in the room").subtitle("Tells apart the voices around this computer, not only those on the call. Name your own voice once.").active(now.in_room).build();
-    let echo = adw::SwitchRow::builder().title("Cancel echo").subtitle("On loudspeakers, keeps the others' voices out of your own lines. Does nothing with headphones.").active(now.echo_cancelling).build();
-    let noise = adw::SwitchRow::builder().title("Remove background noise").subtitle("Rarely needed: the speech model copes with noise by itself.").active(now.noise_removal).build();
+    let microphone = adw::ComboRow::builder().title(t("Microphone")).model(&gtk::StringList::new(&refs)).selected(picked as u32).build();
+    let listen = adw::SwitchRow::builder().title(t("Transcribe the other people")).subtitle(t("Listens to what the computer plays. Off: only your microphone.")).active(now.system_audio != "off").build();
+    let apart = adw::SwitchRow::builder().title(t("Tell the other speakers apart")).subtitle(t("By voice. Turn off for one-to-one calls.")).active(now.tell_speakers_apart).build();
+    let room = adw::SwitchRow::builder().title(t("Everyone is in the room")).subtitle(t("Tells apart the voices around this computer, not only those on the call. Name your own voice once.")).active(now.in_room).build();
+    let echo = adw::SwitchRow::builder().title(t("Cancel echo")).subtitle(t("On loudspeakers, keeps the others' voices out of your own lines. Does nothing with headphones.")).active(now.echo_cancelling).build();
+    let noise = adw::SwitchRow::builder().title(t("Remove background noise")).subtitle(t("Rarely needed: the speech model copes with noise by itself.")).active(now.noise_removal).build();
     // Who turns speech into text: the models on this computer unless the user says otherwise.
-    let by_service = adw::ComboRow::builder().title("Speech is turned into text by")
-        .model(&gtk::StringList::new(&["This computer", "OpenAI, or a service like it"])).selected(if now.local() { 0 } else { 1 }).build();
-    let service_about = adw::ActionRow::builder().title("What is said is sent to the service")
-        .subtitle("Each piece of speech, yours and the others', is sent to the service as it is said, under your own account and key. Nothing is kept here as audio. Voices are still told apart on this computer.").build();
-    let service_key = adw::PasswordEntryRow::builder().title(if elg_core::engine::has_speech_key(&data) { "API key (one is kept; type to replace it)" } else { "API key" }).show_apply_button(true).build();
-    let service_model = adw::EntryRow::builder().title("Model, e.g. gpt-4o-transcribe").text(&now.service_model).show_apply_button(true).build();
-    let service_address = adw::EntryRow::builder().title("Address, if not OpenAI itself").text(&now.service_address).show_apply_button(true).build();
+    let by_service = adw::ComboRow::builder().title(t("Speech is turned into text by"))
+        .model(&gtk::StringList::new(&[t("This computer").as_str(), t("OpenAI, or a service like it").as_str()])).selected(if now.local() { 0 } else { 1 }).build();
+    let service_about = adw::ActionRow::builder().title(t("What is said is sent to the service"))
+        .subtitle(t("Each piece of speech, yours and the others', is sent to the service as it is said, under your own account and key. Nothing is kept here as audio. Voices are still told apart on this computer.")).build();
+    let service_key = adw::PasswordEntryRow::builder().title(if elg_core::engine::has_speech_key(&data) { t("API key (one is kept; type to replace it)") } else { t("API key") }).show_apply_button(true).build();
+    let service_model = adw::EntryRow::builder().title(t("Model, e.g. gpt-4o-transcribe")).text(&now.service_model).show_apply_button(true).build();
+    let service_address = adw::EntryRow::builder().title(t("Address, if not OpenAI itself")).text(&now.service_address).show_apply_button(true).build();
     for row in [languages.upcast_ref::<gtk::Widget>(), microphone.upcast_ref(), listen.upcast_ref(), apart.upcast_ref(), room.upcast_ref(), echo.upcast_ref(), noise.upcast_ref(),
         by_service.upcast_ref(), service_about.upcast_ref(), service_key.upcast_ref(), service_model.upcast_ref(), service_address.upcast_ref()] { group.add(row) }
     for row in [service_about.upcast_ref::<gtk::Widget>(), service_key.upcast_ref(), service_model.upcast_ref(), service_address.upcast_ref()] { row.set_visible(!now.local()) }
     page.add(&group);
 
-    let group = adw::PreferencesGroup::builder().title("Starting a meeting").build();
-    let calendar = adw::EntryRow::builder().title("Calendar: an .ics file, or its private address").text(&now.calendar).show_apply_button(true).build();
-    let offer = adw::SwitchRow::builder().title("Offer to take notes when a call starts").subtitle("When another app starts using the microphone. Nothing is recorded until you say so.").active(now.offer_on_call).build();
-    let at_once = adw::SwitchRow::builder().title("Listen as soon as a meeting opens").subtitle("Off: you get time to write the agenda and let everyone arrive, and Elg listens when you press Start.").active(now.auto_start).build();
+    let group = adw::PreferencesGroup::builder().title(t("Starting a meeting")).build();
+    let calendar = adw::EntryRow::builder().title(t("Calendar: an .ics file, or its private address")).text(&now.calendar).show_apply_button(true).build();
+    let offer = adw::SwitchRow::builder().title(t("Offer to take notes when a call starts")).subtitle(t("When another app starts using the microphone. Nothing is recorded until you say so.")).active(now.offer_on_call).build();
+    let at_once = adw::SwitchRow::builder().title(t("Listen as soon as a meeting opens")).subtitle(t("Off: you get time to write the agenda and let everyone arrive, and Elg listens when you press Start.")).active(now.auto_start).build();
     group.add(&at_once); group.add(&calendar); group.add(&offer);
-    group.add(&adw::ActionRow::builder().title("About the calendar").subtitle("A new meeting takes its title and people from the event that is on. An address is only downloaded from; nothing about your meetings is sent.").build());
+    group.add(&adw::ActionRow::builder().title(t("About the calendar")).subtitle(t("A new meeting takes its title and people from the event that is on. An address is only downloaded from; nothing about your meetings is sent.")).build());
     page.add(&group);
 
     let save = {
@@ -87,7 +104,7 @@ pub fn open(ui: &Rc<Ui>) {
         Rc::new(move || {
             // Names are as good as codes ("Norwegian, English"); what is neither is said, not dropped in silence.
             let (spoken, not) = elg_core::engine::languages_from(&languages.text());
-            if !not.is_empty() { say_here(&format!("{}? New to me. Try English, Norwegian, or en, no.", not.join(", "))) }
+            if !not.is_empty() { say_here(&fill("{words}? New to me. Try English, Norwegian, or en, no.", &[("words", &not.join(", "))])) }
             // The field shows what was kept, so a word that was not taken is told of once and is gone.
             let shown = elg_core::engine::languages_shown(&spoken);
             if languages.text() != shown { languages.set_text(&shown) }
@@ -104,17 +121,17 @@ pub fn open(ui: &Rc<Ui>) {
                 service_model: service_model.text().trim().to_string(), service_address: service_address.text().trim().to_string(),
             };
             for row in [service_about.upcast_ref::<gtk::Widget>(), service_key.upcast_ref(), service_model.upcast_ref(), service_address.upcast_ref()] { row.set_visible(!t.local()) }
-            if let Err(e) = t.save(&data) { say_here(&format!("Could not save the settings: {e}")); return }
+            if let Err(e) = t.save(&data) { say_here(&fill("Could not save the settings: {e}", &[("e", &e)])); return }
             crate::colours::wear();
             crate::editing::follow(&ui);
             let typed = service_key.text();
             if !typed.is_empty() {
                 match elg_core::engine::set_speech_key(&data, &typed) {
-                    Ok(()) => { service_key.set_text(""); service_key.set_title("API key (one is kept; type to replace it)") }
-                    Err(e) => { say_here(&e.to_string()); return }
+                    Ok(()) => { service_key.set_text(""); service_key.set_title(&elg_core::words::t("API key (one is kept; type to replace it)")) }
+                    Err(e) => { say_here(&elg_core::words::t(&e.to_string())); return }
                 }
             }
-            if let Some(why) = t.service_lacks(&data) { say_here(why) }
+            if let Some(why) = t.service_lacks(&data) { say_here(&elg_core::words::t(why)) }
             if std::env::var_os("ELG_ENGINE").is_none() { let engine = load_config().engine; ui.config.borrow_mut().engine = engine; }
             ui.read_calendar();
             ui.reindex();
@@ -133,17 +150,17 @@ pub fn open(ui: &Rc<Ui>) {
 
     // Who writes the notes: the model on this computer unless the user says otherwise.
     let by = elg_core::writer::By::load(&data);
-    let group = adw::PreferencesGroup::builder().title("Written notes").build();
+    let group = adw::PreferencesGroup::builder().title(t("Written notes")).build();
     const KINDS: [&str; 4] = ["", "anthropic", "openai", "command"];
-    let who = adw::ComboRow::builder().title("Notes are written by")
-        .model(&gtk::StringList::new(&["This computer", "Claude (Anthropic API)", "OpenAI, or a service like it", "A command of my own"]))
+    let who = adw::ComboRow::builder().title(t("Notes are written by"))
+        .model(&gtk::StringList::new(&[t("This computer").as_str(), t("Claude (Anthropic API)").as_str(), t("OpenAI, or a service like it").as_str(), t("A command of my own").as_str()]))
         .selected(KINDS.iter().position(|k| *k == by.by).unwrap_or(0) as u32).build();
     let about = adw::ActionRow::new();
     let has_key = !elg_core::writer::key(&data).is_empty();
-    let key = adw::PasswordEntryRow::builder().title(if has_key { "API key (one is kept; type to replace it)" } else { "API key" }).show_apply_button(true).build();
+    let key = adw::PasswordEntryRow::builder().title(if has_key { t("API key (one is kept; type to replace it)") } else { t("API key") }).show_apply_button(true).build();
     let model = adw::EntryRow::builder().text(&by.model).show_apply_button(true).build();
-    let address = adw::EntryRow::builder().title("Address, if not OpenAI itself, e.g. http://localhost:11434/v1").text(&by.address).show_apply_button(true).build();
-    let command = adw::EntryRow::builder().title("Command: reads the request, prints the notes, e.g. claude -p").text(&by.command).show_apply_button(true).build();
+    let address = adw::EntryRow::builder().title(t("Address, if not OpenAI itself, e.g. http://localhost:11434/v1")).text(&by.address).show_apply_button(true).build();
+    let command = adw::EntryRow::builder().title(t("Command: reads the request, prints the notes, e.g. claude -p")).text(&by.command).show_apply_button(true).build();
     for row in [who.upcast_ref::<gtk::Widget>(), about.upcast_ref(), key.upcast_ref(), model.upcast_ref(), address.upcast_ref(), command.upcast_ref()] { group.add(row) }
     page.add(&group);
     let show = {
@@ -152,14 +169,14 @@ pub fn open(ui: &Rc<Ui>) {
             let kind = KINDS[who.selected() as usize % 4];
             key.set_visible(kind == "anthropic" || kind == "openai");
             model.set_visible(kind == "anthropic" || kind == "openai");
-            model.set_title(&if kind == "anthropic" { format!("Model (empty for {})", elg_core::writer::CLAUDE) } else { "Model, by the provider's name for it".to_string() });
+            model.set_title(&if kind == "anthropic" { fill("Model (empty for {model})", &[("model", &elg_core::writer::CLAUDE)]) } else { t("Model, by the provider's name for it") });
             address.set_visible(kind == "openai");
             command.set_visible(kind == "command");
-            about.set_title(match kind { "" => "Nothing leaves this computer", "command" => "Your command is given the meeting", _ => "The meeting is sent to the provider" });
-            about.set_subtitle(match kind {
-                "" => "A model on this computer writes the notes. It takes about a minute.",
-                "command" => "When a meeting's notes are written, its notes and transcript are handed to the command. Where they go from there is up to the command.",
-                _ => "When a meeting's notes are written, its notes and transcript are sent to the provider, under your own account and key. Audio is never sent, and nothing else is. This needs an API key, which is separate from a chat subscription.",
+            about.set_title(&match kind { "" => t("Nothing leaves this computer"), "command" => t("Your command is given the meeting"), _ => t("The meeting is sent to the provider") });
+            about.set_subtitle(&match kind {
+                "" => t("A model on this computer writes the notes. It takes about a minute."),
+                "command" => t("When a meeting's notes are written, its notes and transcript are handed to the command. Where they go from there is up to the command."),
+                _ => t("When a meeting's notes are written, its notes and transcript are sent to the provider, under your own account and key. Audio is never sent, and nothing else is. This needs an API key, which is separate from a chat subscription."),
             });
         })
     };
@@ -170,15 +187,15 @@ pub fn open(ui: &Rc<Ui>) {
         Rc::new(move || {
             show();
             let by = elg_core::writer::By { by: KINDS[who.selected() as usize % 4].into(), model: model.text().trim().into(), address: address.text().trim().into(), command: command.text().trim().into() };
-            if let Err(e) = by.save(&data) { say(&format!("Could not save the settings: {e}")); return }
+            if let Err(e) = by.save(&data) { say(&fill("Could not save the settings: {e}", &[("e", &e)])); return }
             let typed = key.text();
             if !typed.is_empty() {
                 match elg_core::writer::set_key(&data, &typed) {
-                    Ok(()) => { key.set_text(""); key.set_title("API key (one is kept; type to replace it)") }
-                    Err(e) => { say(&e.to_string()); return }
+                    Ok(()) => { key.set_text(""); key.set_title(&t("API key (one is kept; type to replace it)")) }
+                    Err(e) => { say(&t(&e.to_string())); return }
                 }
             }
-            if let Some(why) = by.lacks(&data) { say(why) }
+            if let Some(why) = by.lacks(&data) { say(&t(why)) }
             ui.refresh();
         })
     };
@@ -186,13 +203,13 @@ pub fn open(ui: &Rc<Ui>) {
     let k = keep.clone(); key.connect_apply(move |_| k());
     for row in [&model, &address, &command] { let k = keep.clone(); row.connect_apply(move |_| k()); }
 
-    let group = adw::PreferencesGroup::builder().title("Voices the app remembers")
-        .description("People you have named are recognised in later meetings. What is kept is a list of numbers describing the voice, not audio.").build();
+    let group = adw::PreferencesGroup::builder().title(t("Voices the app remembers"))
+        .description(t("People you have named are recognised in later meetings. What is kept is a list of numbers describing the voice, not audio.")).build();
     let known = ui.store.borrow().as_ref().map(|s| s.known_voices()).unwrap_or_default();
-    if known.is_empty() { group.add(&adw::ActionRow::builder().title("Nobody yet").subtitle("Name a speaker in a meeting and their voice is remembered.").build()) }
+    if known.is_empty() { group.add(&adw::ActionRow::builder().title(t("Nobody yet")).subtitle(t("Name a speaker in a meeting and their voice is remembered.")).build()) }
     for name in known {
         let row = adw::ActionRow::builder().title(&name).build();
-        let forget = gtk::Button::builder().label("Forget").valign(gtk::Align::Center).css_classes(["flat"]).build();
+        let forget = gtk::Button::builder().label(t("Forget")).valign(gtk::Align::Center).css_classes(["flat"]).build();
         let (u, g, r) = (ui.clone(), group.clone(), row.clone());
         forget.connect_clicked(move |_| { if u.with(|s| s.forget_voice(&name)).is_some() { g.remove(&r) } });
         row.add_suffix(&forget);
