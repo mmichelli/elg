@@ -880,7 +880,7 @@ def ethics(lang):
         (t("Forget voices you shouldn't keep", "Glem stemmer du ikke bør beholde"),
          t("A named voice lets Elg recognise someone next time. Only name a voice with that person's agreement, and forget it when they leave or ask.",
            "En navngitt stemme lar Elg kjenne igjen noen neste gang. Gi en stemme navn bare når personen sier ja, og glem den når de slutter eller ber om det."),
-         t("In Elg: Settings, Voices the app remembers, Forget.", "I Elg: Settings, Voices the app remembers, Forget (appen er på engelsk).")),
+         t("In Elg: Settings, Voices Elg remembers, Forget.", "I Elg: Settings, Voices Elg remembers, Forget.")),
     ])
     harder = facts([
         (t("People who can't easily say no", "Folk som vanskelig kan si nei"),

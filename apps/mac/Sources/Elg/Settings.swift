@@ -173,7 +173,7 @@ struct SettingsView: View {
                     ForEach(known, id: \.self) { name in
                         LabeledContent(name) { Button("Forget") { core.send("forget_voice", ["name": name]) } }
                     }
-                } header: { Text("Voices the app remembers") } footer: {
+                } header: { Text("Voices Elg remembers") } footer: {
                     Text("People you have named are recognised in later meetings. What is kept is a list of numbers describing the voice, not audio.").foregroundStyle(.secondary)
                 }
             }.formStyle(.grouped)

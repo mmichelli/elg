@@ -1148,7 +1148,7 @@ public sealed partial class MainWindow : Window
         panel.Children.Add(Head("Starting a meeting"));
         var calendar = new TextBox { Header = "Calendar", PlaceholderText = "an .ics file, or its private address", Text = Str("calendar") };
         panel.Children.Add(calendar);
-        panel.Children.Add(Small("A new meeting takes its title and people from the calendar event that is on. An address is only downloaded from; nothing about your meetings is sent."));
+        panel.Children.Add(Small("A new meeting takes its title and people from the calendar event that is on. Elg only downloads from an address; nothing about your meetings is sent."));
         var atOnce = Switch("Listen as soon as a meeting opens", "Off: you get time to write the agenda and let everyone arrive, and Elg listens when you press Start", Flag("auto_start", false));
         var offerOn = Switch("Offer to take notes when a call starts", "When another app starts using the microphone", Flag("offer_on_call", true));
 
@@ -1184,7 +1184,7 @@ public sealed partial class MainWindow : Window
         who.SelectionChanged += (_, _) => ShowWriter();
         ShowWriter();
 
-        panel.Children.Add(Head("Voices the app remembers"));
+        panel.Children.Add(Head("Voices Elg remembers"));
         panel.Children.Add(Small("People you have named are recognised in later meetings. What is kept is a list of numbers describing the voice, not audio."));
         var known = (core.State["known_voices"]?.AsArray() ?? new JsonArray()).Select(x => x!.GetValue<string>()).ToList();
         if (known.Count == 0) panel.Children.Add(Small("Nobody yet. Name a speaker in a meeting and their voice is remembered."));

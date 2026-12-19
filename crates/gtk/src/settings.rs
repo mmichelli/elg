@@ -93,7 +93,7 @@ pub fn open(ui: &Rc<Ui>) {
     let offer = adw::SwitchRow::builder().title(t("Offer to take notes when a call starts")).subtitle(t("When another app starts using the microphone. Nothing is recorded until you say so.")).active(now.offer_on_call).build();
     let at_once = adw::SwitchRow::builder().title(t("Listen as soon as a meeting opens")).subtitle(t("Off: you get time to write the agenda and let everyone arrive, and Elg listens when you press Start.")).active(now.auto_start).build();
     group.add(&at_once); group.add(&calendar); group.add(&offer);
-    group.add(&adw::ActionRow::builder().title(t("About the calendar")).subtitle(t("A new meeting takes its title and people from the event that is on. An address is only downloaded from; nothing about your meetings is sent.")).build());
+    group.add(&adw::ActionRow::builder().title(t("About the calendar")).subtitle(t("A new meeting takes its title and people from the event that is on. Elg only downloads from an address; nothing about your meetings is sent.")).build());
     page.add(&group);
 
     let save = {
@@ -222,7 +222,7 @@ pub fn open(ui: &Rc<Ui>) {
     let k2 = k.clone(); key.connect_apply(move |_| k2());
     for row in [&model, &address, &command] { let k2 = k.clone(); row.connect_apply(move |_| k2()); }
 
-    let group = adw::PreferencesGroup::builder().title(t("Voices the app remembers"))
+    let group = adw::PreferencesGroup::builder().title(t("Voices Elg remembers"))
         .description(t("People you have named are recognised in later meetings. What is kept is a list of numbers describing the voice, not audio.")).build();
     let known = ui.store.borrow().as_ref().map(|s| s.known_voices()).unwrap_or_default();
     if known.is_empty() { group.add(&adw::ActionRow::builder().title(t("Nobody yet")).subtitle(t("Name a speaker in a meeting and their voice is remembered.")).build()) }
