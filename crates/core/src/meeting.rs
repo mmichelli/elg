@@ -106,6 +106,44 @@ pub struct Meeting {
     /// The questions whose answer came up in this meeting already: each does so once (spec: offered).
     #[serde(default)]
     pub offered: Vec<String>,
+    /// Where recording carried on after a stop, the user's or a crash's (spec: gaps).
+    #[serde(default)]
+    pub pauses: Vec<Pause>,
+    /// The time of day of the last stop, "14:05": when a pause began.
+    #[serde(default)]
+    pub stopped_at: String,
+}
+
+/// A pause in the recording, kept on the record (spec 18): after how many
+/// lines of the transcript, from and to which time of day, and whether it
+/// was a crash that stopped it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Pause { pub after: usize, pub from: String, pub to: String, #[serde(default)] pub cut_off: bool }
+
+/// The time of day, as a pause is told: "14:05".
+fn time_of_day() -> String { chrono::Local::now().format("%H:%M").to_string() }
+
+impl Pause {
+    /// The line in the transcript where it happened.
+    fn mark(&self) -> String {
+        if self.cut_off {
+            format!("_Recording cut off at {} when Elg closed, and resumed at {}. Nothing was heard in between._", self.from, self.to)
+        } else {
+            format!("_Paused at {} and resumed at {}. Nothing was heard in between._", self.from, self.to)
+        }
+    }
+    fn span(&self) -> String { format!("from {} to {}{}", self.from, self.to, if self.cut_off { " when Elg closed" } else { "" }) }
+}
+
+/// The line at the top of a note that says the recording was paused, and when.
+fn pauses_line(pauses: &[Pause]) -> Option<String> {
+    let spans: Vec<String> = pauses.iter().map(Pause::span).collect();
+    match spans.as_slice() {
+        [] => None,
+        [one] => Some(format!("_Paused once, {one}._")),
+        [a, b] => Some(format!("_Paused twice: {a}, and {b}._")),
+        [rest @ .., last] => Some(format!("_Paused {} times: {}, and {last}._", spans.len(), rest.join(", "))),
+    }
 }
 
 /// A notepad line the checker noted a moment on: its index and its new text, so an
@@ -118,7 +156,7 @@ impl Meeting {
         Meeting { phase: Phase::Idle, title: String::new(), date: String::new(), notes: String::new(),
                   loaded_from: vec![], carried: String::new(), saving_as: String::new(), segments: vec![], elapsed: 0.0, voices: BTreeMap::new(), names: BTreeMap::new(), people: vec![],
                   user_boxes: vec![], ticks: BTreeMap::new(), waiting: vec![],
-                  captured: 0, answered: 0, flushing: vec![], unheard: vec![], in_room: false, offered: vec![] }
+                  captured: 0, answered: 0, flushing: vec![], unheard: vec![], in_room: false, offered: vec![], pauses: vec![], stopped_at: String::new() }
     }
     /// Indexes of the first `upto` segments that belong in a summary.
     pub fn summary(&self, upto: usize) -> Vec<usize> {
@@ -303,7 +341,12 @@ impl Store {
             Err(_) => Meeting::idle(),
         };
         let cut_off = meeting.phase == Phase::Recording;
-        if cut_off { meeting.phase = Phase::Stopped }
+        if cut_off {
+            meeting.phase = Phase::Stopped;
+            // The pause began when the meeting was last written down, a moment before the crash.
+            let last: Option<chrono::DateTime<chrono::Local>> = fs::metadata(&current).and_then(|m| m.modified()).ok().map(Into::into);
+            meeting.stopped_at = last.map_or_else(time_of_day, |t| t.format("%H:%M").to_string());
+        }
         let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, cut_off, talking: None, saying: vec![], pending: None, people_cache: Default::default(), editing_line: None, made: 0, made_at: Default::default(), hint: None, hint_also: 0, seek: None, found: None, trace: Default::default(), ev: std::cell::Cell::new("unlabelled") };
         s.persist()?;
         let mut s = s;
@@ -455,6 +498,7 @@ impl Store {
         let last = self.meeting.segments.last().map_or(0.0, |s| s.at);
         self.meeting.elapsed = self.meeting.elapsed.max(last);
         self.meeting.phase = Phase::Stopped;
+        self.meeting.stopped_at = time_of_day();
         (self.talking, self.pending, self.hint, self.seek, self.found) = (None, None, None, None, None);
         self.saying.clear();
         // Speech in progress is captured audio: the engine finishes it before the meeting is saved.
@@ -471,6 +515,11 @@ impl Store {
         self.doing("resume");
         if self.meeting.phase != Phase::Stopped { return Err(Error::WrongPhase("There is no stopped meeting to resume")) }
         self.meeting.phase = Phase::Recording;
+        // On the record where it happened: the lines heard before the stop are all in by now.
+        let from = std::mem::take(&mut self.meeting.stopped_at);
+        let to = time_of_day();
+        self.meeting.pauses.push(Pause { after: self.meeting.segments.len(), from: if from.is_empty() { to.clone() } else { from }, to, cut_off: self.cut_off });
+        self.cut_off = false;
         self.persist()
     }
     pub fn set_title(&mut self, title: &str) -> Result<()> {
@@ -1221,6 +1270,7 @@ fn render(m: &Meeting, title: &str, stem: &str) -> String {
     for s in &m.segments { if s.chan == Channel::System && !anonymous(&s.speaker) && !people.contains(&s.speaker) { people.push(s.speaker.clone()) } }
     if !people.is_empty() { o.push_str(&format!("\n\nPeople: {}", people.iter().map(|n| format!("[[{n}]]")).collect::<Vec<_>>().join(", "))) }
     if !m.segments.is_empty() { o.push_str(&format!("\n\nTranscript: [[{stem} transcript]]")) }
+    if let Some(line) = pauses_line(&m.pauses) { o.push_str(&format!("\n\n{line}")) }
     o.push_str("\n\n## Notes\n\n");
     // The moment beside an item links to the line of the transcript it cites.
     let ids = anchors(m);
@@ -1259,13 +1309,16 @@ fn render_transcript(m: &Meeting, title: &str, stem: &str) -> String {
     langs.sort_unstable(); langs.dedup();
     let ids = anchors(m);
     let cited: Vec<usize> = standing_ticks(m).into_values().collect();
+    let marks = |i: usize| m.pauses.iter().filter(move |p| p.after == i).map(|p| format!("{}\n\n", p.mark()));
     for (i, s) in m.segments.iter().enumerate() {
+        for mark in marks(i) { o.push_str(&mark) }
         let id = if cited.contains(&i) { format!(" ^{}", ids[i]) } else { String::new() };
         let lang = if langs.len() > 1 && !s.lang.is_empty() { format!(", {}", s.lang) } else { String::new() };
         // A line the user dropped stays in the record, struck out; the notes are never written from it.
         let (open, close) = if s.keep { ("", "") } else { ("~~", "~~") };
         o.push_str(&format!("{open}**{}** ({}{lang}): {}{close}{id}\n\n", s.speaker, clock(s.at), s.text))
     }
+    for mark in marks(m.segments.len()) { o.push_str(&mark) }
     o
 }
 
@@ -2409,6 +2462,83 @@ mod tests {
         // A follow-up carries the decision over, Norwegian headings or not.
         s.follow_up(&[note], false).unwrap();
         assert!(s.meeting.notes.contains("We decided to ship on Friday."), "{}", s.meeting.notes);
+    }
+
+    fn seg_at(at: f32, text: &str) -> EngineEvent {
+        EngineEvent::Segment { at, chan: Channel::System, speaker: "Speaker 1".into(), text: text.into(), lang: String::new() }
+    }
+
+    #[test]
+    fn a_pause_is_on_the_record_in_the_note_and_the_transcript() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Pricing").unwrap();
+        s.engine_event(seg_at(1.0, "Before the break.")).unwrap();
+        s.set_elapsed(5.0);
+        s.stop().unwrap();
+        s.resume().unwrap();
+        s.engine_event(seg_at(6.0, "After the break.")).unwrap();
+        s.stop().unwrap();
+        let note = s.save().unwrap();
+        let text = fs::read_to_string(&note).unwrap();
+        let top = text.split("## Notes").next().unwrap();
+        assert!(top.contains("_Paused once, from ") && top.contains(" to "), "{text}");
+        let said = fs::read_to_string(transcript_path(&note)).unwrap();
+        let (before, mark, after) = (said.find("Before the break").unwrap(), said.find("_Paused at ").expect(&said), said.find("After the break").unwrap());
+        assert!(before < mark && mark < after, "{said}");
+        assert!(said.contains("Nothing was heard in between._"), "{said}");
+        // Whoever writes the notes is told, at the same place.
+        let asked = crate::writer::request(&whole(&note).unwrap()).unwrap();
+        let (b, m, a) = (asked.find("Before the break").unwrap(), asked.find("[Paused at ").expect(&asked), asked.find("After the break").unwrap());
+        assert!(b < m && m < a, "{asked}");
+    }
+
+    #[test]
+    fn writing_the_notes_again_keeps_the_pause_on_the_record() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Pricing").unwrap();
+        s.engine_event(seg_at(1.0, "Before the break.")).unwrap();
+        s.stop().unwrap();
+        s.resume().unwrap();
+        s.engine_event(seg_at(6.0, "We decided to ship.")).unwrap();
+        s.stop().unwrap();
+        let note = fs::read_to_string(s.save().unwrap()).unwrap();
+        for again in [crate::writer::place(&note, "## Decisions\n\n- Ship it."), crate::writer::place_assistants(&note, "## Decisions\n\n- Ship it.")] {
+            assert!(again.contains("_Paused once, from ") && again.contains("- Ship it."), "{again}");
+        }
+    }
+
+    #[test]
+    fn a_meeting_cut_off_and_resumed_says_so_where_it_happened() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Pricing").unwrap();
+        s.engine_event(seg_at(1.0, "Before the crash.")).unwrap();
+        drop(s); // crash
+        let mut s = Store::open(&d, &v).unwrap();
+        s.resume().unwrap();
+        assert!(!s.cut_off(), "said once, and now on the record");
+        s.engine_event(seg_at(4.0, "After the crash.")).unwrap();
+        s.stop().unwrap();
+        let note = s.save().unwrap();
+        let said = fs::read_to_string(transcript_path(&note)).unwrap();
+        let mark = said.find("_Recording cut off at ").expect(&said);
+        assert!(said.find("Before the crash").unwrap() < mark && mark < said.find("After the crash").unwrap(), "{said}");
+        assert!(said.contains("when Elg closed, and resumed at "), "{said}");
+        assert!(fs::read_to_string(&note).unwrap().contains("_Paused once, from "));
+    }
+
+    #[test]
+    fn a_meeting_without_a_pause_has_no_mark() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Pricing").unwrap();
+        s.engine_event(seg_at(1.0, "No break today.")).unwrap();
+        s.stop().unwrap();
+        let note = s.save().unwrap();
+        assert!(!fs::read_to_string(&note).unwrap().contains("Paused"));
+        assert!(!fs::read_to_string(transcript_path(&note)).unwrap().contains("Paused"));
     }
 
     #[test]

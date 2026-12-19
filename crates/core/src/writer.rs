@@ -14,6 +14,10 @@ use std::{io::{BufRead, Read, Write}, path::{Path, PathBuf}, process::{Child, Co
 use serde::{Deserialize, Serialize};
 
 const ASK: &str = "Write the notes for this meeting in Markdown. Start from my own notes: keep my headings and points and complete them with the details from the transcript, as short bullet points under a few topic headings. End with a section \"Decisions\" and a section \"Action items\", each action item starting with the name of the person who will do it. Say each thing once. Leave out small talk. Use only what was said in the transcript or written in my notes; if something was left open, say that it is open.";
+/// Told when the recording was paused, so no point joins what was said on either side.
+const PAUSED: &str = " A line in square brackets marks a pause in the recording: nothing was heard there, so do not join what was said before it with what was said after it.";
+/// Whether a transcript line is the mark of a pause in the recording.
+fn pause(line: &str) -> bool { line.starts_with("_Paused at ") || line.starts_with("_Recording cut off at ") }
 const SYSTEM: &str = "You write the notes of a meeting from its transcript and the user's own notes. Reply with the notes only, in Markdown.";
 /// The model asked for when the user chose Claude and named no other.
 pub const CLAUDE: &str = "claude-opus-5-5";
@@ -312,11 +316,14 @@ fn own_notes(saved: &str) -> String {
 
 /// What to ask the model about a saved meeting.  `None` when nothing was transcribed.
 pub fn request(saved: &str) -> Option<String> {
-    let said: Vec<String> = section(saved, "## Transcript")?.iter().filter(|l| l.starts_with("**")).map(|l| {
+    let said: Vec<String> = section(saved, "## Transcript")?.iter().filter(|l| l.starts_with("**") || pause(l)).map(|l| {
+        // A pause in the recording: "[Paused at 14:05 and resumed at 14:12. ...]"
+        if pause(l) { return format!("[{}]", l.trim_matches('_')) }
         // "**Anna** (01:32): text" -> "**Anna**: text"
         match (l.find("** ("), l.find("): ")) { (Some(a), Some(b)) if a < b => format!("{}**: {}", &l[..a], &l[b + 3..]), _ => l.to_string() }
     }).collect();
-    if said.is_empty() { return None }
+    if !said.iter().any(|l| l.starts_with("**")) { return None }
+    let paused = said.iter().any(|l| l.starts_with('['));
     let mut said = said.join("\n");
     if said.len() > MOST {
         let (mut a, mut b) = (MOST / 2, said.len() - MOST / 2);
@@ -330,7 +337,8 @@ pub fn request(saved: &str) -> Option<String> {
     let (date, length) = when.split_once(" · ").unwrap_or((when, ""));
     let people = crate::meeting::people_in(saved);
     let same = if held_in_english(saved) { "" } else { SAME_LANGUAGE };
-    let mut o = format!("{ASK}{same}\n\nTitle: {title}\nDate: {date}\n");
+    let gap = if paused { PAUSED } else { "" };
+    let mut o = format!("{ASK}{same}{gap}\n\nTitle: {title}\nDate: {date}\n");
     if !length.is_empty() { o.push_str(&format!("Duration: {length}\n")) }
     if !people.is_empty() { o.push_str(&format!("Participants: Me, {}\n", people.join(", "))) }
     // My notes as I wrote them: the moments the app noted beside the items are not mine.

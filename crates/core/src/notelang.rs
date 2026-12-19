@@ -32,6 +32,25 @@ const WRITTEN: &[(&str, &str)] = &[
     (" from your notes and the transcript below._", " fra notatene dine og transkripsjonen nedenfor._"),
     (" from your notes and the transcript._", " fra notatene dine og transkripsjonen._"),
 ];
+/// The lines that say the recording was paused: how they start, and their
+/// phrases, the longer before the shorter.
+const PAUSED: &[(&str, &str)] = &[("_Paused", "_Satt på pause"), ("_Recording cut off", "_Opptaket ble avbrutt")];
+const PAUSE_WORDS: &[(&str, &str)] = &[
+    ("_Paused once, from ", "_Satt på pause én gang, fra "),
+    ("_Paused twice: from ", "_Satt på pause to ganger: fra "),
+    ("_Paused at ", "_Satt på pause klokka "),
+    ("_Paused ", "_Satt på pause "),
+    (" times: from ", " ganger: fra "),
+    ("_Recording cut off at ", "_Opptaket ble avbrutt klokka "),
+    (" when Elg closed, and resumed at ", " da Elg ble lukket, og fortsatt klokka "),
+    (" when Elg closed", " da Elg ble lukket"),
+    (" and resumed at ", " og fortsatt klokka "),
+    (". Nothing was heard in between._", ". Ingenting ble hørt i mellomtiden._"),
+    (", and from ", " og fra "),
+    (", from ", ", fra "),
+    // Only before a time of day: "to" is also Norwegian for two.
+    (" to 0", " til 0"), (" to 1", " til 1"), (" to 2", " til 2"),
+];
 /// The end of a transcript file's title.
 const TITLE: (&str, &str) = (" – transcript", " – transkripsjon");
 
@@ -76,6 +95,9 @@ fn turned(note: &str, way: impl Fn((&'static str, &'static str)) -> (&'static st
         let (start, _) = way(WRITTEN[0]);
         if body.starts_with(&start[..start.find(' ').unwrap_or(start.len())]) && body.ends_with("._") {
             for (from, to) in WRITTEN.iter().map(|p| way(*p)) { line = line.replacen(from, to, 1) }
+        }
+        if PAUSED.iter().map(|p| way(*p).0).any(|start| body.starts_with(start)) && body.ends_with("._") {
+            for (from, to) in PAUSE_WORDS.iter().map(|p| way(*p)) { line = line.replace(from, to) }
         }
         if body.starts_with("## ") {
             head = false;
@@ -152,5 +174,18 @@ mod tests {
         let crlf = NOTE.replace('\n', "\r\n");
         assert_eq!(english(&localised(&crlf, "nb")).0, crlf);
         assert!(localised(&crlf, "nb").contains("## Notater\r\n"));
+    }
+
+    #[test]
+    fn a_pause_reads_in_norwegian_and_back() {
+        let en = "# M\n\n2026-12-19\n\n_Paused twice: from 10:00 to 10:05, and from 10:20 to 10:21 when Elg closed._\n\n## Notes\n\nx\n";
+        let no = localised(en, "nb");
+        assert!(no.contains("_Satt på pause to ganger: fra 10:00 til 10:05 og fra 10:20 til 10:21 da Elg ble lukket._"), "{no}");
+        assert_eq!(english(&no).0, en);
+        let mark = "# M – transcript\n\nNotes: [[M]]\n\n## Transcript\n\n_Paused at 10:00 and resumed at 10:05. Nothing was heard in between._\n\n_Recording cut off at 10:20 when Elg closed, and resumed at 10:21. Nothing was heard in between._\n";
+        let no = localised(mark, "nb");
+        assert!(no.contains("_Satt på pause klokka 10:00 og fortsatt klokka 10:05. Ingenting ble hørt i mellomtiden._"), "{no}");
+        assert!(no.contains("_Opptaket ble avbrutt klokka 10:20 da Elg ble lukket, og fortsatt klokka 10:21. Ingenting ble hørt i mellomtiden._"), "{no}");
+        assert_eq!(english(&no).0, mark);
     }
 }
