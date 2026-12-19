@@ -5,7 +5,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="site/img/cabin-evening.webp">
-    <img src="site/img/cabin-day.webp" width="640" alt="Elg, a moose with headphones, on a video call with a fox, a hare and an owl, with a paper agenda">
+    <img src="site/img/cabin-day.webp" width="640" alt="Elg, a moose with headphones, on a video call with a fox, a hare, and an owl, with a paper agenda">
   </picture>
 </p>
 
@@ -17,7 +17,7 @@
   <a href="https://elg.michelli.no/no/">Norsk</a>
 </p>
 
-Elg is a free meeting notepad for Mac, Windows and Linux. It listens along on
+Elg is a free meeting notepad for Mac, Windows, and Linux. It listens along on
 your own computer, writes down who said what, and saves the meeting as a note
 in your Obsidian vault. Elg is Norwegian for moose.
 
@@ -31,25 +31,25 @@ Write the agenda as a checklist, then talk as you normally would:
 - [ ] date for the next review
 ```
 
-While people talk, Elg writes beside each item the moment the talk came to it:
-who was speaking, and when.
+While people talk, Elg notes beside each item the moment the conversation
+reached it: who was speaking, and when.
 
 ```markdown
 - [ ] pricing for the enterprise tier 💬 Lena 00:34
 ```
 
-You can see what's left while there's still time to get to it.
+You can see what's left while there's still time to deal with it.
 
 <p align="center"><img src="site/img/guide/ticked.webp" width="640" alt="A meeting in Elg: three agenda items marked with who spoke and when, and the answer to a question that was just asked"></p>
 
 <p align="center"><sub>The pictures are from the Linux app. On Mac and Windows a box is shown as <code>- [ ]</code>.</sub></p>
 
-That is all Elg does to the agenda. It never ticks a box. You do, with
+That is all Elg does to the agenda. It never ticks a box; you do, with
 **Ctrl+Enter** (**⌘Return** on a Mac) on the line. On Linux you can also click the box.
 
-It doesn't catch every item: about two of three in our tests on real
-conversations. It can be early or late, and it does poorly in a meeting where
-every item is about the same thing.
+It doesn't catch every item: about two in three in our tests on real
+conversations, sometimes a little early or late. It struggles in a meeting
+where every item is about the same thing.
 
 [How the agenda works](https://elg.michelli.no/agenda/)
 
@@ -71,14 +71,14 @@ that is kept.
 Norwegian goes to NB-Whisper, the speech model from the National Library of
 Norway. English and 24 other European languages go to Parakeet, from NVIDIA.
 Notes from a Norwegian meeting are written in Norwegian.
-On Linux, Elg itself speaks Norwegian too: by itself when your computer
-does, or chosen in Settings, under Language of the interface.
+On Linux, Elg itself speaks Norwegian too, either because your computer
+does or because you chose it in Settings, under Language of the interface.
 
 [Languages and voices](https://elg.michelli.no/languages/)
 
 ## "I want the notes where the rest of my notes are"
 
-When you stop, the meeting is saved as a Markdown note in your vault. It has
+When you stop, the meeting is saved as a Markdown note in your vault. It holds
 your agenda as you left it, the people as links, and the decisions and action
 items. The transcript is in a file beside it, and the time beside an agenda
 item links to that moment in it.
@@ -88,8 +88,8 @@ item links to that moment in it.
 The notes are written by a small language model, so read them through. It can
 get a detail wrong, and the transcript is there to check against. Elg checks
 them first: a line with a figure nobody said, or a task for somebody who
-wasn't in the meeting, is left out, and the note says how many were. When
-almost nothing was said, Elg writes no notes at all instead of making some up.
+wasn't in the meeting, is left out, and the note says how many went. When
+almost nothing was said, Elg writes no notes at all rather than invent some.
 
 **Follow-up** starts the next meeting with the same people and the last one's
 decisions and action items already in it. If you don't use Obsidian, any folder
@@ -101,7 +101,7 @@ works.
 ## "My company won't let a note-taker bot into our calls"
 
 Elg doesn't join the call. It hears your microphone and what your computer
-plays, so it works with Zoom, Teams, Google Meet and other call apps. The
+plays, so it works with Zoom, Teams, Google Meet, and any other call app. The
 transcript and the notes are made on your computer, and the audio isn't kept.
 
 You can choose a cloud service to transcribe or write the notes. That's off
@@ -116,11 +116,11 @@ law says.
 ## "What did we decide about that again?"
 
 Ask your assistant. Elg comes with an MCP server, so Claude, or a model on your
-own computer, can find a meeting, read it and answer. It can also start and
+own computer, can find a meeting, read it, and answer. It can also start and
 stop a meeting for you.
 
 It can write the summary too. Ask it to summarise a meeting and it reads the
-transcript, then saves the decisions, the action items and what was left open
+transcript, then saves the decisions, the action items, and what was left open
 into the note. Each one has to come with the words it rests on, and Elg
 refuses any whose words aren't in the meeting. It also refuses a decision that
 rests on a question, a number or date that isn't in the quoted line, and an
@@ -142,28 +142,28 @@ With a cloud assistant, what it reads goes to its provider. Elg's own summary,
 written on your computer, is still what you get when you don't ask.
 
 The assistant can also change how Elg looks. Ask for bigger text, a narrower
-column, another typeface or colour, and the open app follows in a second or
+column, or another typeface or colour, and the open app follows in a second or
 two. Each value has a range in which the app still reads well, so the look
-can't be broken by asking (Linux for now; the look is a small file you can
-also edit by hand).
+can't be broken by asking. For now this works on Linux only, and the look is a
+small file you can also edit by hand.
 
 [Connect it over MCP](https://elg.michelli.no/assistant/)
 
 ## "Let me get back to you on that"
 
-Some questions come up again and again: the price, the notice period, whether
-you can host it yourself. Keep each one as a note in the `Q&A` folder of your
+Some questions come up again and again: the price, the notice period, and
+whether you can host it yourself. Keep each one as a note in the `Q&A` folder of your
 vault: the question is the title, the answer is the text. When someone asks one
 in a meeting, a line with the answer comes up in Elg, where only you see it.
-Open the note, put a link to it in your notes, or keep talking and it goes away
-after a minute.
+Open the note, put a link to it in your notes, or keep talking, and it goes
+away after a minute.
 
-The line only comes up when Elg is sure. When someone asks in other words than
+The line only comes up when Elg is sure. When someone asks in words other than
 yours, press Ctrl+Shift+A (⇧⌘A on a Mac), even while they are still asking. Elg
 waits for the whole question and lists the answers that fit.
 
 When the meeting is over, Elg lists the questions that were asked. You add the
-ones worth keeping to the folder.
+ones worth keeping to the folder yourself.
 
 [How the answers work](https://elg.michelli.no/answers/)
 
@@ -177,7 +177,7 @@ Elg again. Closing Elg during a recording asks first.
 
 Every command can be found by typing: **Ctrl+Shift+P** (**⇧⌘P** on a Mac). You
 can give the commands your own keys, and the notes can answer to the keys you
-know from VS Code, Vim or Emacs.
+know from VS Code, Vim, or Emacs.
 
 ## Get it
 
@@ -191,10 +191,10 @@ System Settings, Privacy & Security, and choose Open Anyway. On macOS 14 you
 can also right-click the app and choose Open.
 
 **Windows** (10 or 11, 64-bit). Run `Elg-Setup.exe`. It installs for you alone,
-no administrator needed. It isn't code-signed, so Windows asks you to confirm.
+with no administrator needed. It isn't code-signed, so Windows asks you to confirm.
 
 **Linux** (x86-64, with GTK 4.12 and libadwaita 1.5 or later, such as Ubuntu
-24.04). Unpack `elg-linux-x86_64.tar.gz` and run `./install.sh`. No root needed.
+24.04). Unpack `elg-linux-x86_64.tar.gz` and run `./install.sh`; root isn't needed.
 
 **Arch Linux.** This builds the newest code, which can be ahead of the release:
 
@@ -211,7 +211,7 @@ git clone https://github.com/mmichelli/elg && cd elg/packaging/arch && makepkg -
 
 Until the models are there, a meeting is only the notes you type. The
 [guide](https://elg.michelli.no/guide/) takes you through a meeting with
-pictures, and lists the
+pictures and lists the
 [shortcuts](https://elg.michelli.no/guide/#shortcuts). [Every setting](docs/guide.md) is described
 here on GitHub.
 
