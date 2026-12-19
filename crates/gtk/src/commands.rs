@@ -37,7 +37,7 @@ fn load(ui: &Ui) {
         s.button.update_property(&[gtk::accessible::Property::KeyShortcuts(&key)]);
     });
     KEYMAP.set(map);
-    if let Some(first) = wrong.first() { ui.toast(&fill("Keys: {first}", &[("first", first)])) }
+    if let Some(first) = wrong.first() { ui.toast(&fill("A line in your keys file was skipped ({first}). The rest is used.", &[("first", first)])) }
 }
 
 /// The key that was pressed, named as in the keymap file.  Shift does not

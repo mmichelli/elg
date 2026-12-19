@@ -160,7 +160,7 @@
   "Nothing in your Q&A for that": "Fant ikke noe om det i spørsmål og svar",
   "That note didn't open. Is it still in your vault?": "Notatet åpnet seg ikke. Ligger det fortsatt i mappen din?",
   "Obsidian didn't open. Is it installed?": "Obsidian åpnet seg ikke. Er det installert?",
-  "Keys: {first}": "Taster: {first}",
+  "A line in your keys file was skipped ({first}). The rest is used.": "En linje i filen med tastene dine ble hoppet over ({first}). Resten brukes.",
   "I couldn't make the file for your keys. ({e})": "Jeg fikk ikke laget filen for tastene dine. ({e})",
   "Your keys are in {path}": "Tastene dine ligger i {path}",
   "{language} from the next start. Some texts change at once.": "{language} fra neste oppstart. Noen tekster endres med en gang.",
