@@ -815,6 +815,7 @@ impl Ui {
                 // A meeting cut off by a crash comes back stopped and is saved like any other,
                 // but with time to press Resume: the call may still be going on.
                 if self.phase() == Phase::Stopped { self.begin_countdown(30) }
+                if self.store.borrow().as_ref().is_some_and(|s| s.cut_off()) { self.toast(&t("Elg closed while recording, so the meeting stopped there. Resume carries on.")) }
             }
             Err(e) => self.toast(&fill("I can't use that folder. Choose another one. ({e})", &[("e", &e)])),
         }

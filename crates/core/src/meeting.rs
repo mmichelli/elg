@@ -168,6 +168,8 @@ pub struct Store {
     data_dir: PathBuf,
     vault: PathBuf,
     pub meeting: Meeting,
+    /// The meeting was recording when the app last closed, and is stopped now.
+    cut_off: bool,
     /// Somebody on the call is talking right now: since when, and who, once the voice is recognised.
     talking: Option<(f32, String)>,
     /// What somebody is in the middle of saying, on each channel where the engine reports it.
@@ -300,8 +302,9 @@ impl Store {
             Ok(Err(_)) => { let _ = fs::rename(&current, data_dir.join(SET_ASIDE)); Meeting::idle() }
             Err(_) => Meeting::idle(),
         };
-        if meeting.phase == Phase::Recording { meeting.phase = Phase::Stopped }
-        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, talking: None, saying: vec![], pending: None, people_cache: Default::default(), editing_line: None, made: 0, made_at: Default::default(), hint: None, hint_also: 0, seek: None, found: None, trace: Default::default(), ev: std::cell::Cell::new("unlabelled") };
+        let cut_off = meeting.phase == Phase::Recording;
+        if cut_off { meeting.phase = Phase::Stopped }
+        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, cut_off, talking: None, saying: vec![], pending: None, people_cache: Default::default(), editing_line: None, made: 0, made_at: Default::default(), hint: None, hint_also: 0, seek: None, found: None, trace: Default::default(), ev: std::cell::Cell::new("unlabelled") };
         s.persist()?;
         let mut s = s;
         if let Some(path) = std::env::var_os("ELG_TRACE") { let _ = s.trace_to(Path::new(&path)); }
@@ -312,6 +315,8 @@ impl Store {
         Ok(s)
     }
     pub fn vault(&self) -> &Path { &self.vault }
+    /// Whether the meeting was recording when the app closed, and so is stopped now.
+    pub fn cut_off(&self) -> bool { self.cut_off }
     /// The file a meeting that could not be read was put aside in, when that
     /// happened in the last minute: for the app to say so once, on opening.
     pub fn set_aside(&self) -> Option<PathBuf> {
@@ -2366,12 +2371,26 @@ mod tests {
         drop(s); // crash
         let mut s = Store::open(&d, &v).unwrap();
         assert_eq!(s.meeting.phase, Phase::Stopped);
+        // Said once, so the user knows why the meeting is stopped.
+        assert!(s.cut_off());
         assert_eq!(s.meeting.notes, "- a note");
         assert_eq!(s.meeting.segments.len(), 1);
         let p = s.save().unwrap();
         assert!(fs::read_to_string(p).unwrap().contains("- a note"));
         assert_eq!(s.meeting.phase, Phase::Idle);
         assert_eq!(Store::open(&d, &v).unwrap().meeting.phase, Phase::Idle);
+    }
+
+    #[test]
+    fn a_meeting_stopped_by_the_user_is_not_said_to_be_cut_off() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Pricing").unwrap();
+        s.stop().unwrap();
+        drop(s);
+        let s = Store::open(&d, &v).unwrap();
+        assert_eq!(s.meeting.phase, Phase::Stopped);
+        assert!(!s.cut_off());
     }
 
     #[test]

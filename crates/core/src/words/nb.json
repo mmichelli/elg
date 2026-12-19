@@ -362,5 +362,6 @@
   "{who} asked at {time}": "{who} spurte klokken {time}",
   "Downloading the models… {amount} so far": "Laster ned modellene… {amount} så langt",
   "Show {n} older meetings": "Vis {n} eldre møter",
-  "Finish the meeting first, then change the vault.": "Gjør ferdig møtet først, og bytt mappe etterpå."
+  "Finish the meeting first, then change the vault.": "Gjør ferdig møtet først, og bytt mappe etterpå.",
+  "Elg closed while recording, so the meeting stopped there. Resume carries on.": "Elg ble lukket under opptaket, så møtet stoppet der. «Fortsett» tar opp videre."
 }
