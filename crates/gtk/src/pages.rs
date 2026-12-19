@@ -856,6 +856,19 @@ fn rename_speaker(ui: &Rc<Ui>) {
     d.set_response_appearance("rename", adw::ResponseAppearance::Suggested);
     d.set_default_response(Some("rename"));
     d.set_close_response("cancel");
+    // A name that would be refused is said while it is typed, and Rename waits for one that will do.
+    let why = gtk::Label::builder().label(t(elg_core::meeting::NOT_A_NAME)).wrap(true).xalign(0.0).visible(false).css_classes(["caption", "error"]).build();
+    body.append(&why);
+    {
+        let (d, why) = (d.clone(), why.clone());
+        entry.connect_changed(move |e| {
+            let name = e.text().trim().to_string();
+            let refused = !name.is_empty() && !elg_core::meeting::plain_name(&name);
+            why.set_visible(refused);
+            d.set_response_enabled("rename", !name.is_empty() && !refused);
+        });
+    }
+    d.set_response_enabled("rename", false);
     let u = ui.clone();
     d.connect_response(None, move |_, resp| {
         let new = entry.text().trim().to_string();

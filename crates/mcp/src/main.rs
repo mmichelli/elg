@@ -103,7 +103,9 @@ impl Server {
                 _ => (String::new(), stem),
             };
             let people = meeting::people_in(&std::fs::read_to_string(&path).unwrap_or_default());
-            let made = e.metadata().ok().and_then(|m| m.created().or_else(|_| m.modified()).ok());
+            // By the transcript, written once when the meeting was saved; the note is written anew at each tick.
+            let made_of = |m: std::fs::Metadata| m.created().or_else(|_| m.modified()).ok();
+            let made = std::fs::metadata(meeting::transcript_path(&path)).ok().and_then(made_of).or_else(|| e.metadata().ok().and_then(made_of));
             Some((made, (path, date, title, people)))
         }).collect();
         // Newest first, as in the app: by the day, then by when the file was made.  A note

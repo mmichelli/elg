@@ -1035,7 +1035,11 @@ impl Store {
                         people
                     }
                 };
-                Some((made(&e.metadata().ok()?), SavedMeeting { path, title, date, people }))
+                // The transcript is written once, when the meeting is saved; the note is written
+                // anew each time a box is ticked, so its own time would move it up the list.
+                let note_made = made(&e.metadata().ok()?);
+                let when = fs::metadata(transcript_path(&path)).map(|m| made(&m)).unwrap_or(note_made);
+                Some((when, SavedMeeting { path, title, date, people }))
             }).collect();
         // Newest first: by the day in the name, and within a day by when the file was made,
         // so the meeting of the afternoon comes before the morning's whatever they are called.
@@ -1308,13 +1312,17 @@ mod tests {
         let dir = v.join(MEETINGS_DIR);
         fs::create_dir_all(&dir).unwrap();
         for name in ["2026-12-18 Old", "2026-12-19 Sync (9)", "2026-12-19 Zebra", "2026-12-19 Sync (10)"] {
-            fs::write(dir.join(format!("{name}.md")), "# x\n").unwrap();
+            let note = dir.join(format!("{name}.md"));
+            fs::write(&note, "# x\n").unwrap();
+            if name != "2026-12-19 Zebra" { fs::create_dir_all(transcript_path(&note).parent().unwrap()).unwrap(); fs::write(transcript_path(&note), "said\n").unwrap() }
             std::thread::sleep(std::time::Duration::from_millis(30));
         }
         let order = |s: &Store| s.library().into_iter().map(|m| m.title).collect::<Vec<_>>();
         assert_eq!(order(&s), ["Sync (10)", "Zebra", "Sync (9)", "Old"]);
         if fs::metadata(dir.join("2026-12-19 Zebra.md")).and_then(|m| m.created()).is_ok() {
-            fs::write(dir.join("2026-12-19 Sync (9).md"), "# x\n- [x] ticked\n").unwrap();
+            // A tick is saved as a new file put in the old one's place.
+            std::thread::sleep(std::time::Duration::from_millis(30));
+            crate::write_atomic(&dir.join("2026-12-19 Sync (9).md"), b"# x\n- [x] ticked\n").unwrap();
             assert_eq!(order(&s), ["Sync (10)", "Zebra", "Sync (9)", "Old"]);
         }
     }
