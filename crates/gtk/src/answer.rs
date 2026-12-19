@@ -4,7 +4,7 @@
 //! themselves (spec: Questions.tla, HintIsQuiet, ListIsQuiet).
 use crate::{commands, lookup, Ui};
 use adw::prelude::*;
-use elg_core::questions::Entry;
+use elg_core::{questions::Entry, words::t};
 use gtk::pango;
 use std::rc::Rc;
 
@@ -35,13 +35,13 @@ pub fn line() -> Line {
     said.append(&status);
     for row in &rows { said.append(&row.all) }
     let button = |b: gtk::Button, tip: &str, action: &str| { b.set_tooltip_text(Some(tip)); b.set_action_name(Some(action)); b.set_can_focus(false); b.add_css_class("flat"); b.set_valign(gtk::Align::Center); b };
-    let open = button(gtk::Button::with_label("Open"), "Open the answer", "win.answer-open");
-    let link = button(gtk::Button::with_label("Link"), "Link to it in your notes", "win.answer-link");
+    let open = button(gtk::Button::with_label(&t("Open")), &t("Open the answer"), "win.answer-open");
+    let link = button(gtk::Button::with_label(&t("Link")), &t("Link to it in your notes"), "win.answer-link");
     commands::show_key("answer-open", &open, None);
     commands::show_key("answer-link", &link, None);
-    let next = button(gtk::Button::with_label("Next"), "Go to the next answer", "win.answer-find");
+    let next = button(gtk::Button::with_label(&t("Next")), &t("Go to the next answer"), "win.answer-find");
     commands::show_key("answer-find", &next, None);
-    let away = button(gtk::Button::from_icon_name("window-close-symbolic"), "Put it away", "win.answer-away");
+    let away = button(gtk::Button::from_icon_name("window-close-symbolic"), &t("Put it away"), "win.answer-away");
     let row = gtk::Box::builder().spacing(4).css_classes(["floatbar", "answer"]).halign(gtk::Align::Center).width_request(460).build();
     row.append(&said); row.append(&next); row.append(&open); row.append(&link); row.append(&away);
     Line { all: gtk::Revealer::builder().child(&row).transition_type(gtk::RevealerTransitionType::Crossfade).can_target(false).build(), status, rows, buttons: [open, link], next }
@@ -58,11 +58,11 @@ pub fn show(ui: &Ui) {
     let (list, chosen) = (s.found(), s.chosen());
     let shown: Vec<&Entry> = match list { Some(found) => found.iter().take(ROWS).collect(), None => s.hint().into_iter().collect() };
     let status = match list {
-        _ if s.looking() => "Listening\u{2026}",
-        Some([]) => "Nothing in your Q&A for that",
-        _ => "",
+        _ if s.looking() => t("Listening\u{2026}"),
+        Some([]) => t("Nothing in your Q&A for that"),
+        _ => String::new(),
     };
-    ui.answer.status.set_text(status);
+    ui.answer.status.set_text(&status);
     ui.answer.status.set_visible(!status.is_empty());
     for (n, row) in ui.answer.rows.iter().enumerate() {
         row.all.set_visible(n < shown.len());
@@ -84,7 +84,7 @@ pub fn show(ui: &Ui) {
 /// The key: find the answers to what was just said, or go to the next one in the list.
 pub fn find(ui: &Rc<Ui>) {
     let asked = ui.store.borrow_mut().as_mut().map(|s| s.find_answers().is_ok());
-    if asked != Some(true) { ui.toast("Answers are found while the meeting is recorded") }
+    if asked != Some(true) { ui.toast(&t("Answers are found while the meeting is recorded")) }
     show(ui);
 }
 

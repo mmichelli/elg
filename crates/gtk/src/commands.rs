@@ -3,6 +3,7 @@
 use crate::Ui;
 use adw::prelude::*;
 use elg_core::keys::{self, Action, Key, Keymap, Press};
+use elg_core::words::{fill, t};
 use gtk::{gdk, gio, glib, pango};
 use std::{cell::RefCell, path::PathBuf, rc::Rc, time::SystemTime};
 
@@ -36,7 +37,7 @@ fn load(ui: &Ui) {
         s.button.update_property(&[gtk::accessible::Property::KeyShortcuts(&key)]);
     });
     KEYMAP.set(map);
-    if let Some(first) = wrong.first() { ui.toast(&format!("Keys: {first}")) }
+    if let Some(first) = wrong.first() { ui.toast(&fill("Keys: {first}", &[("first", first)])) }
 }
 
 /// The key that was pressed, named as in the keymap file.  Shift does not
@@ -94,16 +95,16 @@ pub fn listen(ui: &Rc<Ui>) {
 /// Open the keymap file in the text editor; the first time it gets an explanation and an example.
 pub fn edit_keymap(ui: &Rc<Ui>) {
     let path = file();
-    if let Err(e) = keys::make_file(&path) { ui.toast(&format!("Could not make the keymap file: {e}")); return }
+    if let Err(e) = keys::make_file(&path) { ui.toast(&fill("Could not make the keymap file: {e}", &[("e", &e)])); return }
     let u = ui.clone();
     gtk::FileLauncher::new(Some(&gio::File::for_path(&path))).launch(Some(&ui.win), gio::Cancellable::NONE, move |opened| if opened.is_err() {
-        u.toast(&format!("Your keys are in {}", file().display()));
+        u.toast(&fill("Your keys are in {path}", &[("path", &file().display())]));
     });
 }
 
 /// Everything that can be done now, found by typing.
 pub fn palette(ui: &Rc<Ui>) {
-    let entry = gtk::SearchEntry::builder().placeholder_text("What do you want to do?").hexpand(true).build();
+    let entry = gtk::SearchEntry::builder().placeholder_text(t("What do you want to do?")).hexpand(true).build();
     entry.set_search_delay(0);
     entry.set_margin_top(12); entry.set_margin_start(12); entry.set_margin_end(12);
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Browse).build();
@@ -112,7 +113,7 @@ pub fn palette(ui: &Rc<Ui>) {
     let scroll = gtk::ScrolledWindow::builder().child(&list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).margin_bottom(8).build();
     body.append(&scroll);
     let on_note = ui.stack.visible_child_name().as_deref() == Some("saved");
-    let dialog = adw::Dialog::builder().title(if on_note { "Actions" } else { "Commands" }).content_width(520).content_height(420).child(&body).focus_widget(&entry).css_classes(["spot"]).build();
+    let dialog = adw::Dialog::builder().title(if on_note { t("Actions") } else { t("Commands") }).content_width(520).content_height(420).child(&body).focus_widget(&entry).css_classes(["spot"]).build();
 
     let found: Rc<RefCell<Vec<&'static Action>>> = Rc::default();
     let fill = {
@@ -131,7 +132,7 @@ pub fn palette(ui: &Rc<Ui>) {
             for a in &now {
                 let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
                 row.set_margin_top(9); row.set_margin_bottom(9); row.set_margin_start(8); row.set_margin_end(8);
-                row.append(&gtk::Label::builder().label(a.title).xalign(0.0).hexpand(true).ellipsize(pango::EllipsizeMode::End).build());
+                row.append(&gtk::Label::builder().label(t(a.title)).xalign(0.0).hexpand(true).ellipsize(pango::EllipsizeMode::End).build());
                 row.append(&gtk::Label::builder().label(KEYMAP.with_borrow(|map| map.shown(a.id))).css_classes(["key"]).build());
                 list.append(&row);
             }
