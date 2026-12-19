@@ -176,7 +176,8 @@ pub struct Store {
     /// A name the user clicked while that person was still mid-sentence.
     pending: Option<(String, f32)>,
     /// Who was in each saved meeting, remembered until the file changes.
-    people_cache: std::cell::RefCell<std::collections::HashMap<PathBuf, (std::time::SystemTime, Vec<String>)>>,
+    /// Per saved note, as last read: when it changed, its people, and the title it is listed by.
+    people_cache: std::cell::RefCell<std::collections::HashMap<PathBuf, (std::time::SystemTime, Vec<String>, String)>>,
     /// The notepad line the user is on, as the app last said: nothing is noted there.
     editing_line: Option<usize>,
     /// How many moments were noted, and the one for each item, by that count.
@@ -248,6 +249,29 @@ fn citable(name: &str) -> bool { !anonymous(name) && !name.contains(['[', ']', '
 pub fn anonymous(label: &str) -> bool { label.is_empty() || label.starts_with("Speaker ") || label == "Them" }
 
 pub const MEETINGS_DIR: &str = "Meetings";
+
+/// A title as it can stand in a file's name: what a file name cannot hold becomes a dash.
+/// A file's name holds 255 bytes on most disks, and " (12) transcript.md" must fit after it:
+/// a long title is cut for the name.  The note itself carries all of it.
+fn file_title(title: &str) -> String {
+    let safe: String = title.chars().map(|c| if "/\\:*?\"<>|#^[]".contains(c) { '-' } else { c }).collect();
+    let safe = safe.trim();
+    let mut cut = safe.len().min(140);
+    while !safe.is_char_boundary(cut) { cut -= 1 }
+    safe[..cut].trim_end().to_string()
+}
+
+/// The title to list a saved meeting by: the note's heading when the file's name was made
+/// from it, so "12:30 sync?" is not shown as "12-30 sync-"; else the name, as the user gave it.
+pub fn listed_title(named: &str, note: &str) -> String {
+    let Some(heading) = note.lines().next().and_then(|l| l.strip_prefix("# ")).map(str::trim) else { return named.into() };
+    let made = file_title(heading);
+    if named == made { return heading.into() }
+    match named.strip_prefix(made.as_str()).and_then(|rest| rest.strip_prefix(" (")).and_then(|n| n.strip_suffix(')')) {
+        Some(n) if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => format!("{heading} ({n})"),
+        _ => named.into(),
+    }
+}
 
 /// Make a folder the meeting is saved in.  A file of that name in its place is said by name:
 /// the system's words for it ("File exists") tell nobody what to do.
@@ -891,12 +915,7 @@ impl Store {
         let dir = self.vault.join(MEETINGS_DIR);
         folder(&dir)?;
         let title = if self.meeting.title.is_empty() { "Untitled meeting".to_string() } else { self.meeting.title.clone() };
-        let safe: String = title.chars().map(|c| if "/\\:*?\"<>|#^[]".contains(c) { '-' } else { c }).collect();
-        // A file's name holds 255 bytes on most disks, and " (12) transcript.md" must fit after
-        // it: a long title is cut for the name.  The note itself carries all of it.
-        let mut cut = safe.trim().len().min(140);
-        while !safe.trim().is_char_boundary(cut) { cut -= 1 }
-        let base = format!("{} {}", self.meeting.date, safe.trim()[..cut].trim_end());
+        let base = format!("{} {}", self.meeting.date, file_title(&title));
         let stem_of = |path: &Path| path.file_stem().and_then(|s| s.to_str()).unwrap_or(&base).to_string();
         // Whether what stands under a name is this meeting, from a save that was cut short: its
         // transcript word for word, or with nothing said, its note word for word.  Anything
@@ -1047,12 +1066,13 @@ impl Store {
                 };
                 let changed = e.metadata().and_then(|m| m.modified()).ok()?;
                 let mut cache = self.people_cache.borrow_mut();
-                let people = match cache.get(&path) {
-                    Some((when, people)) if *when == changed => people.clone(),
+                let (people, title) = match cache.get(&path) {
+                    Some((when, people, title)) if *when == changed => (people.clone(), title.clone()),
                     _ => {
-                        let people = people_in(&fs::read_to_string(&path).unwrap_or_default());
-                        cache.insert(path.clone(), (changed, people.clone()));
-                        people
+                        let note = fs::read_to_string(&path).unwrap_or_default();
+                        let (people, title) = (people_in(&note), listed_title(&title, &note));
+                        cache.insert(path.clone(), (changed, people.clone(), title.clone()));
+                        (people, title)
                     }
                 };
                 // The transcript is written once, when the meeting is saved; the note is written
@@ -1679,6 +1699,21 @@ mod tests {
         let kind = if said.ends_with('?') { Kind::Question } else { Kind::Other };
         s.checked(&a, &crate::checker::Verdict { kind: Some(kind), answer: known.iter().position(|e| e.questions[0] == about), ..Default::default() }).unwrap();
         s.hint().is_some()
+    }
+
+    #[test]
+    fn the_list_shows_the_title_as_written_not_as_the_file_is_named() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("12:30 sync? yes*no").unwrap();
+        s.engine_event(seg(Channel::System, "Speaker 1", "We decided to ship.")).unwrap();
+        s.stop().unwrap();
+        let path = s.save().unwrap();
+        assert!(path.ends_with("2026-12-19 12-30 sync- yes-no.md") || path.to_string_lossy().contains("12-30 sync- yes-no"), "{path:?}");
+        assert_eq!(s.library()[0].title, "12:30 sync? yes*no");
+        // A note renamed in Obsidian, or with no heading, goes by its file's name.
+        fs::write(&path, "no heading here\n").unwrap();
+        assert_eq!(s.library()[0].title, "12-30 sync- yes-no");
     }
 
     #[test]

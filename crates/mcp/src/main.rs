@@ -102,7 +102,8 @@ impl Server {
                 Some((d, t)) if d.len() == 10 && d.as_bytes()[4] == b'-' => (d.to_string(), t.to_string()),
                 _ => (String::new(), stem),
             };
-            let people = meeting::people_in(&std::fs::read_to_string(&path).unwrap_or_default());
+            let note = std::fs::read_to_string(&path).unwrap_or_default();
+            let (people, title) = (meeting::people_in(&note), meeting::listed_title(&title, &note));
             // By the transcript, written once when the meeting was saved; the note is written anew at each tick.
             let made_of = |m: std::fs::Metadata| m.created().or_else(|_| m.modified()).ok();
             let made = std::fs::metadata(meeting::transcript_path(&path)).ok().and_then(made_of).or_else(|| e.metadata().ok().and_then(made_of));
