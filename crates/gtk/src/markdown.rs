@@ -5,6 +5,10 @@
 use elg_core::checklist::{box_mark, in_code, moment_span, next_line, toggle_line, BoxMark, NextLine};
 
 /// The lines of `text` with whether each is in a code block, where nothing is a box or a moment.
+/// Whether a line is styled.  Each mark is found by walking its line, so a pasted line of tens
+/// of thousands of letters would hold the window up for minutes: it is shown as written.
+fn styled(line: &str) -> bool { line.len() <= 4_000 }
+
 fn lines_of(text: &str) -> impl Iterator<Item = (&str, bool)> { text.split('\n').zip(in_code(text).chain(std::iter::repeat(false))) }
 use gtk::{glib, prelude::*};
 use regex::Regex;
@@ -389,6 +393,7 @@ fn restyle(view: &gtk::TextView) {
         };
         // A code block is shown as it is written, in the face for code.
         if code { tag("code", 0, line.len()); continue }
+        if !styled(line) { continue }
         // A marker: greyed on the cursor's line, hidden everywhere else.
         let marker = |from: usize, to: usize| tag(if n == here { "mark" } else { "hide" }, from, to);
         let boxed = box_mark(line);
@@ -477,6 +482,13 @@ pub fn show_cited(view: &gtk::TextView, id: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_line_too_long_to_style_is_shown_as_written() {
+        assert!(styled("A **short** line with [[a link]]"));
+        assert!(styled(&"word ".repeat(400)));
+        assert!(!styled(&"word **bold** [[link]] ".repeat(2000)));
+    }
 
     #[test]
     fn a_link_to_a_line_of_the_transcript_is_known_by_where_it_is_clicked() {
