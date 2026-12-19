@@ -95,7 +95,8 @@ almost nothing was said, Elg writes no notes at all instead of making some up.
 decisions and action items already in it. If you don't use Obsidian, any folder
 works.
 
-[What the notes look like](https://elg.michelli.no/notes/)
+[What the notes look like](https://elg.michelli.no/notes/) ·
+[How they are written, and how to change it](https://elg.michelli.no/summaries/)
 
 ## "My company won't let a note-taker bot into our calls"
 

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Elg sums up a meeting, and how to change it | Elg</title>
+<meta name="description" content="Quoted lines while you talk, notes written on your computer once it's saved, and a summary from your assistant if you ask. How each works, what you can change, and where to send ideas.">
+<link rel="canonical" href="https://elg.michelli.no/summaries/">
+<link rel="alternate" hreflang="en" href="https://elg.michelli.no/summaries/">
+<link rel="alternate" hreflang="no" href="https://elg.michelli.no/no/sammendrag/">
+<link rel="alternate" hreflang="x-default" href="https://elg.michelli.no/summaries/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Elg">
+<meta property="og:locale" content="en_GB">
+<meta property="og:locale:alternate" content="nb_NO">
+<meta property="og:title" content="How Elg sums up a meeting, and how to change it | Elg">
+<meta property="og:description" content="Quoted lines while you talk, notes written on your computer once it's saved, and a summary from your assistant if you ask. How each works, what you can change, and where to send ideas.">
+<meta property="og:url" content="https://elg.michelli.no/summaries/">
+<meta property="og:image" content="https://elg.michelli.no/img/share/summaries-en.jpg?v=5">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="How Elg sums up a meeting">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#F5F6F3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#12161E" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/img/favicon.svg?v=3" type="image/svg+xml">
+<link rel="alternate icon" href="/img/favicon.png?v=3" sizes="32x32">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png?v=3">
+<link rel="preload" href="/fonts/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css?v=26">
+</head>
+<body>
+
+<header class="bar">
+  <a class="brand" href="/"><img src="/img/elg-mark.svg?v=3" alt="" width="40" height="40"><span>Elg</span></a>
+  <nav>
+    <a href="/use-cases/">Use cases</a><a href="/guide/">Guide</a><a href="/assistant/">MCP</a><a href="/private/">Privacy</a><a href="/faq/">Questions</a>
+    <a class="nav-get" href="/download/">Download</a>
+    <a class="lang-switch" href="/no/sammendrag/" hreflang="no" lang="no"><img class="flag" src="/img/flag-no.svg" alt="" width="22" height="16">Norsk</a>
+  </nav>
+</header>
+
+<main>
+<section class="page-head plain"><h1>How Elg sums up a meeting</h1><p class="lede">Three things, at three moments: lines quoted while you talk, notes written once the meeting is saved, and a summary from your assistant if you ask for one. Here is how each works, and what you can change.</p></section>
+<section class="phase">
+  <h2>How it works</h2>
+  <dl class="facts"><div><dt>During: the key lines so far</dt><dd>Press Ctrl M (⌘M on a Mac) at any time for the key points, decisions, action items and open questions so far. They are lines people actually said, picked out and quoted with who and when. No language model is involved, so it can only say what was said.</dd></div><div><dt>After: notes written on your computer</dt><dd>When you save, a small language model on your laptop writes notes from the agenda, what you typed and the transcript. What you typed is kept as you wrote it, under <em>My notes</em>, and the transcript is saved beside the note. It takes about a minute for a short meeting, a few for a long one.</dd></div><div><dt>Checked before they're saved</dt><dd>Elg leaves out a line that has a figure nobody said, gives a task to someone who wasn't there, or names someone nobody mentioned, and the note says how many lines it left out. That catches what was plainly never said. It doesn't prove the rest, so the transcript is one click away.</dd></div><div><dt>Too little to go on</dt><dd>A meeting with fewer than forty words said and typed gets no written notes. It keeps the lines that were said.</dd></div><div><dt>In Norwegian</dt><dd>Put another language in <em>Languages spoken</em> and Elg fetches a second model for it. A meeting saved in Norwegian gets Norwegian headings. The <em>Decisions</em> and <em>Action items</em> headings the model writes are still in English for now.</dd></div></dl>
+</section>
+<section class="more">
+  <h2>What you can change</h2>
+  <ul class="rows"><li><h3>Who writes the notes</h3><p><em>Settings → Written notes → Notes are written by.</em> <em>This computer</em> unless you change it. The others are <em>Claude (Anthropic API)</em>, <em>OpenAI, or a service like it</em>, and <em>A command of my own</em>.</p><p class="row-note">Give Ollama, LM Studio or llama-server at a localhost address, and you choose the model while nothing leaves your computer.</p></li><li><h3>What it is given</h3><p>A transcript line you drop with × during the meeting is never used, and never sent. A provider gets that one meeting's title, date, people, your notes and the transcript, and nothing else.</p><p class="row-note">Never the audio.</p></li><li><h3>The languages</h3><p><em>Languages spoken</em> in Settings decides which models are fetched and used.</p><p class="row-note">Left empty, any language.</p></li><li><h3>How a kind of meeting is summed up</h3><p>A note in the <code>Templates</code> folder of your vault says, in your own words, which headings to use, what to look for and how long. A meeting whose title contains the template's name is summed up that way.</p><p class="row-note">Templates are for your assistant's summaries. The notes written on your computer don't use them.</p></li></ul>
+</section>
+<section class="phase night">
+  <h2>In the app</h2>
+  <dl class="facts"><div><dt>Summary so far</dt><dd>Ctrl M, or ⌘M on a Mac, during the meeting. Handy just before you hang up.</dd></div><div><dt>Write the notes again</dt><dd>Under <em>Actions</em> on a saved meeting, for example after renaming a speaker. Tasks you ticked stay ticked.</dd></div><div><dt>Rename a speaker</dt><dd>Also under <em>Actions</em>. The name changes in the note and in the transcript.</dd></div><div><dt>Check a line</dt><dd>Every time in the note links to that moment in the transcript, and <em>Transcript</em> on a saved meeting shows all of it.</dd></div><div><dt>Ask your assistant</dt><dd><em>Summarise a meeting</em>, or <em>Summarise as …</em> with one of your templates. Every decision and action item has to quote the meeting, and Elg looks the quote up before it saves anything. <a href="/assistant/">How that works</a>.</dd></div><div><dt>Change it like any note</dt><dd>It is a Markdown file in your vault. Change anything, in Obsidian or any editor.</dd></div></dl>
+</section>
+<section class="entry">
+  <div class="entry-text">
+    <h2>We're open to ideas</h2>
+    <p>We're testing ways to make the written notes better: a heading for each agenda item with short points under it, each task with who has it and the moment it was agreed, and which small model does that best on a laptop. Nothing is settled.</p>
+    <p>What should your notes have that they don't? A heading you always want, a kind of meeting Elg sums up badly, a model that does well on your computer. Tell us on GitHub. Please make up an example rather than pasting a real meeting.</p>
+    <p class="get"><a class="button" href="https://github.com/mmichelli/elg/issues/new?title=Notes%3A%20">Share an idea</a><a href="https://github.com/mmichelli/elg/issues">See what others have asked for</a></p>
+  </div>
+</section>
+<section class="get-it">
+  <div class="get-it-inner">
+    <h2>Try it in your next meeting</h2>
+    <p class="get"><a class="button" id="get" href="/download/">Download Elg</a><a href="/download/">Mac, Windows and Linux</a></p>
+    <ul class="promise">
+      <li><strong>Free.</strong> No account, no subscription.</li>
+      <li><strong>On your computer.</strong> Meetings never leave it unless you say so.</li>
+      <li><strong>Open source.</strong> Anyone can check what it does.</li>
+    </ul>
+  </div>
+</section>
+</main>
+
+<footer>
+  <p class="motto">All ears. Nothing missed. <span lang="no">Alle ører. Ingenting går tapt.</span></p>
+  <div class="footer-cols">
+    <div><p class="footer-h">What Elg is for</p><a href="/agenda/">Get through the agenda</a><a href="/languages/">Meet in two languages</a><a href="/notes/">Notes with your notes</a><a href="/private/">No bot in the call</a><a href="/answers/">Have the answer ready</a><a href="/assistant/">Ask Claude about your meetings</a></div>
+    <div><p class="footer-h">Elg</p><a href="/use-cases/">Use cases</a><a href="/guide/">Guide</a><a href="/assistant/">MCP</a><a href="/private/">Privacy</a><a href="/faq/">Questions</a><a href="/how-it-works/">How it works</a><a href="/summaries/">Summaries</a><a href="/download/">Download</a></div>
+    <div><p class="footer-h">Fine print</p><a href="/credits/">Credits</a><a href="/ethics/">Taking notes fairly</a><a href="/terms/">Terms</a><a href="https://github.com/mmichelli/elg">Source</a></div>
+  </div>
+  <p class="fine">Elg is free and open source under the MIT licence. This site sets no cookies and runs no analytics.</p>
+</footer>
+
+<script src="/demo.js?v=26"></script>
+</body>
+</html>
