@@ -103,11 +103,13 @@ impl Server {
                 _ => (String::new(), stem),
             };
             let people = meeting::people_in(&std::fs::read_to_string(&path).unwrap_or_default());
-            Some((path, date, title, people))
+            let made = e.metadata().ok().and_then(|m| m.created().or_else(|_| m.modified()).ok());
+            Some((made, (path, date, title, people)))
         }).collect();
-        // Newest first.  A note without a date in its name is no meeting Elg saved, and comes last.
-        all.sort_by(|a, b| a.1.is_empty().cmp(&b.1.is_empty()).then(b.0.cmp(&a.0)));
-        Ok(all)
+        // Newest first, as in the app: by the day, then by when the file was made.  A note
+        // without a date in its name is no meeting Elg saved, and comes last.
+        all.sort_by(|(made_a, a), (made_b, b)| a.1.is_empty().cmp(&b.1.is_empty()).then(b.1.cmp(&a.1)).then(made_b.cmp(made_a)).then(b.0.cmp(&a.0)));
+        Ok(all.into_iter().map(|(_, m)| m).collect())
     }
 
     /// The names of the notes in the vault, in small letters: what a link can lead to.

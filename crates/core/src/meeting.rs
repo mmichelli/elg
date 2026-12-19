@@ -1012,7 +1012,10 @@ impl Store {
 
     /// Saved meetings, newest first.  The files are the meetings; there is no second copy.
     pub fn library(&self) -> Vec<SavedMeeting> {
-        let mut v: Vec<SavedMeeting> = fs::read_dir(self.vault.join(MEETINGS_DIR)).into_iter().flatten().flatten()
+        use std::time::SystemTime;
+        // When a file was made, or last changed where the file system does not keep that.
+        let made = |m: &fs::Metadata| m.created().or_else(|_| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
+        let mut v: Vec<(SystemTime, SavedMeeting)> = fs::read_dir(self.vault.join(MEETINGS_DIR)).into_iter().flatten().flatten()
             .filter_map(|e| {
                 let path = e.path();
                 // Only a file is a meeting: a folder or a pipe with a note's name is not opened.
@@ -1032,10 +1035,12 @@ impl Store {
                         people
                     }
                 };
-                Some(SavedMeeting { path, title, date, people })
+                Some((made(&e.metadata().ok()?), SavedMeeting { path, title, date, people }))
             }).collect();
-        v.sort_by(|a, b| b.path.cmp(&a.path));
-        v
+        // Newest first: by the day in the name, and within a day by when the file was made,
+        // so the meeting of the afternoon comes before the morning's whatever they are called.
+        v.sort_by(|(made_a, a), (made_b, b)| b.date.cmp(&a.date).then(made_b.cmp(made_a)).then(b.path.cmp(&a.path)));
+        v.into_iter().map(|(_, m)| m).collect()
     }
 
     /// Everyone met so far, with how many saved meetings they were in; most first.
@@ -1294,6 +1299,24 @@ mod tests {
 
     fn recorded(path: &Path) -> Vec<serde_json::Value> {
         fs::read_to_string(path).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect()
+    }
+
+    #[test]
+    fn meetings_of_one_day_come_newest_first_and_a_tick_does_not_move_one() {
+        let (_t, d, v) = dirs();
+        let s = Store::open(&d, &v).unwrap();
+        let dir = v.join(MEETINGS_DIR);
+        fs::create_dir_all(&dir).unwrap();
+        for name in ["2026-12-18 Old", "2026-12-19 Sync (9)", "2026-12-19 Zebra", "2026-12-19 Sync (10)"] {
+            fs::write(dir.join(format!("{name}.md")), "# x\n").unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(30));
+        }
+        let order = |s: &Store| s.library().into_iter().map(|m| m.title).collect::<Vec<_>>();
+        assert_eq!(order(&s), ["Sync (10)", "Zebra", "Sync (9)", "Old"]);
+        if fs::metadata(dir.join("2026-12-19 Zebra.md")).and_then(|m| m.created()).is_ok() {
+            fs::write(dir.join("2026-12-19 Sync (9).md"), "# x\n- [x] ticked\n").unwrap();
+            assert_eq!(order(&s), ["Sync (10)", "Zebra", "Sync (9)", "Old"]);
+        }
     }
 
     #[test]
