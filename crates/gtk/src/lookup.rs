@@ -64,10 +64,14 @@ pub fn open(ui: &Rc<Ui>, mode: Mode) {
     let fill = {
         let (ui, list, hits, count) = (ui.clone(), list.clone(), hits.clone(), count.clone());
         move |q: &str| {
-            let found = match ui.index.read() {
-                Ok(ix) => if mode == Mode::Lookup { ix.search(q, 20) } else { ix.notes(q, 50) },
+            // One more than is shown is asked for, to know whether there were more.
+            let shown = if mode == Mode::Lookup { 20 } else { 50 };
+            let mut found = match ui.index.read() {
+                Ok(ix) => if mode == Mode::Lookup { ix.search(q, shown + 1) } else { ix.notes(q, shown + 1) },
                 Err(_) => vec![],
             };
+            let more = found.len() > shown;
+            found.truncate(shown);
             list.remove_all();
             let months = [t("Jan"), t("Feb"), t("Mar"), t("Apr"), t("May"), t("Jun"), t("Jul"), t("Aug"), t("Sep"), t("Oct"), t("Nov"), t("Dec")];
             for h in &found {
@@ -84,6 +88,7 @@ pub fn open(ui: &Rc<Ui>, mode: Mode) {
             }
             if let Some(first) = list.row_at_index(0) { list.select_row(Some(&first)) }
             count.set_text(&if q.trim().is_empty() && mode == Mode::Lookup { String::new() }
+                else if more { fill("The {n} that fit best", &[("n", &shown)]) }
                 else if found.len() == 1 { t("1 note") } else { fill("{n} notes", &[("n", &found.len())]) });
             *hits.borrow_mut() = found;
         }
