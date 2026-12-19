@@ -1111,7 +1111,7 @@ public sealed partial class MainWindow : Window
 
         panel.Children.Add(Head("Transcription"));
         panel.Children.Add(Small("Used from the next time a recording starts."));
-        var languages = new TextBox { Header = "Languages spoken", PlaceholderText = "e.g. English, Norwegian (empty for any)",
+        var languages = new TextBox { Header = "Languages spoken", PlaceholderText = "e.g. English, Norwegian (any if left empty)",
             Text = string.Join(", ", (t?["languages"]?.AsArray() ?? new JsonArray()).Select(x => x!.GetValue<string>())) };
         panel.Children.Add(languages);
         var names = new List<string> { "System default" };
@@ -1173,7 +1173,7 @@ public sealed partial class MainWindow : Window
             apiKey.Visibility = model.Visibility = On(kind is "anthropic" or "openai");
             address.Visibility = On(kind == "openai");
             command.Visibility = On(kind == "command");
-            model.PlaceholderText = kind == "anthropic" ? "empty for claude-opus-5-5" : "the provider's name for it";
+            model.PlaceholderText = kind == "anthropic" ? "claude-opus-5-5 if left empty" : "the provider's name for it";
             about.Text = kind switch
             {
                 "" => "A model on this PC writes the notes. Nothing leaves the PC.",

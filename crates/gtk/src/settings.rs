@@ -28,7 +28,7 @@ pub fn open(ui: &Rc<Ui>) {
     change.connect_clicked(move |_| { d.close(); u.choose_vault() });
     vault.add_suffix(&change);
     group.add(&vault);
-    let questions = adw::EntryRow::builder().title(fill("Questions and answers: a folder in the vault (empty for {folder})", &[("folder", &elg_core::questions::QUESTIONS_DIR)]))
+    let questions = adw::EntryRow::builder().title(fill("Questions and answers: a folder in the vault ({folder} if left empty)", &[("folder", &elg_core::questions::QUESTIONS_DIR)]))
         .use_markup(false).text(&now.questions_folder).show_apply_button(true).build();
     group.add(&questions);
     page.add(&group);
@@ -63,7 +63,7 @@ pub fn open(ui: &Rc<Ui>) {
     page.add(&group);
 
     let group = adw::PreferencesGroup::builder().title(t("Transcription")).description(t("Used from the next time a recording starts.")).build();
-    let languages = adw::EntryRow::builder().title(t("Languages spoken, e.g. English, Norwegian (empty for any)")).text(elg_core::engine::languages_shown(&now.languages)).show_apply_button(true).build();
+    let languages = adw::EntryRow::builder().title(t("Languages spoken, e.g. English, Norwegian (any if left empty)")).text(elg_core::engine::languages_shown(&now.languages)).show_apply_button(true).build();
     let mut names = vec![t("System default")];
     names.extend(elg_core::engine::inputs());
     if !now.microphone.is_empty() && !names.iter().any(|n| n.to_lowercase().contains(&now.microphone.to_lowercase())) { names.push(now.microphone.clone()) }
@@ -176,7 +176,7 @@ pub fn open(ui: &Rc<Ui>) {
             let kind = KINDS[who.selected() as usize % 4];
             key.set_visible(kind == "anthropic" || kind == "openai");
             model.set_visible(kind == "anthropic" || kind == "openai");
-            model.set_title(&if kind == "anthropic" { fill("Model (empty for {model})", &[("model", &elg_core::writer::CLAUDE)]) } else { t("Model, as the provider names it") });
+            model.set_title(&if kind == "anthropic" { fill("Model ({model} if left empty)", &[("model", &elg_core::writer::CLAUDE)]) } else { t("Model, as the provider names it") });
             address.set_visible(kind == "openai");
             command.set_visible(kind == "command");
             about.set_title(&match kind { "" => t("Nothing leaves this computer"), "command" => t("Your command is given the meeting"), _ => t("The meeting is sent to the provider") });

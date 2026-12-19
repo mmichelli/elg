@@ -59,7 +59,7 @@ struct WriterSettings: View {
             }
             if by.by == "anthropic" || by.by == "openai" {
                 SecureField("API key", text: $key, prompt: Text(hasKey ? "One is kept; type to replace it" : "")).onSubmit(save)
-                TextField("Model", text: $by.model, prompt: Text(by.by == "anthropic" ? "empty for claude-opus-5-5" : "the provider's name for it")).onSubmit(save)
+                TextField("Model", text: $by.model, prompt: Text(by.by == "anthropic" ? "claude-opus-5-5 if left empty" : "the provider's name for it")).onSubmit(save)
             }
             if by.by == "openai" {
                 TextField("Address", text: $by.address, prompt: Text("if not OpenAI itself, e.g. http://localhost:11434/v1")).onSubmit(save)
@@ -113,7 +113,7 @@ struct SettingsView: View {
                             Button("Change…") { dismiss(); core.chooseVault() }
                         }
                     }
-                    TextField("Questions and answers", text: $t.questions_folder, prompt: Text("a folder in the vault; empty for Q&A")).onSubmit(save)
+                    TextField("Questions and answers", text: $t.questions_folder, prompt: Text("a folder in the vault (Q&A if left empty)")).onSubmit(save)
                 }
                 Section("Appearance") {
                     Picker(selection: $t.colours) {
@@ -130,7 +130,7 @@ struct SettingsView: View {
                     } label: { Text("Keys in the notes"); Text("The keys your hands know from another editor.") }
                 }
                 Section {
-                    TextField("Languages spoken", text: $languages, prompt: Text("e.g. English, Norwegian (empty for any)")).onSubmit(save)
+                    TextField("Languages spoken", text: $languages, prompt: Text("e.g. English, Norwegian (any if left empty)")).onSubmit(save)
                     Picker("Microphone", selection: $t.microphone) {
                         Text("System default").tag("")
                         ForEach(inputs, id: \.self) { Text($0).tag($0) }
