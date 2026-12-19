@@ -31,7 +31,10 @@
 (*      its notes and kept transcript lines, as the writer is given (14).  *)
 (*      (d) Asking whether there is a newer version of Elg.  The app asks  *)
 (*      the public page of its releases, at most once a day: the question  *)
-(*      carries nothing of the user's, and the answer is only shown.       *)
+(*      carries nothing of the user's.  Only when the user says so is the  *)
+(*      new version downloaded, and it is installed only if it was signed *)
+(*      with Elg's own key and only while no meeting is open.  Installing  *)
+(*      restarts the app and loses nothing.                                *)
 (*      Nothing else is ever sent: no other meeting, nothing from the      *)
 (*      vault, no dropped line, and no audio unless (b) is on.             *)
 (*   3. VAULT IS READ-ONLY - only the user changes existing notes.         *)
@@ -577,6 +580,18 @@ AskVersion ==
     /\ sent' = sent \cup {<<"version">>}
     /\ UNCHANGED <<durable, volatile, editor, inflight, dialog>>
 
+\* (2d) The user installs a newer version: only while no meeting is open, and
+\* the app restarts as from a crash, with nothing of the user's changed.  That
+\* it was signed with Elg's key is the implementation's check, not modelled.
+UpdateNow ==
+    /\ On("update")
+    /\ phase = "idle"
+    /\ facts' = {} /\ pending' = NoQuery /\ shown' = NoAnswer
+    /\ ask' = None /\ summary' = None /\ panel' = FALSE
+    /\ editor' = notes /\ inflight' = <<>> /\ dialog' = FALSE
+    /\ sent' = sent \cup {<<"version">>}
+    /\ UNCHANGED <<phase, gaps, audio, notes, transcript, heard, library, vault, index, people, known>>
+
 \* --- the live checklist (6)(16) ---
 \* The checker judged that segment j is about open line i, the first time it
 \* comes up: that is noted beside the line.  The box stays open.  Never for
@@ -896,7 +911,7 @@ Next ==
     \/ Prepare \/ Begin \/ Discard
     \/ Start \/ Stop \/ Resume \/ UserDrops \/ UserNotes \/ UserRelabels \/ UserLibEdits \/ UserEdits
     \/ \E q \in Topics : KeyPress(q)
-    \/ AskSummary \/ Crash \/ AskVersion
+    \/ AskSummary \/ Crash \/ AskVersion \/ UpdateNow
     \/ \E c \in Chunk : Capture(c)
     \/ Transcribe \/ Hush
     \/ \E i \in 1..MaxChunks, s \in Remote : Rediarize(i, s)
@@ -954,6 +969,10 @@ OnlyWritingSends ==
           \/ \E m \in 1..Len(library) : sent' = sent \cup {<<"read", m, Given(library[m]), library[m].gaps>>}
           \* (2d) ... or when it asks about a newer version: the question alone.
           \/ sent' = sent \cup {<<"version">>} ]_vars
+
+\* (2d) An update waits until no meeting is open, and keeps all the user has.
+UpdateWaits ==
+    [][ UpdateNow => phase = "idle" /\ UNCHANGED <<gaps, audio, notes, transcript, heard, library, vault, people, known>> ]_vars
 
 \* (1) The transcript is a faithful, in-order prefix of the audio: nothing
 \* invented, nothing skipped, nothing reordered.
