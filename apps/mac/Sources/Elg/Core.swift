@@ -65,6 +65,10 @@ struct AppState: Decodable {
     var offer_questions: Bool?
     /// Whose colours to wear: "" is Elg's, "computer" the Mac's.
     var colours: String?
+    /// The meeting came back stopped: Elg ended while it was recording.
+    var cut_off: Bool?
+    /// How much of the models is here while they download, as "350 MB".
+    var downloaded: String?
 }
 /// A question from the vault that was just asked, the first line of its answer, and where that is.
 struct Answer: Decodable { let question: String; let text: String; let path: String; let link: String }
@@ -86,6 +90,8 @@ struct Hit: Decodable, Identifiable {
 struct ReplyResult: Decodable { var hits: [Hit]?; var questions: [AskedQuestion]?; var text: String?; var saved: String?; var renamed: Int?; var writer: WrittenBy?; var has_key: Bool?; var has_speech_key: Bool?; var speakers: [String]?; var transcript: String?; var transcriber: Transcriber?; var inputs: [String]?; var keys: [KeyBinding]?; var shown: [String: String]?; var wrong: [String]?; var commands: [Command]?; var path: String?; var edit: KeyEdit? }
 struct Reply: Decodable {
     var id: Int?; var ok: Bool?; var error: String?; var event: String?; var state: AppState?; var result: ReplyResult?
+    /// With the event "said": something to tell the user once.
+    var text: String?
 }
 
 final class Core: ObservableObject {
@@ -98,6 +104,11 @@ final class Core: ObservableObject {
     @Published var picked: [String] = []
     let keys = Keys()
     private var quitting = false
+    /// The one Core, for the app's delegate, which is asked about quitting.
+    static weak var shared: Core?
+    private var cutOffSaid = false
+    /// Quit was asked for while notes were being written: the app ends once they are.
+    var quitWhenWritten = false
 
     private var process: Process?
     private var input: FileHandle?
@@ -107,6 +118,7 @@ final class Core: ObservableObject {
 
     init() {
         keys.editing.core = self
+        Core.shared = self
         // Writing to a core that has stopped must fail quietly, not end the app.
         signal(SIGPIPE, SIG_IGN)
         let p = Process()
@@ -163,6 +175,12 @@ final class Core: ObservableObject {
             guard let reply = try? JSONDecoder().decode(Reply.self, from: line) else { continue }
             if let s = reply.state { state = s }
             if reply.ok == false, let e = reply.error { message = e }
+            if reply.event == "said", let text = reply.text { message = text }
+            if state.cut_off == true && !cutOffSaid {
+                cutOffSaid = true
+                message = "Elg closed while recording, so the meeting stopped there. Resume carries on."
+            }
+            if quitWhenWritten && state.writing == nil { quitWhenWritten = false; NSApplication.shared.reply(toApplicationShouldTerminate: true) }
             if let id = reply.id, let done = waiting.removeValue(forKey: id) { done(reply) }
         }
     }
@@ -185,6 +203,13 @@ final class Core: ObservableObject {
         guard !stopped, let input, var data = try? JSONSerialization.data(withJSONObject: body) else { return }
         data.append(0x0A)
         try? input.write(contentsOf: data)
+    }
+
+    /// Quit once the notes being written are done; at once when none are.
+    func quitOnceWritten() {
+        if state.writing == nil { NSApplication.shared.reply(toApplicationShouldTerminate: true); return }
+        quitWhenWritten = true
+        NSApplication.shared.hide(nil)
     }
 
     func open(vault: String) {

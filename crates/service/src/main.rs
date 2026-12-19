@@ -44,7 +44,9 @@ struct Req {
 #[derive(Deserialize)]
 struct Given { title: String, start: i64, end: i64, #[serde(default)] people: Vec<String> }
 
-enum Msg { Line(String), Engine(String), Models(bool), Written(u32, elg_core::writer::Progress), Calendar(Vec<elg_core::calendar::Event>), Checked(Asked, Verdict), EngineEnded(u32), Tick, Control, Eof }
+enum Msg { Line(String), Engine(String), Models(bool), Written(u32, elg_core::writer::Progress), Calendar(Vec<elg_core::calendar::Event>), Checked(Asked, Verdict), EngineEnded(u32), Tick, Control, Eof,
+    /// Something to tell the user once, in a message: what came of reading a calendar they gave.
+    Said(String) }
 
 struct App {
     store: Option<Store>, index: VaultIndex, engine_cmd: String, engine: Option<Child>,
@@ -220,6 +222,10 @@ impl App {
             // The list the user asked for with a key: its answers, the best first, or that Elg is listening for the question.
             "answer": above[0], "answers": above[1],
             "offer_questions": settings.offers_questions(s.vault()), "colours": settings.colours,
+            // A recording Elg did not stop itself: the meeting came back stopped, and the app says why.
+            "cut_off": s.cut_off(),
+            // How much of the models is here while they download, as "350 MB".
+            "downloaded": (self.models == "downloading").then(|| elg_core::words::amount(elg_core::engine::downloaded(&self.data_dir.join("models")), "en")),
             // The keys a notepad asks about with "edit_key"; with "typing", also every letter, Enter and Backspace.
             "editor": {"wants": self.editing.wanted(MAC), "typing": self.editing.takes_typing(), "mode": self.editing.mode()},
             "calendar": {
@@ -271,6 +277,20 @@ impl App {
     }
 
     /// Read the calendar again, on a thread of its own: it may be an address to download.
+    /// A calendar the user just gave is read aside, and they are told what came of it.
+    fn check_calendar(&self, source: &str) {
+        let (tx, dir, source) = (self.tx.clone(), self.data_dir.clone(), source.to_string());
+        thread::spawn(move || {
+            let said = match elg_core::calendar::checked(&source, &dir) {
+                Ok(0) => "Calendar read. Nothing on it today.".to_string(),
+                Ok(1) => "Calendar read: one meeting today.".to_string(),
+                Ok(n) => format!("Calendar read: {n} meetings today."),
+                Err(why) => why.said().to_string(),
+            };
+            let _ = tx.send(Msg::Said(said));
+        });
+    }
+
     fn read_calendar(&mut self) {
         self.events_age = 0;
         let (tx, dir) = (self.tx.clone(), self.data_dir.clone());
@@ -450,6 +470,7 @@ impl App {
         }
         if r.cmd == "set_settings" {
             let mut t: elg_core::Transcriber = serde_json::from_str(&r.text).map_err(|e| format!("Bad settings: {e}"))?;
+            let calendar_was = elg_core::Transcriber::load(&self.data_dir).calendar;
             // Not a setting the apps show, so it is not in what they send.
             t.questions_declined = elg_core::Transcriber::load(&self.data_dir).questions_declined;
             t.save(&self.data_dir).map_err(io)?;
@@ -457,6 +478,7 @@ impl App {
             if let Some(key) = &r.key { elg_core::engine::set_speech_key(&self.data_dir, key).map_err(io)? }
             self.find_engine();
             self.read_calendar();
+            if !t.calendar.trim().is_empty() && t.calendar != calendar_was { self.check_calendar(&t.calendar) }
             self.follow_style();
             // The questions may be in another folder now.
             self.reindex();
@@ -624,7 +646,10 @@ fn main() {
             Msg::Tick if app.draining.is_some_and(|t| t.elapsed() > Duration::from_secs(30)) => {
                 if let Some(c) = app.engine.as_mut() { let _ = c.kill(); }
             }
+            Msg::Said(text) => send(json!({"event": "said", "text": text})),
             Msg::Tick => {
+                // While the models download, the app shows how far it has got.
+                if app.models == "downloading" { send(json!({"event": "changed", "state": app.state()})) }
                 // The calendar is read again every ten minutes.
                 app.events_age += 1;
                 if app.store.is_some() && app.events_age >= 120 { app.read_calendar() }
@@ -722,6 +747,47 @@ mod tests {
         assert!(!app.on_engine(r#"{"event":"lag","seconds":0.4}"#));
         app.handle(req(json!({"id": 4, "cmd": "watching", "on": false}))).unwrap();
         assert!(!app.watching);
+    }
+
+    #[test]
+    fn a_meeting_cut_off_by_a_crash_says_so() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        assert_eq!(app.state()["cut_off"], false);
+        app.handle(req(json!({"id": 2, "cmd": "start", "title": "Sync", "now": true}))).unwrap();
+        // Elg ends without stopping: the next start finds the meeting stopped, and says why.
+        let again = opened(&t);
+        assert_eq!(again.state()["phase"], "stopped");
+        assert_eq!(again.state()["cut_off"], true);
+    }
+
+    #[test]
+    fn a_download_says_how_far_it_has_got() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        assert!(app.state()["downloaded"].is_null());
+        let models = t.path().join("data").join("models");
+        std::fs::create_dir_all(&models).unwrap();
+        std::fs::write(models.join("part"), vec![0u8; 3_000_000]).unwrap();
+        app.models = "downloading";
+        assert_eq!(app.state()["downloaded"], "3 MB");
+    }
+
+    #[test]
+    fn a_calendar_given_in_settings_is_read_at_once_and_said() {
+        let t = tempfile::tempdir().unwrap();
+        let (data, vault) = (t.path().join("data"), t.path().join("vault"));
+        std::fs::create_dir_all(&vault).unwrap();
+        let (tx, rx) = mpsc::channel();
+        let mut app = App::new(tx);
+        app.handle(req(json!({"id": 1, "cmd": "open", "data_dir": data, "vault": vault}))).unwrap();
+        let settings = json!({"calendar": t.path().join("nowhere.ics")}).to_string();
+        app.handle(req(json!({"id": 2, "cmd": "set_settings", "text": settings}))).unwrap();
+        let said = rx.iter().take(20).find_map(|m| match m { Msg::Said(text) => Some(text), _ => None });
+        assert_eq!(said.as_deref(), Some("There's no calendar file there. Check the path."));
+        // The same calendar again is not read and said again.
+        app.handle(req(json!({"id": 3, "cmd": "set_settings", "text": settings}))).unwrap();
+        assert!(rx.recv_timeout(Duration::from_millis(300)).into_iter().all(|m| !matches!(m, Msg::Said(_))));
     }
 
     fn opened(t: &tempfile::TempDir) -> App {

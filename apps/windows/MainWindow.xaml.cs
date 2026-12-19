@@ -112,6 +112,8 @@ public sealed partial class MainWindow : Window
         core = new Core(DispatcherQueue);
         core.Changed += Render;
         core.Failed += message => _ = Tell(message);
+        core.Said += message => _ = Tell(message);
+        AppWindow.Closing += (_, e) => { if (!ReadyToClose()) e.Cancel = true; };
         trouble.CloseButtonClick += (_, _) => trouble.IsOpen = false;
         Closed += (_, _) => { if (core.Phase != "none" && core.Phase != "idle") PushNotes(); core.Close(); };
 
@@ -467,8 +469,47 @@ public sealed partial class MainWindow : Window
 
     // The phase last drawn: a meeting can also be started or stopped from outside (the assistant's server).
     private string lastPhase = "";
+    // A recording is asked about before the window closes; notes being written are finished first.
+    private bool mayClose, closeAfterWriting, cutOffSaid;
+
+    /// Whether the window may close now; if not, what has to come first is under way.
+    public bool ReadyToClose()
+    {
+        if (mayClose) return true;
+        if (core.Phase == "recording") { _ = AskBeforeClosing(); return false; }
+        if (core.State["writing"] is not null) { CloseOnceWritten(); return false; }
+        return true;
+    }
+
+    private async Task AskBeforeClosing()
+    {
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Elg is recording", Content = "Close now and the meeting is stopped and saved to your vault first.",
+            PrimaryButtonText = "Stop, save and close", CloseButtonText = "Keep recording", DefaultButton = ContentDialogButton.Close };
+        ContentDialogResult answer;
+        try { answer = await dialog.ShowAsync(); } catch (Exception) { return; }   // another dialog is already open
+        if (answer != ContentDialogResult.Primary) return;
+        PushNotes();
+        core.Send("stop");
+        // The core saves once the last words are in; then the notes are written.
+        core.Send("save", null, _ => CloseOnceWritten());
+    }
+
+    /// Close once the notes being written are done, out of sight until then; at once when none are.
+    private void CloseOnceWritten()
+    {
+        if (core.State["writing"] is null) { mayClose = true; Close(); return; }
+        closeAfterWriting = true;
+        AppWindow.Hide();
+    }
+
     private void Render()
     {
+        if (closeAfterWriting && core.State["writing"] is null) { closeAfterWriting = false; mayClose = true; Close(); return; }
+        if (!cutOffSaid && core.State["cut_off"]?.GetValue<bool>() == true)
+        {
+            cutOffSaid = true;
+            _ = Tell("Elg closed while recording, so the meeting stopped there. Resume carries on.");
+        }
         var phase = core.Phase;
         if (phase != lastPhase)
         {
@@ -621,7 +662,8 @@ public sealed partial class MainWindow : Window
         else if (view == "home" && (core.State["missing_models"]?.GetValue<bool>() == true || core.Text("models") == "downloading"))
         {
             var busy = core.Text("models") == "downloading";
-            var get = Plain(busy ? "Downloading the models…" : "Get the models", "Download the models that write the transcript, follow the agenda and write the notes (about 3 GB, once). Without them a meeting is your typed notes only.", () => core.Send("get_models"));
+            var downloaded = core.Text("downloaded");
+            var get = Plain(!busy ? "Get the models" : downloaded == "" ? "Downloading the models…" : $"Downloading the models… {downloaded} so far", "Download the models that write the transcript, follow the agenda and write the notes (about 3 GB, once). Without them a meeting is your typed notes only.", () => core.Send("get_models"));
             get.IsEnabled = !busy;
             footer.Content = FloatBar(Plain("Settings", "Vault, languages, microphone, remembered voices", () => Settings(), key: KeyOf("settings")), get, Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "", () => NewMeeting(), accent: true, key: KeyOf("new")));
         }

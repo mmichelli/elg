@@ -2,8 +2,30 @@ import SwiftUI
 
 enum Screen: Hashable { case meeting, summary, saved(String) }
 
+/// Asked before the app quits: a recording would end with it, and notes being written would be lost.
+final class Quitting: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let core = Core.shared else { return .terminateNow }
+        if core.state.phase == "recording" {
+            let alert = NSAlert()
+            alert.messageText = "Elg is recording"
+            alert.informativeText = "Quit now and the meeting is stopped and saved to your vault first."
+            alert.addButton(withTitle: "Keep recording")
+            alert.addButton(withTitle: "Stop, save and quit")
+            guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
+            // The core saves once the last words are in, then the notes are written.
+            core.send("stop")
+            core.send("save") { _ in core.quitOnceWritten() }
+            return .terminateLater
+        }
+        if core.state.writing != nil { core.quitOnceWritten(); return .terminateLater }
+        return .terminateNow
+    }
+}
+
 @main
 struct ElgApp: App {
+    @NSApplicationDelegateAdaptor(Quitting.self) private var quitting
     @StateObject private var core = Core()
     init() { ElgApp.moveFromOldName() }
 
@@ -529,7 +551,7 @@ struct Home: View {
             Button(action: settings) { WithKey("Settings", keys.shown["settings"]) }.help("Vault, languages, microphone, remembered voices")
             if hasVault && (core.state.missing_models == true || core.state.models == "downloading") {
                 let busy = core.state.models == "downloading"
-                Button(busy ? "Downloading the models…" : "Get the models") { core.send("get_models") }.disabled(busy)
+                Button(busy ? core.state.downloaded.map { "Downloading the models… \($0) so far" } ?? "Downloading the models…" : "Get the models") { core.send("get_models") }.disabled(busy)
                     .help("Download the models that write the transcript, follow the agenda and write the notes (about 3 GB, once). Without them a meeting is your typed notes only.")
             }
             if hasVault {
