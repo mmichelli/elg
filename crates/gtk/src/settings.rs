@@ -14,8 +14,10 @@ pub fn open(ui: &Rc<Ui>) {
     let now = Transcriber::load(&data);
     let dialog = adw::PreferencesDialog::builder().title(t("Settings")).build();
     // What is said about a setting is said here, on top, and not in the window behind.
-    let over = dialog.clone();
-    let say = Rc::new(move |text: &str| over.add_toast(adw::Toast::new(text)));
+    // Once the window is closed, what is left to say goes to the window behind.
+    let (over, behind, closed) = (dialog.clone(), ui.clone(), Rc::new(std::cell::Cell::new(false)));
+    let shut = closed.clone();
+    let say = Rc::new(move |text: &str| if shut.get() { behind.toast(text) } else { over.add_toast(adw::Toast::new(text)) });
     let page = adw::PreferencesPage::new();
 
     let group = adw::PreferencesGroup::builder().title(t("Vault")).build();
@@ -137,15 +139,20 @@ pub fn open(ui: &Rc<Ui>) {
             ui.reindex();
         })
     };
-    let s = save.clone(); languages.connect_apply(move |_| s());
+    // A field typed in counts when the window closes, as if Enter had been pressed.
+    let typed = Rc::new(std::cell::Cell::new(false));
+    for row in [&languages, &questions, &calendar, &service_model, &service_address] { let t = typed.clone(); row.connect_changed(move |_| t.set(true)); }
+    { let t = typed.clone(); service_key.connect_changed(move |_| t.set(true)); }
+    let applied = { let (save, typed) = (save.clone(), typed.clone()); Rc::new(move || { typed.set(false); save() }) };
+    let s2 = applied.clone(); languages.connect_apply(move |_| s2());
     let s = save.clone(); microphone.connect_selected_notify(move |_| s());
     let s = save.clone(); editor.connect_selected_notify(move |_| s());
     let s = save.clone(); colours.connect_selected_notify(move |_| s());
-    let s = save.clone(); questions.connect_apply(move |_| s());
-    let s = save.clone(); calendar.connect_apply(move |_| s());
+    let s2 = applied.clone(); questions.connect_apply(move |_| s2());
+    let s2 = applied.clone(); calendar.connect_apply(move |_| s2());
     let s = save.clone(); by_service.connect_selected_notify(move |_| s());
-    let s = save.clone(); service_key.connect_apply(move |_| s());
-    for row in [&service_model, &service_address] { let s = save.clone(); row.connect_apply(move |_| s()); }
+    let s2 = applied.clone(); service_key.connect_apply(move |_| s2());
+    for row in [&service_model, &service_address] { let s2 = applied.clone(); row.connect_apply(move |_| s2()); }
     for row in [&at_once, &offer, &listen, &apart, &room, &echo, &noise] { let s = save.clone(); row.connect_active_notify(move |_| s()); }
 
     // Who writes the notes: the model on this computer unless the user says otherwise.
@@ -199,9 +206,21 @@ pub fn open(ui: &Rc<Ui>) {
             ui.refresh();
         })
     };
+    let typed_writer = Rc::new(std::cell::Cell::new(false));
+    for row in [&model, &address, &command] { let t = typed_writer.clone(); row.connect_changed(move |_| t.set(true)); }
+    { let t = typed_writer.clone(); key.connect_changed(move |_| t.set(true)); }
+    {
+        let (save, keep, typed, typed_writer, closed) = (save.clone(), keep.clone(), typed.clone(), typed_writer.clone(), closed.clone());
+        dialog.connect_closed(move |_| {
+            closed.set(true);
+            if typed.get() { save() }
+            if typed_writer.get() { keep() }
+        });
+    }
     let k = keep.clone(); who.connect_selected_notify(move |_| k());
-    let k = keep.clone(); key.connect_apply(move |_| k());
-    for row in [&model, &address, &command] { let k = keep.clone(); row.connect_apply(move |_| k()); }
+    let k = { let (keep, typed) = (keep.clone(), typed_writer.clone()); Rc::new(move || { typed.set(false); keep() }) };
+    let k2 = k.clone(); key.connect_apply(move |_| k2());
+    for row in [&model, &address, &command] { let k2 = k.clone(); row.connect_apply(move |_| k2()); }
 
     let group = adw::PreferencesGroup::builder().title(t("Voices the app remembers"))
         .description(t("People you have named are recognised in later meetings. What is kept is a list of numbers describing the voice, not audio.")).build();
