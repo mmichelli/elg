@@ -149,7 +149,8 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     // --- home: the meetings, newest first ---
     let home_title = gtk::Label::builder().label(t("Meetings")).xalign(0.0).css_classes(["doc-title"]).build();
     let home_text = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["dim-label"]).build();
-    let home_list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["meetings"]).build();
+    // Room below the last row, so the floating bar does not cover it.
+    let home_list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).margin_bottom(110).css_classes(["meetings"]).build();
     let home_page = gtk::Box::new(gtk::Orientation::Vertical, 10);
     home_page.set_margin_top(36);
     let home_people = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -429,7 +430,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let u = ui.clone();
     ui.sidebar.connect_row_activated(move |_, row| {
         let target = u.sidebar_paths.borrow().get(row.index() as usize).cloned();
-        match target { Some(Some(p)) => u.open_saved(p), Some(None) => u.show_meeting(), None => {} }
+        match target { Some(Some(p)) => u.open_saved(p), Some(None) => u.show_meeting(), None => show_all(&u) }
     });
     let u = ui.clone();
     all.connect_clicked(move |_| show_person(&u, None));
@@ -447,7 +448,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let u = ui.clone();
     ui.home_list.connect_row_activated(move |_, row| {
         let target = u.home_paths.borrow().get(row.index() as usize).cloned();
-        match target { Some(Some(p)) => u.open_saved(p), Some(None) => u.show_meeting(), None => {} }
+        match target { Some(Some(p)) => u.open_saved(p), Some(None) => u.show_meeting(), None => show_all(&u) }
     });
     let u = ui.clone();
     back.connect_clicked(move |_| u.show_meeting());
@@ -515,6 +516,30 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let u = ui.clone();
     rename.connect_clicked(move |_| rename_speaker(&u));
     ui
+}
+
+/// How many meetings each list shows until the user asks for all: a row
+/// costs memory, and a vault of years has thousands of meetings.
+const SHOWN_FIRST: usize = 150;
+thread_local! {
+    /// The user asked to see every meeting, not only the latest.
+    static ALL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A list's last row, when it does not show every meeting: activating it shows them all.
+fn show_all_row(hidden: usize) -> gtk::Label {
+    gtk::Label::builder().label(fill("Show {n} older meetings", &[("n", &hidden)])).xalign(0.0).margin_top(8).margin_bottom(8).css_classes(["accent"]).build()
+}
+
+/// Activating the row after the last meeting, which is the one that shows them all.
+/// Both lists stay scrolled where they were: the user goes on reading down.
+fn show_all(ui: &Rc<Ui>) {
+    let scrolled = [ui.home_list.upcast_ref::<gtk::Widget>(), ui.sidebar.upcast_ref()].map(|list| {
+        list.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>().map(|s| { let a = s.vadjustment(); (a.value(), a) })
+    });
+    ALL.set(true);
+    ui.refresh();
+    glib::idle_add_local_once(move || for (value, adjustment) in scrolled.into_iter().flatten() { adjustment.set_value(value) });
 }
 
 pub fn fill_sidebar(ui: &Rc<Ui>) {
@@ -604,7 +629,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     let shown = {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        (&person, &*ui.home_picked.borrow(), open.as_deref().map(|state| (&store.meeting.title, state))).hash(&mut h);
+        (&person, &*ui.home_picked.borrow(), open.as_deref().map(|state| (&store.meeting.title, state)), ALL.get()).hash(&mut h);
         for m in &library { (&m.path, &m.people).hash(&mut h) }
         h.finish() | 1
     };
@@ -617,10 +642,15 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
         side_row(&store.meeting.title, state); paths.push(None);
         if person.is_none() { home_row(&store.meeting.title, "", state, None); home_paths.push(None) }
     }
+    let (mut side_hidden, mut home_hidden) = (0, 0);
     for m in library {
-        side_row(&m.title, &m.date); paths.push(Some(m.path.clone()));
-        if person.as_ref().is_none_or(|p| m.people.contains(p)) { home_row(&m.title, &m.people.join(", "), &m.date, Some(&m.path)); home_paths.push(Some(m.path)) }
+        if ALL.get() || paths.len() < SHOWN_FIRST { side_row(&m.title, &m.date); paths.push(Some(m.path.clone())) } else { side_hidden += 1 }
+        if person.as_ref().is_none_or(|p| m.people.contains(p)) {
+            if ALL.get() || home_paths.len() < SHOWN_FIRST { home_row(&m.title, &m.people.join(", "), &m.date, Some(&m.path)); home_paths.push(Some(m.path)) } else { home_hidden += 1 }
+        }
     }
+    if side_hidden > 0 { ui.sidebar.append(&show_all_row(side_hidden)) }
+    if home_hidden > 0 { ui.home_list.append(&show_all_row(home_hidden)) }
     // Everyone met so far: click a person to see only their meetings.
     while let Some(c) = ui.home_people.first_child() { ui.home_people.remove(&c) }
     for (name, n) in store.everyone() {

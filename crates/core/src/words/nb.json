@@ -360,5 +360,6 @@
   "{by}. {who} answered:": "{by}. {who} svarte:",
   "You asked at {time}": "Du spurte klokken {time}",
   "{who} asked at {time}": "{who} spurte klokken {time}",
-  "Downloading the models… {amount} so far": "Laster ned modellene… {amount} så langt"
+  "Downloading the models… {amount} so far": "Laster ned modellene… {amount} så langt",
+  "Show {n} older meetings": "Vis {n} eldre møter"
 }
