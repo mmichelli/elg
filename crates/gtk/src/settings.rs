@@ -70,8 +70,8 @@ pub fn open(ui: &Rc<Ui>) {
     let refs: Vec<&str> = names.iter().map(String::as_str).collect();
     let picked = if now.microphone.is_empty() { 0 } else { names.iter().position(|n| n.to_lowercase().contains(&now.microphone.to_lowercase())).unwrap_or(0) };
     let microphone = adw::ComboRow::builder().title(t("Microphone")).model(&gtk::StringList::new(&refs)).selected(picked as u32).build();
-    let listen = adw::SwitchRow::builder().title(t("Transcribe the other people")).subtitle(t("Listens to what the computer plays. Off: only your microphone.")).active(now.system_audio != "off").build();
-    let apart = adw::SwitchRow::builder().title(t("Tell the other speakers apart")).subtitle(t("By voice. Turn off for one-to-one calls.")).active(now.tell_speakers_apart).build();
+    let listen = adw::SwitchRow::builder().title(t("Transcribe the other people")).subtitle(t("Listens to what the computer plays. When it's off, only your microphone is heard.")).active(now.system_audio != "off").build();
+    let apart = adw::SwitchRow::builder().title(t("Tell the other speakers apart")).subtitle(t("Tells them apart by voice. Turn it off for one-to-one calls.")).active(now.tell_speakers_apart).build();
     let room = adw::SwitchRow::builder().title(t("Everyone is in the room")).subtitle(t("Tells apart the voices around this computer, not only those on the call. Name your own voice once.")).active(now.in_room).build();
     let echo = adw::SwitchRow::builder().title(t("Cancel echo")).subtitle(t("On loudspeakers, keeps the others' voices out of your own lines. Does nothing with headphones.")).active(now.echo_cancelling).build();
     let noise = adw::SwitchRow::builder().title(t("Remove background noise")).subtitle(t("Rarely needed: the speech model copes with noise by itself.")).active(now.noise_removal).build();
@@ -91,7 +91,7 @@ pub fn open(ui: &Rc<Ui>) {
     let group = adw::PreferencesGroup::builder().title(t("Starting a meeting")).build();
     let calendar = adw::EntryRow::builder().title(t("Calendar: an .ics file, or its private address")).text(&now.calendar).show_apply_button(true).build();
     let offer = adw::SwitchRow::builder().title(t("Offer to take notes when a call starts")).subtitle(t("When another app starts using the microphone. Nothing is recorded until you say so.")).active(now.offer_on_call).build();
-    let at_once = adw::SwitchRow::builder().title(t("Listen as soon as a meeting opens")).subtitle(t("Off: you get time to write the agenda and let everyone arrive, and Elg listens when you press Start.")).active(now.auto_start).build();
+    let at_once = adw::SwitchRow::builder().title(t("Listen as soon as a meeting opens")).subtitle(t("When it's off, you have time to write the agenda and let everyone arrive, and Elg listens when you press Start.")).active(now.auto_start).build();
     group.add(&at_once); group.add(&calendar); group.add(&offer);
     group.add(&adw::ActionRow::builder().title(t("About the calendar")).subtitle(t("A new meeting takes its title and people from the event that is on. Elg only downloads from an address; nothing about your meetings is sent.")).build());
     page.add(&group);

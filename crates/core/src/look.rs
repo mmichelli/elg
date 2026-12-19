@@ -79,7 +79,7 @@ impl Look {
                 "font" => {
                     let Some(font) = value.as_str().map(str::trim) else { return Err(t("\"font\" is the name of a typeface, such as \"Inter\"; empty for the system's own.")) };
                     // A name, and nothing that could be read as more style than a name.
-                    if font.chars().count() > 60 || !font.chars().all(|c| c.is_alphanumeric() || " -_.".contains(c)) { return Err(t("\"font\" is the plain name of a typeface: letters, figures, spaces and hyphens.")) }
+                    if font.chars().count() > 60 || !font.chars().all(|c| c.is_alphanumeric() || " -_.".contains(c)) { return Err(t("\"font\" is the plain name of a typeface: letters, figures, spaces, and hyphens.")) }
                     look.font = font.to_string();
                 }
                 "language" => {
@@ -144,7 +144,7 @@ mod tests {
             (json!({"text": "big"}), "\"text\" is a number from 13 to 26."),
             (json!({"colour": "#fff"}), "There is no \"colour\" in the look. What can be set: text, line, scale, column, font, accent, keys, tips, language."),
             (json!({"accent": "red"}), "\"accent\" is a colour as #rrggbb, such as \"#2E5CAB\"; empty for Elg's own."),
-            (json!({"font": "Inter; } * { color: red"}), "\"font\" is the plain name of a typeface: letters, figures, spaces and hyphens."),
+            (json!({"font": "Inter; } * { color: red"}), "\"font\" is the plain name of a typeface: letters, figures, spaces, and hyphens."),
             (json!({"keys": "no"}), "\"keys\" is true or false."),
         ] {
             assert_eq!(own.with(&changes(wrong)).unwrap_err(), says);

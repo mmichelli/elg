@@ -168,7 +168,7 @@ impl Keymap {
         let Some(action) = ACTIONS.iter().find(|a| a.id == id) else { return Err(fill("There is no command \"{id}\"", &[("id", &id)])) };
         if gone { self.bindings.retain(|b| b.keys != keys || b.id != action.id); return Ok(()) }
         let Some(first) = keys.first().filter(|_| keys.len() <= 2) else { return Err(fill("\"{key}\" is not one key, or two after each other", &[("key", &line.key)])) };
-        if first.types() { return Err(fill("\"{first}\" alone is for typing: hold Ctrl, Alt or Cmd with it", &[("first", first)])) }
+        if first.types() { return Err(fill("\"{first}\" alone is for typing: hold Ctrl, Alt, or Cmd with it", &[("first", first)])) }
         // A key has one meaning: a first key of two is not also a key of its own.
         self.bindings.retain(|b| !b.keys.starts_with(&keys) && !keys.starts_with(&b.keys));
         self.bindings.push(Binding { keys, id: action.id });

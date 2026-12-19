@@ -169,9 +169,9 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     home_page.append(&gtk::ScrolledWindow::builder().child(&home_list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     let start = with_key_of(pill(&t("New meeting"), ""), "new"); start.set_action_name(Some("win.new")); start.remove_css_class("flat"); start.add_css_class("suggested-action");
     let vault_btn = pill(&t("Choose your vault…"), &t("Your Obsidian vault, or any folder")); vault_btn.set_action_name(Some("win.vault"));
-    let models_btn = pill(&t("Get the models"), &t("Download the models that write the transcript, follow the agenda and write the notes (about 3 GB, once). Without them a meeting is your typed notes only."));
+    let models_btn = pill(&t("Get the models"), &t("Download the models that write the transcript, follow the agenda, and write the notes (about 3 GB, once). Without them a meeting is your typed notes only."));
     models_btn.set_action_name(Some("win.models"));
-    let settings_btn = with_key_of(pill(&t("Settings"), &t("Vault, languages, microphone, remembered voices")), "settings"); settings_btn.set_action_name(Some("win.settings"));
+    let settings_btn = with_key_of(pill(&t("Settings"), &t("Vault, languages, microphone, and remembered voices")), "settings"); settings_btn.set_action_name(Some("win.settings"));
     let home = floating(&column(&home_page, READING), &[&vault_btn, &settings_btn, &models_btn, &start]);
 
     // --- meeting: title, people, notepad; one small floating bar for the controls ---
@@ -293,7 +293,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     // The bar holds where you go from a note: back, to what was said, on to the next meeting.
     // What is done to the note (rename a speaker, write its notes again, open, download) is
     // in the list of actions, with everything else the app can do.
-    let more = pill(&t("Actions"), &t("Rename a speaker, write the notes again, open, download and more"));
+    let more = pill(&t("Actions"), &t("Rename a speaker, write the notes again, open, download, and more"));
     more.set_action_name(Some("win.palette"));
     commands::show_key("palette", &more, None);
     let saved = floating(&column(&saved_page, READING), &[&all, &said, &more, &new_btn]);
@@ -736,7 +736,7 @@ pub fn show_summary(ui: &Rc<Ui>, extend: bool) {
             b.append(&row);
         }
     }
-    if upto > 0 && lines.is_empty() && points.is_empty() { b.append(&gtk::Label::builder().label(t("Nothing to sum up yet. Decisions, action items and questions show up here as they're said.")).xalign(0.0).css_classes(["dim-label"]).build()) }
+    if upto > 0 && lines.is_empty() && points.is_empty() { b.append(&gtk::Label::builder().label(t("Nothing to sum up yet. Decisions, action items, and questions show up here as they're said.")).xalign(0.0).css_classes(["dim-label"]).build()) }
     ui.summary_more.set_label(&fill("Add what was said since {time}", &[("time", &clock(until))]));
     ui.summary_more.set_sensitive(m.segments.len() > upto);
     drop(guard);

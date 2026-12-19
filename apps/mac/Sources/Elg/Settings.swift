@@ -137,9 +137,9 @@ struct SettingsView: View {
                     }
                     Toggle(isOn: Binding(get: { t.system_audio != "off" }, set: { t.system_audio = $0 ? "" : "off" })) {
                         Text("Transcribe the other people")
-                        Text("Listens to what the computer plays. Off: only your microphone.")
+                        Text("Listens to what the computer plays. When it's off, only your microphone is heard.")
                     }
-                    Toggle(isOn: $t.tell_speakers_apart) { Text("Tell the other speakers apart"); Text("By voice. Turn off for one-to-one calls.") }
+                    Toggle(isOn: $t.tell_speakers_apart) { Text("Tell the other speakers apart"); Text("Tells them apart by voice. Turn it off for one-to-one calls.") }
                     Toggle(isOn: $t.in_room) { Text("Everyone is in the room"); Text("Tells apart the voices around this computer, not only those on the call. Name your own voice once.") }
                     Toggle(isOn: $t.echo_cancelling) { Text("Cancel echo"); Text("On loudspeakers, keeps the others' voices out of your own lines. Does nothing with headphones.") }
                     Toggle(isOn: $t.noise_removal) { Text("Remove background noise"); Text("Rarely needed: the speech model copes with noise by itself.") }
@@ -158,7 +158,7 @@ struct SettingsView: View {
                          : "Used from the next time a recording starts.").foregroundStyle(.secondary)
                 }
                 Section {
-                    Toggle(isOn: $t.auto_start) { Text("Listen as soon as a meeting opens"); Text("Off: you get time to write the agenda and let everyone arrive, and Elg listens when you press Start.") }
+                    Toggle(isOn: $t.auto_start) { Text("Listen as soon as a meeting opens"); Text("When it's off, you have time to write the agenda and let everyone arrive, and Elg listens when you press Start.") }
                     Toggle(isOn: $systemCalendar) { Text("Use this Mac's calendar"); Text("The accounts set up in the Calendar app. The Mac asks for your permission once.") }
                         .onChange(of: systemCalendar) { _, _ in SystemCalendar.read(into: core) }
                     TextField("Another calendar", text: $t.calendar, prompt: Text("an .ics file, or its private address")).onSubmit(save)

@@ -579,7 +579,7 @@ impl Ui {
     /// Closing in the middle of a recording is asked about: the meeting would end with it.
     fn ask_before_closing(self: &Rc<Self>) {
         let d = adw::AlertDialog::new(Some(&t("Elg is recording")), Some(&t("Close now and the meeting is stopped and saved to your vault first.")));
-        d.add_responses(&[("keep", t("Keep recording").as_str()), ("close", t("Stop, save and close").as_str())]);
+        d.add_responses(&[("keep", t("Keep recording").as_str()), ("close", t("Stop, save, and close").as_str())]);
         d.set_response_appearance("close", adw::ResponseAppearance::Suggested);
         d.set_default_response(Some("keep"));
         d.set_close_response("keep");

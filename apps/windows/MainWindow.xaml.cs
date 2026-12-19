@@ -484,7 +484,7 @@ public sealed partial class MainWindow : Window
     private async Task AskBeforeClosing()
     {
         var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Elg is recording", Content = "Close now and the meeting is stopped and saved to your vault first.",
-            PrimaryButtonText = "Stop, save and close", CloseButtonText = "Keep recording", DefaultButton = ContentDialogButton.Close };
+            PrimaryButtonText = "Stop, save, and close", CloseButtonText = "Keep recording", DefaultButton = ContentDialogButton.Close };
         ContentDialogResult answer;
         try { answer = await dialog.ShowAsync(); } catch (Exception) { return; }   // another dialog is already open
         if (answer != ContentDialogResult.Primary) return;
@@ -663,11 +663,11 @@ public sealed partial class MainWindow : Window
         {
             var busy = core.Text("models") == "downloading";
             var downloaded = core.Text("downloaded");
-            var get = Plain(!busy ? "Get the models" : downloaded == "" ? "Downloading the models…" : $"Downloading the models… {downloaded} so far", "Download the models that write the transcript, follow the agenda and write the notes (about 3 GB, once). Without them a meeting is your typed notes only.", () => core.Send("get_models"));
+            var get = Plain(!busy ? "Get the models" : downloaded == "" ? "Downloading the models…" : $"Downloading the models… {downloaded} so far", "Download the models that write the transcript, follow the agenda, and write the notes (about 3 GB, once). Without them a meeting is your typed notes only.", () => core.Send("get_models"));
             get.IsEnabled = !busy;
-            footer.Content = FloatBar(Plain("Settings", "Vault, languages, microphone, remembered voices", () => Settings(), key: KeyOf("settings")), get, Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "", () => NewMeeting(), accent: true, key: KeyOf("new")));
+            footer.Content = FloatBar(Plain("Settings", "Vault, languages, microphone, and remembered voices", () => Settings(), key: KeyOf("settings")), get, Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "", () => NewMeeting(), accent: true, key: KeyOf("new")));
         }
-        else if (view == "home") footer.Content = FloatBar(Plain("Settings", "Vault, languages, microphone, remembered voices", () => Settings(), key: KeyOf("settings")), Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "", () => NewMeeting(), accent: true, key: KeyOf("new")));
+        else if (view == "home") footer.Content = FloatBar(Plain("Settings", "Vault, languages, microphone, and remembered voices", () => Settings(), key: KeyOf("settings")), Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "", () => NewMeeting(), accent: true, key: KeyOf("new")));
         else footer.Content = FloatBar(Plain("Choose folder…", "", ChooseVault, accent: true));
     }
 
