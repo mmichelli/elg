@@ -242,7 +242,7 @@ const CHARS_BEFORE: usize = 900;
 /// Whether a name can stand beside an item: these characters would break the link the saved note makes of it.
 fn citable(name: &str) -> bool { !anonymous(name) && !name.contains(['[', ']', '|', '\n']) }
 
-fn anonymous(label: &str) -> bool { label.is_empty() || label.starts_with("Speaker ") || label == "Them" }
+pub fn anonymous(label: &str) -> bool { label.is_empty() || label.starts_with("Speaker ") || label == "Them" }
 
 pub const MEETINGS_DIR: &str = "Meetings";
 /// Inside the meetings folder: what was said, one file per meeting.

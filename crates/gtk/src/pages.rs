@@ -847,6 +847,8 @@ fn rename_speaker(ui: &Rc<Ui>) {
     if names.is_empty() { ui.toast(&t("This meeting has no transcript")); return }
     let refs: Vec<&str> = names.iter().map(String::as_str).collect();
     let who = gtk::DropDown::from_strings(&refs);
+    // The one most likely to want a name is the first who has none yet.
+    if let Some(i) = names.iter().position(|n| elg_core::meeting::anonymous(n)) { who.set_selected(i as u32) }
     let entry = gtk::Entry::builder().placeholder_text(t("Their name")).activates_default(true).build();
     let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
     body.append(&who); body.append(&entry);
@@ -869,7 +871,7 @@ fn rename_speaker(ui: &Rc<Ui>) {
         });
     }
     d.set_response_enabled("rename", false);
-    let u = ui.clone();
+    let (u, field) = (ui.clone(), entry.clone());
     d.connect_response(None, move |_, resp| {
         let new = entry.text().trim().to_string();
         if resp != "rename" || new.is_empty() { return }
@@ -885,4 +887,5 @@ fn rename_speaker(ui: &Rc<Ui>) {
         }
     });
     d.present(Some(&ui.win));
+    field.grab_focus();
 }
