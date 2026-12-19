@@ -425,6 +425,8 @@ impl Ui {
     /// Everyone is here: listen.
     pub fn begin(self: &Rc<Self>) {
         if self.phase() != Phase::Ready { return }
+        // The page is filled again from the store: what was just typed goes there first.
+        self.flush_notes();
         ENGINE_RESTARTS.with(|n| n.set(0));
         if self.with(|s| s.begin()).is_some() { self.opened(true); self.say_what_is_followed() }
     }
@@ -542,6 +544,8 @@ impl Ui {
     pub fn stop(self: &Rc<Self>) {
         ENGINE_RESTARTS.with(|n| n.set(0));
         if self.phase() != Phase::Recording { return }
+        // The page is filled again from the store: what was just typed goes there first.
+        self.flush_notes();
         self.hide_tip();
         let e = self.elapsed();
         // When the stop could not be written to disk it has still happened: the window follows
@@ -573,6 +577,7 @@ impl Ui {
 
     pub fn resume(self: &Rc<Self>) {
         if self.phase() != Phase::Stopped { return }
+        self.flush_notes();
         self.cancel_countdown();
         if self.with(|s| s.resume()).is_none() { return }
         self.running_since.set(Some(Instant::now()));

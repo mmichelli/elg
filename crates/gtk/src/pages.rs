@@ -383,7 +383,12 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         if u.with(|s| s.add_people(&names)).is_some() { e.set_text(""); add_pop.popdown(); u.refresh(); u.notes.grab_focus(); }
     });
     let u = ui.clone();
-    ui.notes.buffer().connect_changed(move |_| if !u.loading.get() { u.flush_notes() });
+    // Kept once the keys that came together are in, not at each: keeping writes the whole meeting.
+    let due = Rc::new(Cell::new(false));
+    ui.notes.buffer().connect_changed(move |_| if !u.loading.get() && !due.replace(true) {
+        let (u, due) = (u.clone(), due.clone());
+        glib::idle_add_local_once(move || { due.set(false); u.flush_notes() });
+    });
     // No tick lands on the line being typed on; it waits until the cursor leaves.
     let u = ui.clone();
     ui.notes.buffer().connect_cursor_position_notify(move |b| u.cursor_moved(Some(b.iter_at_mark(&b.get_insert()).line() as usize)));

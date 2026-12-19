@@ -69,12 +69,13 @@ pub fn attach(view: &gtk::TextView, toggle: impl Fn(i32) + 'static) {
     b.create_tag(Some("moment-room"), &[("letter-spacing", &(ICON_ROOM * gtk::pango::SCALE))]);
     let line = Rc::new(Cell::new(-1));
     let boxes = attach_boxes(view, Rc::new(toggle));
-    let (l, x) = (line.clone(), boxes.clone());
-    b.connect_changed(move |_| { l.set(cursor_line(&x.view.buffer())); restyle(&x.view); x.place_soon(); keep_above_the_bar(&x.view) });
+    let due = Rc::new(Cell::new(false));
+    let (l, x, d) = (line.clone(), boxes.clone(), due.clone());
+    b.connect_changed(move |_| { l.set(cursor_line(&x.view.buffer())); restyle_soon(&x.view, &d); x.place_soon() });
     b.connect_cursor_position_notify(move |b| {
         leave_the_marker(b);
         let now = cursor_line(b);
-        if now != line.get() { line.set(now); restyle(&boxes.view); boxes.place_soon(); keep_above_the_bar(&boxes.view) }
+        if now != line.get() { line.set(now); restyle_soon(&boxes.view, &due); boxes.place_soon() }
     });
     view.set_tabs(&tabs());
     restyle(view);
@@ -360,6 +361,20 @@ fn talked_mark(line: &str, from: usize) -> Option<usize> {
 }
 
 fn cursor_line(b: &gtk::TextBuffer) -> i32 { b.iter_at_mark(&b.get_insert()).line() }
+
+/// Style the text again once the keys that came together are in, and before
+/// the window is drawn: styling a long note at every key of a quick typist
+/// left the words a second behind the keys.
+fn restyle_soon(view: &gtk::TextView, due: &Rc<Cell<bool>>) {
+    if due.replace(true) { return }
+    let (view, due) = (view.clone(), due.clone());
+    glib::idle_add_local_full(glib::Priority::HIGH_IDLE, move || {
+        due.set(false);
+        restyle(&view);
+        keep_above_the_bar(&view);
+        glib::ControlFlow::Break
+    });
+}
 
 fn restyle(view: &gtk::TextView) {
     let (b, base) = (view.buffer(), view.left_margin());
