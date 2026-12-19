@@ -739,7 +739,26 @@ impl Ui {
         self.said_btn.set_visible(of.is_some() || elg_core::meeting::transcript_path(&note).exists());
         self.loading.set(true);
         *self.saved_known.borrow_mut() = text.clone();
-        self.saved_text.buffer().set_text(&page);
+        // The same note read in again (written notes arrived, another program changed it) keeps the
+        // cursor on its line and the page where it was; another note starts at its top.
+        let b = self.saved_text.buffer();
+        let again = self.saved_path.borrow().as_deref() == Some(path.as_path());
+        let cursor = b.iter_at_mark(&b.get_insert());
+        let (line, column) = (cursor.line(), cursor.line_offset());
+        let scrolled = self.saved_text.vadjustment().map(|a| a.value());
+        b.set_text(&page);
+        match b.iter_at_line(line).filter(|_| again) {
+            Some(mut at) => {
+                let mut end = at;
+                if !end.ends_line() { end.forward_to_line_end(); }
+                at.forward_chars(column.min(end.line_offset()));
+                b.place_cursor(&at)
+            }
+            None => b.place_cursor(&b.start_iter()),
+        }
+        if let (true, Some(value), Some(adj)) = (again, scrolled, self.saved_text.vadjustment()) {
+            glib::idle_add_local_once(move || adj.set_value(value));
+        }
         pages::fill_saved_people(self, &if of.is_some() { std::fs::read_to_string(&note).unwrap_or_default() } else { text.clone() });
         self.loading.set(false);
         // On the meeting itself, not on its transcript.
