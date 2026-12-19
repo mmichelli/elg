@@ -329,7 +329,8 @@ Begin ==
 \* (17) Close a meeting that was never started and has nothing of the
 \* user's in it: empty, or holding only what a follow-up carried over from
 \* a saved meeting, which is still in that meeting.  Nothing is left behind.
-\* (With notes of the user's in it, it is stopped and saved like any other.)
+\* (With notes of the user's in it, it is stopped and saved like any other;
+\* when that save cannot be made, nothing changes: it is still ready.)
 OnlyCarried(n) == \A i \in 1..Len(n) : n[i].src = Carried /\ n[i].tick = 0 /\ ~n[i].yours
 Discard ==
     /\ phase = "ready" /\ OnlyCarried(Latest) /\ OnlyCarried(notes)

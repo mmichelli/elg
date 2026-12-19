@@ -359,7 +359,8 @@ impl Store {
         self.doing("stop");
         self.meeting.phase = Phase::Stopped;
         self.persist()?;
-        self.save().map(Some)
+        // Not saved: it is again the meeting not started that is on screen, and Close can be tried again.
+        self.save().map(Some).inspect_err(|_| { self.meeting.phase = Phase::Ready; let _ = self.persist(); })
     }
     pub fn start_or_prepare(&mut self, title: &str, now: bool) -> Result<()> {
         if now { self.start(title) } else { self.prepare(title) }
@@ -2226,6 +2227,22 @@ mod tests {
         assert!(said(std::io::ErrorKind::PermissionDenied).starts_with("I'm not allowed to write to that folder. Your meeting stays open"));
         assert!(said(std::io::ErrorKind::StorageFull).starts_with("The disk is full."));
         assert!(said(std::io::ErrorKind::Other).contains("Your meeting stays open here") && said(std::io::ErrorKind::Other).ends_with("(os words)"));
+    }
+
+    #[test]
+    fn a_close_that_cannot_save_leaves_the_meeting_as_it_was() {
+        let (_t, d, v) = dirs();
+        fs::write(v.join(MEETINGS_DIR), "not a folder").unwrap();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.prepare("Pricing").unwrap();
+        s.set_notes("- [ ] budget").unwrap();
+        assert!(s.close().is_err());
+        // Still a meeting not started, with its notes: what is on screen still works.
+        assert_eq!(s.meeting.phase, Phase::Ready);
+        assert_eq!(s.meeting.notes, "- [ ] budget");
+        // Once the file is out of the way, Close saves it.
+        fs::remove_file(v.join(MEETINGS_DIR)).unwrap();
+        assert!(s.close().unwrap().is_some());
     }
 
     #[test]
