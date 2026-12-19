@@ -402,7 +402,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         if on_moment { show_moment(&u, at.line() as usize) }
     });
     ui.notes.add_controller(click);
-    crate::markdown::hint(&ui.notes, &t("Type your notes, or what you want to get through.\nCtrl+Enter turns a line into a checkbox.\nElg notes beside a checkbox when it comes up. You tick it."));
+    crate::markdown::hint(&ui.notes, &t("Type your notes, or what you want to get through.\nCtrl+Enter turns a line into a checkbox.\nWhen it comes up, Elg adds who and when. Ticking it off is yours."));
     // Tab in the title goes to the notes, like Enter: what is typed next must land there.
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);

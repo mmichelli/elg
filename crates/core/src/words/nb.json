@@ -99,7 +99,7 @@
   "Not started yet": "Ikke startet ennå",
   "Recording now": "Tar opp nå",
   "Stopped, not saved yet": "Stoppet, ikke lagret ennå",
-  "Type your notes, or what you want to get through.\nCtrl+Enter turns a line into a checkbox.\nElg notes beside a checkbox when it comes up. You tick it.": "Skriv notatene dine, eller det du vil komme gjennom.\nCtrl+Enter gjør en linje til en avkrysningsboks.\nElg noterer ved siden av en boks når den kommer opp. Du krysser av.",
+  "Type your notes, or what you want to get through.\nCtrl+Enter turns a line into a checkbox.\nWhen it comes up, Elg adds who and when. Ticking it off is yours.": "Skriv notatene dine, eller det du vil komme gjennom.\nCtrl+Enter gjør en linje til en avkrysningsboks.\nNår den kommer opp, skriver Elg hvem og når. Å krysse av er ditt.",
   "Nothing has been transcribed yet.": "Ingenting er transkribert ennå.",
   "What was said up to {time}. Press × on a line to leave it out of the saved note.": "Det som ble sagt fram til {time}. Trykk × på en linje for å holde den utenfor det lagrede notatet.",
   "Key points": "Hovedpunkter",

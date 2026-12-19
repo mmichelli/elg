@@ -32,7 +32,7 @@ public sealed partial class MainWindow : Window
     private readonly TextBlock status = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12, Padding = new Thickness(8), Margin = new Thickness(0, 0, 150, 0) };
     private readonly ContentPresenter body = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly ContentPresenter footer = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
-    private readonly MarkdownBox notes = new() { PlaceholderText = "Type your notes, or what you want to get through. Ctrl+Enter turns a line into a checkbox. Elg notes when it comes up. You tick it." };
+    private readonly MarkdownBox notes = new() { PlaceholderText = "Type your notes, or what you want to get through. Ctrl+Enter turns a line into a checkbox. When it comes up, Elg adds who and when. Ticking it off is yours." };
     private readonly MarkdownBox savedText = new();
     private readonly TextBlock loadedFrom = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
     private readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) };
