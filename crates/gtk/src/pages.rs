@@ -505,7 +505,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         let Some(p) = u.saved_path.borrow().clone() else { return };
         let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("meeting.md").to_string();
         let u2 = u.clone();
-        gtk::FileDialog::builder().title(t("Download a copy")).initial_name(name).build().save(Some(&u.win), gtk::gio::Cancellable::NONE, move |res| {
+        gtk::FileDialog::builder().title(t("Save a copy…")).initial_name(name).build().save(Some(&u.win), gtk::gio::Cancellable::NONE, move |res| {
             if let Some(to) = res.ok().and_then(|f| f.path()) {
                 match std::fs::copy(&p, &to) { Ok(_) => u2.toast(&t("Copy saved")), Err(e) => u2.toast(&fill("The copy wasn't saved. ({e})", &[("e", &e)])) }
             }

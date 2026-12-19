@@ -113,7 +113,7 @@
   "Their name": "Navnet deres",
   "Rename a speaker": "Gi en taler nytt navn",
   "Every line by this speaker in this meeting is renamed.": "Alle linjene fra denne taleren i dette møtet får det nye navnet.",
-  "Download a copy": "Last ned en kopi",
+  "Save a copy…": "Lagre en kopi…",
   "Recording · {time}": "Tar opp · {time}",
   "Stopped · saving in {n} s": "Stoppet · lagrer om {n} s",
   "Stopped · not saved yet": "Stoppet · ikke lagret ennå",

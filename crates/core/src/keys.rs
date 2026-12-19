@@ -41,7 +41,7 @@ pub const ACTIONS: &[Action] = &[
     action("note-transcript", "Read the transcript, or go back to the note", ""),
     action("note-rename", "Rename a speaker", ""),
     action("note-open", "Open in Obsidian", ""),
-    action("note-download", "Download a copy", ""),
+    action("note-download", "Save a copy…", ""),
     action("note-questions", "Questions and answers", ""),
     action("note-follow-up", "Start a follow-up meeting", ""),
     action("settings", "Settings", "mod+,"),
@@ -250,10 +250,12 @@ pub fn of_the_note(id: &str) -> bool { id == "write" || id.starts_with("note-") 
 pub fn find(typed: &str) -> Vec<&'static Action> { find_as(typed, &crate::words::t) }
 
 /// The same, where `said` gives an action's name in the user's language.  The
-/// English name is known too: it is what the guide and other people call it.
+/// English name is known too: it is what the guide and other people call it;
+/// and so is its id, as the keys file names it.
 pub fn find_as(typed: &str, said: &dyn Fn(&str) -> String) -> Vec<&'static Action> {
     let typed = typed.trim().to_lowercase();
-    let mut found: Vec<(u32, &Action)> = ACTIONS.iter().filter(|a| a.id != "palette").filter_map(|a| Some((fit(&typed, &said(a.title)).into_iter().chain(fit(&typed, a.title)).min()?, a))).collect();
+    let names = |a: &Action| [said(a.title), a.title.to_string(), a.id.replace('-', " ")];
+    let mut found: Vec<(u32, &Action)> = ACTIONS.iter().filter(|a| a.id != "palette").filter_map(|a| Some((names(a).iter().filter_map(|name| fit(&typed, name)).min()?, a))).collect();
     found.sort_by_key(|(how, _)| *how);
     found.into_iter().map(|(_, a)| a).collect()
 }
@@ -402,7 +404,9 @@ mod tests {
     fn what_is_done_with_a_saved_note_is_in_the_list_too() {
         let ids = |q: &str| find(q).iter().map(|a| a.id).collect::<Vec<_>>();
         assert_eq!(ids("rename")[0], "note-rename");
-        assert_eq!(ids("download a")[0], "note-download");
+        assert_eq!(ids("save a c")[0], "note-download");
+        // An action is found by its id too, as the keys file and the guide name it.
+        assert_eq!(ids("download")[0], "note-download");
         assert_eq!(ids("follow")[0], "note-follow-up");
         assert_eq!(ids("obsidian"), ["note-open"]);
         // They are the note's own, and so is writing its notes again; the rest is for everywhere.

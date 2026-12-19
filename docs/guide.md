@@ -497,7 +497,7 @@ note first, each also a command you can give a key:
 | Read the transcript, or go back to the note | `note-transcript` | |
 | Rename a speaker | `note-rename` | |
 | Open in Obsidian | `note-open` | |
-| Download a copy | `note-download` | |
+| Save a copy… | `note-download` | |
 | Questions and answers | `note-questions` | |
 | Start a follow-up meeting | `note-follow-up` | |
 
