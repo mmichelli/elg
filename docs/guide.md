@@ -489,7 +489,7 @@ for Ctrl in this table.
 | Show or hide the list of meetings | `sidebar` | F9 |
 | Choose your vault folder | `vault` | |
 | Download the speech models | `models` | |
-| Quit Elg (as the window's close button) | `quit` | Ctrl+Q on Linux |
+| Quit Elg (as the window's close button; during a recording it asks first) | `quit` | Ctrl+Q on Linux |
 
 A saved meeting has a short bar: **All meetings**, **Transcript**, **Actions**
 and **Follow-up**. **Actions** opens the same list with what can be done to the

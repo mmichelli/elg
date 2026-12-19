@@ -38,7 +38,7 @@ fn load_config() -> Config {
 
 /// What waits for the engine to finish the end of a stopped meeting.
 #[derive(Clone, Copy)]
-pub enum AfterDrain { Nothing, Save, Listen }
+pub enum AfterDrain { Nothing, Save, Listen, Close }
 /// Said on the engine's line when it has ended, with which engine it was.
 const ENDED: &str = "\u{0}ended:";
 
@@ -234,6 +234,8 @@ impl Ui {
             }
             let next = ui.to_write.borrow_mut().pop_front();
             if let Some(next) = next { ui.write_notes(&next, false) }
+            // Closed while they were being written: now Elg can end.
+            else if !ui.win.is_visible() { if let Some(app) = ui.win.application() { app.quit() } }
             glib::ControlFlow::Break
         });
     }
@@ -354,6 +356,7 @@ impl Ui {
         match self.after_drain.replace(AfterDrain::Nothing) {
             AfterDrain::Save => self.save_now(),
             AfterDrain::Listen => self.start_engine(),
+            AfterDrain::Close => { self.save_now(); self.win.close(); }
             // It fell over in the middle of a meeting: listen again, and say so.  Not for ever.
             AfterDrain::Nothing if failed && self.phase() == Phase::Recording => {
                 let tries = ENGINE_RESTARTS.with(|n| n.replace(n.get() + 1));
@@ -573,6 +576,27 @@ impl Ui {
         });
         *self.countdown_timer.borrow_mut() = Some(id);
     }
+    /// Closing in the middle of a recording is asked about: the meeting would end with it.
+    fn ask_before_closing(self: &Rc<Self>) {
+        let d = adw::AlertDialog::new(Some(&t("Elg is recording")), Some(&t("Close now and the meeting is stopped and saved to your vault first.")));
+        d.add_responses(&[("keep", t("Keep recording").as_str()), ("close", t("Stop, save and close").as_str())]);
+        d.set_response_appearance("close", adw::ResponseAppearance::Suggested);
+        d.set_default_response(Some("keep"));
+        d.set_close_response("keep");
+        let u = self.clone();
+        d.connect_response(None, move |_, answer| if answer == "close" { u.stop_and_close() });
+        d.present(Some(&self.win));
+    }
+
+    /// Stop and Save, as the user would, then close: once the last words are in.
+    fn stop_and_close(self: &Rc<Self>) {
+        self.stop();
+        self.cancel_countdown();
+        if self.draining.get().is_some() { self.after_drain.set(AfterDrain::Close); return }
+        self.save_now();
+        self.win.close();
+    }
+
     fn cancel_countdown(&self) { if let Some(id) = self.countdown_timer.borrow_mut().take() { id.remove() } }
 
     pub fn resume(self: &Rc<Self>) {
@@ -1015,7 +1039,14 @@ fn main() -> glib::ExitCode {
             glib::ControlFlow::Continue
         });
         let u = ui.clone();
-        ui.win.connect_close_request(move |_| { u.flush_notes(); u.stop_engine(); glib::Propagation::Proceed });
+        ui.win.connect_close_request(move |_| {
+            if u.phase() == Phase::Recording { u.ask_before_closing(); return glib::Propagation::Stop }
+            u.flush_notes();
+            u.stop_engine();
+            // Notes still being written are finished out of sight; Elg ends when they are.
+            if u.writing.borrow().is_some() { u.win.set_visible(false); return glib::Propagation::Stop }
+            glib::Propagation::Proceed
+        });
 
         // The lookup key, from any app, where the desktop offers it (GNOME, KDE and
         // others on Wayland).  The desktop asks the user to confirm the key once.
