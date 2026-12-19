@@ -610,6 +610,8 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     if LISTED.replace(shown) == shown { return }
     ui.sidebar.remove_all();
     ui.home_list.remove_all();
+    // An empty list says where meetings will be.  (Set after `remove_all`, which takes it away too.)
+    ui.home_list.set_placeholder(Some(&gtk::Label::builder().label(t("No meetings yet. Your first one lands here.")).xalign(0.0).valign(gtk::Align::Start).margin_top(8).css_classes(["dim-label"]).build()));
     if let Some(state) = open.as_deref() {
         side_row(&store.meeting.title, state); paths.push(None);
         if person.is_none() { home_row(&store.meeting.title, "", state, None); home_paths.push(None) }
