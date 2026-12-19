@@ -115,6 +115,14 @@
 (*      the app does takes one away.  (The file is the user's: they can    *)
 (*      still edit a mark out, as they can edit anything in it.)           *)
 (*                                                                         *)
+(*  19. ONE WRITER, OR YOURS - the notes are written on this device by one *)
+(*      model, in the language the meeting was held in.  On a computer too *)
+(*      small for it, nothing on the device writes them: they are written  *)
+(*      by the provider of (2a) or the assistant of (2c), whichever the    *)
+(*      user sets up, or not at all.  There is no weaker writer standing   *)
+(*      in, and choosing one sends no more than (2) allows.  Recording,    *)
+(*      the transcript and the summary picked from it work all the same.   *)
+(*                                                                         *)
 (* WHAT THE SPEC ASSUMES (the implementation must make these true)         *)
 (*   A1. The mic channel carries only the local voice: echo of the remote  *)
 (*       side is cancelled (or headphones are worn) before capture.        *)
@@ -205,7 +213,7 @@ ASSUME /\ Me \notin Remote /\ Remote # {} /\ Auto \notin Remote /\ Keyed \notin 
        /\ MaxChunks \in Nat /\ MaxNotes \in Nat /\ MaxMeetings \in Nat
        /\ Features \subseteq {"lookup", "summary", "facts", "crash", "library", "load",
                          "people", "followup", "transcript",
-                         "write", "calendar", "editor", "provider", "speech", "checklist", "edit", "hush",
+                         "write", "small", "calendar", "editor", "provider", "speech", "checklist", "edit", "hush",
                          "room", "assistant", "pause"}
 
 VARIABLES
@@ -643,6 +651,8 @@ Given(e) == {e.mine[i].topic : i \in 1..Len(e.mine)}
 \* (14) Write the notes of saved meeting m out in full, replacing its summary.
 WriteNotes(m) ==
     /\ On("write")
+    \* (19) On a computer too small for the model, only a provider writes.
+    /\ On("small") => On("provider")
     /\ m \in 1..Len(library)
     /\ \E w \in SUBSET Given(library[m]) :
           /\ w # library[m].ai
@@ -1266,6 +1276,15 @@ SaveKeepsPauses ==
 \* (18) Nothing the app does takes a mark out of a saved meeting.
 PausesStay ==
     [][ \A m \in 1..Len(library) : library'[m].gaps = library[m].gaps ]_vars
+
+\* (19) On a computer too small for the model, written notes come only from
+\* the provider or the assistant the user set up: with neither, nothing
+\* writes them.
+SmallWritesNothing ==
+    [][ \A m \in 1..Len(library) :
+          /\ On("small")
+          /\ library'[m].ai # library[m].ai
+          => On("provider") \/ On("assistant") ]_vars
 
 \* (18) Whoever writes the notes, and the assistant reading a meeting, is
 \* given its marks with it.
