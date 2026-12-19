@@ -40,6 +40,9 @@ struct AppState: Decodable {
     var missing_models: Bool?
     var calendar: CalendarState?
     var offer_on_call: Bool?
+    /// A newer version of Elg, as "0.4.0", and the page to get it from.
+    var newer: String?
+    var download: String?
     var can_write: Bool?
     var notes_leave: Bool?
     var speech_leaves: Bool?

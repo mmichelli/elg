@@ -374,5 +374,9 @@
   "Close now and the meeting is stopped and saved to your vault first.": "Lukker du nå, blir møtet stoppet og lagret i mappen din først.",
   "Keep recording": "Ta opp videre",
   "Stop, save, and close": "Stopp, lagre og lukk",
-  "This computer hasn't the memory to spare for writing the notes itself. A provider under Settings → Written notes can write them, or your own assistant through Elg's MCP server.": "Denne datamaskinen har ikke minne nok til overs til å skrive notatene selv. En tjeneste under Innstillinger → Skrevne notater kan skrive dem, eller din egen assistent gjennom Elgs MCP-server."
+  "This computer hasn't the memory to spare for writing the notes itself. A provider under Settings → Written notes can write them, or your own assistant through Elg's MCP server.": "Denne datamaskinen har ikke minne nok til overs til å skrive notatene selv. En tjeneste under Innstillinger → Skrevne notater kan skrive dem, eller din egen assistent gjennom Elgs MCP-server.",
+  "Elg {version} is out. Get it from the website.": "Elg {version} er ute. Hent den på nettsiden.",
+  "Updates": "Oppdateringer",
+  "Ask once a day whether there's a newer version": "Spør én gang om dagen om det finnes en nyere versjon",
+  "Elg asks GitHub, and the question carries nothing of yours. When there is one, the home screen says so.": "Elg spør GitHub, og spørsmålet tar ikke med noe av ditt. Finnes det en, sier hjemskjermen fra."
 }

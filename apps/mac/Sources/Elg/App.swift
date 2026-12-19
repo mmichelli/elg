@@ -494,6 +494,9 @@ struct Home: View {
             Text("Meetings").font(.system(size: 28, weight: .bold))
             Text(hasVault ? (core.state.speech_leaves == true ? "Saved to your vault as Markdown. What is said is sent to the transcription service you chose in Settings; no audio is kept." : core.state.notes_leave == true ? "Saved to your vault as Markdown. Audio stays on this Mac; finished notes are written by the provider you chose in Settings." : "Notes and transcripts stay on this Mac, saved to your vault as Markdown.")
                           : "Choose the folder your notes go in: your Obsidian vault, or any other. Notes and transcripts stay on this Mac.").foregroundStyle(.secondary)
+            if let v = core.state.newer, let page = URL(string: core.state.download ?? "") {
+                Link("Elg \(v) is out. Get it from the website.", destination: page).font(.callout)
+            }
             OfferBanner(start: newMeeting)
             // Everyone met so far: click a person to see only their meetings.
             ScrollView(.horizontal, showsIndicators: false) {

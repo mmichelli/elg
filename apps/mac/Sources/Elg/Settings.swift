@@ -23,6 +23,8 @@ struct Transcriber: Codable {
     var service = ""
     var service_model = ""
     var service_address = ""
+    /// Ask once a day whether there is a newer version of Elg.
+    var ask_for_updates = true
 }
 
 /// Who writes the notes, as kept in writer.json: "" is the model on this Mac.
@@ -166,6 +168,9 @@ struct SettingsView: View {
                 } header: { Text("Starting a meeting") } footer: {
                     Text("A new meeting takes its title and people from the calendar event that is on. The calendar is only read; nothing about your meetings is sent.").foregroundStyle(.secondary)
                 }
+                Section {
+                    Toggle(isOn: $t.ask_for_updates) { Text("Ask once a day whether there's a newer version"); Text("Elg asks GitHub, and the question carries nothing of yours. When there is one, the home screen says so.") }
+                } header: { Text("Updates") }
                 if loaded { WriterSettings(by: $writer, hasKey: $hasKey) }
                 Section {
                     let known = core.state.known_voices ?? []
@@ -198,6 +203,7 @@ struct SettingsView: View {
         .onChange(of: t.in_room) { _, _ in save() }
         .onChange(of: t.echo_cancelling) { _, _ in save() }
         .onChange(of: t.noise_removal) { _, _ in save() }
+        .onChange(of: t.ask_for_updates) { _, _ in save() }
         .onChange(of: t.offer_on_call) { _, _ in save() }
         .onChange(of: t.auto_start) { _, _ in save() }
         .onChange(of: t.service) { _, _ in save() }

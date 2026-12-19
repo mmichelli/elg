@@ -77,7 +77,7 @@ fn tools() -> Value {
             json!({"languages": {"type": "array", "items": {"type": "string"}, "description": "The languages spoken in meetings, as names or two-letter codes, e.g. [\"Norwegian\", \"en\"]; empty for any"},
                    "microphone": {"type": "string", "description": "Part of the microphone's name; empty for the system default"},
                    "transcribe_others": {"type": "boolean"}, "tell_speakers_apart": {"type": "boolean"}, "in_room": {"type": "boolean"}, "echo_cancelling": {"type": "boolean"},
-                   "noise_removal": {"type": "boolean"}, "offer_on_call": {"type": "boolean"},
+                   "noise_removal": {"type": "boolean"}, "offer_on_call": {"type": "boolean"}, "ask_for_updates": {"type": "boolean"},
                    "speech_transcribed_by": {"type": "string", "enum": ["computer", "service"], "description": "Who turns speech into text. \"service\" sends what is said to the transcription service, which must already be set up in the app's Settings."},
                    "notes_written_by": {"type": "string", "enum": ["computer", "anthropic", "openai", "command"], "description": "Who writes the notes. Anything but \"computer\" must already be set up in the app's Settings."},
                    "notes_model": {"type": "string", "description": "The provider's name for the model that writes the notes"}}), &[]),
@@ -173,7 +173,7 @@ impl Server {
         json!({
             "languages": t.languages, "microphone": t.microphone, "transcribe_others": t.system_audio != "off",
             "tell_speakers_apart": t.tell_speakers_apart, "in_room": t.in_room, "echo_cancelling": t.echo_cancelling, "noise_removal": t.noise_removal,
-            "offer_on_call": t.offer_on_call, "listen_as_soon_as_a_meeting_opens": t.auto_start, "calendar_set": !t.calendar.is_empty(),
+            "offer_on_call": t.offer_on_call, "ask_for_updates": t.ask_for_updates, "listen_as_soon_as_a_meeting_opens": t.auto_start, "calendar_set": !t.calendar.is_empty(),
             "speech_transcribed_by": if t.local() { "computer" } else { "service" }, "transcription_model": t.service_model,
             "notes_written_by": if by.local() { "computer" } else { by.by.as_str() }, "notes_model": by.model,
             "provider_key_kept": !writer::key(&self.data).is_empty(),
@@ -336,6 +336,7 @@ impl Server {
                 if let Some(on) = a["echo_cancelling"].as_bool() { t.echo_cancelling = on }
                 if let Some(on) = a["noise_removal"].as_bool() { t.noise_removal = on }
                 if let Some(on) = a["offer_on_call"].as_bool() { t.offer_on_call = on }
+                if let Some(on) = a["ask_for_updates"].as_bool() { t.ask_for_updates = on }
                 if let Some(who) = a["speech_transcribed_by"].as_str() {
                     t.service = match who { "computer" => String::new(), "service" => "openai".into(), _ => return Err("speech_transcribed_by is computer or service".into()) };
                 }

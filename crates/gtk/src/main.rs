@@ -79,6 +79,8 @@ pub struct Ui {
     pub saved_people: gtk::Box,
     /// How many questions the saved meeting on screen had, and the ones in the vault without an answer.
     pub asked_row: gtk::Box, pub asked_text: gtk::Label, pub home_open: gtk::Box,
+    /// "Elg 0.4.0 is out", when there is a newer version (spec 2d).
+    pub newer: gtk::LinkButton,
     pub home_person: RefCell<Option<String>>,
     pub home_paths: RefCell<Vec<Option<PathBuf>>>,
     /// Earlier meetings ticked on the home screen, for the next meeting to follow.
@@ -481,6 +483,19 @@ impl Ui {
         std::thread::spawn(move || { let _ = tx.send_blocking(elg_core::calendar::today(&glib::user_data_dir().join("elg"), &known)); });
         let ui = self.clone();
         glib::spawn_future_local(async move { if let Ok(events) = rx.recv().await { *ui.today.borrow_mut() = events; ui.refresh() } });
+    }
+
+    /// Ask whether there is a newer version, off the main thread: at most once
+    /// a day it goes to GitHub, and the answer is kept between times.
+    pub fn ask_for_update(self: &Rc<Self>) {
+        let (tx, rx) = async_channel::bounded(1);
+        std::thread::spawn(move || { let _ = tx.send_blocking(elg_core::update::available(&glib::user_data_dir().join("elg"), elg_core::update::ask)); });
+        let ui = self.clone();
+        glib::spawn_future_local(async move {
+            let Ok(newer) = rx.recv().await else { return };
+            if let Some(v) = &newer { ui.newer.set_label(&fill("Elg {version} is out. Get it from the website.", &[("version", v)])) }
+            ui.newer.set_visible(newer.is_some());
+        });
     }
 
     /// Notice a call starting: a program other than this one has opened the
@@ -1023,6 +1038,7 @@ fn main() -> glib::ExitCode {
             ticks.set(ticks.get() + 1);
             if ticks.get() % 3 == 0 { u.watch_for_calls(&app2) }
             if ticks.get() % 600 == 0 { u.read_calendar() }
+            if ticks.get() % 3600 == 1 { u.ask_for_update() }
             if ticks.get() % 30 == 0 && u.phase() == Phase::Idle { u.refresh() }   // "next" becomes "now" as the clock moves
             if ticks.get() % 5 == 0 {
                 if u.phase() == Phase::Recording { let e = u.elapsed(); if let Some(s) = u.store.borrow_mut().as_mut() { s.set_elapsed(e) } u.flush_notes(); }

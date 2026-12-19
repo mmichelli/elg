@@ -269,11 +269,13 @@ pub struct Transcriber {
     pub editor: String,
     /// The user was offered that folder and said no.
     pub questions_declined: bool,
+    /// Ask once a day whether there is a newer version of Elg (spec 2d).
+    pub ask_for_updates: bool,
 }
 
 impl Default for Transcriber {
     fn default() -> Self {
-        Transcriber { languages: vec![], model: String::new(), microphone: String::new(), system_audio: String::new(), tell_speakers_apart: true, echo_cancelling: true, noise_removal: false, calendar: String::new(), service: String::new(), service_model: String::new(), service_address: String::new(), offer_on_call: true, in_room: false, auto_start: false, questions_folder: String::new(), colours: String::new(), editor: String::new(), questions_declined: false }
+        Transcriber { languages: vec![], model: String::new(), microphone: String::new(), system_audio: String::new(), tell_speakers_apart: true, echo_cancelling: true, noise_removal: false, calendar: String::new(), service: String::new(), service_model: String::new(), service_address: String::new(), offer_on_call: true, in_room: false, auto_start: false, questions_folder: String::new(), colours: String::new(), editor: String::new(), questions_declined: false, ask_for_updates: true }
     }
 }
 

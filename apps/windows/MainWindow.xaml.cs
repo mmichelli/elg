@@ -686,6 +686,9 @@ public sealed partial class MainWindow : Window
         var p = new StackPanel { Spacing = 6 };
         p.Children.Add(PageTitle("Meetings"));
         p.Children.Add(Quiet(homePerson is null ? text : $"Meetings with {homePerson}. Click the name again to see all."));
+        // A newer version, when there is one: a line to the side, gone once it is installed.
+        if (core.State["newer"]?.GetValue<string>() is string newer && Uri.TryCreate(core.Text("download"), UriKind.Absolute, out var page))
+            p.Children.Add(new HyperlinkButton { Content = $"Elg {newer} is out. Get it from the website.", NavigateUri = page, Padding = new Thickness(0) });
         // Everyone met so far: click a person to see only their meetings.
         var everyone = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         foreach (var e in core.State["everyone"]?.AsArray() ?? new JsonArray())
@@ -1194,6 +1197,9 @@ public sealed partial class MainWindow : Window
         var atOnce = Switch("Listen as soon as a meeting opens", "Off: you get time to write the agenda and let everyone arrive, and Elg listens when you press Start", Flag("auto_start", false));
         var offerOn = Switch("Offer to take notes when a call starts", "When another app starts using the microphone", Flag("offer_on_call", true));
 
+        panel.Children.Add(Head("Updates"));
+        var updatesOn = Switch("Ask once a day whether there's a newer version", "Elg asks GitHub, and the question carries nothing of yours. When there is one, the home screen says so.", Flag("ask_for_updates", true));
+
         // Who writes the notes: the model on this PC unless the user says otherwise.
         panel.Children.Add(Head("Written notes"));
         var w = got?["writer"];
@@ -1255,7 +1261,7 @@ public sealed partial class MainWindow : Window
             ["microphone"] = microphone.SelectedIndex <= 0 ? "" : names[microphone.SelectedIndex],
             ["system_audio"] = listen.IsOn ? keptSystem : "off",
             ["tell_speakers_apart"] = apart.IsOn, ["in_room"] = room.IsOn, ["echo_cancelling"] = echo.IsOn, ["noise_removal"] = noise.IsOn,
-            ["calendar"] = calendar.Text.Trim(), ["offer_on_call"] = offerOn.IsOn, ["auto_start"] = atOnce.IsOn, ["questions_folder"] = questions.Text.Trim(),
+            ["calendar"] = calendar.Text.Trim(), ["offer_on_call"] = offerOn.IsOn, ["ask_for_updates"] = updatesOn.IsOn, ["auto_start"] = atOnce.IsOn, ["questions_folder"] = questions.Text.Trim(),
             ["colours"] = colours.SelectedIndex == 1 ? "computer" : "", ["editor"] = editors[Math.Max(0, editor.SelectedIndex)],
             ["service"] = byService.SelectedIndex == 1 ? "openai" : "", ["service_model"] = serviceModel.Text.Trim(), ["service_address"] = serviceAddress.Text.Trim(),
         };

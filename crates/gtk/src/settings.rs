@@ -96,9 +96,14 @@ pub fn open(ui: &Rc<Ui>) {
     group.add(&adw::ActionRow::builder().title(t("About the calendar")).subtitle(t("A new meeting takes its title and people from the event that is on. Elg only downloads from an address; nothing about your meetings is sent.")).build());
     page.add(&group);
 
+    let group = adw::PreferencesGroup::builder().title(t("Updates")).build();
+    let updates = adw::SwitchRow::builder().title(t("Ask once a day whether there's a newer version")).subtitle(t("Elg asks GitHub, and the question carries nothing of yours. When there is one, the home screen says so.")).active(now.ask_for_updates).build();
+    group.add(&updates);
+    page.add(&group);
+
     let save = {
         let (ui, data, names) = (ui.clone(), data.clone(), names.clone());
-        let (editor, colours, questions, calendar, offer, at_once) = (editor.clone(), colours.clone(), questions.clone(), calendar.clone(), offer.clone(), at_once.clone());
+        let (editor, colours, questions, calendar, offer, at_once, updates) = (editor.clone(), colours.clone(), questions.clone(), calendar.clone(), offer.clone(), at_once.clone(), updates.clone());
         let (by_service, service_about, service_key, service_model, service_address) = (by_service.clone(), service_about.clone(), service_key.clone(), service_model.clone(), service_address.clone());
         let (languages, microphone, listen, apart, room, echo, noise) = (languages.clone(), microphone.clone(), listen.clone(), apart.clone(), room.clone(), echo.clone(), noise.clone());
     let say_here = say.clone();
@@ -118,7 +123,7 @@ pub fn open(ui: &Rc<Ui>) {
                 tell_speakers_apart: apart.is_active(), in_room: room.is_active(), echo_cancelling: echo.is_active(), noise_removal: noise.is_active(), auto_start: at_once.is_active(), questions_folder: questions.text().trim().to_string(), questions_declined: kept.questions_declined,
                 colours: if colours.selected() == 1 { "computer".into() } else { String::new() },
                 editor: Style::ALL[editor.selected() as usize].1.into(),
-                calendar: calendar.text().trim().to_string(), offer_on_call: offer.is_active(),
+                calendar: calendar.text().trim().to_string(), offer_on_call: offer.is_active(), ask_for_updates: updates.is_active(),
                 service: if by_service.selected() == 1 { "openai".into() } else { String::new() },
                 service_model: service_model.text().trim().to_string(), service_address: service_address.text().trim().to_string(),
             };
@@ -172,7 +177,7 @@ pub fn open(ui: &Rc<Ui>) {
     let s = save.clone(); by_service.connect_selected_notify(move |_| s());
     let s2 = applied.clone(); service_key.connect_apply(move |_| s2());
     for row in [&service_model, &service_address] { let s2 = applied.clone(); row.connect_apply(move |_| s2()); }
-    for row in [&at_once, &offer, &listen, &apart, &room, &echo, &noise] { let s = save.clone(); row.connect_active_notify(move |_| s()); }
+    for row in [&at_once, &offer, &updates, &listen, &apart, &room, &echo, &noise] { let s = save.clone(); row.connect_active_notify(move |_| s()); }
 
     // Who writes the notes: the model on this computer unless the user says otherwise.
     let by = elg_core::writer::By::load(&data);

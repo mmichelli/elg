@@ -8,6 +8,7 @@
 //!   -> {"id":1,"cmd":"open","data_dir":"...","vault":"...","engine":"path --flag"}
 //!   <- {"id":1,"ok":true,"state":{...}}
 //!   <- {"event":"changed","state":{...}}            (unasked, after engine output)
+#![recursion_limit = "256"]   // the state is one big json! literal
 use elg_core::editing::{Editing, Style};
 use elg_core::{clock, keys, write_atomic, Asked, Checker, EngineEvent, Hit, Kind, Phase, Store, Verdict, VaultIndex};
 use serde::Deserialize;
@@ -46,7 +47,9 @@ struct Given { title: String, start: i64, end: i64, #[serde(default)] people: Ve
 
 enum Msg { Line(String), Engine(String), Models(bool), Written(u32, elg_core::writer::Progress), Calendar(Vec<elg_core::calendar::Event>), Checked(Asked, Verdict), EngineEnded(u32), Tick, Control, Eof,
     /// Something to tell the user once, in a message: what came of reading a calendar they gave.
-    Said(String) }
+    Said(String),
+    /// The newer version there is, if any (spec 2d).
+    Newer(Option<String>) }
 
 struct App {
     store: Option<Store>, index: VaultIndex, engine_cmd: String, engine: Option<Child>,
@@ -73,6 +76,8 @@ struct App {
     checker: Option<Checker>,
     /// The answers above the bar, as the app was last told of them.
     answers_told: Value,
+    /// A newer version of Elg, as "0.4.0", when there is one.
+    newer: Option<String>,
     /// The engine was asked to stop and is finishing what it heard: since when, and the
     /// requests that wait for it (save, resume, start).  `engines` tells one engine's end from the next.
     draining: Option<Instant>, waiting: Vec<Req>, engine_in: Option<std::process::ChildStdin>, engines: u32,
@@ -109,7 +114,7 @@ impl App {
     fn new(tx: mpsc::Sender<Msg>) -> App {
         App { store: None, index: VaultIndex::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0,
               data_dir: PathBuf::new(), engine_given: false, models: "missing", writing: None, job: 0, notes_from: 0, notes_rev: 0,
-              editing: Editing::default(), events: vec![], events_age: 0, from_file: vec![], from_system: vec![], checker: None, answers_told: Value::Null,
+              editing: Editing::default(), events: vec![], events_age: 0, from_file: vec![], from_system: vec![], checker: None, answers_told: Value::Null, newer: None,
               draining: None, waiting: vec![], engine_in: None, engines: 0, watching: false }
     }
 
@@ -231,7 +236,9 @@ impl App {
             "calendar": {
                 "now": elg_core::calendar::current(&self.events, elg_core::calendar::now()).map(event),
                 "next": elg_core::calendar::next(&self.events, elg_core::calendar::now()).map(event) },
-            "offer_on_call": settings.offer_on_call,
+            "offer_on_call": settings.offer_on_call, "ask_for_updates": settings.ask_for_updates,
+            // A newer version of Elg, as "0.4.0", and where to get it; gone at once when the user turns the asking off.
+            "newer": self.newer.as_ref().filter(|_| settings.ask_for_updates), "download": elg_core::update::DOWNLOAD,
             "can_write": elg_core::writer::able(&self.data_dir),
             // True when the user chose a provider or a command to write the notes: then a meeting does leave the computer.
             "notes_leave": !elg_core::writer::By::load(&self.data_dir).local(),
@@ -239,6 +246,13 @@ impl App {
             "speech_leaves": !elg_core::Transcriber::load(&self.data_dir).local(),
             "writing": self.writing.as_ref().map(|j| json!({"path": j.path, "text": j.text})),
         })
+    }
+
+    /// Ask whether there is a newer version, aside: at most once a day it goes
+    /// to GitHub, and the answer is kept between times.
+    fn ask_for_update(&self) {
+        let (tx, data) = (self.tx.clone(), self.data_dir.clone());
+        thread::spawn(move || { let _ = tx.send(Msg::Newer(elg_core::update::available(&data, elg_core::update::ask))); });
     }
 
     /// A new meeting is open: start its clock and the engine, or hold them until it begins.
@@ -387,6 +401,7 @@ impl App {
             self.engine_cmd = r.engine;
             self.find_engine();
             self.read_calendar();
+            self.ask_for_update();
             return Ok(Value::Null);
         }
         if r.cmd == "write_notes" {
@@ -637,6 +652,7 @@ fn main() {
                     send(json!({"event": "written", "path": path, "ok": done.is_ok(), "error": done.err().map(|e| e.to_string()), "state": app.state()}));
                 }
             }
+            Msg::Newer(v) => { if v != app.newer { app.newer = v; send(json!({"event": "changed", "state": app.state()})) } }
             Msg::Calendar(events) => {
                 app.from_file = events;
                 let changed = app.join_calendars();
@@ -652,7 +668,7 @@ fn main() {
                 if app.models == "downloading" { send(json!({"event": "changed", "state": app.state()})) }
                 // The calendar is read again every ten minutes.
                 app.events_age += 1;
-                if app.store.is_some() && app.events_age >= 120 { app.read_calendar() }
+                if app.store.is_some() && app.events_age >= 120 { app.read_calendar(); app.ask_for_update() }
                 let e = app.elapsed();
                 if let Some(s) = app.store.as_mut() { if s.meeting.phase == Phase::Recording { s.set_elapsed(e) } }
                 let stale = app.store.is_some() && app.index.is_stale();

@@ -20,6 +20,7 @@ pub mod questions;
 pub mod shown;
 pub mod vault;
 pub mod voices;
+pub mod update;
 pub mod writer;
 
 pub use checker::{Asked, Checker, Verdict};
