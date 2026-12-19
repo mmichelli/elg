@@ -880,6 +880,8 @@ impl Store {
         self.doing("save");
         if self.meeting.phase != Phase::Stopped { return Err(Error::WrongPhase("Stop the meeting before saving")) }
         if self.meeting.answered < self.meeting.captured { return Err(Error::WrongPhase("Still transcribing the end of the meeting")) }
+        // A vault renamed or moved while the meeting was on is not made again, empty, where it was.
+        if !self.vault.is_dir() { return Err(Error::WrongPhase("Your vault folder isn't where it was. Put it back, or choose it again in Settings, then save. Your meeting stays open here.")) }
         let dir = self.vault.join(MEETINGS_DIR);
         folder(&dir)?;
         let title = if self.meeting.title.is_empty() { "Untitled meeting".to_string() } else { self.meeting.title.clone() };
@@ -2227,6 +2229,21 @@ mod tests {
         assert!(said(std::io::ErrorKind::PermissionDenied).starts_with("I'm not allowed to write to that folder. Your meeting stays open"));
         assert!(said(std::io::ErrorKind::StorageFull).starts_with("The disk is full."));
         assert!(said(std::io::ErrorKind::Other).contains("Your meeting stays open here") && said(std::io::ErrorKind::Other).ends_with("(os words)"));
+    }
+
+    #[test]
+    fn a_vault_moved_away_is_not_made_again_by_saving() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Pricing").unwrap();
+        s.engine_event(seg(Channel::System, "Speaker 1", "We decided to ship.")).unwrap();
+        s.stop().unwrap();
+        let moved = v.with_file_name("renamed vault");
+        fs::rename(&v, &moved).unwrap();
+        let said = s.save().unwrap_err().to_string();
+        assert!(said.starts_with("Your vault folder isn't where it was."), "{said}");
+        assert!(!v.exists(), "an empty vault was made where the old one was");
+        assert_eq!(s.meeting.phase, Phase::Stopped);
     }
 
     #[test]
