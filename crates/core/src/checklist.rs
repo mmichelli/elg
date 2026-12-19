@@ -79,10 +79,27 @@ pub fn moment_span(line: &str) -> Option<(usize, usize)> {
 fn words_of(rest: &str) -> &str { rest[..moment(rest).map_or(rest.len(), |m| m.0)].trim() }
 
 /// Each line without its ending, and the ending (`\n`, `\r\n` or nothing).
+/// A line inside a code block comes as `""`: what is written there is an
+/// example, not an item, and it is put back from `end`'s line as it was.
 fn lines(notes: &str) -> impl Iterator<Item = (&str, &str)> {
-    notes.split_inclusive('\n').map(|l| {
+    let mut fenced = in_code(notes);
+    notes.split_inclusive('\n').map(move |l| {
         let content = l.trim_end_matches(['\n', '\r']);
-        (content, &l[content.len()..])
+        if fenced.next().unwrap_or(false) { ("", l) } else { (content, &l[content.len()..]) }
+    })
+}
+
+/// For each line of `text`, whether it is inside a fenced code block (``` or ~~~),
+/// fences included.
+pub fn in_code(text: &str) -> impl Iterator<Item = bool> + '_ {
+    let mut open: Option<char> = None;
+    text.split_inclusive('\n').map(move |l| {
+        let fence = ['`', '~'].into_iter().find(|&c| l.trim_start().starts_with(&c.to_string().repeat(3)));
+        match (open, fence) {
+            (None, Some(c)) => { open = Some(c); true }
+            (Some(o), Some(c)) if o == c => { open = None; true }
+            (o, _) => o.is_some(),
+        }
     })
 }
 
@@ -106,8 +123,9 @@ pub fn items(notes: &str) -> Vec<Item> {
 /// bullets and numbered points alike.  Headings, quotes, empty lines and
 /// lines that already have a box stay as they are.
 pub fn as_boxes(notes: &str) -> String {
-    notes.split('\n').map(|line| {
+    notes.split('\n').zip(in_code(notes).chain(std::iter::repeat(false))).map(|(line, code)| {
         let body = line.trim_start();
+        if code { return line.to_string() }
         let numbered = body.split_once(". ").filter(|(n, _)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
         if body.is_empty() || body.starts_with(['#', '>', '|', '`']) || box_mark(line).is_some() { line.to_string() }
         else if let Some((n, rest)) = numbered { format!("{}{n}. [ ] {rest}", &line[..line.len() - body.len()]) }
@@ -237,6 +255,17 @@ mod tests {
     use super::*;
 
     fn item(line: usize, words: &str, done: bool) -> Item { Item { line, words: words.into(), done, at: None } }
+
+    #[test]
+    fn a_box_in_a_code_block_is_an_example_and_not_an_item() {
+        let notes = "- [ ] Pricing\n```\n- [ ] not an item\n```\n~~~md\n- [x] nor this\n```\nstill inside\n~~~\n- [ ] Launch\n";
+        assert_eq!(items(notes).iter().map(|i| i.words.as_str()).collect::<Vec<_>>(), ["Pricing", "Launch"]);
+        assert_eq!(items(notes)[1].line, 9);
+        assert!(note_talk(notes, "not an item", "12:40").is_none());
+        assert!(user_changes(notes, &notes.replace("- [ ] not an item", "- [x] not an item")).is_empty());
+        assert_eq!(as_boxes("Agenda\n```\nfn main() {}\n```\nLaunch"), "- [ ] Agenda\n```\nfn main() {}\n```\n- [ ] Launch");
+        assert!(lines_seen(notes).iter().filter(|(_, b, _)| *b != "none").count() == 2);
+    }
 
     #[test]
     fn the_moment_at_the_end_of_an_item_is_found_for_the_editor() {

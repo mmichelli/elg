@@ -2,7 +2,10 @@
 //! plain Markdown; this only changes how it looks.  The markers (`##`, `**`)
 //! are hidden except on the line the cursor is on.  `- [ ] ` is always hidden:
 //! a real checkbox stands in its place, as a bullet does for a list's dash.
-use elg_core::checklist::{box_mark, moment_span, next_line, toggle_line, BoxMark, NextLine};
+use elg_core::checklist::{box_mark, in_code, moment_span, next_line, toggle_line, BoxMark, NextLine};
+
+/// The lines of `text` with whether each is in a code block, where nothing is a box or a moment.
+fn lines_of(text: &str) -> impl Iterator<Item = (&str, bool)> { text.split('\n').zip(in_code(text).chain(std::iter::repeat(false))) }
 use gtk::{glib, prelude::*};
 use regex::Regex;
 use std::{cell::{Cell, RefCell}, rc::Rc, sync::OnceLock};
@@ -98,6 +101,13 @@ fn line_bounds(b: &gtk::TextBuffer, line: i32) -> Option<(gtk::TextIter, gtk::Te
     Some((start, end))
 }
 
+/// Whether `line` of the buffer is in a code block, where a box is only an example.
+fn in_code_block(b: &gtk::TextBuffer, line: i32) -> bool {
+    let text = b.text(&b.start_iter(), &b.end_iter(), true);
+    let code = in_code(&text).nth(line as usize).unwrap_or(false);
+    code
+}
+
 fn line_text(b: &gtk::TextBuffer, line: i32) -> Option<String> {
     let (start, end) = line_bounds(b, line)?;
     Some(b.text(&start, &end, true).to_string())
@@ -108,7 +118,7 @@ fn leave_the_marker(b: &gtk::TextBuffer) {
     if b.has_selection() { return }
     let at = b.iter_at_mark(&b.get_insert());
     let Some(text) = line_text(b, at.line()) else { return };
-    let Some(mark) = box_mark(&text) else { return };
+    let Some(mark) = box_mark(&text).filter(|_| !in_code_block(b, at.line())) else { return };
     if (hidden_from(mark, &text)..mark.to).contains(&(at.line_index() as usize)) {
         if let Some(to) = b.iter_at_line_index(at.line(), mark.to as i32) { b.place_cursor(&to) }
     }
@@ -120,7 +130,7 @@ fn remove_box(b: &gtk::TextBuffer) -> bool {
     if b.has_selection() { return false }
     let mut at = b.iter_at_mark(&b.get_insert());
     let Some(mark) = line_text(b, at.line()).and_then(|l| box_mark(&l)) else { return false };
-    if at.line_index() as usize != mark.to { return false }
+    if at.line_index() as usize != mark.to || in_code_block(b, at.line()) { return false }
     let Some(mut from) = b.iter_at_line_index(at.line(), mark.from as i32) else { return false };
     b.begin_user_action();
     b.delete(&mut from, &mut at);
@@ -132,7 +142,7 @@ fn remove_box(b: &gtk::TextBuffer) -> bool {
 fn go_on_with_the_list(b: &gtk::TextBuffer) -> bool {
     let line = cursor_line(b);
     let Some((mut start, mut end)) = line_bounds(b, line) else { return false };
-    if b.has_selection() || b.iter_at_mark(&b.get_insert()) != end { return false }
+    if b.has_selection() || b.iter_at_mark(&b.get_insert()) != end || in_code_block(b, line) { return false }
     let Some(next) = next_line(&b.text(&start, &end, true)) else { return false };
     b.begin_user_action();
     match next {
@@ -159,6 +169,7 @@ fn hidden_from(mark: BoxMark, line: &str) -> usize {
 
 /// Tick or untick a line, or make it an item.  The cursor stays by the same words.
 pub fn toggle(b: &gtk::TextBuffer, line: i32) {
+    if in_code_block(b, line) { return }
     let Some((mut start, mut end)) = line_bounds(b, line) else { return };
     let old = b.text(&start, &end, true);
     let new = toggle_line(&old);
@@ -238,7 +249,7 @@ impl Boxes {
     fn place(self: &Rc<Self>) {
         let b = self.view.buffer();
         let text = b.text(&b.start_iter(), &b.end_iter(), true);
-        let marks: Vec<(i32, BoxMark, &str)> = text.split('\n').enumerate().filter_map(|(n, l)| Some((n as i32, box_mark(l)?, l))).collect();
+        let marks: Vec<(i32, BoxMark, &str)> = lines_of(&text).enumerate().filter_map(|(n, (l, code))| Some((n as i32, box_mark(l).filter(|_| !code)?, l))).collect();
         while self.made.borrow().len() < marks.len() { self.make() }
         self.placing.set(true);
         for (k, (check, line)) in self.made.borrow().iter().enumerate() {
@@ -261,8 +272,8 @@ impl Boxes {
     /// A speech bubble before the time of each item that came up, where its mark is hidden.
     fn place_talked(&self, text: &str) {
         let b = self.view.buffer();
-        let marks: Vec<(i32, usize)> = text.split('\n').enumerate()
-            .filter_map(|(n, l)| { let from = moment_span(l)?.0; talked_mark(l, from).map(|_| (n as i32, from + 1)) }).collect();
+        let marks: Vec<(i32, usize)> = lines_of(text).enumerate().filter(|(_, (_, code))| !code)
+            .filter_map(|(n, (l, _))| { let from = moment_span(l)?.0; talked_mark(l, from).map(|_| (n as i32, from + 1)) }).collect();
         let mut icons = self.talked.borrow_mut();
         while icons.len() < marks.len() {
             let icon = match gtk::gdk::Texture::from_bytes(&glib::Bytes::from_static(TALKED_ICON)) { Ok(t) => gtk::Image::from_paintable(Some(&t)), Err(_) => gtk::Image::new() };
@@ -284,8 +295,8 @@ impl Boxes {
     fn place_bullets(&self, text: &str) {
         let b = self.view.buffer();
         let here = cursor_line(&b);
-        let dashes: Vec<(i32, usize, &str)> = text.split('\n').enumerate()
-            .filter_map(|(n, l)| Some((n as i32, dash(l)?, l))).filter(|(n, ..)| *n != here).collect();
+        let dashes: Vec<(i32, usize, &str)> = lines_of(text).enumerate().filter(|(_, (_, code))| !code)
+            .filter_map(|(n, (l, _))| Some((n as i32, dash(l)?, l))).filter(|(n, ..)| *n != here).collect();
         let mut bullets = self.bullets.borrow_mut();
         while bullets.len() < dashes.len() {
             let bullet = gtk::Label::builder().label("\u{2022}").can_target(false).css_classes(["dim-label"]).build();
@@ -356,11 +367,13 @@ fn restyle(view: &gtk::TextView) {
     b.remove_all_tags(&start, &end);
     let here = cursor_line(&b);
     let text = b.text(&start, &end, true).to_string();
-    for (n, line) in text.split('\n').enumerate() {
+    for (n, (line, code)) in lines_of(&text).enumerate() {
         let n = n as i32;
         let tag = |name: &str, from: usize, to: usize| {
             if let (Some(i), Some(j)) = (b.iter_at_line_index(n, from as i32), b.iter_at_line_index(n, to as i32)) { b.apply_tag_by_name(name, &i, &j) }
         };
+        // A code block is shown as it is written, in the face for code.
+        if code { tag("code", 0, line.len()); continue }
         // A marker: greyed on the cursor's line, hidden everywhere else.
         let marker = |from: usize, to: usize| tag(if n == here { "mark" } else { "hide" }, from, to);
         let boxed = box_mark(line);

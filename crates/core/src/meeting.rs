@@ -1053,7 +1053,7 @@ impl Store {
 pub fn people_in(text: &str) -> Vec<String> {
     let mut people: Vec<String> = vec![];
     let mut add = |n: &str| { let n = n.trim(); if !n.is_empty() && n != ME && !anonymous(n) && !people.iter().any(|p| p == n) { people.push(n.to_string()) } };
-    for line in text.lines() {
+    for line in text.lines().zip(crate::checklist::in_code(text)).filter(|(_, code)| !code).map(|(l, _)| l) {
         if let Some(list) = line.strip_prefix("People: ") {
             for part in list.split("[[").skip(1) { if let Some((name, _)) = part.split_once("]]") { add(name) } }
         } else if let Some(rest) = line.strip_prefix("**") {
@@ -1271,6 +1271,12 @@ pub fn tag(text: &str) -> Kind {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_speaker_line_in_a_code_block_is_no_person() {
+        let note = "# Notes\n\n**Ada** (00:10): hello\n```\n**Bob** (00:20): an example\n```\n";
+        assert_eq!(people_in(note), ["Ada"]);
+    }
     fn seg(chan: Channel, speaker: &str, text: &str) -> EngineEvent {
         EngineEvent::Segment { at: 1.0, chan, speaker: speaker.into(), text: text.into(), lang: String::new() }
     }
