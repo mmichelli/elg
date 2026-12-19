@@ -909,7 +909,7 @@ impl Store {
     pub fn save(&mut self) -> Result<PathBuf> {
         self.doing("save");
         if self.meeting.phase != Phase::Stopped { return Err(Error::WrongPhase("Stop the meeting before saving")) }
-        if self.meeting.answered < self.meeting.captured { return Err(Error::WrongPhase("Still transcribing the end of the meeting")) }
+        if self.meeting.answered < self.meeting.captured { return Err(Error::WrongPhase("Still transcribing the last few seconds. Try again in a moment.")) }
         // A vault renamed or moved while the meeting was on is not made again, empty, where it was.
         if !self.vault.is_dir() { return Err(Error::WrongPhase("Your vault folder isn't where it was. Put it back, or choose it again in Settings, then save. Your meeting stays open here.")) }
         let dir = self.vault.join(MEETINGS_DIR);
