@@ -71,8 +71,8 @@ that is kept.
 Norwegian goes to NB-Whisper, the speech model from the National Library of
 Norway. English and 24 other European languages go to Parakeet, from NVIDIA.
 Notes from a Norwegian meeting are written in Norwegian.
-On Linux, Elg itself speaks Norwegian too: choose it in Settings, under
-Language of the interface.
+On Linux, Elg itself speaks Norwegian too: by itself when your computer
+does, or chosen in Settings, under Language of the interface.
 
 [Languages and voices](https://elg.michelli.no/languages/)
 
