@@ -137,6 +137,9 @@
 (*   A9. A loaded note or an earlier meeting shows in the editor before    *)
 (*       the user types on: the window it was chosen in has the keyboard   *)
 (*       until then.                                                       *)
+(*  A10. A recording the app did not stop itself (a crash, or Elg closed   *)
+(*       while recording) opens again stopped, and the app says it was     *)
+(*       cut off there: Resume records on.  Not a phase of its own.        *)
 (*                                                                         *)
 (* NOT MODELLED: reading the calendar.  It is a file on this device, the   *)
 (* system's own calendar, or an address the user gave that the app         *)
@@ -204,7 +207,9 @@ VARIABLES
     transcript,  \* one segment per chunk that had words in it, in the same order
     heard,       \* how many captured chunks the transcriber has dealt with
     library,     \* saved meetings: Markdown files in the vault, oldest first
-    vault,       \* the user's Obsidian vault (changes behind our back)
+    vault,       \* the user's Obsidian vault (changes behind our back).  One vault: the app
+                 \* changes to another only when no meeting is open (phase = "idle"), so
+                 \* a meeting never meets a second one.
     index,       \* the app's local snapshot of the vault
     people,      \* the people in the meeting that is open
     known,       \* people whose voice the app remembers, across meetings
@@ -685,6 +690,7 @@ AskSummary ==
 \* cut off is treated as stopped, so it still gets processed and saved.
 Crash ==
     /\ On("crash")
+    \* A recording cut off by the crash comes back stopped, and the app says why (A10).
     /\ phase' = IF phase = "recording" THEN "stopped" ELSE phase
     /\ facts' = {}
     /\ pending' = NoQuery /\ shown' = NoAnswer
