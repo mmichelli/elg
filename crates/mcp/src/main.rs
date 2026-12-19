@@ -280,8 +280,8 @@ impl Server {
                 let (notes, people) = (self.note_names(), meeting::people_in(&whole));
                 let written = writer::only_links_to(&written, |name| notes.contains(&name.to_lowercase()) || people.iter().any(|p| p.eq_ignore_ascii_case(name)));
                 // The note is read again here, so what the user changed while the assistant wrote is kept.
-                let saved = std::fs::read_to_string(&note).map_err(io)?;
-                elg_core::write_atomic(&note, writer::place_assistants(&saved, &written).as_bytes()).map_err(io)?;
+                let (saved, lang) = elg_core::notelang::english(&std::fs::read_to_string(&note).map_err(io)?);
+                elg_core::write_atomic(&note, elg_core::notelang::localised(&writer::place_assistants(&saved, &written), lang).as_bytes()).map_err(io)?;
                 std::fs::read_to_string(&note).map_err(io)
             }
             "rename_speaker" => {

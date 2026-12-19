@@ -871,7 +871,7 @@ impl Job {
         let ok = self.child.wait().is_ok_and(|s| s.success());
         if !ok || self.text.trim().is_empty() { return Err(std::io::Error::other("The notes could not be written")) }
         if !reads_as_notes(&self.text) { return Err(std::io::Error::other("The notes came back as data, not as notes to read, so I left them out. \"Write the notes again\" under Actions tries once more.")) }
-        let saved = std::fs::read_to_string(&self.path)?;
+        let (saved, lang) = crate::notelang::english(&std::fs::read_to_string(&self.path)?);
         // Whoever wrote them, the notes keep only what the meeting bears out, and say so.
         let whole = crate::meeting::whole(&self.path).unwrap_or_else(|_| saved.clone());
         let (mut text, dropped) = honest(&whole, &self.text);
@@ -881,7 +881,7 @@ impl Job {
             1 => text.push_str("\n\n_One line was left out: it named somebody or a figure that wasn't in the meeting._"),
             n => text.push_str(&format!("\n\n_{n} lines were left out: they named somebody or a figure that wasn't in the meeting._")),
         }
-        crate::write_atomic(&self.path, place_by(&saved, &text, &self.by).as_bytes())
+        crate::write_atomic(&self.path, crate::notelang::localised(&place_by(&saved, &text, &self.by), lang).as_bytes())
     }
 }
 

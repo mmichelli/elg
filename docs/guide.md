@@ -237,10 +237,17 @@ for a value and has to be kept as it is. `_language` is the name shown in
 Settings. A file with a mistake in it changes nothing: Elg says what is wrong
 and speaks as it did.
 
-The notes Elg saves keep their English section headings (`## Notes`,
-`## Summary`, `## Transcript`) whatever the language, so that every note reads
-the same to the programs that open it. For now it is the Linux app that
-speaks other languages; the Mac and Windows apps are not translated yet.
+A meeting is saved in the app's language: in Norwegian its headings are
+`## Notater`, `## Mine notater`, `## Beslutninger og oppgaver`, `## Spørsmål`
+and `## Transkripsjon`, the list of people is `Deltakere:`, and a decision
+and an action are `Beslutning:` and `Oppgave:`. Only the lines Elg writes
+itself change; what you typed and what was said stay as they are. A note keeps
+the language it was saved in when its notes are written again, and Elg reads
+notes in either language, so older English notes work as before. The file
+names stay as they were (`… transcript.md`), so links keep working. The
+headings inside the notes the model writes are still English for now. For now
+it is the Linux app that speaks other languages; the Mac and Windows apps are
+not translated yet.
 
 ### A summary from your assistant
 

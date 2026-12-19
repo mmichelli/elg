@@ -15,6 +15,7 @@ pub mod summarize;
 pub mod templates;
 pub mod trace;
 pub mod meeting;
+pub mod notelang;
 pub mod questions;
 pub mod shown;
 pub mod vault;

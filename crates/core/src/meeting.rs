@@ -430,7 +430,7 @@ impl Store {
     pub fn bring_in(&mut self, earlier: &Path) -> Result<()> {
         self.doing("bring_in");
         self.open_meeting()?;
-        let text = fs::read_to_string(earlier)?;
+        let text = crate::notelang::english(&fs::read_to_string(earlier)?).0;
         let stem = earlier.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
         let shown = earlier.strip_prefix(&self.vault).unwrap_or(earlier).display().to_string();
         if self.meeting.loaded_from.contains(&shown) { return Ok(()) }
@@ -928,9 +928,9 @@ impl Store {
         let ours = |m: &Meeting, note: &Path| {
             let stem = stem_of(note);
             if m.segments.is_empty() {
-                fs::read_to_string(note).is_ok_and(|text| text == render(m, &title, &stem))
+                fs::read_to_string(note).is_ok_and(|text| text == in_language(render(m, &title, &stem)))
             } else {
-                fs::read_to_string(transcript_path(note)).is_ok_and(|said| said == render_transcript(m, &title, &stem))
+                fs::read_to_string(transcript_path(note)).is_ok_and(|said| said == in_language(render_transcript(m, &title, &stem)))
             }
         };
         let taken = |e: &std::io::Error| e.kind() == std::io::ErrorKind::AlreadyExists;
@@ -964,13 +964,13 @@ impl Store {
             let mut said_now = false;
             if !self.meeting.segments.is_empty() && !transcript.exists() {
                 if let Some(dir) = transcript.parent() { folder(dir)? }
-                match crate::write_new(&transcript, render_transcript(&self.meeting, &title, &stem).as_bytes()) {
+                match crate::write_new(&transcript, in_language(render_transcript(&self.meeting, &title, &stem)).as_bytes()) {
                     Ok(()) => said_now = true,
                     Err(e) if taken(&e) => { self.meeting.saving_as.clear(); continue }
                     Err(e) => return Err(e.into()),
                 }
             }
-            match crate::write_new(&path, render(&self.meeting, &title, &stem).as_bytes()) {
+            match crate::write_new(&path, in_language(render(&self.meeting, &title, &stem)).as_bytes()) {
                 Ok(()) => break path,
                 Err(e) if taken(&e) => {
                     if said_now { let _ = fs::remove_file(&transcript); }
@@ -1114,6 +1114,7 @@ impl Store {
 /// Who was in a saved meeting: the people listed in it and everyone named in
 /// its transcript.  Not the user, and not voices that never got a name.
 pub fn people_in(text: &str) -> Vec<String> {
+    let text = &crate::notelang::english(text).0;
     let mut people: Vec<String> = vec![];
     let mut add = |n: &str| { let n = n.trim(); if !n.is_empty() && n != ME && !anonymous(n) && !people.iter().any(|p| p == n) { people.push(n.to_string()) } };
     for line in text.lines().zip(crate::checklist::in_code(text)).filter(|(_, code)| !code).map(|(l, _)| l) {
@@ -1157,7 +1158,7 @@ fn name_ticks_in_note(note: &Path, transcript: &Path, who: &str) -> Result<()> {
 }
 
 fn rename_speaker_in_one(path: &Path, old: &str, new: &str, spoke: bool) -> Result<usize> {
-    let text = fs::read_to_string(path)?;
+    let (text, lang) = crate::notelang::english(&fs::read_to_string(path)?);
     let new = new.trim();
     // A name stands in front of a line somebody said, and in brackets after a point that cites
     // them.  The same words in bold anywhere else are the user's, or part of what was said.
@@ -1185,7 +1186,7 @@ fn rename_speaker_in_one(path: &Path, old: &str, new: &str, spoke: bool) -> Resu
             }
             None => line.to_string(),
         }).collect::<Vec<_>>().join("\n");
-        write_atomic(path, text.as_bytes())?
+        write_atomic(path, crate::notelang::localised(&text, lang).as_bytes())?
     }
     Ok(n)
 }
@@ -1208,6 +1209,9 @@ fn standing_ticks(m: &Meeting) -> BTreeMap<String, usize> {
         .filter_map(|i| m.ticks.get(&i.words).filter(|&&seg| seg < m.segments.len()).map(|&seg| (i.words, seg)))
         .collect()
 }
+
+/// A note or transcript as it is written to the vault: in the app's language.
+fn in_language(text: String) -> String { crate::notelang::localised(&text, &crate::words::language()) }
 
 fn render(m: &Meeting, title: &str, stem: &str) -> String {
     let mut o = format!("# {title}\n\n{}", m.date);
@@ -1284,9 +1288,9 @@ pub fn note_of(path: &Path) -> Option<PathBuf> {
 /// said.  A meeting saved by an earlier version has the transcript in the
 /// note already.
 pub fn whole(note: &Path) -> std::io::Result<String> {
-    let mut text = fs::read_to_string(note)?;
+    let mut text = crate::notelang::english(&fs::read_to_string(note)?).0;
     // The file beside the note is the transcript, whatever heading the user typed in their notes.
-    if let Ok(said) = fs::read_to_string(transcript_path(note)) {
+    if let Ok(said) = fs::read_to_string(transcript_path(note)).map(|said| crate::notelang::english(&said).0) {
         if let Some(at) = said.find("## Transcript") {
             if !text.ends_with('\n') { text.push('\n') }
             text.push('\n');
@@ -2379,6 +2383,32 @@ mod tests {
         assert!(fs::read_to_string(p).unwrap().contains("- a note"));
         assert_eq!(s.meeting.phase, Phase::Idle);
         assert_eq!(Store::open(&d, &v).unwrap().meeting.phase, Phase::Idle);
+    }
+
+    #[test]
+    fn a_note_saved_in_norwegian_is_read_and_changed_in_norwegian() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Prising").unwrap();
+        s.engine_event(seg(Channel::System, "Speaker 1", "We decided to ship on Friday.")).unwrap();
+        s.stop().unwrap();
+        let note = s.save().unwrap();
+        // As the app writes it when its language is Norwegian.
+        for path in [note.clone(), transcript_path(&note)] {
+            fs::write(&path, crate::notelang::localised(&fs::read_to_string(&path).unwrap(), "nb")).unwrap();
+        }
+        assert!(fs::read_to_string(&note).unwrap().contains("## Beslutninger og oppgaver\n\n- Beslutning: We decided"));
+        assert!(whole(&note).unwrap().contains("## Transcript\n\n**Speaker 1**"), "read in the app's own words");
+        assert_eq!(rename_speaker_in_file(&note, "Speaker 1", "Anna").unwrap(), 2);
+        let now = fs::read_to_string(&note).unwrap();
+        assert!(now.contains("(**Anna**, 00:01)") && now.contains("## Notater") && !now.contains("## Notes"), "{now}");
+        assert!(fs::read_to_string(transcript_path(&note)).unwrap().contains("## Transkripsjon\n\n**Anna** ("));
+        // Who was there is read from the Norwegian list of people too.
+        let listed = crate::notelang::localised("# M\n\nPeople: [[Kari]], [[Ola]]\n\n## Notes\n\nx\n", "nb");
+        assert!(listed.contains("Deltakere: ") && people_in(&listed) == ["Kari", "Ola"], "{listed}");
+        // A follow-up carries the decision over, Norwegian headings or not.
+        s.follow_up(&[note], false).unwrap();
+        assert!(s.meeting.notes.contains("We decided to ship on Friday."), "{}", s.meeting.notes);
     }
 
     #[test]
