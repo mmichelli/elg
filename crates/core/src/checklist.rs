@@ -233,6 +233,24 @@ pub fn name_ticks(note: &str, said: &BTreeMap<String, String>) -> String {
     out
 }
 
+/// Notes written again, with the items that were ticked before ticked again: an open
+/// item is ticked when its words are those of one in `ticked`, in small letters and
+/// without stops and commas.  Also the ticked words that found no item.
+pub fn tick_again(notes: &str, ticked: &[String]) -> (String, Vec<String>) {
+    let plain = |s: &str| s.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect::<Vec<_>>().join(" ");
+    let mut left: Vec<&String> = ticked.iter().collect();
+    let mut out = String::with_capacity(notes.len());
+    for (content, end) in lines(notes) {
+        let found = task(content).filter(|t| !t.done).and_then(|t| left.iter().position(|w| plain(w) == plain(words_of(t.rest))).map(|i| (t.at, i)));
+        match found {
+            Some((at, i)) => { left.remove(i); out.push_str(&content[..at]); out.push('x'); out.push_str(&content[at + 1..]) }
+            None => out.push_str(content),
+        }
+        out.push_str(end);
+    }
+    (out, left.into_iter().cloned().collect())
+}
+
 /// For saving: the moment beside an item becomes a link when its words are in `links`.
 pub fn link_ticks(notes: &str, links: &BTreeMap<String, String>) -> String {
     let mut out = String::with_capacity(notes.len());

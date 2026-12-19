@@ -34,7 +34,9 @@ is not in the note: it is saved beside it as
 `Meetings/Transcripts/<meeting> transcript.md`, linked from the note, and the
 **Transcript** button on a saved meeting shows it (and **Notes** goes back).
 Meetings saved by earlier versions, with the transcript in the note, still work. **Write the notes again**, under **Actions** on a saved meeting, does it again, for
-example after renaming a speaker. The helper runs the model with
+example after renaming a speaker. Tasks you ticked in the written notes stay
+ticked; one the new notes no longer have is kept, ticked, under **Already done**.
+The helper runs the model with
 [llama.cpp](https://github.com/ggml-org/llama.cpp) and ends when it is done, so
 it only uses memory (about 3 GB) while it writes. On the four-core test
 computer (no graphics chip) a three-minute meeting takes about half a minute

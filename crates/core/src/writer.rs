@@ -414,7 +414,13 @@ pub fn place(saved: &str, written: &str) -> String { place_by(saved, written, &B
 fn place_by(saved: &str, written: &str, by: &str) -> String {
     let title = saved.lines().next().unwrap_or("").trim_start_matches("# ");
     let head = parts(saved).head;
-    let mut o = format!("{}\n\n## Notes\n\n{by}\n\n{}\n", head.join("\n").trim_end(), tidy(written, title));
+    // A task the user ticked in the notes written before stays ticked; one the new notes do not have is kept below them.
+    let ticked: Vec<String> = parts(saved).written.map(|w| crate::checklist::items(&w.join("\n")).into_iter().filter(|i| i.done).map(|i| i.words).collect()).unwrap_or_default();
+    let (mut notes, left) = crate::checklist::tick_again(&tidy(written, title), &ticked);
+    if !left.is_empty() {
+        notes = format!("{}\n\n### Already done\n\n{}", notes.trim_end(), left.iter().map(|w| format!("- [x] {w}")).collect::<Vec<_>>().join("\n"));
+    }
+    let mut o = format!("{}\n\n## Notes\n\n{by}\n\n{notes}\n", head.join("\n").trim_end());
     let notes = own_notes(saved);
     if !notes.is_empty() { o.push_str(&format!("\n## My notes\n\n{notes}\n")) }
     if let Some(asked) = section(saved, "## Questions") { o.push_str(&format!("\n## Questions\n\n{}\n", asked.join("\n").trim())) }
@@ -976,6 +982,22 @@ mod tests {
         assert_eq!(own_notes(&twice), typed);
         assert!(twice.contains("Another go.") && !twice.contains("We settled the trial."), "{twice}");
         assert!(twice.ends_with("## Transcript\n\n**Anna** (00:01): Two months free, then.\n"), "{twice}");
+    }
+
+    #[test]
+    fn a_task_ticked_in_written_notes_stays_ticked_when_they_are_written_again() {
+        let saved = "# Pricing\n\n2026-12-16\n\n## Notes\n\n- [ ] pricing\n\n## Transcript\n\n**Anna** (00:01): Two months free.\n";
+        let once = place(saved, "### Action items\n\n- [ ] Anna: send the price list\n- [ ] Ola: book the room\n- [ ] Draft the email");
+        let ticked = once.replace("- [ ] Anna: send the price list", "- [x] Anna: send the price list").replace("- [ ] Draft the email", "- [x] Draft the email");
+        // Written again: the same task, worded a little differently, is still ticked; one the new
+        // notes no longer have is kept, ticked, below them; the open one is open.
+        let twice = place(&ticked, "### Action items\n\n- [ ] Anna: Send the price list.\n- [ ] Ola: book the room");
+        assert!(twice.contains("- [x] Anna: Send the price list."), "{twice}");
+        assert!(twice.contains("- [ ] Ola: book the room"), "{twice}");
+        assert!(twice.contains("### Already done\n\n- [x] Draft the email"), "{twice}");
+        assert!(!twice.contains("- [x] Anna: send the price list"), "{twice}");
+        // The user's own notes are not touched.
+        assert!(twice.contains("## My notes\n\n- [ ] pricing"), "{twice}");
     }
 
     #[test]
