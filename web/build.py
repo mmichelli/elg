@@ -538,7 +538,7 @@ def private(lang):
   <h2>{t("The details", "Detaljene")}</h2>
   {facts([
     (t("Audio stays in memory", "Lyden blir i minnet"), t("Sound is held only until it's turned into text. It's never written to disk.", "Lyden holdes bare til den er gjort om til tekst. Den skrives aldri til disk.")),
-    (t("The network, once", "Nettet, én gang"), t("Elg goes online once, to download its models. After that it works offline.", "Elg går på nett én gang, for å laste ned modellene. Etter det virker den uten nett.")),
+    (t("The network, barely", "Nettet, knapt"), t("Elg goes online to download its models, and once a day to ask GitHub whether there's a newer version. That question carries nothing of yours, and Settings turns it off. Otherwise it works offline.", "Elg går på nett for å laste ned modellene, og én gang om dagen for å spørre GitHub om det finnes en nyere versjon. Spørsmålet tar ikke med noe av ditt, og du kan slå det av i Innstillinger. Ellers virker den uten nett.")),
     (t("Cloud is your choice", "Skyen er ditt valg"), t("You can have a service do the transcribing or the notes. It's off until you switch it on, and the home screen says so while it's on.", "Du kan la en tjeneste ta transkriberingen eller notatene. Det er av til du slår det på, og hjemskjermen sier fra så lenge det er på.")),
     (t("Runs next to your call", "Går ved siden av samtalen"), t("It's built to run beside Zoom, Teams, or Google Meet on an ordinary laptop without slowing the call down.", "Den er laget for å gå ved siden av Zoom, Teams eller Google Meet på en vanlig bærbar uten å gjøre samtalen treg.")),
     (t("Open source", "Åpen kildekode"), t("Every line of Elg is on GitHub, so anyone can check what it does.", "Hver linje i Elg ligger på GitHub, så hvem som helst kan sjekke hva den gjør.")),
@@ -771,7 +771,7 @@ def faq(lang):
         (t("Does it work with Teams, Zoom, and Meet?", "Virker den med Teams, Zoom og Meet?"),
          t("Yes. Elg listens to your microphone and to what your computer plays, so any call app works, in the browser too.", "Ja. Elg lytter til mikrofonen din og til det maskinen spiller av, så alle samtaleprogrammer virker, også i nettleseren.")),
         (t("Do I need to be online?", "Må jeg være på nett?"),
-         t("Only once, to download the models. After that Elg works offline. If you give it a calendar address, it reads that too.", "Bare én gang, for å laste ned modellene. Etter det virker Elg uten nett. Gir du den en kalenderadresse, leser den den også.")),
+         t("Only once, to download the models. After that Elg works offline. When it can, it asks GitHub once a day whether there's a newer version, and the home screen says if there is. If you give it a calendar address, it reads that too.", "Bare én gang, for å laste ned modellene. Etter det virker Elg uten nett. Når den kan, spør den GitHub én gang om dagen om det finnes en nyere versjon, og hjemskjermen sier fra om det gjør det. Gir du den en kalenderadresse, leser den den også.")),
         (t("Is the audio saved?", "Lagres lyden?"),
          t("No. It's held in memory until it's turned into text, then dropped.", "Nei. Den holdes i minnet til den er gjort om til tekst, og så forkastes den.")),
         (t("Where do my meetings end up?", "Hvor havner møtene mine?"),
