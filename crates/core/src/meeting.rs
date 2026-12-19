@@ -1050,6 +1050,13 @@ impl Store {
     }
 
     /// Saved meetings, newest first.  The files are the meetings; there is no second copy.
+    /// Whether a meeting has been saved in this vault: the first note found
+    /// says so, without the whole list being made.
+    pub fn has_saved(&self) -> bool {
+        fs::read_dir(self.vault.join(MEETINGS_DIR)).into_iter().flatten().flatten()
+            .any(|e| e.path().extension().is_some_and(|x| x == "md") && e.file_type().is_ok_and(|k| !k.is_dir()))
+    }
+
     pub fn library(&self) -> Vec<SavedMeeting> {
         use std::time::SystemTime;
         // When a file was made, or last changed where the file system does not keep that.
@@ -1057,14 +1064,16 @@ impl Store {
         let mut v: Vec<(SystemTime, SavedMeeting)> = fs::read_dir(self.vault.join(MEETINGS_DIR)).into_iter().flatten().flatten()
             .filter_map(|e| {
                 let path = e.path();
+                if path.extension()? != "md" { return None }
                 // Only a file is a meeting: a folder or a pipe with a note's name is not opened.
-                if path.extension()? != "md" || !path.is_file() { return None }
+                // One look at the file serves for all that is asked of it: this runs every second.
+                let meta = fs::metadata(&path).ok().filter(|m| m.is_file())?;
                 let stem = path.file_stem()?.to_str()?.to_string();
                 let (date, title) = match stem.split_once(' ') {
                     Some((d, t)) if d.len() == 10 && d.as_bytes()[4] == b'-' => (d.to_string(), t.to_string()),
                     _ => (String::new(), stem),
                 };
-                let changed = e.metadata().and_then(|m| m.modified()).ok()?;
+                let changed = meta.modified().ok()?;
                 let mut cache = self.people_cache.borrow_mut();
                 let (people, title) = match cache.get(&path) {
                     Some((when, people, title)) if *when == changed => (people.clone(), title.clone()),
@@ -1077,7 +1086,7 @@ impl Store {
                 };
                 // The transcript is written once, when the meeting is saved; the note is written
                 // anew each time a box is ticked, so its own time would move it up the list.
-                let note_made = made(&e.metadata().ok()?);
+                let note_made = made(&meta);
                 let when = fs::metadata(transcript_path(&path)).map(|m| made(&m)).unwrap_or(note_made);
                 Some((when, SavedMeeting { path, title, date, people }))
             }).collect();
@@ -1699,6 +1708,19 @@ mod tests {
         let kind = if said.ends_with('?') { Kind::Question } else { Kind::Other };
         s.checked(&a, &crate::checker::Verdict { kind: Some(kind), answer: known.iter().position(|e| e.questions[0] == about), ..Default::default() }).unwrap();
         s.hint().is_some()
+    }
+
+    #[test]
+    fn whether_any_meeting_is_saved_is_known_without_listing_them() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        assert!(!s.has_saved());
+        fs::create_dir_all(v.join(MEETINGS_DIR).join("Transcripts")).unwrap();
+        assert!(!s.has_saved());
+        s.start("Sync").unwrap();
+        s.stop().unwrap();
+        s.save().unwrap();
+        assert!(s.has_saved());
     }
 
     #[test]

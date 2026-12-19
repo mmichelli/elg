@@ -113,6 +113,8 @@ pub struct Ui {
     pub written: RefCell<Option<std::sync::mpsc::Receiver<elg_core::writer::Progress>>>,
     pub store: RefCell<Option<Store>>,
     pub index: Arc<RwLock<VaultIndex>>,
+    /// The vault is being looked at for changes, aside.
+    pub checking_vault: Cell<bool>,
     pub config: RefCell<Config>,
     pub engine: RefCell<Option<Child>>,
     /// The engine's input: "stop" asks it to finish what it heard and end.
@@ -988,8 +990,15 @@ fn main() -> glib::ExitCode {
             if ticks.get() % 30 == 0 && u.phase() == Phase::Idle { u.refresh() }   // "next" becomes "now" as the clock moves
             if ticks.get() % 5 == 0 {
                 if u.phase() == Phase::Recording { let e = u.elapsed(); if let Some(s) = u.store.borrow_mut().as_mut() { s.set_elapsed(e) } u.flush_notes(); }
-                let (index, u2) = (u.index.clone(), u.clone());
-                if index.read().map(|i| i.is_stale()).unwrap_or(false) { u2.reindex() }
+                // Looking at every file of a large vault takes a while: it is done aside, not in the window's time.
+                if !u.checking_vault.replace(true) {
+                    let (index, u2) = (u.index.clone(), u.clone());
+                    glib::spawn_future_local(async move {
+                        let stale = gio::spawn_blocking(move || index.read().map(|i| i.is_stale()).unwrap_or(false)).await.unwrap_or(false);
+                        u2.checking_vault.set(false);
+                        if stale { u2.reindex() }
+                    });
+                }
             }
             glib::ControlFlow::Continue
         });

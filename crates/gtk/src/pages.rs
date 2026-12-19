@@ -361,7 +361,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let ui = Rc::new(Ui {
         win, toasts, tip, tip_text, tip_act, tip_run: RefCell::new(None), tip_turn: std::cell::Cell::new(0), split, stack, title, status, sidebar, vault_label, notes, loaded_from, footer, stopped_text, people, people_text, add_label, people_key: RefCell::new(String::new()),
         mode, summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, home_people, saved_people, asked_row, asked_text, home_open, home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), to_write: Default::default(), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), asked_ended: Cell::new(false), just_recorded: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None),
-        store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), config: RefCell::new(load_config()),
+        store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), checking_vault: Cell::new(false), config: RefCell::new(load_config()),
         engine: RefCell::new(None), engine_in: RefCell::new(None), draining: Cell::new(None), engines: Cell::new(0),
         after_drain: Cell::new(crate::AfterDrain::Nothing), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
         countdown: Cell::new(0), countdown_timer: RefCell::new(None), summary_upto: Cell::new(0),
@@ -625,14 +625,20 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     let open = match store.meeting.phase { Phase::Ready => Some(t("Not started yet")), Phase::Recording => Some(t("Recording now")), Phase::Stopped => Some(t("Stopped, not saved yet")), Phase::Idle => None };
     // The lists are built again only when what they show has changed: this runs every second
     // of a meeting, and a few thousand rows built each time leave the window no time for anything else.
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (&person, &*ui.home_picked.borrow(), open.as_deref().map(|state| (&store.meeting.title, state)), ALL.get()).hash(&mut h);
+    // While recording this runs every second, and a vault of years has thousands of
+    // meetings to look at: then they are looked at again only every ten seconds,
+    // unless what the lists show of this meeting changed.
+    let asked = h.clone().finish();
+    thread_local! { static LOOKED: Cell<Option<(u64, std::time::Instant)>> = const { Cell::new(None) }; }
+    let recent = LOOKED.get().is_some_and(|(was, at)| was == asked && at.elapsed() < std::time::Duration::from_secs(10));
+    if recent && ui.phase() == Phase::Recording { return }
+    LOOKED.set(Some((asked, std::time::Instant::now())));
     let library = store.library();
-    let shown = {
-        use std::hash::{Hash, Hasher};
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        (&person, &*ui.home_picked.borrow(), open.as_deref().map(|state| (&store.meeting.title, state)), ALL.get()).hash(&mut h);
-        for m in &library { (&m.path, &m.people).hash(&mut h) }
-        h.finish() | 1
-    };
+    for m in &library { (&m.path, &m.people).hash(&mut h) }
+    let shown = h.finish() | 1;
     if LISTED.replace(shown) == shown { return }
     ui.sidebar.remove_all();
     ui.home_list.remove_all();

@@ -138,7 +138,7 @@ pub fn open(ui: &Rc<Ui>, note: &Path) {
 /// Whether the home screen offers a folder for questions and answers.
 /// Not before the first meeting is saved: until then, the meeting is what to start with.
 pub fn offered(ui: &Ui) -> bool {
-    ui.store.borrow().as_ref().is_some_and(|s| Transcriber::load(&data_dir()).offers_questions(s.vault()) && !s.library().is_empty())
+    ui.store.borrow().as_ref().is_some_and(|s| Transcriber::load(&data_dir()).offers_questions(s.vault()) && s.has_saved())
 }
 
 /// The offer itself: make the folder, choose one, or neither.
