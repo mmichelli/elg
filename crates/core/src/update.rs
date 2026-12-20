@@ -12,6 +12,7 @@ use std::process::Command;
 /// Where the releases are listed, and where a newer one is downloaded from.
 const RELEASES: &str = "https://api.github.com/repos/mmichelli/elg/releases?per_page=30";
 const FILES: &str = "https://github.com/mmichelli/elg/releases/download";
+const LATEST: &str = "https://github.com/mmichelli/elg/releases/latest/download";
 pub const DOWNLOAD: &str = "https://elg.michelli.no/download/";
 /// The public half of the key releases are signed with (Ed25519).
 const KEY: [u8; 32] = [0xcf, 0x7a, 0xcd, 0x50, 0x20, 0x2c, 0x4b, 0x47, 0xbc, 0x67, 0x38, 0x7a, 0xa4, 0x4b, 0x68, 0xae,
@@ -61,9 +62,13 @@ pub fn available(data: &Path, ask: impl FnOnce() -> Option<(String, bool)>) -> O
 
 /// Ask GitHub for the newest version, with the system's `curl`.  Run it off
 /// the window's thread: it can take seconds, or time out.
+/// GitHub's list turns away a network that has asked it too often in the
+/// hour, an office behind one address say: then the newest release's own
+/// signed list of files is read, which has no such limit.
 pub fn ask() -> Option<(String, bool)> {
-    let out = curl(30, &["-H", "Accept: application/vnd.github+json", RELEASES]).output().ok().filter(|o| o.status.success())?;
-    newest_release(&String::from_utf8_lossy(&out.stdout))
+    let get = |args: &[&str]| curl(30, args).output().ok().filter(|o| o.status.success()).map(|o| o.stdout);
+    get(&["-H", "Accept: application/vnd.github+json", RELEASES]).and_then(|list| newest_release(&String::from_utf8_lossy(&list)))
+        .or_else(|| from_manifest(&get(&[&format!("{LATEST}/update.json")])?, &get(&[&format!("{LATEST}/update.json.sig")])?))
 }
 
 /// Whether this copy of Elg is one the app can replace itself: one installed
@@ -158,13 +163,18 @@ fn curl(secs: u32, args: &[&str]) -> Command {
     c
 }
 
-/// The manifest, when it is signed with `key`, is of the version asked for,
-/// and that version is newer than this one.
-fn checked(manifest: &[u8], sig: &[u8], key: &[u8; 32], version: &str) -> Result<Manifest, String> {
+/// The manifest, when it is signed with `key`.
+fn signed(manifest: &[u8], sig: &[u8], key: &[u8; 32]) -> Result<Manifest, String> {
     use ed25519_dalek::{Signature, Verifier, VerifyingKey};
     let sig = Signature::from_slice(sig).map_err(|_| UNSIGNED)?;
     VerifyingKey::from_bytes(key).and_then(|k| k.verify(manifest, &sig)).map_err(|_| UNSIGNED)?;
-    let m: Manifest = serde_json::from_slice(manifest).map_err(|_| UNSIGNED)?;
+    serde_json::from_slice(manifest).map_err(|_| UNSIGNED.into())
+}
+
+/// The manifest, when it is signed with `key`, is of the version asked for,
+/// and that version is newer than this one.
+fn checked(manifest: &[u8], sig: &[u8], key: &[u8; 32], version: &str) -> Result<Manifest, String> {
+    let m = signed(manifest, sig, key)?;
     if m.version != version || !later(env!("CARGO_PKG_VERSION"), &m.version) { return Err(UNSIGNED.into()) }
     Ok(m)
 }
@@ -196,6 +206,14 @@ fn newest_release(list: &str) -> Option<(String, bool)> {
             Some((v, signed))
         })
         .max_by_key(|(v, _)| parts(v))
+}
+
+/// The same from the newest release's list of its files, when Elg signed it:
+/// its version, and that it is signed.
+fn from_manifest(manifest: &[u8], sig: &[u8]) -> Option<(String, bool)> {
+    let m = signed(manifest, sig, &KEY).ok()?;
+    parts(&m.version)?;
+    Some((m.version, true))
 }
 
 /// Whether `newest` is a later version than `current`.
@@ -391,5 +409,23 @@ mod tests {
         std::fs::write(t.path().join("update.tried"), "").unwrap();
         assert_eq!(available(t.path(), || None), None);
         assert!(!t.path().join("update.tried").exists());
+    }
+
+    #[test]
+    fn the_newest_release_is_also_read_from_its_signed_list_of_files() {
+        // GitHub's list of releases turns away a network that has asked it too often in the hour.
+        let m = include_bytes!("../tests-data/signed-manifest.json");
+        let sig = include_bytes!("../tests-data/signed-manifest.json.sig");
+        assert_eq!(from_manifest(m, sig), Some(("99.0.0".into(), true)));
+        assert_eq!(from_manifest(b"<html>Not Found</html>", sig), None);
+        assert_eq!(from_manifest(m, b"not a signature"), None, "a list nobody signed says nothing");
+    }
+
+    /// Asks GitHub for real.  Run by hand: `cargo test -p elg-core asks_github -- --ignored`.
+    #[test]
+    #[ignore]
+    fn asks_github_for_the_newest_release() {
+        let (version, signed) = ask().expect("no answer");
+        assert!(parts(&version).is_some() && signed, "{version} {signed}");
     }
 }
