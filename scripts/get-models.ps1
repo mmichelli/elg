@@ -10,20 +10,23 @@ $Base = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
 $Asr = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
 New-Item -ItemType Directory -Force $Dir | Out-Null
 Set-Location $Dir
-if (-not (Test-Path silero_vad.onnx)) { curl.exe -fL -o silero_vad.onnx "$Base/asr-models/silero_vad.onnx" }
-if (-not (Test-Path speaker.onnx)) { curl.exe -fL -o speaker.onnx "$Base/speaker-recongition-models/wespeaker_en_voxceleb_CAM++.onnx" }
-# Elg's own models are checked against their sha256, and kept under another
-# name until they are, so a cut-off or altered download is never used.  The
-# last file of each is fetched last: the app takes a model as there once it is.
-$Elg = "https://github.com/mmichelli/elg/releases/download"
-function Fetch($Release, $Folder, $File, $Sha) {
+# A file is checked against its sha256, and kept under another name until it
+# is, so a cut-off or altered download is never used.  The last file of each
+# model is fetched last: the app takes a model as there once it is.
+function Checked($Address, $Folder, $File, $Sha) {
   if (Test-Path "$Folder\$File") { return }
   New-Item -ItemType Directory -Force $Folder | Out-Null
-  curl.exe -fL -o "$Folder\$File.part" "$Elg/$Release/$File"
+  curl.exe -fL -o "$Folder\$File.part" $Address
   if ($LASTEXITCODE -ne 0) { throw "download failed" }
   if ((Get-FileHash "$Folder\$File.part" -Algorithm SHA256).Hash -ne $Sha.ToUpper()) { Remove-Item "$Folder\$File.part"; throw "$Folder\$File: wrong checksum" }
   Move-Item "$Folder\$File.part" "$Folder\$File"
 }
+# Finding speech, and telling voices apart.
+Checked "$Base/asr-models/silero_vad.onnx" "." "silero_vad.onnx" "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
+Checked "$Base/speaker-recongition-models/wespeaker_en_voxceleb_CAM++.onnx" "." "speaker.onnx" "00eddc01af58afef93d870df1138e41711619b4b7c1c505b48106ee003daa833"
+# Elg's own models, from its releases.
+$Elg = "https://github.com/mmichelli/elg/releases/download"
+function Fetch($Release, $Folder, $File, $Sha) { Checked "$Elg/$Release/$File" $Folder $File $Sha }
 # The checklist and questions: which agenda item the talk has come to, and
 # which question you have an answer to.  They run here whoever transcribes.
 Fetch "meaning-1" "meaning-1" "tokenizer.json" "794764476bf529c8802b8153ebf942a8b33998c15181144ef2d6eeb6ec47202f"
@@ -50,15 +53,11 @@ if (-not (Test-Path "$Lid\tiny-tokens.txt")) {
   tar -xjf lid.tar.bz2; Remove-Item lid.tar.bz2
 }
 # The model that writes the notes after a meeting, in every language: Gemma 4
-# E2B (Apache 2.0), the file Elg was measured with, checked against its sha256
-# and kept under another name until it is.  The models of earlier versions go
-# once it is in.
-if (-not $env:ELG_NO_WRITER -and -not (Test-Path writer-gemma4\gemma-4-E2B-it-Q4_K_M.gguf)) {
-  New-Item -ItemType Directory -Force writer-gemma4 | Out-Null
-  curl.exe -fL -o writer-gemma4\model.part "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/0314792d7f1f7e229411f620751375812bb9faf2/gemma-4-E2B-it-Q4_K_M.gguf"
-  if ($LASTEXITCODE -ne 0) { throw "download failed" }
-  if ((Get-FileHash writer-gemma4\model.part -Algorithm SHA256).Hash -ne "740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8".ToUpper()) { Remove-Item writer-gemma4\model.part; throw "writer-gemma4: wrong checksum" }
-  Move-Item writer-gemma4\model.part writer-gemma4\gemma-4-E2B-it-Q4_K_M.gguf
+# E2B (Apache 2.0), the file Elg was measured with.  The models of earlier
+# versions go once it is in.
+if (-not $env:ELG_NO_WRITER) {
+  if (Test-Path writer-gemma4\model.part) { Remove-Item writer-gemma4\model.part }
+  Checked "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/0314792d7f1f7e229411f620751375812bb9faf2/gemma-4-E2B-it-Q4_K_M.gguf" "writer-gemma4" "gemma-4-E2B-it-Q4_K_M.gguf" "740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8"
 }
 if (Test-Path writer-gemma4\gemma-4-E2B-it-Q4_K_M.gguf) { Remove-Item -Recurse -Force -ErrorAction SilentlyContinue writer, writer-any }
 if ($More -eq "any") {

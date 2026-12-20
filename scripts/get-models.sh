@@ -15,19 +15,23 @@ DIR="${1:-$DEFAULT}"
 BASE=https://github.com/k2-fsa/sherpa-onnx/releases/download
 ASR=sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8
 mkdir -p "$DIR" && cd "$DIR"
-[ -f silero_vad.onnx ] || curl -fL -o silero_vad.onnx "$BASE/asr-models/silero_vad.onnx"
-[ -f speaker.onnx ]    || curl -fL -o speaker.onnx "$BASE/speaker-recongition-models/wespeaker_en_voxceleb_CAM++.onnx"
-# Elg's own models are checked against their sha256, and kept under another
-# name until they are, so a cut-off or altered download is never used.  The
-# last file of each is fetched last: the app takes a model as there once it is.
-ELG=https://github.com/mmichelli/elg/releases/download
-fetch() { # release folder file sha256
+# A file is checked against its sha256, and kept under another name until it
+# is, so a cut-off or altered download is never used.  The last file of each
+# model is fetched last: the app takes a model as there once it is.
+sha256() { if command -v sha256sum >/dev/null; then sha256sum -c -; else shasum -a 256 -c -; fi; }
+checked() { # address folder file sha256
   [ -f "$2/$3" ] && return
   mkdir -p "$2"
-  curl -fL -o "$2/$3.part" "$ELG/$1/$3"
-  echo "$4  $2/$3.part" | shasum -a 256 -c - >/dev/null || { rm -f "$2/$3.part"; echo "$2/$3: wrong checksum" >&2; exit 1; }
+  curl -fL -o "$2/$3.part" "$1"
+  echo "$4  $2/$3.part" | sha256 >/dev/null || { rm -f "$2/$3.part"; echo "$2/$3: wrong checksum" >&2; exit 1; }
   mv "$2/$3.part" "$2/$3"
 }
+# Finding speech, and telling voices apart.
+checked "$BASE/asr-models/silero_vad.onnx" . silero_vad.onnx 9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6
+checked "$BASE/speaker-recongition-models/wespeaker_en_voxceleb_CAM++.onnx" . speaker.onnx 00eddc01af58afef93d870df1138e41711619b4b7c1c505b48106ee003daa833
+# Elg's own models, from its releases.
+ELG=https://github.com/mmichelli/elg/releases/download
+fetch() { checked "$ELG/$1/$3" "$2" "$3" "$4"; } # release folder file sha256
 # The checklist and questions: which agenda item the talk has come to, and
 # which question you have an answer to.  They run here whoever transcribes.
 fetch meaning-1 meaning-1 tokenizer.json 794764476bf529c8802b8153ebf942a8b33998c15181144ef2d6eeb6ec47202f
@@ -54,14 +58,11 @@ if [ ! -f "$LID/tiny-tokens.txt" ]; then
   tar xjf lid.tar.bz2 && rm lid.tar.bz2 && rm -rf "$LID/test_wavs"
 fi
 # The model that writes the notes after a meeting, in every language: Gemma 4
-# E2B (Apache 2.0), the file Elg was measured with, checked against its sha256
-# and kept under another name until it is.  The models of earlier versions go
-# once it is in.
-if [ -z "${ELG_NO_WRITER:-}" ] && [ ! -f writer-gemma4/gemma-4-E2B-it-Q4_K_M.gguf ]; then
-  mkdir -p writer-gemma4
-  curl -fL -o writer-gemma4/model.part "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/0314792d7f1f7e229411f620751375812bb9faf2/gemma-4-E2B-it-Q4_K_M.gguf"
-  echo "740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8  writer-gemma4/model.part" | shasum -a 256 -c - >/dev/null || { rm -f writer-gemma4/model.part; echo "writer-gemma4: wrong checksum" >&2; exit 1; }
-  mv writer-gemma4/model.part writer-gemma4/gemma-4-E2B-it-Q4_K_M.gguf
+# E2B (Apache 2.0), the file Elg was measured with.  The models of earlier
+# versions go once it is in.
+if [ -z "${ELG_NO_WRITER:-}" ]; then
+  rm -f writer-gemma4/model.part
+  checked "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/0314792d7f1f7e229411f620751375812bb9faf2/gemma-4-E2B-it-Q4_K_M.gguf" writer-gemma4 gemma-4-E2B-it-Q4_K_M.gguf 740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8
 fi
 [ -f writer-gemma4/gemma-4-E2B-it-Q4_K_M.gguf ] && rm -rf writer writer-any
 if [ "${2:-}" = any ]; then

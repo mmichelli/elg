@@ -41,15 +41,22 @@ pub fn available(data: &Path, ask: impl FnOnce() -> Option<(String, bool)>) -> O
     let now = chrono::Utc::now().timestamp();
     if due(asked.at, now) {
         asked.at = now;
-        if let Some((v, signed)) = ask() { asked.newest = v; asked.signed = signed }
+        if let Some((v, signed)) = ask() {
+            if v != asked.newest { let _ = std::fs::remove_file(data.join("update.tried")); }
+            asked.newest = v; asked.signed = signed
+        }
         let _ = crate::write_atomic(&file, &serde_json::to_vec(&asked).unwrap_or_default());
     }
     if !later(env!("CARGO_PKG_VERSION"), &asked.newest) {
         // Nothing newer: what was downloaded to get here has done its work.
         let _ = std::fs::remove_dir_all(data.join("update"));
+        let _ = std::fs::remove_file(data.join("update.tried"));
         return None;
     }
-    Some(Newer { version: asked.newest, signed: asked.signed })
+    // An install of this version was started and the old one is running still:
+    // it did not take here, so it is left to the website and not offered again.
+    let signed = asked.signed && !data.join("update.tried").exists();
+    Some(Newer { version: asked.newest, signed })
 }
 
 /// Ask GitHub for the newest version, with the system's `curl`.  Run it off
@@ -99,6 +106,7 @@ pub const WAITS: &str = "Elg updates once no meeting is open.";
 /// process `pid`, to have gone; on Windows the installer closes it.
 pub fn install(file: &Path, pid: u32) -> Result<(), String> {
     const FAILED: &str = "The update couldn't be installed. Get it from the website instead.";
+    let _ = std::fs::write(tried(file), "");
     if cfg!(windows) {
         // The installer closes this app, puts the new one in its place, and starts it.
         let mut c = Command::new(file);
@@ -134,6 +142,10 @@ fn linux_script(pid: u32, file: &Path, home: &Path) -> String {
     format!("{wait}; rm -rf {t} && mkdir -p {t} && tar -xzf {f} -C {t} && {t}/elg-linux-x86_64/install.sh >/dev/null; setsid {e} >/dev/null 2>&1 &",
         wait = gone(pid), t = quote(&file.with_extension("new")), f = quote(file), e = quote(&home.join(".local/lib/elg/elg")))
 }
+
+/// The mark that an install of the downloaded `file` was started.
+/// It stands beside the folder the download is in, which the next download empties.
+fn tried(file: &Path) -> PathBuf { file.parent().unwrap_or(file).with_extension("tried") }
 
 /// A path in single quotes for `sh`.
 fn quote(p: &Path) -> String { format!("'{}'", p.to_string_lossy().replace('\'', "'\\''")) }
@@ -359,5 +371,25 @@ mod tests {
         assert_eq!(std::fs::read_to_string(app.join("version")).unwrap(), "old\n");
         assert!(app.join("opened").exists(), "and it is the old one that starts again");
         assert!(!app.with_extension("app.old").exists());
+    }
+
+    #[test]
+    fn an_update_that_did_not_take_is_left_to_the_website() {
+        let t = tempfile::tempdir().unwrap();
+        assert!(available(t.path(), || Some(("99.0.0".into(), true))).unwrap().signed);
+        // The app is running again as the old version after an install was started.
+        let mark = tried(&t.path().join("update").join(ASSET));
+        assert_eq!(mark, t.path().join("update.tried"));
+        std::fs::write(&mark, "").unwrap();
+        assert_eq!(available(t.path(), || panic!("asked twice in a day")), Some(Newer { version: "99.0.0".into(), signed: false }), "not offered again and again");
+        // A later release is a new try.
+        std::fs::write(t.path().join("update.json"), r#"{"at": 0, "newest": "99.0.0", "signed": true}"#).unwrap();
+        assert_eq!(available(t.path(), || Some(("99.1.0".into(), true))), Some(Newer { version: "99.1.0".into(), signed: true }));
+        assert!(!mark.exists());
+        // And once this is the newest version, nothing is remembered of it.
+        let t = tempfile::tempdir().unwrap();
+        std::fs::write(t.path().join("update.tried"), "").unwrap();
+        assert_eq!(available(t.path(), || None), None);
+        assert!(!t.path().join("update.tried").exists());
     }
 }
