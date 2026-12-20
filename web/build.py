@@ -7,6 +7,7 @@ Every page is written twice, once per language, from the same pieces, so the
 two never drift apart.  Edit here, not in site/*.html.
 """
 import os
+import shutil
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site")
 V = "26"  # bump when style.css or demo.js changes, so browsers fetch them again
@@ -592,6 +593,10 @@ def assistant(lang):
   ])}
 </section>
 <section class="more wide">
+  <h2>{t("Letting it set Elg up", "La den sette opp Elg")}</h2>
+  <p>{t('An assistant that can run commands, such as Claude Code, can install Elg, check it and put it right for you. Tell it: <code>Set up Elg on this computer, following elg.michelli.no/llms.txt</code>. <a href="/llms.txt">That page</a> is written for assistants. It points them to <code>elg doctor</code>, which checks everything and says how to fix each problem, and to <code>elg config</code> for the settings. It asks you before anything large is downloaded or anything leaves your computer.', 'En assistent som kan kjøre kommandoer, som Claude Code, kan installere Elg, sjekke den og rette det som er galt. Si: <code>Sett opp Elg på denne maskinen etter elg.michelli.no/llms.txt</code>. <a href="/llms.txt">Den siden</a> er skrevet for assistenter. Den viser dem til <code>elg doctor</code>, som sjekker alt og sier hvordan hvert problem løses, og til <code>elg config</code> for innstillingene. Den spør deg før noe stort lastes ned eller noe forlater maskinen.')}</p>
+</section>
+<section class="more wide">
   <h2>{t("Connecting it", "Koble den til")}</h2>
   <p class="connect-lede">{t("Open Elg once first, so that it knows where your notes are kept. Then, if you use Claude Code, run:", "Åpne Elg én gang først, så den vet hvor notatene er. Deretter, med Claude Code:")}</p>
   <dl class="connect">
@@ -1143,4 +1148,6 @@ if __name__ == "__main__":
             print("wrote", os.path.relpath(path, ROOT))
     pages = "".join(f"  <url><loc>{SITE}{url(lang, page)}</loc></url>\n" for lang in ("en", "no") for page in PAGES)
     open(os.path.join(ROOT, "sitemap.xml"), "w").write(f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{pages}</urlset>\n')
+    # Instructions for an assistant that installs and looks after Elg.
+    shutil.copy(os.path.join(os.path.dirname(__file__), "llms.txt"), os.path.join(ROOT, "llms.txt"))
     open(os.path.join(ROOT, "robots.txt"), "w").write(f"User-agent: *\nAllow: /\nSitemap: {SITE}/sitemap.xml\n")

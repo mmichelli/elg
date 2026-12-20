@@ -18,18 +18,6 @@ use std::{io::{BufRead, Write}, path::{Path, PathBuf}};
 
 struct Server { data: PathBuf, vault: Option<PathBuf> }
 
-/// Where the app keeps its data on this kind of computer.
-fn data_dir() -> PathBuf {
-    let var = |k: &str| std::env::var_os(k).map(PathBuf::from).filter(|p| !p.as_os_str().is_empty());
-    let home = var("HOME").unwrap_or_default();
-    // Note Taker was the app's name before Elg: its folder moves over, once.
-    let (base, old, new) = if cfg!(windows) { (var("LOCALAPPDATA").unwrap_or_default(), "NoteTaker", "Elg") }
-        else if cfg!(target_os = "macos") { (home.join("Library/Application Support"), "NoteTaker", "Elg") }
-        else { (var("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local/share")), "notetaker", "elg") };
-    elg_core::move_from_old_name(&base.join(old), &base.join(new));
-    if cfg!(windows) { base.join(new).join("data") } else { base.join(new) }
-}
-
 /// What `change_look` takes: every value of the look, with its range, and "reset".
 fn look_schema() -> Value {
     let mut props = serde_json::Map::new();
@@ -50,6 +38,7 @@ fn tools() -> Value {
     let points = |about: &str| json!({"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["text", "quote"],
         "properties": {"text": {"type": "string", "description": about}, "quote": {"type": "string", "description": "The words from the meeting this rests on: what was said, without the speaker's name and the time in front"}}}});
     json!([
+        tool("doctor", "Check that Elg is set up and working: its programs, the vault, the models these settings need, the microphone, and who transcribes and writes the notes. Each check that fails says how to put it right, often as a command to run in a terminal.", json!({}), &[]),
         tool("status", "How the app is set up: the vault, which models are installed, who writes the notes, whether a meeting is in progress, how many meetings are saved, and the voices it remembers.", json!({}), &[]),
         tool("start_meeting", "Start a meeting in the app: it begins recording and transcribing at once (or starts the one that is open and waiting), and its window shows that it is. The app has to be open. Without a title the app names it, from the calendar if an event is on.",
             json!({"title": {"type": "string"}}), &[]),
@@ -169,18 +158,7 @@ impl Server {
         }
     }
 
-    fn settings(&self) -> Value {
-        let (t, by) = (Transcriber::load(&self.data), writer::By::load(&self.data));
-        json!({
-            "languages": t.languages, "microphone": t.microphone, "transcribe_others": t.system_audio != "off",
-            "tell_speakers_apart": t.tell_speakers_apart, "in_room": t.in_room, "echo_cancelling": t.echo_cancelling, "noise_removal": t.noise_removal,
-            "offer_on_call": t.offer_on_call, "ask_for_updates": t.ask_for_updates, "listen_as_soon_as_a_meeting_opens": t.auto_start, "calendar_set": !t.calendar.is_empty(),
-            "speech_transcribed_by": if t.local() { "computer" } else { "service" }, "transcription_model": t.service_model,
-            "notes_written_by": if by.local() { "computer" } else { by.by.as_str() }, "notes_model": by.model,
-            "provider_key_kept": !writer::key(&self.data).is_empty(),
-            "notes_can_be_written": writer::able(&self.data),
-        })
-    }
+    fn settings(&self) -> Value { elg_core::admin::settings(&self.data) }
 
     fn call(&self, name: &str, a: &Value) -> Result<String, String> {
         let text = |k: &str| a[k].as_str().unwrap_or("").trim().to_string();
@@ -320,39 +298,12 @@ impl Server {
                 const FOLLOWS: &str = "The app follows within a couple of seconds.";
                 Ok(if changed.is_empty() { format!("The look is Elg's own again. {FOLLOWS}") } else { format!("Changed: {}. {FOLLOWS}", changed.join(", ")) })
             }
-            "change_settings" => {
-                let mut t = Transcriber::load(&self.data);
-                if !a["languages"].is_null() {
-                    let Some(l) = a["languages"].as_array().filter(|l| l.iter().all(Value::is_string)) else { return Err("languages is a list of names or two-letter codes, such as [\"Norwegian\", \"en\"]. Nothing was changed.".into()) };
-                    // "nb-NO" and "en-US" are a language and where it is spoken: the language is what counts.
-                    let typed = l.iter().filter_map(Value::as_str).map(|x| x.split(['-', '_']).next().unwrap_or(x)).collect::<Vec<_>>().join(",");
-                    let (kept, not) = elg_core::engine::languages_from(&typed);
-                    if !not.is_empty() { return Err(format!("Not a language Elg knows: {}. Give names or two-letter codes, such as [\"Norwegian\", \"en\"]. Nothing was changed.", not.join(", "))) }
-                    t.languages = kept;
-                }
-                if let Some(m) = a["microphone"].as_str() { t.microphone = m.trim().to_string() }
-                if let Some(on) = a["transcribe_others"].as_bool() { if !on { t.system_audio = "off".into() } else if t.system_audio == "off" { t.system_audio.clear() } }
-                if let Some(on) = a["tell_speakers_apart"].as_bool() { t.tell_speakers_apart = on }
-                if let Some(on) = a["in_room"].as_bool() { t.in_room = on }
-                if let Some(on) = a["echo_cancelling"].as_bool() { t.echo_cancelling = on }
-                if let Some(on) = a["noise_removal"].as_bool() { t.noise_removal = on }
-                if let Some(on) = a["offer_on_call"].as_bool() { t.offer_on_call = on }
-                if let Some(on) = a["ask_for_updates"].as_bool() { t.ask_for_updates = on }
-                if let Some(who) = a["speech_transcribed_by"].as_str() {
-                    t.service = match who { "computer" => String::new(), "service" => "openai".into(), _ => return Err("speech_transcribed_by is computer or service".into()) };
-                }
-                if let Some(why) = t.service_lacks(&self.data) { return Err(format!("{why} (in the app; this cannot be set from here)")) }
-                let mut by = writer::By::load(&self.data);
-                if let Some(who) = a["notes_written_by"].as_str() {
-                    by.by = match who { "computer" => String::new(), "anthropic" | "openai" | "command" => who.into(), _ => return Err("notes_written_by is one of computer, anthropic, openai, command".into()) };
-                }
-                if let Some(m) = a["notes_model"].as_str() { by.model = m.trim().to_string() }
-                // A choice that is not set up is refused rather than saved: the key, address and command are the user's to give.
-                if let Some(why) = by.lacks(&self.data) { return Err(format!("{why} (in the app; this cannot be set from here)")) }
-                t.save(&self.data).map_err(io)?;
-                by.save(&self.data).map_err(io)?;
-                Ok(pretty(self.settings()))
+            "doctor" => {
+                let place = elg_core::admin::Place { vault: self.vault.clone(), data: self.data.clone(), ..elg_core::admin::Place::here() };
+                let checks = elg_core::admin::doctor(&place);
+                Ok(pretty(json!({"ok": checks.iter().all(|c| c.ok), "checks": checks})))
             }
+            "change_settings" => elg_core::admin::change_settings(&self.data, a).map(pretty),
             "forget_voice" => {
                 let mut book = VoiceBook::load(&self.data);
                 if !book.forget(&text("name")) { return Err(format!("No voice is remembered as \"{}\"", text("name"))) }
@@ -441,9 +392,13 @@ fn summarise(meeting: &str, template: Option<&Template>) -> String {
 fn main() {
     // elg-mcp [--data FOLDER] [--vault FOLDER]; both are found by themselves once the app has run.
     let args: Vec<String> = std::env::args().collect();
+    // elg-mcp doctor, status, config, models: the same commands as `elg` on Linux, for Macs and Windows.
+    if args.get(1).is_some_and(|a| elg_core::admin::is_command(a)) {
+        std::process::exit(elg_core::admin::run(&args[1..], &elg_core::admin::Place::here(), &mut std::io::stdout()));
+    }
     let given = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).map(PathBuf::from);
-    let data = given("--data").unwrap_or_else(data_dir);
-    let vault = given("--vault").or_else(|| std::fs::read_to_string(data.join("vault")).ok().map(|v| PathBuf::from(v.trim()))).filter(|v| v.is_dir());
+    let data = given("--data").unwrap_or_else(elg_core::admin::data_dir);
+    let vault = given("--vault").filter(|v| v.is_dir()).or_else(|| elg_core::admin::vault(&data));
     let server = Server { data, vault };
     let mut out = std::io::stdout();
     // Lines are read as bytes: one that is not text is answered as an error, and the server goes on.
@@ -503,7 +458,11 @@ mod tests {
         let s = Server { data: data.clone(), vault: Some(vault.clone()) };
         let call = |name: &str, a: Value| s.answer(&json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": a}})).unwrap()["result"].clone();
         assert!(s.answer(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).is_none());
-        assert_eq!(s.answer(&json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap()["result"]["tools"].as_array().unwrap().len(), 14);
+        assert_eq!(s.answer(&json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap()["result"]["tools"].as_array().unwrap().len(), 15);
+        // What is wrong with the install, each with how to put it right: no models here.
+        let checks: Value = serde_json::from_str(call("doctor", json!({}))["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(checks["ok"], false);
+        assert!(checks["checks"].as_array().unwrap().iter().any(|c| c["name"] == "models" && c["fix"] == "elg models get"), "{checks}");
         assert!(call("list_meetings", json!({"person": "anna"}))["content"][0]["text"].as_str().unwrap().contains("2026-12-16 Pricing.md"));
         assert!(call("read_meeting", json!({"meeting": "pricing", "part": "both"}))["content"][0]["text"].as_str().unwrap().contains("Two months free"));
         // Only meetings can be read: a path out of the folder matches nothing.

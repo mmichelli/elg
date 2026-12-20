@@ -932,6 +932,12 @@ async fn global_key(ui: Rc<Ui>) -> ashpd::Result<()> {
 }
 
 fn main() -> glib::ExitCode {
+    // elg doctor, status, config, models: setting Elg up from a terminal or by an assistant, without a window.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|a| elg_core::admin::is_command(a)) {
+        let code = elg_core::admin::run(&args, &elg_core::admin::Place::here(), &mut std::io::stdout());
+        std::process::exit(code);
+    }
     // Note Taker was the app's name before Elg: its folders move over, once.
     elg_core::move_from_old_name(&glib::user_data_dir().join("notetaker"), &glib::user_data_dir().join("elg"));
     elg_core::move_from_old_name(&glib::user_config_dir().join("notetaker"), &glib::user_config_dir().join("elg"));

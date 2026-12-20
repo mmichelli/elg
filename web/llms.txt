@@ -1,0 +1,68 @@
+# Elg
+
+> Elg takes meeting notes on the user's own computer. It listens to the microphone and, in a call, to the computer's sound, so no bot joins the call. It ticks off the agenda as the meeting gets to each item, understands Norwegian and English, and saves each meeting as a Markdown note in the user's Obsidian vault. It is free and open source, and nothing leaves the computer unless the user chooses a provider. Mac, Windows and Linux.
+
+These are instructions for an assistant that is helping someone install Elg, set it up or put it right. Do the work with the commands below; they say what is wrong and how to fix it.
+
+## The program
+
+Every command is run with the Elg program for the computer:
+
+- Linux: `elg` (installed in `~/.local/bin`)
+- Mac: `/Applications/Elg.app/Contents/MacOS/elg-mcp`
+- Windows: `"%LOCALAPPDATA%\Programs\Elg\elg-mcp.exe"`
+
+Below it is written as `elg`. Add `--json` to any command for output you can parse.
+
+- `elg status`: the version, where the settings, models and vault are, and the settings.
+- `elg doctor`: checks the programs, the vault, the models, the microphone, and who transcribes and writes the notes. Each failed check has a `fix`: a command to run, or a step the user takes in the app. It exits with 1 while anything needs fixing. Start here.
+- `elg config`: every setting. `elg config NAME` shows one, and `elg config NAME VALUE` changes it, e.g. `elg config languages nb,en` or `elg config noise_removal on`. An unknown name lists the ones that can be changed.
+- `elg models`: each model, whether it is installed, and whether these settings use it.
+- `elg models get`: downloads the missing models (up to about 5 GB, once). It picks up where it stopped if interrupted.
+
+These commands came with Elg 0.4.6. If `elg doctor` is not understood, update Elg first.
+
+## Install
+
+Download from https://github.com/mmichelli/elg/releases/latest
+
+- Linux (x86-64, needs GTK 4 and libadwaita):
+  `curl -fLO https://github.com/mmichelli/elg/releases/latest/download/elg-linux-x86_64.tar.gz && tar xzf elg-linux-x86_64.tar.gz && elg-linux-x86_64/install.sh`
+- Mac (macOS 14.6 or later, Apple silicon): `Elg.dmg`. Open it and drag Elg to Applications. Elg is not yet signed by Apple: the first time, the user chooses Open Anyway in System Settings → Privacy & Security.
+- Windows: `Elg-Setup.exe`. It installs for the current user, without administrator rights; `Elg-Setup.exe /VERYSILENT` installs it without questions.
+
+Then:
+
+1. Ask the user before `elg models get`: it downloads several gigabytes.
+2. The user opens Elg once and chooses the folder their notes go in, usually their Obsidian vault.
+3. `elg doctor` until every check passes.
+
+## Settings an assistant can change
+
+`languages`, `microphone`, `transcribe_others`, `tell_speakers_apart`, `in_room`, `echo_cancelling`, `noise_removal`, `offer_on_call`, `ask_for_updates`, `speech_transcribed_by` (computer or service), `notes_written_by` (computer, anthropic, openai or command) and `notes_model`.
+
+API keys, service addresses, the calendar link and the vault are set by the user in the app, never from here. Choosing a provider that has not been set up in the app is refused.
+
+## Ask the user first
+
+- Before downloading the models.
+- Before choosing anything that sends meetings off the computer: `speech_transcribed_by service`, or `notes_written_by` other than computer.
+- Never read, print or copy the files `writer-key` or `speech-key` in Elg's folder.
+
+## Where things are
+
+- Settings and models: `~/.local/share/elg` (Linux), `~/Library/Application Support/Elg` (Mac), `%LOCALAPPDATA%\Elg\data` (Windows). `transcriber.json` and `writer.json` hold the settings; change them with `elg config`, not by hand.
+- Meetings: in the vault, under `Meetings/`, one Markdown note each with its transcript in `Meetings/Transcripts/`.
+
+## Working with meetings
+
+Elg also has an MCP server for reading, searching and summarising meetings, and for running them. It has the `doctor` and settings tools too.
+
+- Claude Code: `claude mcp add elg -- elg-mcp` (on a Mac or Windows, the full path above).
+- More: https://elg.michelli.no/assistant/
+
+## More
+
+- Guide: https://elg.michelli.no/guide/
+- Questions: https://elg.michelli.no/faq/
+- Source: https://github.com/mmichelli/elg

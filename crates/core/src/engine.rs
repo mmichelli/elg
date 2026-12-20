@@ -338,7 +338,7 @@ impl Transcriber {
     /// True when speech is transcribed on this computer.
     pub fn local(&self) -> bool { self.service != "openai" }
 
-    fn service_address(&self) -> String {
+    pub fn service_address(&self) -> String {
         let a = self.service_address.trim().trim_end_matches('/');
         if a.is_empty() { "https://api.openai.com/v1/audio/transcriptions".into() } else if a.ends_with("/audio/transcriptions") { a.into() } else { format!("{a}/audio/transcriptions") }
     }

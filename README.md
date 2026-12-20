@@ -227,6 +227,11 @@ git clone https://github.com/mmichelli/elg && cd elg/packaging/arch && makepkg -
 3. Press **Get the models** on the home screen. It downloads about 5 GB, once,
    for every language.
 
+An assistant that runs commands, such as Claude Code, can do this for you, and
+put things right later: tell it *Set up Elg on this computer, following
+elg.michelli.no/llms.txt*. It uses `elg doctor`, which checks everything and
+says how to fix each problem.
+
 Until the models are there, a meeting is only the notes you type. The
 [guide](https://elg.michelli.no/guide/) takes you through a meeting with
 pictures and lists the

@@ -171,10 +171,33 @@ The assistant can then:
   the notes;
 - change how the app looks (below);
 - say how the app is set up (models installed, a meeting in progress), and
-  forget a remembered voice.
+  forget a remembered voice;
+- check the whole install and say how to fix each problem (`doctor`).
 
 There is no tool for editing your notes: they are Markdown files in your vault,
 which an assistant edits as files.
+
+### From a terminal
+
+The same checks and settings are commands, for you or for an assistant that
+runs commands, such as Claude Code. On Linux the program is `elg`; on a Mac
+and on Windows it is `elg-mcp`, where it is above.
+
+```sh
+elg status                   # how Elg is set up here
+elg doctor                   # check everything, and say how to fix each problem
+elg config                   # every setting; elg config NAME shows one
+elg config languages nb,en   # change one
+elg models                   # which models are installed and used
+elg models get               # download the missing ones
+```
+
+Add `--json` for output a program can read. `elg doctor` ends with 1 while
+something needs fixing. An assistant setting Elg up from scratch can follow
+[elg.michelli.no/llms.txt](https://elg.michelli.no/llms.txt), which is written
+for it: tell it *Set up Elg on this computer, following elg.michelli.no/llms.txt*.
+Keys, service addresses, the calendar and the vault are still yours to set,
+in the app.
 
 ### How Elg looks
 

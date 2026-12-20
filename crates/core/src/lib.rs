@@ -1,6 +1,7 @@
 //! The platform-independent heart of the app.  It follows `spec/MeetingNotes.tla`:
 //! every public method on [`Store`] is one of the spec's actions, and the
 //! comments name the promise each rule keeps.
+pub mod admin;
 pub mod keys;
 pub mod look;
 pub mod words;
