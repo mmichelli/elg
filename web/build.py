@@ -721,7 +721,7 @@ def uses(lang):
          t("Half the team speaks Norwegian, half English, and people switch. Each line comes out in its own language.", "Halve teamet snakker norsk, halve engelsk, og folk bytter. Hver linje kommer ut på sitt eget språk."),
          t("Two languages", "To språk")),
         (t("Around one table", "Rundt ett bord"),
-         t("Everyone in the same room and one laptop on the table. Turn on \"Everyone is in the room\" and Elg tells the voices apart. Name each voice once.", "Alle i samme rom og én maskin på bordet. Slå på «Everyone is in the room», så skiller Elg stemmene. Gi hver stemme navn én gang."),
+         t("Everyone in the same room and one laptop on the table. Before you start the meeting, turn on \"Everyone is in the room\" and Elg tells the voices apart. Name each voice once.", "Alle i samme rom og én maskin på bordet. Slå på «Everyone is in the room» før du starter møtet, så skiller Elg stemmene. Gi hver stemme navn én gang."),
          t("In the room", "I rommet")),
         (t("Stand-ups", "Morgenmøter"),
          t("Fifteen minutes, three questions each. The action items are picked out for you.", "Et kvarter, tre spørsmål hver. Oppgavene plukkes ut for deg."),
@@ -1029,7 +1029,7 @@ def guide(lang):
     steps = [
         (t("set-up", "oppsett"), t("Set it up once", "Sett den opp én gang"), [
             t("Elg asks where your Obsidian vault is. Any folder works. Then press <b>Get the models</b> and let it download about 5 GB.", "Elg spør hvor Obsidian-hvelvet ditt er. Alle mapper fungerer. Trykk så <b>Get the models</b> og la den laste ned rundt 5 GB."),
-            t("In <b>Settings</b>, write the languages your meetings use: <code>en, no</code>. Meeting around one table? Turn on <b>Everyone is in the room</b>.", "I <b>Settings</b> skriver du språkene møtene dine bruker: <code>en, no</code>. Sitter dere rundt samme bord? Slå på <b>Everyone is in the room</b>."),
+            t("In <b>Settings</b>, write the languages your meetings use: <code>en, no</code>. Meeting around one table? Turn on <b>Everyone is in the room</b> on the meeting, before you press Start. The next meeting starts the same way.", "I <b>Settings</b> skriver du språkene møtene dine bruker: <code>en, no</code>. Sitter dere rundt samme bord? Slå på <b>Everyone is in the room</b> på møtet før du trykker Start. Neste møte starter likt."),
         ], "settings", t("Elg's settings: languages, microphone, and switches", "Innstillingene i Elg: språk, mikrofon og brytere")),
         (t("start", "start"), t("Start a meeting", "Start et møte"), [
             t("Press <b>New meeting</b>. When Zoom, Teams, or Google Meet takes the microphone, Elg asks if you want notes.", "Trykk <b>New meeting</b>. Når Zoom, Teams eller Google Meet tar mikrofonen, spør Elg om du vil ha notater."),
