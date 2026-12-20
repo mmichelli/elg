@@ -20,6 +20,9 @@ for f in "${FILES[@]}"; do gh release download "$TAG" --repo mmichelli/elg --pat
   printf '}}\n'
 } > "$DIR/update.json"
 openssl pkeyutl -sign -rawin -inkey "$KEY" -in "$DIR/update.json" -out "$DIR/update.json.sig"
+# What was just signed must verify with the key's public half, before it goes anywhere.
+openssl pkey -in "$KEY" -pubout -out "$DIR/public.pem"
+openssl pkeyutl -verify -pubin -inkey "$DIR/public.pem" -rawin -in "$DIR/update.json" -sigfile "$DIR/update.json.sig" >/dev/null
 cat "$DIR/update.json"
 gh release upload "$TAG" --repo mmichelli/elg --clobber "$DIR/update.json" "$DIR/update.json.sig"
 echo "Signed $TAG."

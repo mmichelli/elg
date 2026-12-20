@@ -211,3 +211,27 @@ checker, as the app does, and writes `site/demo/demo.json`:
     site/demo/make.py target/release/elg-checker ~/.local/share/elg/models/meaning-1
 
 Run it again whenever the model changes.
+
+## Releasing
+
+    scripts/bump-version.sh 0.4.3          # the number, in the four files that carry it
+    git commit -am "Elg 0.4.3" && git tag v0.4.3 && git push origin main v0.4.3
+    gh release create v0.4.3 --title "Elg 0.4.3" --notes-file NOTES.md --verify-tag
+    scripts/sign-release.sh v0.4.3         # once CI has attached the three downloads
+
+The tag makes CI build the Mac, Windows and Linux downloads and attach them to
+the release. Until `sign-release.sh` has run, the app says a newer version is
+out and points to the website; once it has, it offers **Update now**.
+
+Signing happens on your own computer, with the key in
+`~/.config/elg/release-key.pem` (or `$ELG_RELEASE_KEY`). The key is never put on
+GitHub, in the repository or in CI: whoever could change a release there still
+could not sign one. Only its public half is in the app
+(`crates/core/src/update.rs`). Keep copies of the key somewhere safe. Without
+it, no later version can be installed from the app, and every user would have
+to install one by hand that carries a new key.
+
+Releases of models (`meaning-1`, `languages-1`) share the list with the app's.
+Create them with `--latest=false`: when GitHub's list of releases turns a
+network away, the app reads the files of the release marked latest, which must
+be an app release.
