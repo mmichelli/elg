@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Meeting transcripts in Norwegian and English | Elg</title>
-<meta name="description" content="When a meeting switches between Norwegian and English, Elg writes each line in the language it was said in. Norwegian uses the National Library's speech model.">
+<meta name="description" content="When a meeting moves between Norwegian and English, Elg writes each line in the language it was spoken in. Norwegian is transcribed with the National Library's speech model.">
 <link rel="canonical" href="https://elg.michelli.no/languages/">
 <link rel="alternate" hreflang="en" href="https://elg.michelli.no/languages/">
 <link rel="alternate" hreflang="no" href="https://elg.michelli.no/no/sprak/">
@@ -14,9 +14,9 @@
 <meta property="og:locale" content="en_GB">
 <meta property="og:locale:alternate" content="nb_NO">
 <meta property="og:title" content="Meeting transcripts in Norwegian and English | Elg">
-<meta property="og:description" content="When a meeting switches between Norwegian and English, Elg writes each line in the language it was said in. Norwegian uses the National Library's speech model.">
+<meta property="og:description" content="When a meeting moves between Norwegian and English, Elg writes each line in the language it was spoken in. Norwegian is transcribed with the National Library's speech model.">
 <meta property="og:url" content="https://elg.michelli.no/languages/">
-<meta property="og:image" content="https://elg.michelli.no/img/share/languages-en.jpg?v=5">
+<meta property="og:image" content="https://elg.michelli.no/img/share/languages-en.jpg?v=6">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -42,11 +42,11 @@
 </header>
 
 <main>
-<section class="page-head"><div><h1>Norwegian, English, or both at once</h1><p class="lede">Each line is written in the language it was said in, even when people switch mid-meeting.</p></div><picture class="scene"><source srcset="/img/scene-languages-evening-moving.webp?v=5" media="(prefers-reduced-motion: no-preference) and (prefers-color-scheme: dark)"><source srcset="/img/scene-languages-day-moving.webp?v=5" media="(prefers-reduced-motion: no-preference)"><source srcset="/img/scene-languages-evening.webp?v=5" media="(prefers-color-scheme: dark)"><img src="/img/scene-languages-day.webp?v=5" alt="Elg taking notes between a puffin with a Norwegian flag and a robin with a British one, both talking at once" width="1200" height="896"></picture></section><p class="job">When the meeting drifts between Norwegian and English, I want a transcript I can read, not one that forces everything into one language.</p>
+<section class="page-head"><div><h1>Norwegian, English, or both at once</h1><p class="lede">Each line is written in the language it was spoken in, even when people switch halfway through a meeting.</p></div><picture class="scene"><source srcset="/img/scene-languages-evening-moving.webp?v=5" media="(prefers-reduced-motion: no-preference) and (prefers-color-scheme: dark)"><source srcset="/img/scene-languages-day-moving.webp?v=5" media="(prefers-reduced-motion: no-preference)"><source srcset="/img/scene-languages-evening.webp?v=5" media="(prefers-color-scheme: dark)"><img src="/img/scene-languages-day.webp?v=5" alt="Elg taking notes between a puffin with a Norwegian flag and a robin with a British one, both talking at once" width="1200" height="896"></picture></section><p class="job">When a meeting drifts between Norwegian and English, I want a transcript I can read, rather than one that forces everything into a single language.</p>
 <section class="entry navy">
   <div class="entry-text">
-    <h2>Switching is fine</h2>
-    <p>You tell Elg which languages your meetings use. It checks each stretch of speech and only picks from those, so a mixed meeting doesn't come out in the wrong language.</p>
+    <h2>Switching languages is fine</h2>
+    <p>You tell Elg which languages your meetings are held in. It checks each stretch of speech and chooses only among those, so a mixed meeting is not written down in the wrong language.</p>
   </div>
   <figure class="panel lang" aria-label="A transcript that switches between Norwegian and English">
     <p class="panel-title">Budget check-in <span class="flags"><img class="flag" src="/img/flag-no.svg" alt="" width="22" height="16"><img class="flag" src="/img/flag-gb.svg" alt="" width="22" height="16"></span></p>
@@ -55,13 +55,13 @@
 </section>
 <section class="more">
   <h2>Under the hood</h2>
-  <dl class="facts"><div><dt>Norwegian from the National Library</dt><dd>Norwegian goes to NB-Whisper, trained by the National Library on Norwegians actually talking.</dd></div><div><dt>25 European languages</dt><dd>English and 24 others go to Parakeet, a fast speech model that runs well on an ordinary laptop.</dd></div><div><dt>A laugh won't switch it</dt><dd>A speaker only changes language when Elg is sure, so a laugh or a short "ok" stays put.</dd></div><div><dt>Close behind</dt><dd>Lines show up a couple of seconds after they're said, not at the end of the meeting.</dd></div></dl>
+  <dl class="facts"><div><dt>Norwegian from the National Library</dt><dd>Norwegian is handled by NB-Whisper, which the National Library trained on Norwegians actually talking.</dd></div><div><dt>25 European languages</dt><dd>English and 24 other languages are handled by Parakeet, a fast speech model that runs well on an ordinary laptop.</dd></div><div><dt>A laugh won't change the language</dt><dd>Elg moves a speaker to another language only when it is sure, so a laugh or a quick "ok" leaves things as they were.</dd></div><div><dt>Close behind</dt><dd>Each line appears a couple of seconds after it is spoken, rather than at the end of the meeting.</dd></div></dl>
 </section>
 
 <section class="get-it">
   <div class="get-it-inner">
     <h2>Try it in your next meeting</h2>
-    <p class="get"><a class="button" id="get" href="/download/">Download Elg</a><a href="/download/">Mac, Windows, and Linux</a></p>
+    <p class="get"><a class="button" id="get" href="/download/">Download Elg</a><a href="/download/">Mac, Windows and Linux</a></p>
     <ul class="promise">
       <li><strong>Free.</strong> No account, no subscription.</li>
       <li><strong>On your computer.</strong> Meetings never leave it unless you say so.</li>
@@ -74,7 +74,7 @@
 <footer>
   <p class="motto">All ears. Nothing missed. <span lang="no">Alle ører. Ingenting går tapt.</span></p>
   <div class="footer-cols">
-    <div><p class="footer-h">What Elg is for</p><a href="/agenda/">Get through the agenda</a><a href="/languages/">Meet in two languages</a><a href="/notes/">Notes with your notes</a><a href="/private/">No bot in the call</a><a href="/answers/">Have the answer ready</a><a href="/assistant/">Ask Claude about your meetings</a></div>
+    <div><p class="footer-h">What Elg is for</p><a href="/agenda/">Get through the agenda</a><a href="/languages/">Meetings in two languages</a><a href="/notes/">Notes beside your own</a><a href="/private/">No bot in the call</a><a href="/answers/">Have the answer ready</a><a href="/assistant/">Ask Claude about your meetings</a></div>
     <div><p class="footer-h">Elg</p><a href="/use-cases/">Use cases</a><a href="/guide/">Guide</a><a href="/assistant/">MCP</a><a href="/private/">Privacy</a><a href="/faq/">Questions</a><a href="/how-it-works/">How it works</a><a href="/summaries/">Summaries</a><a href="/download/">Download</a></div>
     <div><p class="footer-h">Fine print</p><a href="/credits/">Credits</a><a href="/ethics/">Taking notes fairly</a><a href="/terms/">Terms</a><a href="https://github.com/mmichelli/elg">Source</a></div>
   </div>
