@@ -207,18 +207,31 @@ pub fn memory() -> Option<u64> {
 }
 
 /// Whether a text is Norwegian, by how many of its words are among the commonest Norwegian ones.
+/// Danish has the same commonest words, so the words the two spell apart settle it:
+/// a text with more of the Danish ones is Danish, and is asked as any other language.
 pub fn norwegian(text: &str) -> bool {
+    const ONLY_NORWEGIAN: &[&str] = &["av", "bli", "blir", "ble", "vart", "vært", "hva", "kva", "nå", "mye", "noe", "noen", "etter", "uke", "veke", "meg", "deg", "seg", "oss",
+        "enn", "inn", "opp", "ut", "ha", "gjøre", "si", "ta", "dere", "ferdig", "kanskje", "ikkje", "eg"];
+    const ONLY_DANISH: &[&str] = &["af", "blive", "bliver", "blev", "været", "hvad", "nu", "meget", "noget", "nogen", "nogle", "efter", "uge", "mig", "dig", "sig", "os",
+        "end", "ind", "op", "ud", "have", "gøre", "sige", "tage", "jer", "færdig", "færdige", "måske"];
+    let count = |these: &[&str]| each_word(text).filter(|w| these.contains(&w.as_str())).count();
     common_share(text, &["og", "det", "er", "som", "på", "ikke", "jeg", "vi", "har", "med", "til", "av", "en", "at", "for", "skal"], 12)
+        && count(ONLY_DANISH) <= count(ONLY_NORWEGIAN)
+}
+
+/// The words of a text, in small letters.
+fn each_word(text: &str) -> impl Iterator<Item = String> + '_ {
+    text.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()).map(|w| w.to_lowercase())
 }
 
 /// Whether at least `percent` of the words of a text are among `common`.
 fn common_share(text: &str, common: &[&str], percent: usize) -> bool {
-    let (mut words, mut hits) = (0usize, 0usize);
-    for w in text.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()) {
-        words += 1;
-        if common.iter().any(|c| w.to_lowercase() == *c) { hits += 1 }
+    let (mut all, mut hits) = (0usize, 0usize);
+    for w in each_word(text) {
+        all += 1;
+        if common.contains(&w.as_str()) { hits += 1 }
     }
-    words > 0 && hits * 100 >= words * percent
+    all > 0 && hits * 100 >= all * percent
 }
 
 /// Whether a text is English, by how many of its words are among the
@@ -1207,6 +1220,12 @@ mod tests {
         // Another language than English or Norwegian is asked in English, to write in its own.
         let r = request(&meeting("Wir müssen heute mit dem Preismodell fertig werden, und der Vertrieb will es ab Januar haben.")).unwrap();
         assert!(r.starts_with("Write the notes") && r.contains(SAME_LANGUAGE), "{r}");
+        // Danish shares its commonest words with Norwegian, but is not asked "på norsk".
+        let r = request(&meeting("Vi skal blive færdige med prismodellen i dag, og salg vil have den fra første januar, hvis det ikke bliver for meget for os.")).unwrap();
+        assert!(r.starts_with("Write the notes") && r.contains(SAME_LANGUAGE), "{r}");
+        assert!(!norwegian("Jeg ved ikke hvad der blev sagt efter mødet, men vi kan godt tage det op igen i næste uge, hvis nogle af jer har noget mere."));
+        assert!(norwegian("Jeg vet ikke hva som ble sagt etter møtet, men vi kan godt ta det opp igjen neste uke, hvis noen av dere har noe mer."));
+        assert!(norwegian("Eg veit ikkje kva som vart sagt etter møtet, men vi kan ta det opp att neste veke, og det er greitt for oss."), "nynorsk is Norwegian");
         // English is asked in English, as before.
         let r = request(&meeting("We want the new tiers live before the holidays and that is what you asked for last week.")).unwrap();
         assert!(r.starts_with("Write the notes") && !r.contains(SAME_LANGUAGE), "{r}");
