@@ -10,6 +10,7 @@ on:
 jobs:
   update:
     runs-on: windows-latest
+    timeout-minutes: 25
     steps:
       - shell: pwsh
         run: |
@@ -22,17 +23,19 @@ jobs:
           function Ours { Get-Process | Where-Object { $_.Path -like "$app\*" } }
           function Clear-Ours { Ours | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 2 }
           # What a whole install of the new version looks like.
-          Start-Process -Wait .\new.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=C:\ref"
+          # Only the installer is waited for, not the Elg it starts when it is done.
+          function Install($exe, $dir) { $p = Start-Process $exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=$dir" -PassThru; if (-not $p.WaitForExit(180000)) { Write-Output "installing $exe took over 3 minutes"; $p | Stop-Process -Force } }
+          Install .\new.exe "C:\ref"
           Start-Sleep 5; Get-Process | Where-Object { $_.Path -like "C:\ref\*" } | Stop-Process -Force
           $want = Hashes "C:\ref"
           Write-Output "the new version has $($want.Count) files"
           function Scenario($name, $withMcp, $flags) {
             Write-Output ""; Write-Output "=== $name"
             Clear-Ours
-            Start-Process -Wait .\old.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=$app"
+            Install .\old.exe $app
             Start-Sleep 5; Clear-Ours
             $before = Hashes $app
-            Write-Output "old version installed whole: $(-not (Compare-Object $before $want | Select-Object -First 1) -eq $false)"
+            Write-Output "old version installed: $($before.Count) files, $(@(Compare-Object $before $want).Count / 2) of them differ from the new version's"
             $elg = Start-Process "$app\Elg.exe" -PassThru
             Start-Sleep 12
             if ($withMcp) {
