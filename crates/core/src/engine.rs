@@ -347,9 +347,9 @@ impl Transcriber {
     pub fn service_lacks(&self, data: &std::path::Path) -> Option<&'static str> {
         if self.local() { return None }
         let a = self.service_address();
-        let own = ["http://localhost", "http://127.0.0.1", "http://[::1]"].iter().any(|l| a.starts_with(l));
+        let own = crate::own_network(&a);
         if self.service_model.trim().is_empty() { Some("Name the transcription model in Settings") }
-        // Speech and the key are only ever sent encrypted, or to this computer itself.
+        // Speech and the key are only ever sent encrypted, or to the user's own computers.
         else if !a.starts_with("https://") && !own { Some("The transcription service's address must start with https://") }
         else if !has_speech_key(data) && !own { Some("Add the transcription service's API key in Settings") }
         else { None }

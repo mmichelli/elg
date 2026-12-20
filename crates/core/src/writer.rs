@@ -60,11 +60,11 @@ impl By {
     /// Why notes cannot be written with these settings, if they cannot.
     pub fn lacks(&self, data: &Path) -> Option<&'static str> {
         let a = self.address();
-        let own = ["http://localhost", "http://127.0.0.1", "http://[::1]"].iter().any(|l| a.starts_with(l));
+        let own = crate::own_network(&a);
         match self.by.as_str() {
             "anthropic" if key(data).is_empty() => Some("Add your Anthropic API key in Settings"),
             "openai" if self.model.trim().is_empty() => Some("Name the model in Settings"),
-            // A key is only ever sent encrypted, or to this computer itself.
+            // A key is only ever sent encrypted, or to the user's own computers.
             "openai" if !a.starts_with("https://") && !own => Some("The provider's address must start with https://"),
             "openai" if key(data).is_empty() && !own => Some("Add the provider's API key in Settings"),
             "command" if self.command.trim().is_empty() => Some("Give the command in Settings"),

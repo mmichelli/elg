@@ -74,7 +74,10 @@ like it**: any service with OpenAI's transcription protocol
 (`/v1/audio/transcriptions`). Give the model's name (for OpenAI, for example
 `gpt-4o-transcribe` or `whisper-1`), an API key, and an address if it is not
 OpenAI itself. An address on your own machine (`http://localhost:…`) needs no
-key and sends nothing off the computer.
+key and sends nothing off the computer. Nor does one on another of your own
+computers in your [Tailscale](https://tailscale.com) network (`http://100.…` or
+a `….ts.net` name), which Tailscale encrypts: a bigger computer at home can
+transcribe for a small laptop. Any other address must start with `https://`.
 
 What is sent, and when: while a meeting is being recorded, each piece of
 speech (a sentence or so, yours and the other people's) is sent to the
@@ -108,7 +111,8 @@ still transcribed on your computer whichever you pick, and audio is never sent.
   With an address it is any service that speaks the same chat protocol,
   including one on your own machine: Ollama (`http://localhost:11434/v1`),
   LM Studio or `llama-server` need no key, send nothing off the computer, and
-  are a way to use a model of your own choosing.
+  are a way to use a model of your own choosing. The same goes for one on
+  another of your computers in your Tailscale network.
 - **A command of my own.** Any program that reads the request on its standard
   input and prints the notes. `claude -p` (Claude Code) is one, and is how to
   use a Claude subscription rather than an API key. Give the full path if

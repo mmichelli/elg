@@ -128,6 +128,46 @@ pub fn for_file(page: &str, file: &str) -> String {
     text
 }
 
+/// Whether plain `http://` to this address stays on the user's own
+/// computers: this computer itself, or another of theirs on their Tailscale
+/// network, whose traffic Tailscale encrypts.  Speech and keys go anywhere
+/// else only over https.
+pub fn own_network(address: &str) -> bool {
+    let Some(rest) = address.strip_prefix("http://") else { return false };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    // A name and password before the host make it hard to tell which host is meant: not taken as ours.
+    if authority.contains('@') { return false }
+    let host = match authority.strip_prefix('[') { Some(v6) => v6.split(']').next(), None => authority.split(':').next() }.unwrap_or_default().to_ascii_lowercase();
+    if let Ok(ip) = host.parse::<std::net::Ipv4Addr>() {
+        let [first, second, ..] = ip.octets();
+        // 127.x is this computer; Tailscale gives its computers addresses in 100.64.0.0/10.
+        return first == 127 || (first == 100 && (64..128).contains(&second))
+    }
+    host == "localhost" || host == "::1" || host.strip_suffix(".ts.net").is_some_and(|name| !name.is_empty())
+}
+
+#[cfg(test)]
+mod own_network_tests {
+    use super::own_network;
+
+    #[test]
+    fn this_computer_and_the_users_tailscale_network_are_their_own() {
+        for a in ["http://localhost:11434/v1", "http://127.0.0.1:8080", "http://[::1]:9000/v1", "http://localhost/",
+                  "http://100.64.0.12:8732/v1", "http://100.127.255.1", "http://big-laptop.tail1234.ts.net:8732/v1"] {
+            assert!(own_network(a), "{a}");
+        }
+    }
+
+    #[test]
+    fn a_name_that_only_starts_like_this_computer_is_somebody_else() {
+        for a in ["http://localhost.example.com/v1", "http://127.0.0.1.example.com", "http://100.63.0.1:8732", "http://100.128.0.1",
+                  "http://example.com/100.64.0.1", "http://ts.net.example.com", "https://localhost.example.com", "ftp://localhost",
+                  "http://user@example.com@localhost", "http://localhost@example.com"] {
+            assert!(!own_network(a), "{a}");
+        }
+    }
+}
+
 #[cfg(test)]
 mod shared_file_tests {
     use super::*;
