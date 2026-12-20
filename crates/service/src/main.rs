@@ -31,7 +31,7 @@ struct Req {
     #[serde(default)] events: Vec<Given>,
     /// With "start" and "follow_up": listen at once, whatever the settings say.
     #[serde(default)] now: bool,
-    /// With "watching": whether the transcript is open on screen.
+    /// With "watching": whether the transcript is open on screen.  With "set_in_room": everyone is in the room.
     #[serde(default)] on: bool,
     /// A provider's API key, only with "set_writer"; absent leaves the kept one alone.
     #[serde(default)] key: Option<String>,
@@ -203,7 +203,7 @@ impl App {
         let group = |k: Kind| m.summary(self.summary_upto).into_iter().filter(|&i| m.segments[i].kind == k).map(seg).collect::<Vec<_>>();
         json!({
             "phase": match m.phase { Phase::Idle => "idle", Phase::Ready => "ready", Phase::Recording => "recording", Phase::Stopped => "stopped" },
-            "title": m.title, "notes": m.notes, "notes_from": self.notes_from, "notes_rev": self.notes_rev, "ticks_made": s.ticks_made(), "loaded_from": m.loaded_from, "elapsed": clock(self.elapsed()),
+            "title": m.title, "in_room": m.in_room, "notes": m.notes, "notes_from": self.notes_from, "notes_rev": self.notes_rev, "ticks_made": s.ticks_made(), "loaded_from": m.loaded_from, "elapsed": clock(self.elapsed()),
             "has_engine": !self.engine_cmd.is_empty(),
             "models": if self.models == "downloading" { "downloading" } else if !self.engine_cmd.is_empty() { "ready" } else { self.models },
             "can_get_models": elg_core::engine::fetch_models(&self.data_dir.join("models")).is_some(),
@@ -377,6 +377,7 @@ impl App {
         let done = self.store.as_ref().map_or(0, |s| s.meeting.segments.len());
         let Some(mut command) = elg_core::engine::command(&self.engine_cmd, done, self.elapsed()) else { return };
         if self.watching { command.arg(elg_core::engine::WATCHED); }
+        if self.store.as_ref().is_some_and(|s| s.meeting.in_room) { command.arg(elg_core::engine::IN_ROOM); }
         if let Ok(mut child) = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
             self.engines += 1;
             self.engine_in = child.stdin.take();
@@ -513,8 +514,9 @@ impl App {
         if r.cmd == "set_settings" {
             let mut t: elg_core::Transcriber = serde_json::from_str(&r.text).map_err(|e| format!("Bad settings: {e}"))?;
             let calendar_was = elg_core::Transcriber::load(&self.data_dir).calendar;
-            // Not a setting the apps show, so it is not in what they send.
-            t.questions_declined = elg_core::Transcriber::load(&self.data_dir).questions_declined;
+            // Not settings the apps show: the room is chosen on each meeting.
+            let kept = elg_core::Transcriber::load(&self.data_dir);
+            (t.questions_declined, t.in_room) = (kept.questions_declined, kept.in_room);
             t.save(&self.data_dir).map_err(io)?;
             // The transcription service's key, when one was typed; it is kept apart and never sent back.
             if let Some(key) = &r.key { elg_core::engine::set_speech_key(&self.data_dir, key).map_err(io)? }
@@ -571,6 +573,7 @@ impl App {
             }
             "set_line" => { if !s.set_editing_line(r.line).map_err(e)?.is_empty() { self.notes_rev += 1 } }
             "set_title" => s.set_title(&r.title).map_err(e)?,
+            "set_in_room" => s.set_in_room(r.on).map_err(e)?,
             // The user has seen the answer, opened it or linked to it.
             "put_away" => { s.put_away(); self.answers_moved(); }
             // The key: find the answers to what was just said, or go to the next one in the list.
@@ -984,6 +987,22 @@ mod tests {
         elg_core::Transcriber { auto_start: true, ..Default::default() }.save(&app.data_dir).unwrap();
         app.handle(req(json!({"cmd": "start", "title": "Sync"}))).unwrap();
         assert_eq!(app.state()["phase"], "recording");
+    }
+
+    #[test]
+    fn everyone_in_the_room_is_set_on_the_waiting_meeting() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        app.handle(req(json!({"cmd": "start", "title": "Sync"}))).unwrap();
+        assert_eq!(app.state()["in_room"], false);
+        app.handle(req(json!({"cmd": "set_in_room", "on": true}))).unwrap();
+        assert_eq!(app.state()["in_room"], true);
+        app.handle(req(json!({"cmd": "begin"}))).unwrap();
+        assert!(app.handle(req(json!({"cmd": "set_in_room", "on": false}))).is_err(), "not while it listens");
+        assert_eq!(app.state()["in_room"], true);
+        // Settings saved from an app's settings page leave the choice alone.
+        app.handle(req(json!({"cmd": "set_settings", "text": r#"{"in_room": false}"#}))).unwrap();
+        assert!(elg_core::Transcriber::load(&app.data_dir).in_room, "the next meeting still opens in the room");
     }
 
     #[test]

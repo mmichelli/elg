@@ -64,6 +64,8 @@ pub struct Ui {
     pub loaded_from: gtk::Label,
     pub footer: gtk::Stack,
     pub stopped_text: gtk::Label,
+    /// The meeting's mode, chosen before Start: everyone in the room, or a call.
+    pub in_room: gtk::CheckButton,
     pub people: gtk::Box,
     pub people_text: gtk::Label,
     pub people_key: RefCell<String>,
@@ -312,6 +314,7 @@ impl Ui {
         let done = self.store.borrow().as_ref().map_or(0, |s| s.meeting.segments.len());
         let Some(mut command) = elg_core::engine::command(&cmd, done, self.elapsed()) else { return };
         if self.transcript_rev.reveals_child() { command.arg(elg_core::engine::WATCHED); }
+        if self.store.borrow().as_ref().is_some_and(|s| s.meeting.in_room) { command.arg(elg_core::engine::IN_ROOM); }
         match command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
             Ok(mut child) => {
                 self.engines.set(self.engines.get() + 1);
@@ -788,6 +791,8 @@ impl Ui {
         self.status.set_tooltip_text(Some(&recording));
         self.status.update_property(&[gtk::accessible::Property::Label(&format!("{recording}. {trouble}"))]);
         self.footer.set_visible_child_name(match phase { Phase::Ready => "ready", Phase::Stopped => "stopped", _ => "recording" });
+        let in_room = self.store.borrow().as_ref().is_some_and(|s| s.meeting.in_room);
+        if self.in_room.is_active() != in_room { self.in_room.set_active(in_room) }
         let n = self.countdown.get();
         self.stopped_text.set_text(&if self.countdown_timer.borrow().is_some() {
             fill("Stopped \u{00b7} saving in {n} s", &[("n", &n)])

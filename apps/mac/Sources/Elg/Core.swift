@@ -28,6 +28,8 @@ struct Person: Decodable, Identifiable { let name: String; let meetings: Int; va
 struct AppState: Decodable {
     var phase: String = "none"
     var title: String?
+    /// The meeting's mode, chosen before Start: everyone in the room, or a call.
+    var in_room: Bool?
     var notes: String?
     var notes_from: Int?
     var notes_rev: Int?

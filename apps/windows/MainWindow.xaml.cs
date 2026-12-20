@@ -1044,7 +1044,17 @@ public sealed partial class MainWindow : Window
         new TextBlock { Text = "Not listening yet", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, Margin = new Thickness(14, 0, 8, 0) },
         Plain("Look up", "Find something in your vault", () => _ = Lookup(load: false), key: KeyOf("lookup")),
         Plain("Close", "Close without recording. What you wrote is kept as a note.", CloseMeeting),
+        InRoom(),
         Plain("Start", "Start listening", Begin, accent: true, key: KeyOf("start-stop")));
+
+    /// The meeting's mode, chosen before Start: everyone in the room, or a call.
+    private CheckBox InRoom()
+    {
+        var box = new CheckBox { Content = "Everyone is in the room", IsChecked = core.State["in_room"]?.GetValue<bool>() ?? false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 6, 0) };
+        ToolTipService.SetToolTip(box, "Tells apart the voices around this computer, not only those on the call. Name your own voice once.");
+        box.Click += (_, _) => core.Send("set_in_room", new JsonObject { ["on"] = box.IsChecked == true });
+        return box;
+    }
 
     private FrameworkElement StoppedBar() => FloatBar(
         new TextBlock { Text = countdown > 0 ? $"Stopped · saving in {countdown} s" : "Stopped · not saved yet", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, Margin = new Thickness(14, 0, 8, 0) },
@@ -1178,7 +1188,6 @@ public sealed partial class MainWindow : Window
         panel.Children.Add(microphone);
         var listen = Switch("Transcribe the other people", "Listens to what the computer plays", Str("system_audio") != "off");
         var apart = Switch("Tell the other speakers apart", "By voice; turn off for one-to-one calls", Flag("tell_speakers_apart", true));
-        var room = Switch("Everyone is in the room", "Tells apart the voices around this computer, not only those on the call. Name your own voice once.", Flag("in_room", false));
         var echo = Switch("Cancel echo", "Keeps the others' voices out of your own lines on loudspeakers", Flag("echo_cancelling", true));
         var noise = Switch("Remove background noise", "Rarely needed", Flag("noise_removal", false));
         // Who turns speech into text: the models on this PC unless the user says otherwise.
@@ -1271,7 +1280,7 @@ public sealed partial class MainWindow : Window
             ["languages"] = langs, ["model"] = Str("model"),
             ["microphone"] = microphone.SelectedIndex <= 0 ? "" : names[microphone.SelectedIndex],
             ["system_audio"] = listen.IsOn ? keptSystem : "off",
-            ["tell_speakers_apart"] = apart.IsOn, ["in_room"] = room.IsOn, ["echo_cancelling"] = echo.IsOn, ["noise_removal"] = noise.IsOn,
+            ["tell_speakers_apart"] = apart.IsOn, ["echo_cancelling"] = echo.IsOn, ["noise_removal"] = noise.IsOn,
             ["calendar"] = calendar.Text.Trim(), ["offer_on_call"] = offerOn.IsOn, ["ask_for_updates"] = updatesOn.IsOn, ["auto_start"] = atOnce.IsOn, ["questions_folder"] = questions.Text.Trim(),
             ["colours"] = colours.SelectedIndex == 1 ? "computer" : "", ["editor"] = editors[Math.Max(0, editor.SelectedIndex)],
             ["service"] = byService.SelectedIndex == 1 ? "openai" : "", ["service_model"] = serviceModel.Text.Trim(), ["service_address"] = serviceAddress.Text.Trim(),

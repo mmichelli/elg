@@ -124,6 +124,10 @@ pub fn command(configured: &str, done: usize, at: f32) -> Option<std::process::C
     Some(c)
 }
 
+/// Given to the engine when the meeting is held with everyone in the room: it
+/// tells the microphone's voices apart too, instead of writing them all as you.
+pub const IN_ROOM: &str = "--in-room";
+
 /// The engine shipped with the app: used when nothing else is configured,
 /// the program sits next to the app, and the speech models are installed.
 pub fn bundled(models: &std::path::Path, how: &Transcriber) -> Option<String> {
@@ -255,8 +259,8 @@ pub struct Transcriber {
     pub service_address: String,
     /// Offer to take notes when a call app starts using the microphone.
     pub offer_on_call: bool,
-    /// Everyone is in one room around this computer: tell the voices on the
-    /// microphone apart too, instead of writing them all as you.
+    /// The mode the next meeting opens in: everyone in one room around this
+    /// computer, or a call.  The last meeting's choice; each meeting keeps its own.
     pub in_room: bool,
     /// Listen as soon as a new meeting is opened.  Off, it waits for Start: time to
     /// write the agenda, talk, and let everyone arrive.
@@ -371,7 +375,6 @@ impl Transcriber {
         if !self.tell_speakers_apart { a.push("--one-remote-speaker".into()) }
         if !self.echo_cancelling { a.push("--no-echo-cancelling".into()) }
         if self.noise_removal { a.push("--noise-removal".into()) }
-        if self.in_room { a.push("--in-room".into()) }
         a
     }
 }
@@ -464,8 +467,9 @@ mod tests {
         let s = Transcriber::load(t.path());
         assert_eq!(s.languages, vec!["en", "no"]);
         assert_eq!(s.args(), vec!["--languages", "en,no", "--system", "off", "--one-remote-speaker"]);
+        // In the room or on a call is the meeting's, given when its engine starts: not a setting.
         std::fs::write(t.path().join("transcriber.json"), r#"{"in_room":true}"#).unwrap();
-        assert_eq!(Transcriber::load(t.path()).args(), vec!["--in-room"]);
+        assert!(Transcriber::load(t.path()).args().is_empty());
         let mut told = vec![];
         watch(&mut told, true).unwrap();
         watch(&mut told, false).unwrap();

@@ -219,6 +219,9 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     ready_bar.append(&gtk::Label::builder().label(t("Not listening yet")).margin_start(14).margin_end(8).build());
     ready_bar.append(&with_key_of(plain(&t("Look up"), &t("Find something in your vault"), "win.lookup"), "lookup"));
     ready_bar.append(&plain(&t("Close"), &t("Close without recording. What you wrote is kept as a note."), "win.close-meeting"));
+    let in_room = gtk::CheckButton::builder().label(t("Everyone is in the room"))
+        .tooltip_text(t("Tells apart the voices around this computer, not only those on the call. Name your own voice once.")).margin_end(6).build();
+    ready_bar.append(&in_room);
     let begin = with_key_of(plain(&t("Start"), &t("Start listening"), "win.begin"), "start-stop"); begin.remove_css_class("flat"); begin.add_css_class("suggested-action");
     ready_bar.append(&begin);
     let stopped_bar = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -367,7 +370,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
 
     for action in &note_actions { win.add_action(action) }
     let ui = Rc::new(Ui {
-        win, toasts, tip, tip_text, tip_act, tip_run: RefCell::new(None), tip_turn: std::cell::Cell::new(0), split, stack, title, status, sidebar, vault_label, notes, loaded_from, footer, stopped_text, people, people_text, add_label, people_key: RefCell::new(String::new()),
+        win, toasts, tip, tip_text, tip_act, tip_run: RefCell::new(None), tip_turn: std::cell::Cell::new(0), split, stack, title, status, sidebar, vault_label, notes, loaded_from, footer, stopped_text, in_room, people, people_text, add_label, people_key: RefCell::new(String::new()),
         mode, summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, home_people, saved_people, asked_row, asked_text, home_open, newer, newer_text, newer_link, update_btn, newer_version: Default::default(), home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), to_write: Default::default(), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), asked_ended: Cell::new(false), just_recorded: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None),
         store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), checking_vault: Cell::new(false), config: RefCell::new(load_config()),
         engine: RefCell::new(None), engine_in: RefCell::new(None), draining: Cell::new(None), engines: Cell::new(0),
@@ -385,6 +388,11 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     }
 
 
+    let u = ui.clone();
+    ui.in_room.connect_toggled(move |b| {
+        let on = b.is_active();
+        if u.store.borrow().as_ref().is_some_and(|s| s.meeting.in_room != on) { u.with(|s| s.set_in_room(on)); }
+    });
     let u = ui.clone();
     people_add.connect_activate(move |e| {
         let names = e.text().to_string();

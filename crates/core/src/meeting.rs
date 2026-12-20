@@ -99,8 +99,8 @@ pub struct Meeting {
     #[serde(skip)]
     pub unheard: Vec<Channel>,
     /// Everyone is in the room: the microphone hears several people, told
-    /// apart by voice like the people on a call.  Taken from the settings
-    /// when the meeting starts, so changing them mid-meeting changes nothing.
+    /// apart by voice like the people on a call.  The meeting's own choice,
+    /// made before it listens; a new meeting opens with the last one's.
     #[serde(default)]
     pub in_room: bool,
     /// The questions whose answer came up in this meeting already: each does so once (spec: offered).
@@ -415,7 +415,6 @@ impl Store {
         if self.meeting.phase != Phase::Ready { return Err(Error::WrongPhase("There is no meeting waiting to start")) }
         self.meeting.phase = Phase::Recording;
         self.meeting.date = today();
-        self.meeting.in_room = self.in_room_now();
         self.persist()
     }
     /// Close a meeting that was never started.  What the user wrote in it is
@@ -525,6 +524,15 @@ impl Store {
     pub fn set_title(&mut self, title: &str) -> Result<()> {
         self.open_meeting()?;
         self.meeting.title = title.trim().into();
+        self.persist()
+    }
+    /// Everyone is in the room, or the meeting is a call: chosen on the meeting
+    /// before it listens, and remembered for the next one (spec: OneModeAMeeting).
+    pub fn set_in_room(&mut self, on: bool) -> Result<()> {
+        if self.meeting.phase != Phase::Ready { return Err(Error::WrongPhase("Choose this before the meeting starts")) }
+        self.meeting.in_room = on;
+        let mut how = crate::engine::Transcriber::load(&self.data_dir);
+        if how.in_room != on { how.in_room = on; let _ = how.save(&self.data_dir); }
         self.persist()
     }
     pub fn set_elapsed(&mut self, secs: f32) { self.meeting.elapsed = secs }
@@ -2551,6 +2559,31 @@ mod tests {
         let s = Store::open(&d, &v).unwrap();
         assert_eq!(s.meeting.phase, Phase::Stopped);
         assert!(!s.cut_off());
+    }
+
+    #[test]
+    fn everyone_in_the_room_is_chosen_on_the_meeting_before_it_listens() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.prepare("Board").unwrap();
+        assert!(!s.meeting.in_room, "on a call, until the user says otherwise");
+        s.set_in_room(true).unwrap();
+        assert!(s.meeting.in_room);
+        assert!(crate::engine::Transcriber::load(&d).in_room, "the next meeting starts the same way");
+        s.begin().unwrap();
+        assert!(s.meeting.in_room, "starting keeps the meeting's choice");
+        assert!(s.set_in_room(false).is_err(), "not changed while it listens");
+        assert!(s.meeting.in_room);
+        s.stop().unwrap();
+        assert!(s.set_in_room(false).is_err(), "nor once it has listened");
+        // A new meeting opens in the mode the last one was chosen in.
+        let (_t2, d2, v2) = dirs();
+        fs::create_dir_all(&d2).unwrap();
+        fs::copy(d.join("transcriber.json"), d2.join("transcriber.json")).unwrap();
+        let mut next = Store::open(&d2, &v2).unwrap();
+        next.prepare("Board again").unwrap();
+        assert!(next.meeting.in_room);
+        assert!(Store::open(&d2, &v2).unwrap().meeting.in_room, "kept with the meeting");
     }
 
     #[test]

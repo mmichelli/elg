@@ -310,6 +310,8 @@ struct ContentView: View {
                 Text("Not listening yet").padding(.horizontal, 10)
                 Button { lookup = .lookup } label: { WithKey("Look up", keys.shown["lookup"]) }.help("Find something in your vault")
                 Button("Close", action: close).help("Close without recording. What you wrote is kept as a note.")
+                Toggle("Everyone is in the room", isOn: Binding(get: { core.state.in_room ?? false }, set: { core.send("set_in_room", ["on": $0]) }))
+                    .toggleStyle(.checkbox).help("Tells apart the voices around this computer, not only those on the call. Name your own voice once.")
                 Button(action: begin) { WithKey("Start", keys.shown["start-stop"]) }
                     .buttonStyle(.borderedProminent).help("Start listening")
             } else {

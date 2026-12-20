@@ -300,6 +300,7 @@
   "Stop the meeting before saving": "Stopp møtet før du lagrer",
   "The meeting has started: stop it instead": "Møtet er i gang: stopp det i stedet",
   "There is no meeting waiting to start": "Ingen møter venter på å starte",
+  "Choose this before the meeting starts": "Velg dette før møtet starter",
   "There is no stopped meeting to resume": "Det er ikke noe stoppet møte å fortsette",
   "That line does not exist": "Den linjen finnes ikke",
   "A name is plain words, at most 60 letters: no * [ ] | # ^ ` < > and no line breaks.": "Et navn er vanlige ord, høyst 60 tegn: ingen * [ ] | # ^ ` < > og ingen linjeskift.",

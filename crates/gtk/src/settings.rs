@@ -72,7 +72,6 @@ pub fn open(ui: &Rc<Ui>) {
     let microphone = adw::ComboRow::builder().title(t("Microphone")).model(&gtk::StringList::new(&refs)).selected(picked as u32).build();
     let listen = adw::SwitchRow::builder().title(t("Transcribe the other people")).subtitle(t("Listens to what the computer plays. When it's off, only your microphone is heard.")).active(now.system_audio != "off").build();
     let apart = adw::SwitchRow::builder().title(t("Tell the other speakers apart")).subtitle(t("Tells them apart by voice. Turn it off for one-to-one calls.")).active(now.tell_speakers_apart).build();
-    let room = adw::SwitchRow::builder().title(t("Everyone is in the room")).subtitle(t("Tells apart the voices around this computer, not only those on the call. Name your own voice once.")).active(now.in_room).build();
     let echo = adw::SwitchRow::builder().title(t("Cancel echo")).subtitle(t("On loudspeakers, keeps the others' voices out of your own lines. Does nothing with headphones.")).active(now.echo_cancelling).build();
     let noise = adw::SwitchRow::builder().title(t("Remove background noise")).subtitle(t("Rarely needed: the speech model copes with noise by itself.")).active(now.noise_removal).build();
     // Who turns speech into text: the models on this computer unless the user says otherwise.
@@ -83,7 +82,7 @@ pub fn open(ui: &Rc<Ui>) {
     let service_key = adw::PasswordEntryRow::builder().title(if elg_core::engine::has_speech_key(&data) { t("API key (one is kept; type to replace it)") } else { t("API key") }).show_apply_button(true).build();
     let service_model = adw::EntryRow::builder().title(t("Model, e.g. gpt-4o-transcribe")).text(&now.service_model).show_apply_button(true).build();
     let service_address = adw::EntryRow::builder().title(t("Address, if not OpenAI itself")).text(&now.service_address).show_apply_button(true).build();
-    for row in [languages.upcast_ref::<gtk::Widget>(), microphone.upcast_ref(), listen.upcast_ref(), apart.upcast_ref(), room.upcast_ref(), echo.upcast_ref(), noise.upcast_ref(),
+    for row in [languages.upcast_ref::<gtk::Widget>(), microphone.upcast_ref(), listen.upcast_ref(), apart.upcast_ref(), echo.upcast_ref(), noise.upcast_ref(),
         by_service.upcast_ref(), service_about.upcast_ref(), service_key.upcast_ref(), service_model.upcast_ref(), service_address.upcast_ref()] { group.add(row) }
     for row in [service_about.upcast_ref::<gtk::Widget>(), service_key.upcast_ref(), service_model.upcast_ref(), service_address.upcast_ref()] { row.set_visible(!now.local()) }
     page.add(&group);
@@ -105,7 +104,7 @@ pub fn open(ui: &Rc<Ui>) {
         let (ui, data, names) = (ui.clone(), data.clone(), names.clone());
         let (editor, colours, questions, calendar, offer, at_once, updates) = (editor.clone(), colours.clone(), questions.clone(), calendar.clone(), offer.clone(), at_once.clone(), updates.clone());
         let (by_service, service_about, service_key, service_model, service_address) = (by_service.clone(), service_about.clone(), service_key.clone(), service_model.clone(), service_address.clone());
-        let (languages, microphone, listen, apart, room, echo, noise) = (languages.clone(), microphone.clone(), listen.clone(), apart.clone(), room.clone(), echo.clone(), noise.clone());
+        let (languages, microphone, listen, apart, echo, noise) = (languages.clone(), microphone.clone(), listen.clone(), apart.clone(), echo.clone(), noise.clone());
     let say_here = say.clone();
         let kept = now.clone();
         Rc::new(move || {
@@ -120,7 +119,7 @@ pub fn open(ui: &Rc<Ui>) {
                 model: kept.model.clone(),
                 microphone: match microphone.selected() as usize { 0 => String::new(), i => names.get(i).cloned().unwrap_or_default() },
                 system_audio: if !listen.is_active() { "off".into() } else if kept.system_audio == "off" { String::new() } else { kept.system_audio.clone() },
-                tell_speakers_apart: apart.is_active(), in_room: room.is_active(), echo_cancelling: echo.is_active(), noise_removal: noise.is_active(), auto_start: at_once.is_active(), questions_folder: questions.text().trim().to_string(), questions_declined: kept.questions_declined,
+                tell_speakers_apart: apart.is_active(), in_room: Transcriber::load(&data).in_room, echo_cancelling: echo.is_active(), noise_removal: noise.is_active(), auto_start: at_once.is_active(), questions_folder: questions.text().trim().to_string(), questions_declined: kept.questions_declined,
                 colours: if colours.selected() == 1 { "computer".into() } else { String::new() },
                 editor: Style::ALL[editor.selected() as usize].1.into(),
                 calendar: calendar.text().trim().to_string(), offer_on_call: offer.is_active(), ask_for_updates: updates.is_active(),
@@ -177,7 +176,7 @@ pub fn open(ui: &Rc<Ui>) {
     let s = save.clone(); by_service.connect_selected_notify(move |_| s());
     let s2 = applied.clone(); service_key.connect_apply(move |_| s2());
     for row in [&service_model, &service_address] { let s2 = applied.clone(); row.connect_apply(move |_| s2()); }
-    for row in [&at_once, &offer, &updates, &listen, &apart, &room, &echo, &noise] { let s = save.clone(); row.connect_active_notify(move |_| s()); }
+    for row in [&at_once, &offer, &updates, &listen, &apart, &echo, &noise] { let s = save.clone(); row.connect_active_notify(move |_| s()); }
 
     // Who writes the notes: the model on this computer unless the user says otherwise.
     let by = elg_core::writer::By::load(&data);
