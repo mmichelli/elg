@@ -53,18 +53,19 @@ def load(path):
     meeting, answers = [], []
     def close():
         chunks = [a for a in answers]
+        room = any(log[k].get("room", False) for k in meeting)
         n = max([entries[k]["captured"] for k in meeting] + [len(chunks)])
-        audio = [chunks[x] if x < len(chunks) else {"chan": "mic", "topic": word("(never answered)")} for x in range(n)]
+        audio = [chunks[x] if x < len(chunks) else {"chan": "mic", "topic": word("(never answered)"), "room": room} for x in range(n)]
         for k in meeting: entries[k]["audio"] = audio
     for k, e in enumerate(log):
         if e["ev"] in ("start", "prepare", "start_event", "follow_up", "bring_in") or (e["ev"] in ("init", "crash") and k > 0 and log[k - 1]["phase"] == "idle"):
             close(); meeting, answers = [], []
         if e["ev"] == "segment":
             t = e["transcript"][-1]
-            answers.append({"chan": t["chan"], "topic": word(t["w"])})
+            answers.append({"chan": t["chan"], "topic": word(t["w"]), "room": e.get("room", False)})
         elif e["ev"] == "nothing":
             for _ in range(e["answered"] - (log[k - 1]["answered"] if k else 0)):
-                answers.append({"chan": "mic", "topic": word("(no words)")})
+                answers.append({"chan": "mic", "topic": word("(no words)"), "room": e.get("room", False)})
         meeting.append(k)
     close()
     topics |= {c["topic"] for e in entries for c in e["audio"]}
@@ -85,7 +86,8 @@ def config(entries, goal):
     chunks = max([len(e["audio"]) for e in entries] + [1])
     lines = max([len(e["notes"]) for e in entries] + [1]) + 1
     meetings = sum(e["ev"] in ("start", "prepare") for e in entries) + 1
-    feats = '"editor", "checklist", "edit", "crash", "hush"' + (', "summary"' if any(e["ev"] == "keep" for e in entries) else "")
+    feats = '"editor", "checklist", "edit", "crash", "hush"' + (', "summary"' if any(e["ev"] == "keep" for e in entries) else "") \
+        + (', "room"' if any(c["room"] for e in entries for c in e["audio"]) else "")
     return f"""INIT TraceInit
 NEXT TraceNext
 CONSTANTS

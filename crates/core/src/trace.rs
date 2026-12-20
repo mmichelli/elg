@@ -35,7 +35,8 @@ impl Recorder {
 
 /// The state the spec sees: the phase, each notepad line (its words, its
 /// box, the segment the checker cites for it, whether the box is the user's)
-/// and each transcript segment.
+/// and each transcript segment; and whether the meeting is held with
+/// everyone in the room, the mode every chunk of it is heard in.
 pub fn observe(m: &Meeting) -> Value {
     let phase = match m.phase { Phase::Idle => "idle", Phase::Ready => "ready", Phase::Recording => "recording", Phase::Stopped => "stopped" };
     let notes: Vec<Value> = checklist::lines_seen(&m.notes).into_iter().map(|(w, b, timed)| {
@@ -47,6 +48,6 @@ pub fn observe(m: &Meeting) -> Value {
         json!({"w": s.text, "chan": match s.chan { Channel::Mic => "mic", Channel::System => "system" }, "keep": s.keep})
     }).collect();
     let chan = |c: &Channel| match c { Channel::Mic => "mic", Channel::System => "system" };
-    json!({"phase": phase, "notes": notes, "transcript": transcript,
+    json!({"phase": phase, "room": m.in_room, "notes": notes, "transcript": transcript,
            "captured": m.captured, "answered": m.answered, "unheard": m.unheard.iter().map(chan).collect::<Vec<_>>()})
 }

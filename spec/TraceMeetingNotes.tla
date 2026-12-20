@@ -103,8 +103,9 @@ TraceNext ==
     /\ l < Len(Log)
     /\ LET e == Log[l + 1] IN
          \/ \* a record that changed nothing the spec sees: a judgement, who is
-            \* talking, the announcement of a piece already counted at the stop
-            /\ State(e) = Seen /\ e.ev \in {"tick", "talking", "heard"}
+            \* talking, the announcement of a piece already counted at the stop,
+            \* the meeting's mode chosen while it waits (its chunks carry it)
+            /\ State(e) = Seen /\ e.ev \in {"tick", "talking", "heard"} \cup (IF e.phase = "ready" THEN {"room"} ELSE {})
             /\ l' = l + 1 /\ k' = 0 /\ UNCHANGED vars
          \/ /\ Allowed(e)
             /\ IF Seen' = State(e) THEN l' = l + 1 /\ k' = 0

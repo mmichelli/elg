@@ -530,6 +530,7 @@ impl Store {
     /// before it listens, and remembered for the next one (spec: OneModeAMeeting).
     pub fn set_in_room(&mut self, on: bool) -> Result<()> {
         if self.meeting.phase != Phase::Ready { return Err(Error::WrongPhase("Choose this before the meeting starts")) }
+        self.doing("room");
         self.meeting.in_room = on;
         let mut how = crate::engine::Transcriber::load(&self.data_dir);
         if how.in_room != on { how.in_room = on; let _ = how.save(&self.data_dir); }

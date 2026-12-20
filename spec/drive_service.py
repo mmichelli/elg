@@ -76,6 +76,8 @@ agenda = "# Agenda\n- [ ] annual discount\n- [ ] migration email\n- [ ] enterpri
 type_notes(agenda, 4)
 time.sleep(1)
 assert state["phase"] == "ready" and not state["segments"], "the app listened before the meeting was started"
+# Everyone is around the table: the meeting is held in the room, chosen before it listens.
+send("set_in_room", on=True)
 send("begin")
 # The checker notes the moment "annual discount" comes up (the demo's third line).
 until("the annual discount to come up", lambda: "[ ] annual discount 💬" in state.get("notes", ""))
