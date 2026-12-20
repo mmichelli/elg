@@ -1,0 +1,64 @@
+name: Windows update
+# Run by hand: what "Update now" does on Windows, from one released version to
+# the next, while the app is open and while an assistant has Elg's MCP server
+# running.  It reports what happened; it does not judge.
+on:
+  workflow_dispatch:
+    inputs:
+      from: { description: "Installed version", default: "v0.4.1" }
+      to: { description: "Version to update to", default: "v0.4.2" }
+jobs:
+  update:
+    runs-on: windows-latest
+    steps:
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          $rel = "https://github.com/mmichelli/elg/releases/download"
+          curl.exe -fsSL -o old.exe "$rel/${{ inputs.from }}/Elg-Setup.exe"
+          curl.exe -fsSL -o new.exe "$rel/${{ inputs.to }}/Elg-Setup.exe"
+          $app = "$env:LOCALAPPDATA\Programs\Elg"
+          function Hashes($dir) { Get-ChildItem $dir -Recurse -File | Where-Object { $_.Name -notlike "unins*" } | ForEach-Object { "$($_.FullName.Substring($dir.Length)) $((Get-FileHash $_.FullName).Hash)" } | Sort-Object }
+          function Ours { Get-Process | Where-Object { $_.Path -like "$app\*" } }
+          function Clear-Ours { Ours | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 2 }
+          # What a whole install of the new version looks like.
+          Start-Process -Wait .\new.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=C:\ref"
+          Start-Sleep 5; Get-Process | Where-Object { $_.Path -like "C:\ref\*" } | Stop-Process -Force
+          $want = Hashes "C:\ref"
+          Write-Output "the new version has $($want.Count) files"
+          function Scenario($name, $withMcp, $flags) {
+            Write-Output ""; Write-Output "=== $name"
+            Clear-Ours
+            Start-Process -Wait .\old.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=$app"
+            Start-Sleep 5; Clear-Ours
+            $before = Hashes $app
+            Write-Output "old version installed whole: $(-not (Compare-Object $before $want | Select-Object -First 1) -eq $false)"
+            $elg = Start-Process "$app\Elg.exe" -PassThru
+            Start-Sleep 12
+            if ($withMcp) {
+              # As an assistant holds it: started, its input left open, nothing said.
+              $i = New-Object System.Diagnostics.ProcessStartInfo "$app\elg-mcp.exe"
+              $i.RedirectStandardInput = $true; $i.RedirectStandardOutput = $true; $i.UseShellExecute = $false; $i.CreateNoWindow = $true
+              $script:mcp = [System.Diagnostics.Process]::Start($i)
+              Start-Sleep 2
+            }
+            Write-Output "running before: $((Ours | ForEach-Object { $_.ProcessName }) -join ', ')"
+            $log = "$PWD\$($name -replace '\W','-').log"
+            $p = Start-Process .\new.exe -ArgumentList ($flags + "/LOG=$log") -PassThru
+            if (-not $p.WaitForExit(180000)) { Write-Output "the installer was still running after 3 minutes"; $p | Stop-Process -Force } else { Write-Output "installer exit code: $($p.ExitCode)" }
+            Start-Sleep 8
+            $after = Hashes $app
+            $diff = Compare-Object $after $want
+            $kept = Compare-Object $after $before
+            if (-not $diff) { Write-Output "RESULT: the new version is installed whole" }
+            elseif (-not $kept) { Write-Output "RESULT: nothing changed, the old version is whole" }
+            else { Write-Output "RESULT: MIXED, $(@($diff).Count / 2) files differ from the new version:"; $diff | Where-Object SideIndicator -eq "=>" | ForEach-Object { "   " + $_.InputObject.Split(" ")[0] } | Select-Object -First 12 }
+            Write-Output "running after: $((Ours | ForEach-Object { $_.ProcessName }) -join ', ')"
+            if ($withMcp) { Write-Output "the assistant's MCP server is $(if ($script:mcp.HasExited) { 'closed' } else { 'still running' })" }
+            if (Test-Path $log) { Select-String -Path $log -Pattern "in use|Restart Manager|RestartManager|abort|Abort|Closing|Defaulting|Message box|Need to restart|RegisterResources|Shutdown|error" | Select-Object -First 25 | ForEach-Object { "   log: " + $_.Line } }
+            Clear-Ours
+          }
+          $update = @("/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CLOSEAPPLICATIONS")
+          Scenario "Elg open, no assistant" $false $update
+          Scenario "Elg open, an assistant has the MCP server running" $true $update
+          Scenario "The same, with FORCECLOSEAPPLICATIONS" $true ($update + "/FORCECLOSEAPPLICATIONS")
