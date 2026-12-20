@@ -4,7 +4,7 @@
 [Setup]
 AppId={{6B3C7C1E-5A0B-4F4E-9B62-6E2A7B1F0D11}
 AppName=Elg
-AppVersion=0.4.1
+AppVersion=0.4.2
 AppPublisher=Elg
 DefaultDirName={autopf}\Elg
 DefaultGroupName=Elg
