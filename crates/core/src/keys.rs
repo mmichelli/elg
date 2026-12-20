@@ -40,7 +40,7 @@ pub const ACTIONS: &[Action] = &[
     action("write", "Write the notes again", ""),
     action("note-transcript", "Read the transcript, or go back to the note", ""),
     action("note-rename", "Rename a speaker", ""),
-    action("note-open", "Open in Obsidian", ""),
+    action("note-open", "Open the note", ""),
     action("note-download", "Save a copy…", ""),
     action("note-questions", "Questions and answers", ""),
     action("note-follow-up", "Start a follow-up meeting", ""),
@@ -419,7 +419,7 @@ mod tests {
         // An action is found by its id too, as the keys file and the guide name it.
         assert_eq!(ids("download")[0], "note-download");
         assert_eq!(ids("follow")[0], "note-follow-up");
-        assert_eq!(ids("obsidian"), ["note-open"]);
+        assert_eq!(ids("open the note")[0], "note-open");
         // They are the note's own, and so is writing its notes again; the rest is for everywhere.
         let note: Vec<&str> = ACTIONS.iter().map(|a| a.id).filter(|id| of_the_note(id)).collect();
         assert_eq!(note, ["write", "note-transcript", "note-rename", "note-open", "note-download", "note-questions", "note-follow-up"]);

@@ -55,7 +55,7 @@ struct LookupView: View {
             HStack(spacing: 18) {
                 Text("↑ ↓ move")
                 Text(mode == .load ? "Return copy the note into your notes" : typing ? "Return insert the line into your notes" : "Return open the note")
-                if mode == .lookup && typing { Button("Open") { if hits.indices.contains(selected) { openNote(hits[selected].path, core) } }.keyboardShortcut("o").buttonStyle(.link) }
+                if mode == .lookup && typing { Button("Open") { if hits.indices.contains(selected) { openNote(hits[selected].path) } }.keyboardShortcut("o").buttonStyle(.link) }
             }.font(.caption).padding(.horizontal, 14).padding(.vertical, 8)
         }
         .frame(width: 680, height: 440)
@@ -77,20 +77,13 @@ struct LookupView: View {
         if mode == .load { core.send("load_note", ["path": h.path]) }
         else if typing { insert("\(h.words) ([[\(h.link)]])") }
         // A meeting opens here; any other note where notes are edited.
-        else if h.folder == "Meetings" { show(h.path) } else { openNote(h.path, core) }
+        else if h.folder == "Meetings" { show(h.path) } else { openNote(h.path) }
         dismiss()
     }
 }
 
-/// Open a note in Obsidian, or in the usual text editor on a Mac without it.
-/// Obsidian opens a note only in a folder it has as a vault, so the core reads
-/// Obsidian's list of vaults and gives the address, or none for the text editor.
-func openNote(_ path: String, _ core: Core) {
-    core.send("note_link", ["path": path]) { reply in
-        if let link = reply.result?.text, let url = URL(string: link), NSWorkspace.shared.urlForApplication(toOpen: url) != nil { NSWorkspace.shared.open(url) }
-        else { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
-    }
-}
+/// Open a note in the app this Mac opens Markdown files with: Obsidian, if that is the one.
+func openNote(_ path: String) { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
 
 /// A view of the transcript: what was said up to the moment of asking.
 struct SummaryView: View {
@@ -213,7 +206,7 @@ struct SavedView: View {
                 Button("Write notes") { if said { said = false; load() }; core.send("write_notes", ["path": path]) }.disabled(writingWords != nil)
                     .help("Have the notes written again from your notes and the transcript")
             }
-            Button("Open") { openNote(shown, core) }.help("In Obsidian when this folder is one of its vaults, otherwise in your text editor")
+            Button("Open") { openNote(shown) }.help("In the app your computer opens Markdown files with")
             Button("Download", action: download).help("Save a copy as a .md file")
             Button("Follow-up", action: followUp).buttonStyle(.borderedProminent).help("Start a meeting with the same people, from what was decided here")
         }

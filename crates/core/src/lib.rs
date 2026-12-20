@@ -20,7 +20,6 @@ pub mod questions;
 pub mod shown;
 pub mod vault;
 pub mod voices;
-pub mod obsidian;
 pub mod update;
 pub mod writer;
 

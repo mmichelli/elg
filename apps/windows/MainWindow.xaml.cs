@@ -655,7 +655,7 @@ public sealed partial class MainWindow : Window
                 said,
                 Plain("Rename speaker", "Give a speaker their name everywhere in this meeting", () => _ = RenameSpeaker(shown)),
                 write,
-                Plain("Open", "In Obsidian when this folder is one of its vaults, otherwise in your text editor", () => _ = OpenNote(shown)),
+                Plain("Open", "In the app your computer opens Markdown files with", () => _ = OpenNote(shown)),
                 Plain("Download", "Save a copy as a .md file", () => _ = Download(shown)),
                 Plain("Follow-up", "Start a meeting with the same people, from what was decided here", () =>
                     core.Send("follow_up", new JsonObject { ["path"] = saved }, _ => { savedPath = null; screen = "meeting"; shownScreen = ""; Render(); }), accent: true));
@@ -943,21 +943,8 @@ public sealed partial class MainWindow : Window
         ("Back to notes", "\uE72B"), ("Copy", "\uE8C8"), ("Add what", "\uE72C"), ("All meetings", "\uE72B"), ("Rename", "\uE8AC"), ("Open", "\uE8A7"), ("Follow-up", "\uE72A"), ("Write notes", "\uE70F"), ("Get the", "\uE896"),
     };
 
-    /// <summary>Open a note in Obsidian, or in the usual text editor on a computer without it.</summary>
-    /// Obsidian opens a note only in a folder it has as a vault, so the core reads
-    /// Obsidian's list of vaults and gives the address, or none for the text editor.
-    private Task OpenNote(string path)
-    {
-        core.Send("note_link", new JsonObject { ["path"] = path }, reply => _ = OpenNoteAt(path, reply["result"]?["text"]?.GetValue<string>()));
-        return Task.CompletedTask;
-    }
-
-    private static async Task OpenNoteAt(string path, string? link)
-    {
-        if (link is not null && Uri.TryCreate(link, UriKind.Absolute, out var uri)
-            && await Launcher.QueryUriSupportAsync(uri, LaunchQuerySupportType.Uri) == LaunchQuerySupportStatus.Available) { await Launcher.LaunchUriAsync(uri); return; }
-        await Launcher.LaunchFileAsync(await Windows.Storage.StorageFile.GetFileFromPathAsync(path));
-    }
+    /// <summary>Open a note in the app this computer opens Markdown files with: Obsidian, if that is the one.</summary>
+    private static async Task OpenNote(string path) => await Launcher.LaunchFileAsync(await Windows.Storage.StorageFile.GetFileFromPathAsync(path));
 
     /// `key` is the shortcut, shown beside the name.
     private static Button Plain(string text, string tip, Action run, bool accent = false, string key = "")

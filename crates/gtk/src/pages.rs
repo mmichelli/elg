@@ -278,7 +278,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let saved_where = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).wrap(true).lines(2).css_classes(["dim-label"]).build();
     let new_btn = pill(&t("Follow-up"), &t("Start a meeting with the same people, from what was decided here")); new_btn.remove_css_class("flat"); new_btn.add_css_class("suggested-action");
     let rename = pill(&t("Rename speaker"), &t("Give a speaker their name everywhere in this meeting"));
-    let open = pill(&t("Open"), &t("In Obsidian when this folder is one of its vaults, otherwise in your text editor"));
+    let open = pill(&t("Open"), &t("In the app your computer opens Markdown files with"));
     let export = pill(&t("Download"), &t("Save a copy as a .md file"));
     let said = pill(&t("Transcript"), &t("What was said, line by line"));
     let saved_page = gtk::Box::new(gtk::Orientation::Vertical, 10);

@@ -427,8 +427,6 @@ impl App {
             self.ask_for_update();
             return Ok(Value::Null);
         }
-        // The address that opens a note in Obsidian, or none: then the text editor opens it.
-        if r.cmd == "note_link" { return Ok(json!({"text": elg_core::obsidian::link(std::path::Path::new(&r.path))})) }
         if r.cmd == "update_now" {
             self.update_now()?;
             return Ok(Value::Null);
@@ -844,14 +842,6 @@ mod tests {
         // The same calendar again is not read and said again.
         app.handle(req(json!({"id": 3, "cmd": "set_settings", "text": settings}))).unwrap();
         assert!(rx.recv_timeout(Duration::from_millis(300)).into_iter().all(|m| !matches!(m, Msg::Said(_))));
-    }
-
-    #[test]
-    fn the_app_is_told_how_a_note_opens_in_obsidian() {
-        let t = tempfile::tempdir().unwrap();
-        let mut app = opened(&t);
-        let link = app.handle(req(json!({"cmd": "note_link", "path": "/somewhere/Meetings/A note.md"}))).unwrap();
-        assert!(link["text"].is_null() || link["text"].as_str().is_some_and(|l| l.starts_with("obsidian://open?")), "{link}");
     }
 
     #[test]

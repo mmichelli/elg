@@ -10,15 +10,10 @@ use std::{cell::RefCell, path::Path, rc::Rc};
 #[derive(Clone, Copy, PartialEq)]
 pub enum Mode { Lookup, Load }
 
-/// Open a note in Obsidian, or in the usual text editor on a computer without it.
+/// Open a note in the app this computer opens Markdown files with: Obsidian, if that is the one.
 pub fn open_note(ui: &Rc<Ui>, path: &Path) {
     let u = ui.clone();
-    // Obsidian opens a note only in a folder it has as a vault: in any other, and without Obsidian, the text editor does.
-    let Some(uri) = elg_core::obsidian::link(path).filter(|_| gio::AppInfo::default_for_uri_scheme("obsidian").is_some()) else {
-        gtk::FileLauncher::new(Some(&gio::File::for_path(path))).launch(Some(&ui.win), gio::Cancellable::NONE, move |r| if r.is_err() { u.toast(&t("That note didn't open. Is it still in your vault?")) });
-        return;
-    };
-    gtk::UriLauncher::new(&uri).launch(Some(&ui.win), gio::Cancellable::NONE, move |r| if r.is_err() { u.toast(&t("Obsidian didn't open. Is it installed?")) });
+    gtk::FileLauncher::new(Some(&gio::File::for_path(path))).launch(Some(&ui.win), gio::Cancellable::NONE, move |r| if r.is_err() { u.toast(&t("That note didn't open. Is it still in your vault?")) });
 }
 
 /// A note's line as it reads: bold words, and a checkbox before a task.
