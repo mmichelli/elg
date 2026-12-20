@@ -1,0 +1,21 @@
+{
+  "languages": [],
+  "model": "",
+  "microphone": "",
+  "system_audio": "",
+  "tell_speakers_apart": true,
+  "echo_cancelling": true,
+  "noise_removal": false,
+  "calendar": "",
+  "service": "",
+  "service_model": "",
+  "service_address": "",
+  "offer_on_call": true,
+  "in_room": false,
+  "auto_start": false,
+  "questions_folder": "",
+  "colours": "",
+  "editor": "",
+  "questions_declined": false,
+  "ask_for_updates": true
+}

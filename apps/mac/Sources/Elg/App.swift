@@ -176,7 +176,7 @@ struct ContentView: View {
         case "save": if phase == "stopped" { save() }
         case "close-meeting": if phase == "ready" { close() }
         case "lookup": if phase != "none" { lookup = .lookup }
-        case "answer-open": if let answer = core.state.answer { openNote(answer.path); core.send("put_away") }
+        case "answer-open": if let answer = core.state.answer { openNote(answer.path, core); core.send("put_away") }
         case "answer-link": if let answer = core.state.answer { insert("[[\(answer.link)]]"); core.send("put_away") }
         case "answer-find": if phase == "recording" { core.send("find_answer") }
         case "load": if open { screen = .meeting; lookup = .load }
@@ -526,7 +526,7 @@ struct Home: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Questions without an answer").font(.headline).foregroundStyle(.secondary)
                     ForEach(open.prefix(3)) { q in
-                        Button(q.question) { openNote(q.path) }.buttonStyle(.plain).lineLimit(1).padding(.leading, 12).padding(.vertical, 3).help("Open it and write the answer")
+                        Button(q.question) { openNote(q.path, core) }.buttonStyle(.plain).lineLimit(1).padding(.leading, 12).padding(.vertical, 3).help("Open it and write the answer")
                     }
                     if open.count > 3 { Text("and \(open.count - 3) more").font(.caption).foregroundStyle(.secondary).padding(.leading, 12) }
                 }.padding(.top, 8)

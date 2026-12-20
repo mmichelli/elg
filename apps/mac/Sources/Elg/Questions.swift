@@ -85,7 +85,7 @@ private struct AskedRow: View {
             Text(asked.question).font(.headline).fixedSize(horizontal: false, vertical: true)
             Text(about).font(.caption).foregroundStyle(.secondary)
             if asked.have == "answer" {
-                if let entry = asked.entry { Button("Open") { openNote(entry) } }
+                if let entry = asked.entry { Button("Open") { openNote(entry, core) } }
             } else {
                 AnswerBox(text: $answer).disabled(added)
                 Button(button) {

@@ -655,7 +655,7 @@ public sealed partial class MainWindow : Window
                 said,
                 Plain("Rename speaker", "Give a speaker their name everywhere in this meeting", () => _ = RenameSpeaker(shown)),
                 write,
-                Plain("Open", "In Obsidian, or in your text editor if you don't have it", () => _ = OpenNote(shown)),
+                Plain("Open", "In Obsidian when this folder is one of its vaults, otherwise in your text editor", () => _ = OpenNote(shown)),
                 Plain("Download", "Save a copy as a .md file", () => _ = Download(shown)),
                 Plain("Follow-up", "Start a meeting with the same people, from what was decided here", () =>
                     core.Send("follow_up", new JsonObject { ["path"] = saved }, _ => { savedPath = null; screen = "meeting"; shownScreen = ""; Render(); }), accent: true));
@@ -944,10 +944,18 @@ public sealed partial class MainWindow : Window
     };
 
     /// <summary>Open a note in Obsidian, or in the usual text editor on a computer without it.</summary>
-    private static async Task OpenNote(string path)
+    /// Obsidian opens a note only in a folder it has as a vault, so the core reads
+    /// Obsidian's list of vaults and gives the address, or none for the text editor.
+    private Task OpenNote(string path)
     {
-        var uri = new Uri("obsidian://open?path=" + Uri.EscapeDataString(path));
-        if (await Launcher.QueryUriSupportAsync(uri, LaunchQuerySupportType.Uri) == LaunchQuerySupportStatus.Available) { await Launcher.LaunchUriAsync(uri); return; }
+        core.Send("note_link", new JsonObject { ["path"] = path }, reply => _ = OpenNoteAt(path, reply["result"]?["text"]?.GetValue<string>()));
+        return Task.CompletedTask;
+    }
+
+    private static async Task OpenNoteAt(string path, string? link)
+    {
+        if (link is not null && Uri.TryCreate(link, UriKind.Absolute, out var uri)
+            && await Launcher.QueryUriSupportAsync(uri, LaunchQuerySupportType.Uri) == LaunchQuerySupportStatus.Available) { await Launcher.LaunchUriAsync(uri); return; }
         await Launcher.LaunchFileAsync(await Windows.Storage.StorageFile.GetFileFromPathAsync(path));
     }
 
