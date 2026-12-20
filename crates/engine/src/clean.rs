@@ -105,7 +105,7 @@ impl Cleaner {
             if self.mic_level.len() > HISTORY + 100 { self.mic_level.pop_front(); }
             self.steps += 1;
             self.since_echo = self.since_echo.saturating_add(1);
-            if self.steps % 25 == 0 && self.quiet < TAIL {
+            if self.steps.is_multiple_of(25) && self.quiet < TAIL {
                 // Line the two histories up: whichever has run ahead loses its newest steps.
                 let (ahead, behind) = (self.out_steps.saturating_sub(self.steps) as usize, self.steps.saturating_sub(self.out_steps) as usize);
                 let (mic, out) = (self.mic_level.make_contiguous(), self.out_level.make_contiguous());

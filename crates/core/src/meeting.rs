@@ -2196,7 +2196,7 @@ mod tests {
         let saved = || fs::read_dir(v.join(MEETINGS_DIR)).unwrap().flatten().filter(|e| e.path().is_file()).count();
         assert_eq!(saved(), 1);
         // Opened and closed again: what it holds is still in the meeting before.
-        s.follow_up(&[last.clone()], false).unwrap();
+        s.follow_up(std::slice::from_ref(&last), false).unwrap();
         assert!(s.meeting.notes.contains("Follows [["));
         assert_eq!(s.close().unwrap(), None);
         assert_eq!((s.meeting.phase, saved()), (Phase::Idle, 1));
@@ -2664,7 +2664,7 @@ mod tests {
         assert_eq!(s.everyone(), vec![("Lena".to_string(), 1), ("Tomas".to_string(), 1)]);
         assert!(fs::read_to_string(&path).unwrap().contains("People: [[Tomas]], [[Lena]]"));
         // A follow-up starts with the same people and what was decided last time.
-        s.follow_up(&[path.clone()], true).unwrap();
+        s.follow_up(std::slice::from_ref(&path), true).unwrap();
         assert_eq!(s.meeting.people, vec!["Tomas", "Lena"]);
         assert!(s.meeting.notes.starts_with("Follows [["));
         s.engine_event(seg(Channel::Mic, "", "We decided to ship on Friday.")).unwrap();
@@ -2673,7 +2673,7 @@ mod tests {
         let second = s.save().unwrap();
         // A meeting can follow several earlier ones, and more can be brought in while it runs:
         // picking a saved meeting as a note to load brings its decisions and people, not its transcript.
-        s.follow_up(&[path.clone()], true).unwrap();
+        s.follow_up(std::slice::from_ref(&path), true).unwrap();
         let notes = s.load_note(&second).unwrap();
         assert_eq!(notes.matches("Follows [[").count(), 2);
         assert!(notes.contains("- Decision: We decided to ship on Friday.") && !notes.contains("## Transcript"), "{notes}");

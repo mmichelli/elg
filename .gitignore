@@ -7,3 +7,4 @@ out/
 spec/*_TTrace_*
 __pycache__/
 spec/states
+.claude/worktrees/

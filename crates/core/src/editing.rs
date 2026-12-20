@@ -675,7 +675,7 @@ fn object(p: &Page, at: usize, around: bool, what: &str) -> Option<(usize, usize
         "\"" | "'" | "`" | "*" => {
             let mark = letter(what)?;
             let marks: Vec<usize> = (start..end).filter(|&i| p.text[i] == mark).collect();
-            let pair = marks.chunks_exact(2).find(|m| m[1] >= at)?;
+            let pair = marks.as_chunks::<2>().0.iter().find(|m| m[1] >= at)?;
             Some(if around { (pair[0], pair[1] + 1, false) } else { (pair[0] + 1, pair[1], false) })
         }
         _ => {

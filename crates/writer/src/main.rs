@@ -45,8 +45,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let model = LlamaModel::load_from_file(&backend, &gguf, &LlamaModelParams::default().with_n_gpu_layers(if cfg!(feature = "metal") { 999 } else { 0 }))?;
     let architecture = model.meta_val_str("general.architecture").unwrap_or_default();
     let (before, after) = match architecture.as_str() {
-        "lfm2" => (format!("<|startoftext|><|im_start|>system\n{SYSTEM}<|im_end|>\n<|im_start|>user\n"), "<|im_end|>\n<|im_start|>assistant\n"),
-        "qwen3" => (format!("<|im_start|>system\n{SYSTEM}<|im_end|>\n<|im_start|>user\n"), " /no_think<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"),
         // Its own template, which this llama.cpp does not know yet.  It thinks only when the
         // system turn starts with <|think|>, so it is left out.
         "gemma4" => (format!("<bos><|turn>system\n{SYSTEM}<turn|>\n<|turn>user\n"), "<turn|>\n<|turn>model\n"),

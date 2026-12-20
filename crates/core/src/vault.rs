@@ -42,7 +42,7 @@ fn tokens(s: &str) -> impl Iterator<Item = String> + '_ {
 pub(crate) fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
     for e in fs::read_dir(dir).into_iter().flatten().flatten() {
         let p = e.path();
-        let hidden = p.file_name().and_then(|n| n.to_str()).map_or(true, |n| n.starts_with('.'));
+        let hidden = p.file_name().and_then(|n| n.to_str()).is_none_or(|n| n.starts_with('.'));
         if hidden { continue }
         // A link to a folder is not followed: it may lead back here, or out of the vault.  And only
         // a file is read: a pipe with a note's name would be waited on for ever.
@@ -157,7 +157,7 @@ impl VaultIndex {
     pub fn notes(&self, filter: &str, limit: usize) -> Vec<Hit> {
         let f = filter.to_lowercase();
         let mut v: Vec<&Doc> = self.docs.iter().filter(|d| d.title.to_lowercase().contains(&f)).collect();
-        v.sort_by(|a, b| b.modified.cmp(&a.modified));
+        v.sort_by_key(|d| std::cmp::Reverse(d.modified));
         v.into_iter().take(limit).map(|d| Hit { path: d.path.clone(), title: d.title.clone(), folder: d.folder.clone(),
             modified: d.modified, excerpt: d.lines.first().cloned().unwrap_or_default(), link: d.title.clone() }).collect()
     }

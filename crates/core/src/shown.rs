@@ -39,7 +39,7 @@ fn between<'a>(s: &'a str, open: &str, close: &str) -> Option<(&'a str, &'a str)
 }
 
 /// Words between single `*` or `_`.  Neither counts next to a space, and `_` not inside a word.
-fn emphasis<'a>(s: &'a str, before: Option<char>) -> Option<(&'a str, &'a str)> {
+fn emphasis(s: &str, before: Option<char>) -> Option<(&str, &str)> {
     let mark = if s.starts_with('*') { "*" } else { "_" };
     let (inner, rest) = between(s, mark, mark)?;
     let in_a_word = mark == "_" && [before, rest.chars().next()].into_iter().flatten().any(char::is_alphanumeric);

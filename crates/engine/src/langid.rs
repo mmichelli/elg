@@ -41,6 +41,34 @@ pub fn settle(last: &str, first: &str, guess: Option<(String, f32)>) -> String {
     }
 }
 
+/// The detector, loaded from models/lang-id.
+pub struct Detector { session: ort::session::Session, labels: Vec<String> }
+
+impl Detector {
+    pub fn open(dir: &std::path::Path) -> Result<Detector, String> {
+        let labels: Vec<String> = std::fs::read_to_string(dir.join("lang-id-labels.txt")).map_err(|e| format!("language labels: {e}"))?
+            .lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let runtime = exe.parent().and_then(elg_core::onnx_runtime).ok_or(format!("no {} beside {}", elg_core::ONNX_RUNTIME, exe.display()))?;
+        let env = ort::init_from(runtime).map_err(|e| e.to_string())?.build().map_err(|e| e.to_string())?;
+        let session = ort::session::Session::builder(&env).map_err(|e| e.to_string())?
+            .with_intra_threads(1).map_err(|e| e.to_string())?
+            .commit_from_file(dir.join("lang-id.onnx")).map_err(|e| format!("language model: {e}"))?;
+        Ok(Detector { session, labels })
+    }
+
+    /// The language of `samples` (16 kHz), among the meeting's languages.
+    /// The first five seconds are enough (100% Norwegian, 99% English right
+    /// on FLEURS) and cost a quarter of a second of one core.
+    pub fn guess(&mut self, samples: &[f32], among: &[String]) -> Option<(String, f32)> {
+        let samples = &samples[..samples.len().min(crate::RATE as usize * 5)];
+        let wav = ort::value::Tensor::from_array(([1usize, samples.len()], samples.to_vec())).ok()?;
+        let out = self.session.run(ort::inputs!["wav" => wav]).ok()?;
+        let (_, logp) = out["logp"].try_extract_tensor::<f32>().ok()?;
+        pick(logp, &self.labels, among)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -100,33 +128,5 @@ mod tests {
     #[test]
     fn a_meeting_language_the_detector_does_not_know_is_never_picked() {
         assert_eq!(pick(&[-1.0, -2.0, -3.0, -4.0, -5.0], &labels(), &["xx".into()]).map(|p| p.0), None);
-    }
-}
-
-/// The detector, loaded from models/lang-id.
-pub struct Detector { session: ort::session::Session, labels: Vec<String> }
-
-impl Detector {
-    pub fn open(dir: &std::path::Path) -> Result<Detector, String> {
-        let labels: Vec<String> = std::fs::read_to_string(dir.join("lang-id-labels.txt")).map_err(|e| format!("language labels: {e}"))?
-            .lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let runtime = exe.parent().and_then(elg_core::onnx_runtime).ok_or(format!("no {} beside {}", elg_core::ONNX_RUNTIME, exe.display()))?;
-        let env = ort::init_from(runtime).map_err(|e| e.to_string())?.build().map_err(|e| e.to_string())?;
-        let session = ort::session::Session::builder(&env).map_err(|e| e.to_string())?
-            .with_intra_threads(1).map_err(|e| e.to_string())?
-            .commit_from_file(dir.join("lang-id.onnx")).map_err(|e| format!("language model: {e}"))?;
-        Ok(Detector { session, labels })
-    }
-
-    /// The language of `samples` (16 kHz), among the meeting's languages.
-    /// The first five seconds are enough (100% Norwegian, 99% English right
-    /// on FLEURS) and cost a quarter of a second of one core.
-    pub fn guess(&mut self, samples: &[f32], among: &[String]) -> Option<(String, f32)> {
-        let samples = &samples[..samples.len().min(crate::RATE as usize * 5)];
-        let wav = ort::value::Tensor::from_array(([1usize, samples.len()], samples.to_vec())).ok()?;
-        let out = self.session.run(ort::inputs!["wav" => wav]).ok()?;
-        let (_, logp) = out["logp"].try_extract_tensor::<f32>().ok()?;
-        pick(logp, &self.labels, among)
     }
 }
