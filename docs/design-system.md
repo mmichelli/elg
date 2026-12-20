@@ -103,5 +103,7 @@ The mascot's face, headphones on, in a circle of snow ringed in navy, with
 the antlers breaking out over the circle. Around it the icon is transparent:
 no square behind it, so it sits on any desktop as its own shape. (The Mac
 icon, `elg-mac-1024.png`, keeps the shape macOS gives every app.) It is a vector, `packaging/icons/elg.svg`,
-and every other icon is made from it. At 40 pixels and below the moose is
+and every other icon is made from it. It uses no clip or mask: the
+shapes are cut to the circle in the file itself, because Qt desktops
+(Omarchy's dock and launcher) draw a clipped area black. At 40 pixels and below the moose is
 drawn larger in the frame (`site/img/favicon.svg`). Don't add a checkbox.
