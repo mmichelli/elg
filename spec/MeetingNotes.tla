@@ -258,7 +258,9 @@ durable  == <<phase, audio, notes, transcript, heard, library, vault, index, peo
 volatile == <<facts, pending, shown, ask, summary, panel>>
 vars     == <<durable, volatile, sent, editor, inflight, dialog>>
 
-Chunk   == [chan : Channels, topic : Topics]
+\* A chunk is heard in the meeting's mode: on a call, or with everyone in
+\* the room (`room`).  The mode is the meeting's, chosen before it listens.
+Chunk   == [chan : Channels, topic : Topics, room : BOOLEAN]
 Segment == [chan : Channels, topic : Topics, kind : Kinds,
             speaker : Speakers,
             fixed : Speakers \cup {Auto},    \* the speaker the user chose, if any
@@ -758,6 +760,10 @@ Crash ==
 Capture(c) ==
     /\ phase = "recording"
     /\ Len(audio) < MaxChunks
+    \* "Everyone is in the room" is a mode of the meeting, chosen before it
+    \* listens: every chunk of a meeting is heard in the same one.
+    /\ c.room => On("room")
+    /\ audio # <<>> => c.room = audio[1].room
     /\ audio' = Append(audio, c)
     /\ UNCHANGED <<gaps, phase, notes, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>
 
@@ -768,7 +774,7 @@ Capture(c) ==
 \* (A recording played to the engine for testing is captured to its end
 \* before it stops, so two runs over it write the same lines: capture.rs.)
 \* Mic is "me", unless
-\* the meeting is in the room ("room"): then the microphone hears several
+\* the meeting is held with everyone in the room: then the microphone hears several
 \* people and the diarizer labels them too, me among them.  System audio
 \* gets whichever remote label the diarizer picks.  The
 \* decision model tags the segment in the same step.
@@ -777,7 +783,7 @@ Transcribe ==
     /\ heard < Len(audio)
     /\ heard' = heard + 1
     /\ LET c == audio[heard + 1] IN
-       \E s \in (IF c.chan = "mic" THEN (IF On("room") THEN {Me} \cup Remote ELSE {Me}) ELSE Remote), k \in Kinds, st \in Judged(c.topic) :
+       \E s \in (IF c.chan = "mic" THEN (IF c.room THEN {Me} \cup Remote ELSE {Me}) ELSE Remote), k \in Kinds, st \in Judged(c.topic) :
           /\ transcript' = Append(transcript,
               [chan |-> c.chan, topic |-> c.topic, kind |-> k,
                speaker |-> s, fixed |-> Auto, keep |-> TRUE, about |-> st, from |-> heard + 1])
@@ -987,12 +993,12 @@ Faithful ==
           /\ i > 1 => transcript[i - 1].from < transcript[i].from
 
 \* (1) Unless the user said otherwise, my microphone is me and system audio
-\* is somebody else.  In the room, the microphone is everyone there, me
-\* included; system audio is still never me.
+\* is somebody else.  In a meeting held in the room, the microphone is
+\* everyone there, me included; system audio is still never me.
 ChannelAttribution ==
     \A i \in 1..Len(transcript) :
         transcript[i].fixed = Auto =>
-            IF On("room")
+            IF audio[transcript[i].from].room
             THEN transcript[i].chan = "system" => transcript[i].speaker # Me
             ELSE (transcript[i].chan = "mic") = (transcript[i].speaker = Me)
 
@@ -1042,6 +1048,10 @@ OnlyYouStart ==
     [][ phase = "ready" /\ phase' # phase =>
           \/ Begin \/ Stop
           \/ Discard /\ OnlyCarried(Latest) ]_vars
+
+\* A meeting is heard in one mode, on a call or in the room, from its first
+\* chunk to its last: the mode is chosen before it listens, not changed while it does.
+OneModeAMeeting == \A i, j \in 1..Len(audio) : audio[i].room = audio[j].room
 
 \* The meeting only moves forward.
 PhaseOrder ==

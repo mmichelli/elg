@@ -4,7 +4,7 @@
 set -u
 JAR=${1:?path to tla2tools.jar}
 cd "$(dirname "$0")"
-for c in Library Vault Load Full Meeting Pause PauseWrite Small People Calendar Editor Provider Assistant Speech Checklist Mentions Edit Room Questions SharedNote Trouble; do
+for c in Library Vault Load Full Meeting Pause PauseWrite Small People Calendar Editor Provider Assistant Speech Checklist Mentions Edit Room RoomMode Questions SharedNote Trouble; do
   echo "== $c"
   module=MeetingNotes
   # These are modules of their own, each with one configuration of the same name.
