@@ -15,7 +15,7 @@ const SAY: &[&str] = &["t", "fill", "WrongPhase"];
 /// shows them: each is still in its file, word for word, or this list is out of date.
 const FROM_CORE: &[(&str, &[&str])] = &[
     ("update.rs", &["The update couldn't be downloaded. Try again later, or get it from the website.", "The update wasn't signed by Elg, so it wasn't installed.",
-        "The update couldn't be installed. Get it from the website instead."]),
+        "The update couldn't be installed. Get it from the website instead.", "Elg updates once no meeting is open."]),
     ("meeting.rs", &["A name is plain words, at most 60 letters: no * [ ] | # ^ ` < > and no line breaks."]),
     ("writer.rs", &[
         "Add your Anthropic API key in Settings", "Name the model in Settings", "The provider's address must start with https://", "Add the provider's API key in Settings", "Give the command in Settings",

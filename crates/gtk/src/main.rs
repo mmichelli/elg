@@ -82,6 +82,8 @@ pub struct Ui {
     /// "Elg 0.4.0 is out", when there is a newer version (spec 2d): with
     /// "Update now" when it is signed and this copy can be replaced, else a link.
     pub newer: gtk::Box, pub newer_text: gtk::Label, pub newer_link: gtk::LinkButton, pub update_btn: gtk::Button,
+    /// That newer version, as "0.4.0".
+    pub newer_version: RefCell<String>,
     pub home_person: RefCell<Option<String>>,
     pub home_paths: RefCell<Vec<Option<PathBuf>>>,
     /// Earlier meetings ticked on the home screen, for the next meeting to follow.
@@ -287,6 +289,9 @@ impl Ui {
         self.tip_run.borrow_mut().take();
     }
     pub fn phase(&self) -> Phase { self.store.borrow().as_ref().map_or(Phase::Idle, |s| s.meeting.phase) }
+
+    /// No meeting open, no notes being written and no models being fetched: the only time an update installs (spec 2d).
+    fn idle(&self) -> bool { self.phase() == Phase::Idle && self.writing.borrow().is_none() && self.models_job.borrow().is_none() }
     /// Run `f` on the store and show any refusal to the user.
     pub fn with<T>(&self, f: impl FnOnce(&mut Store) -> Result<T, elg_core::Error>) -> Option<T> {
         let mut guard = self.store.borrow_mut();
@@ -495,6 +500,7 @@ impl Ui {
         glib::spawn_future_local(async move {
             let Ok(newer) = rx.recv().await else { return };
             if let Some(n) = &newer {
+                ui.newer_version.replace(n.version.clone());
                 let here = n.signed && elg_core::update::can_install();
                 ui.newer_text.set_text(&fill("Elg {version} is out.", &[("version", &n.version)]));
                 ui.newer_text.set_visible(here);
@@ -508,8 +514,8 @@ impl Ui {
     /// "Update now": download the newer version aside, check it was signed,
     /// and install it once this window has gone; only while no meeting is open.
     pub fn update_now(self: &Rc<Self>) {
-        if self.phase() != Phase::Idle || self.writing.borrow().is_some() { self.toast(&t("Elg updates once no meeting is open.")); return }
-        let Some(version) = self.newer_text.text().split_whitespace().nth(1).map(str::to_string) else { return };
+        if !self.idle() { self.toast(&t(elg_core::update::WAITS)); return }
+        let version = self.newer_version.borrow().clone();
         self.update_btn.set_sensitive(false);
         self.update_btn.set_label(&t("Updating…"));
         let (tx, rx) = async_channel::bounded(1);
@@ -517,7 +523,7 @@ impl Ui {
         let ui = self.clone();
         glib::spawn_future_local(async move {
             let Ok(got) = rx.recv().await else { return };
-            let done = got.and_then(|file| if ui.phase() == Phase::Idle { elg_core::update::install(&file, std::process::id()) } else { Err(t("Elg updates once no meeting is open.")) });
+            let done = got.and_then(|file| if ui.idle() { elg_core::update::install(&file, std::process::id()) } else { Err(elg_core::update::WAITS.into()) });
             match done {
                 Ok(()) => if let Some(app) = ui.win.application() { app.quit() },
                 Err(e) => { ui.toast(&t(&e)); ui.update_btn.set_sensitive(true); ui.update_btn.set_label(&t("Update now")) }
@@ -1064,11 +1070,11 @@ fn main() -> glib::ExitCode {
             }
             u.asked_from_outside();
             ticks.set(ticks.get() + 1);
-            if ticks.get() % 3 == 0 { u.watch_for_calls(&app2) }
-            if ticks.get() % 600 == 0 { u.read_calendar() }
+            if ticks.get().is_multiple_of(3) { u.watch_for_calls(&app2) }
+            if ticks.get().is_multiple_of(600) { u.read_calendar() }
             if ticks.get() % 3600 == 1 { u.ask_for_update() }
-            if ticks.get() % 30 == 0 && u.phase() == Phase::Idle { u.refresh() }   // "next" becomes "now" as the clock moves
-            if ticks.get() % 5 == 0 {
+            if ticks.get().is_multiple_of(30) && u.phase() == Phase::Idle { u.refresh() }   // "next" becomes "now" as the clock moves
+            if ticks.get().is_multiple_of(5) {
                 if u.phase() == Phase::Recording { let e = u.elapsed(); if let Some(s) = u.store.borrow_mut().as_mut() { s.set_elapsed(e) } u.flush_notes(); }
                 // Looking at every file of a large vault takes a while: it is done aside, not in the window's time.
                 if !u.checking_vault.replace(true) {

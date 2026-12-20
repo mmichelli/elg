@@ -159,7 +159,9 @@ const ASK_NB: &str = "Skriv referatet fra dette møtet på norsk (bokmål), i Ma
 const WRITER: &str = "writer-gemma4";
 /// Memory a computer needs to write the notes itself: the model takes about
 /// 5.5 GB while it writes, so a computer of 8 GB can and one of 6 GB cannot.
-const ENOUGH: u64 = 8_000_000_000;
+/// A computer sold as 8 GB reports somewhat less, what its graphics keep, so
+/// the line is drawn between the two.
+const ENOUGH: u64 = 7_000_000_000;
 
 fn model_in(models: &Path, name: &str) -> Option<PathBuf> {
     let dir = models.join(name);
@@ -615,7 +617,7 @@ fn said_as(n: u64) -> Option<Vec<&'static [&'static str]>> {
     };
     let mut parts = vec![];
     let (millions, thousands, hundreds, rest) = (n / 1_000_000, n / 1000 % 1000, n / 100 % 10, n % 100);
-    if millions > 0 { return (millions < 1000 && n % 1_000_000 == 0).then(|| vec![&["million", "millioner", "millions"][..]]) }
+    if millions > 0 { return (millions < 1000 && n.is_multiple_of(1_000_000)).then(|| vec![&["million", "millioner", "millions"][..]]) }
     if thousands > 0 { parts.extend(said_as(thousands)?); parts.push(of(1000)) }
     if hundreds > 0 { parts.push(of(hundreds)); parts.push(of(100)) }
     if rest > 0 {
@@ -1236,8 +1238,9 @@ mod tests {
     #[test]
     fn a_computer_without_the_memory_offers_the_other_writers() {
         // About 5.5 GB while it writes: a computer of 8 GB can, one of 4 or 6 GB cannot.
-        for small in [4_000_000_000u64, 6_400_000_000, 7_900_000_000] { assert!(too_small(Some(small)), "{small}") }
-        for big in [8_200_000_000u64, 16_000_000_000] { assert!(!too_small(Some(big)), "{big}") }
+        for small in [4_000_000_000u64, 6_400_000_000] { assert!(too_small(Some(small)), "{small}") }
+        // A computer sold as 8 GB reports less: some of it is kept for the graphics.
+        for big in [7_400_000_000u64, 8_200_000_000, 16_000_000_000] { assert!(!too_small(Some(big)), "{big}") }
         assert!(!too_small(None), "memory that could not be read is not held against it");
         let why = refusal(Some(4_000_000_000)).unwrap();
         assert!(why.contains("Settings") && why.contains("assistant"), "{why}");

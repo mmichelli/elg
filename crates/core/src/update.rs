@@ -44,13 +44,18 @@ pub fn available(data: &Path, ask: impl FnOnce() -> Option<(String, bool)>) -> O
         if let Some((v, signed)) = ask() { asked.newest = v; asked.signed = signed }
         let _ = crate::write_atomic(&file, &serde_json::to_vec(&asked).unwrap_or_default());
     }
-    later(env!("CARGO_PKG_VERSION"), &asked.newest).then(|| Newer { version: asked.newest, signed: asked.signed })
+    if !later(env!("CARGO_PKG_VERSION"), &asked.newest) {
+        // Nothing newer: what was downloaded to get here has done its work.
+        let _ = std::fs::remove_dir_all(data.join("update"));
+        return None;
+    }
+    Some(Newer { version: asked.newest, signed: asked.signed })
 }
 
 /// Ask GitHub for the newest version, with the system's `curl`.  Run it off
 /// the window's thread: it can take seconds, or time out.
 pub fn ask() -> Option<(String, bool)> {
-    let out = curl(&["-H", "Accept: application/vnd.github+json", RELEASES]).output().ok().filter(|o| o.status.success())?;
+    let out = curl(30, &["-H", "Accept: application/vnd.github+json", RELEASES]).output().ok().filter(|o| o.status.success())?;
     newest_release(&String::from_utf8_lossy(&out.stdout))
 }
 
@@ -60,7 +65,8 @@ pub fn can_install() -> bool {
     let Ok(exe) = std::env::current_exe() else { return false };
     if cfg!(target_os = "macos") { exe.ancestors().any(|a| a.extension().is_some_and(|e| e == "app")) }
     else if cfg!(windows) { true }
-    else { std::env::var_os("HOME").is_some_and(|h| exe.starts_with(Path::new(&h).join(".local/lib/elg"))) }
+    // The home folder as it really is: on some systems /home is a link to elsewhere.
+    else { std::env::var_os("HOME").and_then(|h| std::fs::canonicalize(h).ok()).is_some_and(|h| exe.starts_with(h.join(".local/lib/elg"))) }
 }
 
 /// Download the version the user asked for into the data folder, and give
@@ -73,7 +79,7 @@ pub fn fetch(data: &Path, version: &str) -> Result<PathBuf, String> {
     std::fs::create_dir_all(&dir).map_err(|_| FAILED)?;
     let get = |name: &str| -> Result<PathBuf, String> {
         let to = dir.join(name);
-        let ok = curl(&["-o", &to.to_string_lossy(), &format!("{FILES}/v{version}/{name}")]).status().is_ok_and(|s| s.success());
+        let ok = curl(30 * 60, &["-o", &to.to_string_lossy(), &format!("{FILES}/v{version}/{name}")]).status().is_ok_and(|s| s.success());
         if ok { Ok(to) } else { Err(FAILED.into()) }
     };
     let (manifest, sig) = (std::fs::read(get("update.json")?).map_err(|_| FAILED)?, std::fs::read(get("update.json.sig")?).map_err(|_| FAILED)?);
@@ -85,42 +91,57 @@ pub fn fetch(data: &Path, version: &str) -> Result<PathBuf, String> {
 }
 
 const UNSIGNED: &str = "The update wasn't signed by Elg, so it wasn't installed.";
+/// What the app says when asked to update while a meeting is open or its notes are being written.
+pub const WAITS: &str = "Elg updates once no meeting is open.";
 
-/// Install a downloaded update once this app, process `pid`, has quit, and
-/// start the new version.  The caller quits straight after.
+/// Install a downloaded update and start the new version.  The caller quits
+/// straight after: on Linux and the Mac the install waits for this app,
+/// process `pid`, to have gone; on Windows the installer closes it.
 pub fn install(file: &Path, pid: u32) -> Result<(), String> {
     const FAILED: &str = "The update couldn't be installed. Get it from the website instead.";
-    let f = file.to_string_lossy().to_string();
     if cfg!(windows) {
         // The installer closes this app, puts the new one in its place, and starts it.
         let mut c = Command::new(file);
         c.args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS"]);
         return c.spawn().map(|_| ()).map_err(|_| FAILED.into());
     }
-    let wait = format!("while kill -0 {pid} 2>/dev/null; do sleep 0.5; done");
     let script = if cfg!(target_os = "macos") {
         let exe = std::env::current_exe().map_err(|_| FAILED)?;
-        let app = exe.ancestors().find(|a| a.extension().is_some_and(|e| e == "app")).ok_or(FAILED)?.to_string_lossy().to_string();
-        let mnt = file.with_extension("mount").to_string_lossy().to_string();
-        format!("{wait}; hdiutil attach -nobrowse -readonly -mountpoint {m} {f} && rm -rf {a}.old && mv {a} {a}.old && ditto {m}/Elg.app {a} && rm -rf {a}.old; [ -d {a} ] || mv {a}.old {a}; hdiutil detach {m} -quiet; open {a}",
-            m = quote(&mnt), f = quote(&f), a = quote(&app))
+        mac_script(pid, file, exe.ancestors().find(|a| a.extension().is_some_and(|e| e == "app")).ok_or(FAILED)?)
     } else {
-        let to = file.with_extension("new").to_string_lossy().to_string();
-        let home = std::env::var("HOME").map_err(|_| FAILED)?;
-        format!("{wait}; rm -rf {t} && mkdir -p {t} && tar -xzf {f} -C {t} && {t}/elg-linux-x86_64/install.sh >/dev/null; setsid {e} >/dev/null 2>&1 &",
-            t = quote(&to), f = quote(&f), e = quote(&format!("{home}/.local/lib/elg/elg")))
+        linux_script(pid, file, Path::new(&std::env::var_os("HOME").ok_or(FAILED)?))
     };
     Command::new("sh").args(["-c", &script]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
         .spawn().map(|_| ()).map_err(|_| FAILED.into())
 }
 
-/// A path in single quotes for `sh`.
-fn quote(s: &str) -> String { format!("'{}'", s.replace('\'', "'\\''")) }
+/// The start of an install script: wait until process `pid` has gone.
+fn gone(pid: u32) -> String { format!("while kill -0 {pid} 2>/dev/null; do sleep 0.5; done") }
 
-/// `curl` as Elg uses it: quiet, https only, and with no window on Windows.
-fn curl(args: &[&str]) -> Command {
+/// What installs a downloaded disk image over the Mac app at `app` once
+/// process `pid` has gone, and starts the app again.  The old app is moved
+/// aside first and put back if the copy fails, so there is always a whole one.
+fn mac_script(pid: u32, file: &Path, app: &Path) -> String {
+    format!("{wait}; if hdiutil attach -nobrowse -readonly -mountpoint {m} {f}; then rm -rf {a}.old; \
+             if mv {a} {a}.old; then ditto {m}/Elg.app {a} && rm -rf {a}.old || {{ rm -rf {a}; mv {a}.old {a}; }}; fi; \
+             hdiutil detach {m} -quiet; fi; open {a}",
+        wait = gone(pid), m = quote(&file.with_extension("mount")), f = quote(file), a = quote(app))
+}
+
+/// The same for Linux: unpack the archive, run its installer, and start
+/// what is installed under `home`, the new version or, if that failed, the old.
+fn linux_script(pid: u32, file: &Path, home: &Path) -> String {
+    format!("{wait}; rm -rf {t} && mkdir -p {t} && tar -xzf {f} -C {t} && {t}/elg-linux-x86_64/install.sh >/dev/null; setsid {e} >/dev/null 2>&1 &",
+        wait = gone(pid), t = quote(&file.with_extension("new")), f = quote(file), e = quote(&home.join(".local/lib/elg/elg")))
+}
+
+/// A path in single quotes for `sh`.
+fn quote(p: &Path) -> String { format!("'{}'", p.to_string_lossy().replace('\'', "'\\''")) }
+
+/// `curl` as Elg uses it: quiet, https only, given up after `secs`, and with no window on Windows.
+fn curl(secs: u32, args: &[&str]) -> Command {
     let mut c = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
-    c.args(["-fsSL", "--max-time", "600", "--proto", "=https"]).args(args).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    c.args(["-fsSL", "--max-time", &secs.to_string(), "--proto", "=https"]).args(args).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null());
     #[cfg(windows)] { use std::os::windows::process::CommandExt; c.creation_flags(0x0800_0000); }
     c
 }
@@ -145,8 +166,9 @@ fn same(file: &Path, hex: &str) -> bool {
     h.finalize().iter().map(|b| format!("{b:02x}")).collect::<String>() == hex.to_ascii_lowercase()
 }
 
-/// Whether a day has passed since the app last asked.
-fn due(at: i64, now: i64) -> bool { now - at >= DAY }
+/// Whether a day has passed since the app last asked.  A time of asking
+/// that lies more than a day ahead is a clock that was wrong, and counts for nothing.
+fn due(at: i64, now: i64) -> bool { now - at >= DAY || at - now > DAY }
 
 /// The newest release of the app in GitHub's list, and whether it is signed:
 /// a "v" tag, neither a draft nor a pre-release.  The models' releases, in
@@ -163,9 +185,6 @@ fn newest_release(list: &str) -> Option<(String, bool)> {
         })
         .max_by_key(|(v, _)| parts(v))
 }
-
-#[cfg(test)]
-fn newest(list: &str) -> Option<String> { newest_release(list).map(|(v, _)| v) }
 
 /// Whether `newest` is a later version than `current`.
 fn later(current: &str, newest: &str) -> bool { matches!((parts(current), parts(newest)), (Some(c), Some(n)) if n > c) }
@@ -243,9 +262,9 @@ mod tests {
             {"tag_name": "v0.4.1-rc1", "draft": false, "prerelease": true},
             {"tag_name": "v0.4.0", "draft": false, "prerelease": false},
             {"tag_name": "v0.3.1", "draft": false, "prerelease": false}]"#;
-        assert_eq!(newest(list).as_deref(), Some("0.4.0"));
-        assert_eq!(newest("<html>rate limited</html>"), None);
-        assert_eq!(newest("[]"), None);
+        assert_eq!(newest_release(list), Some(("0.4.0".into(), false)));
+        assert_eq!(newest_release("<html>rate limited</html>"), None);
+        assert_eq!(newest_release("[]"), None);
     }
 
     #[test]
@@ -256,6 +275,8 @@ mod tests {
         assert!(due(1_000_000, 1_000_000 + day));
         // A clock set back does not make it ask again and again.
         assert!(!due(1_000_000, 999_000));
+        // But one that was far ahead when it asked, and has been put right, does not keep it silent for years.
+        assert!(due(1_000_000 + 10 * day, 1_000_000));
         let t = tempfile::tempdir().unwrap();
         let mut s = crate::Transcriber::default();
         assert!(s.ask_for_updates, "on until the user turns it off");
@@ -277,5 +298,66 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         assert_eq!(available(t.path(), || None), None);
         assert_eq!(available(t.path(), || panic!("asked twice in a day")), None);
+    }
+
+    #[test]
+    fn a_download_is_cleared_away_once_this_is_the_newest_version() {
+        let t = tempfile::tempdir().unwrap();
+        let kept = t.path().join("update");
+        std::fs::create_dir_all(&kept).unwrap();
+        std::fs::write(kept.join("Elg.dmg"), "big").unwrap();
+        assert!(available(t.path(), || Some(("99.0.0".into(), true))).is_some());
+        assert!(kept.exists(), "still wanted: the newer version is not installed yet");
+        let t = tempfile::tempdir().unwrap();
+        let old = t.path().join("update");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("Elg.dmg"), "big").unwrap();
+        assert_eq!(available(t.path(), || Some((env!("CARGO_PKG_VERSION").into(), true))), None);
+        assert!(!old.exists(), "the installer of the version now running is not left on the disk");
+    }
+
+    /// Run the Mac's install script with stand-ins for its tools; `ditto` is the copy.
+    #[cfg(unix)]
+    fn mac_install(ditto: &str) -> (tempfile::TempDir, PathBuf) {
+        use std::os::unix::fs::PermissionsExt;
+        let t = tempfile::tempdir().unwrap();
+        let bin = t.path().join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let tool = |name: &str, body: &str| {
+            let f = bin.join(name);
+            std::fs::write(&f, format!("#!/bin/sh\n{body}\n")).unwrap();
+            std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        tool("hdiutil", r#"[ "$1" = attach ] && mkdir -p "$5/Elg.app" && echo new > "$5/Elg.app/version"; exit 0"#);
+        tool("ditto", ditto);
+        tool("open", r#"touch "$1/opened""#);
+        let app = t.path().join("It's here/Elg.app");
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::write(app.join("version"), "old\n").unwrap();
+        let mut gone = Command::new("true").spawn().unwrap();
+        let pid = gone.id();
+        gone.wait().unwrap();
+        let script = mac_script(pid, &t.path().join("update/Elg.dmg"), &app);
+        let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+        assert!(Command::new("sh").args(["-c", &script]).env("PATH", path).status().unwrap().success());
+        (t, app)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_mac_app_is_replaced_by_the_new_one_and_started() {
+        let (_t, app) = mac_install(r#"cp -R "$1" "$2""#);
+        assert_eq!(std::fs::read_to_string(app.join("version")).unwrap(), "new\n");
+        assert!(app.join("opened").exists());
+        assert!(!app.with_extension("app.old").exists(), "the old one is not left beside it");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_copy_that_fails_half_way_leaves_the_old_mac_app_whole() {
+        let (_t, app) = mac_install(r#"mkdir -p "$2"; echo half > "$2/version"; exit 1"#);
+        assert_eq!(std::fs::read_to_string(app.join("version")).unwrap(), "old\n");
+        assert!(app.join("opened").exists(), "and it is the old one that starts again");
+        assert!(!app.with_extension("app.old").exists());
     }
 }
