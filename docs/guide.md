@@ -508,7 +508,7 @@ note first, each also a command you can give a key:
 | Write the notes again | `write` | |
 | Read the transcript, or go back to the note | `note-transcript` | |
 | Rename a speaker | `note-rename` | |
-| Open in Obsidian | `note-open` | |
+| Open the note | `note-open` | |
 | Save a copy… | `note-download` | |
 | Questions and answers | `note-questions` | |
 | Start a follow-up meeting | `note-follow-up` | |
