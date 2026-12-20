@@ -199,7 +199,8 @@ Once a day Elg asks GitHub whether there's a newer version, and if there is,
 the home screen says so. The question carries nothing of yours, and Settings
 turns it off. Press **Update now** and Elg downloads it, checks that it was
 signed with our release key, and installs it once no meeting is open, then
-starts again. A copy installed by a package manager, such as the Arch package
+starts again. If the install doesn't take, the old version stays as it was and
+the home screen sends you to the website. A copy installed by a package manager, such as the Arch package
 below, is left to that package manager.
 
 **Mac** (Apple silicon, macOS 14.6 or later). Open `Elg.dmg` and drag Elg to
