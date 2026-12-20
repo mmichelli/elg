@@ -29,7 +29,7 @@ jobs:
           Start-Sleep 5; Get-Process | Where-Object { $_.Path -like "C:\ref\*" } | Stop-Process -Force
           $want = Hashes "C:\ref"
           Write-Output "the new version has $($want.Count) files"
-          function Scenario($name, $withMcp, $flags) {
+          function Scenario($name, $withMcp, $flags, $quits = $false) {
             Write-Output ""; Write-Output "=== $name"
             Clear-Ours
             Install .\old.exe $app
@@ -48,6 +48,8 @@ jobs:
             Write-Output "running before: $((Ours | ForEach-Object { $_.ProcessName }) -join ', ')"
             $log = "$PWD\$($name -replace '\W','-').log"
             $p = Start-Process .\new.exe -ArgumentList ($flags + "/LOG=$log") -PassThru
+            # "Update now" starts the installer and the app quits at once.
+            if ($quits) { $elg | Stop-Process -Force }
             if (-not $p.WaitForExit(180000)) { Write-Output "the installer was still running after 3 minutes"; $p | Stop-Process -Force } else { Write-Output "installer exit code: $($p.ExitCode)" }
             Start-Sleep 8
             $after = Hashes $app
@@ -62,6 +64,9 @@ jobs:
             Clear-Ours
           }
           $update = @("/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CLOSEAPPLICATIONS")
-          Scenario "Elg open, no assistant" $false $update
-          Scenario "Elg open, an assistant has the MCP server running" $true $update
-          Scenario "The same, with FORCECLOSEAPPLICATIONS" $true ($update + "/FORCECLOSEAPPLICATIONS")
+          $forced = $update + "/FORCECLOSEAPPLICATIONS"
+          Scenario "As released: Elg quits when the installer starts" $false $update $true
+          Scenario "As released: Elg quits, an assistant has the MCP server running" $true $update $true
+          Scenario "As released: Elg stays open" $false $update
+          Scenario "Forced: Elg quits, an assistant has the MCP server running" $true $forced $true
+          Scenario "Forced: Elg stays open, an assistant has the MCP server running" $true $forced

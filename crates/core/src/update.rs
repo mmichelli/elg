@@ -114,8 +114,11 @@ pub fn install(file: &Path, pid: u32) -> Result<(), String> {
     let _ = std::fs::write(tried(file), "");
     if cfg!(windows) {
         // The installer closes this app, puts the new one in its place, and starts it.
+        // Closing is forced: without that it gives up when anything of Elg's is still
+        // running, the MCP server an assistant holds say, and leaves Elg closed and
+        // not updated (the "Windows update" workflow shows both).
         let mut c = Command::new(file);
-        c.args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS"]);
+        c.args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/FORCECLOSEAPPLICATIONS"]);
         return c.spawn().map(|_| ()).map_err(|_| FAILED.into());
     }
     let script = if cfg!(target_os = "macos") {
