@@ -19,7 +19,7 @@ pub struct Event {
 #[derive(Default, Clone)]
 struct Raw {
     uid: String, title: String, start: Option<When>, end: Option<When>, rule: String,
-    except: Vec<NaiveDateTime>, moved_from: Option<NaiveDateTime>, people: Vec<(String, String)>, cancelled: bool,
+    except: Vec<DateTime<Local>>, moved_from: Option<DateTime<Local>>, people: Vec<(String, String)>, cancelled: bool,
 }
 
 /// A time as written: in a named zone, in UTC, or "floating" (the reader's own zone).
@@ -27,6 +27,30 @@ struct Raw {
 struct When { at: NaiveDateTime, zone: Zone }
 #[derive(Clone)]
 enum Zone { Utc, Named(chrono_tz::Tz), Here }
+
+/// Outlook writes a zone by the name Windows has for it.
+const WINDOWS_ZONES: &[(&str, &str)] = &[
+    ("Dateline Standard Time", "Etc/GMT+12"), ("Hawaiian Standard Time", "Pacific/Honolulu"), ("Alaskan Standard Time", "America/Anchorage"),
+    ("Pacific Standard Time", "America/Los_Angeles"), ("US Mountain Standard Time", "America/Phoenix"), ("Mountain Standard Time", "America/Denver"),
+    ("Central Standard Time", "America/Chicago"), ("Central Standard Time (Mexico)", "America/Mexico_City"), ("Canada Central Standard Time", "America/Regina"),
+    ("SA Pacific Standard Time", "America/Bogota"), ("Eastern Standard Time", "America/New_York"), ("US Eastern Standard Time", "America/Indianapolis"),
+    ("Atlantic Standard Time", "America/Halifax"), ("Pacific SA Standard Time", "America/Santiago"), ("Newfoundland Standard Time", "America/St_Johns"),
+    ("E. South America Standard Time", "America/Sao_Paulo"), ("Argentina Standard Time", "America/Buenos_Aires"), ("Azores Standard Time", "Atlantic/Azores"),
+    ("UTC", "Etc/UTC"), ("GMT Standard Time", "Europe/London"), ("Greenwich Standard Time", "Atlantic/Reykjavik"),
+    ("Morocco Standard Time", "Africa/Casablanca"), ("W. Europe Standard Time", "Europe/Berlin"), ("Central Europe Standard Time", "Europe/Budapest"),
+    ("Romance Standard Time", "Europe/Paris"), ("Central European Standard Time", "Europe/Warsaw"), ("W. Central Africa Standard Time", "Africa/Lagos"),
+    ("GTB Standard Time", "Europe/Bucharest"), ("E. Europe Standard Time", "Europe/Chisinau"), ("FLE Standard Time", "Europe/Kiev"),
+    ("Egypt Standard Time", "Africa/Cairo"), ("South Africa Standard Time", "Africa/Johannesburg"), ("Israel Standard Time", "Asia/Jerusalem"),
+    ("Turkey Standard Time", "Europe/Istanbul"), ("Arabic Standard Time", "Asia/Baghdad"), ("Arab Standard Time", "Asia/Riyadh"),
+    ("Russian Standard Time", "Europe/Moscow"), ("E. Africa Standard Time", "Africa/Nairobi"), ("Iran Standard Time", "Asia/Tehran"),
+    ("Arabian Standard Time", "Asia/Dubai"), ("Pakistan Standard Time", "Asia/Karachi"), ("India Standard Time", "Asia/Kolkata"),
+    ("Sri Lanka Standard Time", "Asia/Colombo"), ("Nepal Standard Time", "Asia/Kathmandu"), ("Bangladesh Standard Time", "Asia/Dhaka"),
+    ("SE Asia Standard Time", "Asia/Bangkok"), ("China Standard Time", "Asia/Shanghai"), ("Singapore Standard Time", "Asia/Singapore"),
+    ("W. Australia Standard Time", "Australia/Perth"), ("Taipei Standard Time", "Asia/Taipei"), ("Tokyo Standard Time", "Asia/Tokyo"),
+    ("Korea Standard Time", "Asia/Seoul"), ("Cen. Australia Standard Time", "Australia/Adelaide"), ("AUS Central Standard Time", "Australia/Darwin"),
+    ("E. Australia Standard Time", "Australia/Brisbane"), ("AUS Eastern Standard Time", "Australia/Sydney"), ("Tasmania Standard Time", "Australia/Hobart"),
+    ("New Zealand Standard Time", "Pacific/Auckland"),
+];
 
 impl When {
     fn local(&self) -> Option<DateTime<Local>> { self.on(self.at) }
@@ -40,11 +64,15 @@ impl When {
     }
 }
 
+fn zone(name: &str) -> Option<chrono_tz::Tz> {
+    name.parse().ok().or_else(|| WINDOWS_ZONES.iter().find(|(windows, _)| *windows == name)?.1.parse().ok())
+}
+
 fn when(params: &str, value: &str) -> Option<When> {
     if params.contains("VALUE=DATE") && !params.contains("DATE-TIME") { return None }   // a whole-day entry is not a meeting
     let utc = value.ends_with('Z');
     let at = NaiveDateTime::parse_from_str(value.trim_end_matches('Z'), "%Y%m%dT%H%M%S").ok()?;
-    let named = params.split(';').find_map(|p| p.strip_prefix("TZID=")).and_then(|z| z.trim_matches('"').parse::<chrono_tz::Tz>().ok());
+    let named = params.split(';').find_map(|p| p.strip_prefix("TZID=")).and_then(|z| zone(z.trim_matches('"')));
     Some(When { at, zone: if utc { Zone::Utc } else { named.map_or(Zone::Here, Zone::Named) } })
 }
 
@@ -93,8 +121,8 @@ fn read(ics: &str) -> (Vec<Raw>, String) {
             "DTEND" => e.end = when(params, value),
             "RRULE" => e.rule = value.to_string(),
             "STATUS" => e.cancelled = value == "CANCELLED",
-            "EXDATE" => e.except.extend(value.split(',').filter_map(|v| when(params, v)).map(|w| w.at)),
-            "RECURRENCE-ID" => e.moved_from = when(params, value).map(|w| w.at),
+            "EXDATE" => e.except.extend(value.split(',').filter_map(|v| when(params, v)?.local())),
+            "RECURRENCE-ID" => e.moved_from = when(params, value).and_then(|w| w.local()),
             "ATTENDEE" | "ORGANIZER" => {
                 let address = value.trim_start_matches("mailto:").trim_start_matches("MAILTO:").to_lowercase();
                 if params.contains("CUTYPE=ROOM") || params.contains("CUTYPE=RESOURCE") { continue }
@@ -124,17 +152,30 @@ fn repeats_on(rule: &str, first: NaiveDate, day: NaiveDate) -> bool {
     let freq = part("FREQ").unwrap_or("");
     let monday = |d: NaiveDate| d - Duration::days(d.weekday().num_days_from_monday() as i64);
     let months = |d: NaiveDate| d.year() as i64 * 12 + d.month0() as i64;
-    // The n-th (or, counted from the end, -n-th) such weekday of its month.
-    let nth = |d: NaiveDate| { let last = (d + Duration::days(7)).month() != d.month(); ((d.day0() / 7) as i64 + 1, if last { -1 } else { 0 }) };
+    let numbers = |k: &str| part(k).unwrap_or("").split(',').filter_map(|n| n.parse::<i64>().ok()).collect::<Vec<_>>();
+    let (dates, places) = (numbers("BYMONTHDAY"), numbers("BYSETPOS"));
+    let last_day = |d: NaiveDate| (28..=31).rev().find(|&n| d.with_day(n).is_some()).unwrap_or(28);
+    // Whether day `n` of a count to `of` is one of these: 2 is the second, -1 the last.
+    let one_of = |wanted: &[i64], n: i64, of: i64| wanted.iter().any(|&w| w == n || w == n - of - 1);
+    // Whether the rule names this day of its month, by weekday, by date, or by that of the first time.
+    let named = |d: NaiveDate| {
+        let (day, last) = (d.day() as i64, last_day(d) as i64);
+        let (n, of) = ((day - 1) / 7 + 1, (day - 1) / 7 + 1 + (last - day) / 7);
+        (dates.is_empty() || one_of(&dates, day, last))
+            && (days.is_empty() || days.iter().any(|(k, w)| *w == d.weekday() && (*k == 0 || one_of(&[*k], n, of))))
+            && !(dates.is_empty() && days.is_empty() && d.day() != first.day())
+    };
+    // "The second Tuesday" can also be written as the second of the days named.
+    let picked = |d: NaiveDate| places.is_empty() || {
+        let all: Vec<u32> = (1..=last_day(d)).filter(|&n| d.with_day(n).is_some_and(named)).collect();
+        all.iter().position(|&n| n == d.day()).is_some_and(|i| one_of(&places, i as i64 + 1, all.len() as i64))
+    };
     let happens = |d: NaiveDate| -> bool {
         match freq {
             "DAILY" => (d - first).num_days() % every == 0 && (days.is_empty() || days.iter().any(|(_, w)| *w == d.weekday())),
             "WEEKLY" => (monday(d) - monday(first)).num_weeks() % every == 0
                 && if days.is_empty() { d.weekday() == first.weekday() } else { days.iter().any(|(_, w)| *w == d.weekday()) },
-            "MONTHLY" => (months(d) - months(first)) % every == 0 && if days.is_empty() { d.day() == first.day() } else {
-                let (n, last) = nth(d);
-                days.iter().any(|(k, w)| *w == d.weekday() && (*k == 0 || *k == n || (*k == -1 && last == -1)))
-            },
+            "MONTHLY" => (months(d) - months(first)) % every == 0 && named(d) && picked(d),
             "YEARLY" => (d.year() - first.year()) as i64 % every == 0 && d.month() == first.month() && d.day() == first.day(),
             _ => false,
         }
@@ -164,7 +205,7 @@ pub fn events(ics: &str, day: NaiveDate, known: &[String]) -> Vec<Event> {
     for e in &raw { for (a, _) in &e.people { *seen.entry(a).or_default() += 1 } }
     let owner = seen.iter().find(|(a, _)| **a == calendar_name).or_else(|| seen.iter().max_by_key(|(_, n)| **n).filter(|(_, n)| invited >= 3 && **n * 10 >= invited * 6))
         .map(|(a, _)| a.to_string()).unwrap_or_default();
-    let moved: Vec<(&str, NaiveDateTime)> = raw.iter().filter_map(|e| Some((e.uid.as_str(), e.moved_from?))).collect();
+    let moved: Vec<(&str, DateTime<Local>)> = raw.iter().filter_map(|e| Some((e.uid.as_str(), e.moved_from?))).collect();
     let mut out = vec![];
     for e in raw.iter().filter(|e| !e.cancelled && !e.title.is_empty()) {
         let Some(start) = &e.start else { continue };
@@ -178,8 +219,10 @@ pub fn events(ics: &str, day: NaiveDate, known: &[String]) -> Vec<Event> {
         // A repeating event: look at the days around the one asked for, in the event's own zone.
         for d in [day - Duration::days(1), day, day + Duration::days(1), day + Duration::days(2)] {
             let at = d.and_time(start.at.time());
-            if !repeats_on(&e.rule, start.at.date(), d) || e.except.contains(&at) || moved.contains(&(e.uid.as_str(), at)) { continue }
-            if start.on(at).is_some_and(|s| { let l = s.date_naive(); l == day || l == day + Duration::days(1) }) { put(at) }
+            let Some(s) = start.on(at) else { continue };
+            if !repeats_on(&e.rule, start.at.date(), d) || e.except.contains(&s) || moved.contains(&(e.uid.as_str(), s)) { continue }
+            let l = s.date_naive();
+            if l == day || l == day + Duration::days(1) { put(at) }
         }
     }
     out.sort_by_key(|e| e.start);
@@ -321,6 +364,36 @@ mod tests {
         assert!(!repeats_on("FREQ=WEEKLY;UNTIL=20261210T000000Z", d(2026, 12, 1), d(2026, 12, 15)));
         assert!(repeats_on("FREQ=WEEKLY;COUNT=3", d(2026, 12, 1), d(2026, 12, 15)));
         assert!(!repeats_on("FREQ=WEEKLY;COUNT=2", d(2026, 12, 1), d(2026, 12, 15)));
+    }
+
+    fn ics(lines: &str) -> String { format!("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:9\r\nSUMMARY:Sync\r\n{lines}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n") }
+
+    #[test]
+    fn outlook_names_its_zones_as_windows_does() {
+        // Nine in the morning on the American west coast, not here.
+        let e = events(&ics("DTSTART;TZID=Pacific Standard Time:20261215T090000\r\nDTEND;TZID=Pacific Standard Time:20261215T093000"), NaiveDate::from_ymd_opt(2026, 12, 15).unwrap(), &[]);
+        assert_eq!(e[0].start.with_timezone(&Utc), Utc.with_ymd_and_hms(2026, 12, 15, 17, 0, 0).unwrap());
+        for (_, tz) in WINDOWS_ZONES { assert!(tz.parse::<chrono_tz::Tz>().is_ok(), "{tz}") }
+    }
+
+    #[test]
+    fn a_rule_can_pick_which_of_a_months_days() {
+        let d = |day| NaiveDate::from_ymd_opt(2026, 12, day).unwrap();
+        let first = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+        let on = |rule: &str| (1..=31).filter(|&day| repeats_on(rule, first, d(day))).collect::<Vec<_>>();
+        assert_eq!(on("FREQ=MONTHLY;BYDAY=TU;BYSETPOS=2"), [8]);
+        assert_eq!(on("FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1"), [31]);
+        assert_eq!(on("FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=1"), [1]);
+        assert_eq!(on("FREQ=MONTHLY;BYDAY=-2FR"), [18]);
+        assert_eq!(on("FREQ=MONTHLY;BYMONTHDAY=15,-1"), [15, 31]);
+    }
+
+    #[test]
+    fn a_meeting_taken_off_the_series_is_off_however_its_time_is_written() {
+        let day = NaiveDate::from_ymd_opt(2026, 12, 15).unwrap();
+        let series = "DTSTART;TZID=Europe/Oslo:20261201T140000\r\nDTEND;TZID=Europe/Oslo:20261201T143000\r\nRRULE:FREQ=WEEKLY";
+        assert_eq!(events(&ics(series), day, &[]).len(), 1);
+        assert_eq!(events(&ics(&format!("{series}\r\nEXDATE:20261215T130000Z")), day, &[]).len(), 0);
     }
 
     #[test]

@@ -10,16 +10,38 @@ $Base = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
 $Asr = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
 New-Item -ItemType Directory -Force $Dir | Out-Null
 Set-Location $Dir
+# Fetch an address into a file.  A connection that breaks or stalls is taken up
+# where it was, now and the next time this is run: the largest file is 3 GB.
+function Get-Into($Address, $File) {
+  foreach ($Try in 1..5) {
+    curl.exe -fL --connect-timeout 20 --speed-limit 1000 --speed-time 60 -C - -o $File $Address
+    if ($LASTEXITCODE -eq 0) { return }
+    if ($Try -lt 5) { Start-Sleep ($Try * 2) }
+  }
+  throw "$($File): the download stopped; run this again to go on with it"
+}
 # A file is checked against its sha256, and kept under another name until it
 # is, so a cut-off or altered download is never used.  The last file of each
 # model is fetched last: the app takes a model as there once it is.
 function Checked($Address, $Folder, $File, $Sha) {
   if (Test-Path "$Folder\$File") { return }
   New-Item -ItemType Directory -Force $Folder | Out-Null
-  curl.exe -fL -o "$Folder\$File.part" $Address
-  if ($LASTEXITCODE -ne 0) { throw "download failed" }
+  # One that is whole already was only not checked yet.
+  $Whole = (Test-Path "$Folder\$File.part") -and ((Get-FileHash "$Folder\$File.part" -Algorithm SHA256).Hash -eq $Sha.ToUpper())
+  if (-not $Whole) { Get-Into $Address "$Folder\$File.part" }
   if ((Get-FileHash "$Folder\$File.part" -Algorithm SHA256).Hash -ne $Sha.ToUpper()) { Remove-Item "$Folder\$File.part"; throw "$Folder\$File: wrong checksum" }
   Move-Item "$Folder\$File.part" "$Folder\$File"
+}
+# An archive with one folder in it.  The folder gets its name once all of it is there.
+function Unpacked($Address, $Folder) {
+  if (-not (Test-Path "$Folder.tar.bz2")) { Get-Into $Address "$Folder.tar.bz2.part"; Move-Item "$Folder.tar.bz2.part" "$Folder.tar.bz2" }
+  foreach ($Old in "unpacking", $Folder) { if (Test-Path $Old) { Remove-Item -Recurse -Force $Old } }
+  New-Item -ItemType Directory unpacking | Out-Null
+  tar -xjf "$Folder.tar.bz2" -C unpacking
+  if ($LASTEXITCODE -ne 0) { Remove-Item -Recurse -Force unpacking, "$Folder.tar.bz2"; throw "$($Folder): the download was damaged; run this again" }
+  if (Test-Path "unpacking\$Folder\test_wavs") { Remove-Item -Recurse -Force "unpacking\$Folder\test_wavs" }
+  Move-Item "unpacking\$Folder" $Folder
+  Remove-Item -Recurse -Force unpacking, "$Folder.tar.bz2"
 }
 # Finding speech, and telling voices apart.
 Checked "$Base/asr-models/silero_vad.onnx" "." "silero_vad.onnx" "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
@@ -42,16 +64,11 @@ Fetch "languages-1" "lang-id" "lang-id.onnx" "bb1cc555e03058bdfee5a5273c3719fd56
 # above (finding speech, telling voices and languages apart, the checklist
 # and questions) are needed here.
 if ($More -eq "light") { Write-Output "Models are in $Dir"; exit 0 }
-if (-not (Test-Path "$Asr\tokens.txt")) {
-  curl.exe -fL -o asr.tar.bz2 "$Base/asr-models/$Asr.tar.bz2"
-  tar -xjf asr.tar.bz2; Remove-Item asr.tar.bz2
-}
+foreach ($Old in "asr.tar.bz2", "lid.tar.bz2") { if (Test-Path $Old) { Remove-Item $Old } }   # cut-off downloads of earlier versions
+if (-not (Test-Path "$Asr\tokens.txt")) { Unpacked "$Base/asr-models/$Asr.tar.bz2" $Asr }
 # A small second model for the languages the main model does not know.
 $Lid = "sherpa-onnx-whisper-tiny"
-if (-not (Test-Path "$Lid\tiny-tokens.txt")) {
-  curl.exe -fL -o lid.tar.bz2 "$Base/asr-models/$Lid.tar.bz2"
-  tar -xjf lid.tar.bz2; Remove-Item lid.tar.bz2
-}
+if (-not (Test-Path "$Lid\tiny-tokens.txt")) { Unpacked "$Base/asr-models/$Lid.tar.bz2" $Lid }
 # The model that writes the notes after a meeting, in every language: Gemma 4
 # E2B (Apache 2.0), the file Elg was measured with.  The models of earlier
 # versions go once it is in.

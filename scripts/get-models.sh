@@ -15,6 +15,17 @@ DIR="${1:-$DEFAULT}"
 BASE=https://github.com/k2-fsa/sherpa-onnx/releases/download
 ASR=sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8
 mkdir -p "$DIR" && cd "$DIR"
+# Fetch an address into a file.  A connection that breaks or stalls is taken up
+# where it was, now and the next time this is run: the largest file is 3 GB.
+get() { # address file
+  local try
+  for try in 1 2 3 4 5; do
+    if curl -fL --connect-timeout 20 --speed-limit 1000 --speed-time 60 -C - -o "$2" "$1"; then return 0; fi
+    [ "$try" = 5 ] || sleep $((try * 2))
+  done
+  echo "$2: the download stopped; run this again to go on with it" >&2
+  return 1
+}
 # A file is checked against its sha256, and kept under another name until it
 # is, so a cut-off or altered download is never used.  The last file of each
 # model is fetched last: the app takes a model as there once it is.
@@ -22,9 +33,18 @@ sha256() { if command -v sha256sum >/dev/null; then sha256sum -c -; else shasum 
 checked() { # address folder file sha256
   [ -f "$2/$3" ] && return
   mkdir -p "$2"
-  curl -fL -o "$2/$3.part" "$1"
+  # One that is whole already was only not checked yet.
+  if ! { [ -f "$2/$3.part" ] && echo "$4  $2/$3.part" | sha256 >/dev/null 2>&1; }; then get "$1" "$2/$3.part"; fi
   echo "$4  $2/$3.part" | sha256 >/dev/null || { rm -f "$2/$3.part"; echo "$2/$3: wrong checksum" >&2; exit 1; }
   mv "$2/$3.part" "$2/$3"
+}
+# An archive with one folder in it.  The folder gets its name once all of it is there.
+unpacked() { # address folder
+  if [ ! -f "$2.tar.bz2" ]; then get "$1" "$2.tar.bz2.part"; mv "$2.tar.bz2.part" "$2.tar.bz2"; fi
+  rm -rf unpacking "$2" && mkdir unpacking
+  tar xjf "$2.tar.bz2" -C unpacking || { rm -rf unpacking "$2.tar.bz2"; echo "$2: the download was damaged; run this again" >&2; exit 1; }
+  rm -rf "unpacking/$2/test_wavs"
+  mv "unpacking/$2" "$2" && rm -rf unpacking "$2.tar.bz2"
 }
 # Finding speech, and telling voices apart.
 checked "$BASE/asr-models/silero_vad.onnx" . silero_vad.onnx 9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6
@@ -47,16 +67,11 @@ fetch languages-1 lang-id lang-id.onnx bb1cc555e03058bdfee5a5273c3719fd567ca5517
 # above (finding speech, telling voices and languages apart, the checklist
 # and questions) are needed here.
 if [ "${2:-}" = light ]; then echo "Models are in $DIR"; exit 0; fi
-if [ ! -f "$ASR/tokens.txt" ]; then
-  curl -fL -o asr.tar.bz2 "$BASE/asr-models/$ASR.tar.bz2"
-  tar xjf asr.tar.bz2 && rm asr.tar.bz2 && rm -rf "$ASR/test_wavs"
-fi
+rm -f asr.tar.bz2 lid.tar.bz2   # cut-off downloads of earlier versions
+[ -f "$ASR/tokens.txt" ] || unpacked "$BASE/asr-models/$ASR.tar.bz2" "$ASR"
 # A small second model for the languages the main model does not know.
 LID=sherpa-onnx-whisper-tiny
-if [ ! -f "$LID/tiny-tokens.txt" ]; then
-  curl -fL -o lid.tar.bz2 "$BASE/asr-models/$LID.tar.bz2"
-  tar xjf lid.tar.bz2 && rm lid.tar.bz2 && rm -rf "$LID/test_wavs"
-fi
+[ -f "$LID/tiny-tokens.txt" ] || unpacked "$BASE/asr-models/$LID.tar.bz2" "$LID"
 # The model that writes the notes after a meeting, in every language: Gemma 4
 # E2B (Apache 2.0), the file Elg was measured with.  The models of earlier
 # versions go once it is in.

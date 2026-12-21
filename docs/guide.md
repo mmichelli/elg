@@ -89,9 +89,11 @@ language in *Languages spoken*, the service is told it.
 What stays on your computer: finding where speech is, cancelling echo, and
 telling voices apart, so who-said-what and remembered voices work the same.
 Those need two small models (about 30 MB); the large speech models are not
-needed. If the service cannot be reached, the transcript says so in place of
-the line (`[5 s of speech not transcribed: …]`) rather than dropping it
-silently, and the home screen says that speech is being sent while this is on.
+needed, but they are worth having. When the service doesn't answer within five
+seconds, they take over: Elg tells you once, transcribes on this computer, and
+asks the service again every half a minute. Without them the transcript says
+what is missing (`[5 s of speech not transcribed: …]`) rather than dropping it
+silently. The home screen says that speech is being sent while this is on.
 
 The key is kept like the notes provider's, in a file of its own
 (`speech-key`) that only your user account can read.

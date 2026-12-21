@@ -14,6 +14,20 @@ jobs:
       - run: dotnet publish apps/windows/Elg.csproj -c Release -p:Platform=x64 -o out
       - run: copy target\release\elg-service.exe out\ && copy target\release\elg-engine-demo.exe out\ && copy target\release\elg-engine.exe out\ && copy target\release\elg-writer.exe out\ && copy target\release\elg-mcp.exe out\ && copy target\release\elg-checker.exe out\ && copy target\release\*.dll out\ && copy scripts\get-models.ps1 out\
         shell: cmd
+      - name: A cut-off model download goes on where it was
+        shell: powershell
+        run: |
+          # The script up to where it starts to fetch: its functions, in an empty folder.
+          $text = [IO.File]::ReadAllText("$PWD\scripts\get-models.ps1")
+          . ([scriptblock]::Create($text.Substring(0, $text.IndexOf("# Finding speech")))) -Dir "$env:RUNNER_TEMP\models"
+          $vad = "$Base/asr-models/silero_vad.onnx"
+          curl.exe -fsSL -r 0-99999 -o silero_vad.onnx.part $vad
+          Checked $vad "." "silero_vad.onnx" "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
+          if ((Test-Path silero_vad.onnx.part) -or -not (Test-Path silero_vad.onnx)) { throw "not put in place" }
+          $lid = "sherpa-onnx-whisper-tiny"
+          Unpacked "$Base/asr-models/$lid.tar.bz2" $lid
+          if (-not (Test-Path "$lid\tiny-tokens.txt")) { throw "not unpacked" }
+          if ((Get-ChildItem).Count -ne 2) { Get-ChildItem; throw "something was left behind" }
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
