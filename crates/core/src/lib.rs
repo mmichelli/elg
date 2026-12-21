@@ -57,10 +57,18 @@ pub fn move_from_old_name(old: &Path, new: &Path) {
 }
 
 /// Write a file so that a crash leaves either the old content or the new,
-/// never half of each (spec assumption A3).
+/// never half of each (spec assumption A3).  A link to a file elsewhere
+/// stays a link, and who may read the file stays as it was.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let linked = fs::symlink_metadata(path).is_ok_and(|m| m.is_symlink());
+    let real = if linked { fs::canonicalize(path).ok() } else { None };
+    let path = real.as_deref().unwrap_or(path);
     let tmp = path.with_extension("tmp~");
-    written_with(&tmp, |f| f.write_all(bytes))?;
+    written_with(&tmp, |f| {
+        #[cfg(unix)]
+        if let Ok(before) = fs::metadata(path) { f.set_permissions(before.permissions())? }
+        f.write_all(bytes)
+    })?;
     fs::rename(&tmp, path)
 }
 
@@ -191,6 +199,21 @@ mod shared_file_tests {
         assert_eq!(write_new(&note, b"second").unwrap_err().kind(), std::io::ErrorKind::AlreadyExists);
         assert_eq!(fs::read_to_string(&note).unwrap(), "first");
         assert_eq!(fs::read_dir(t.path()).unwrap().count(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_note_that_is_a_link_stays_one_and_keeps_who_may_read_it() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let t = tempfile::tempdir().unwrap();
+        let (real, link) = (t.path().join("real.md"), t.path().join("vault.md"));
+        fs::write(&real, "before").unwrap();
+        fs::set_permissions(&real, fs::Permissions::from_mode(0o600)).unwrap();
+        symlink("real.md", &link).unwrap();
+        write_atomic(&link, b"after").unwrap();
+        assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert_eq!(fs::read_to_string(&real).unwrap(), "after");
+        assert_eq!(fs::metadata(&real).unwrap().permissions().mode() & 0o777, 0o600);
     }
 
     #[test]

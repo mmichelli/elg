@@ -233,6 +233,8 @@ pub struct Store {
     found: Option<List>,
     /// Where the changes the spec sees are recorded, if anywhere (`ELG_TRACE`).
     trace: std::cell::RefCell<crate::trace::Recorder>,
+    /// Why the open meeting could not be written down the last time, while that is so.
+    unkept: std::cell::RefCell<Option<String>>,
     /// What the change being made is, in the spec's terms, for the record.
     ev: std::cell::Cell<&'static str>,
 }
@@ -335,10 +337,11 @@ impl Store {
         let current = data_dir.join("current.json");
         let mut meeting = match fs::read(&current).map(|b| serde_json::from_slice::<Meeting>(&b)) {
             Ok(Ok(meeting)) => meeting,
-            // A file that cannot be read as a meeting may still hold what was typed: it is put
-            // aside, never thrown away, and the app starts empty.
-            Ok(Err(_)) => { let _ = fs::rename(&current, data_dir.join(SET_ASIDE)); Meeting::idle() }
-            Err(_) => Meeting::idle(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Meeting::idle(),
+            // A file that cannot be read, or not as a meeting, may still hold what was typed: it is
+            // put aside, never thrown away, and the app starts empty.  Where it cannot even be
+            // moved the app does not start: starting empty would delete it.
+            Ok(Err(_)) | Err(_) => { fs::rename(&current, data_dir.join(SET_ASIDE))?; Meeting::idle() }
         };
         let cut_off = meeting.phase == Phase::Recording;
         if cut_off {
@@ -347,7 +350,7 @@ impl Store {
             let last: Option<chrono::DateTime<chrono::Local>> = fs::metadata(&current).and_then(|m| m.modified()).ok().map(Into::into);
             meeting.stopped_at = last.map_or_else(time_of_day, |t| t.format("%H:%M").to_string());
         }
-        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, cut_off, talking: None, saying: vec![], pending: None, people_cache: Default::default(), editing_line: None, made: 0, made_at: Default::default(), hint: None, hint_also: 0, seek: None, found: None, trace: Default::default(), ev: std::cell::Cell::new("unlabelled") };
+        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, cut_off, talking: None, saying: vec![], pending: None, people_cache: Default::default(), editing_line: None, made: 0, made_at: Default::default(), hint: None, hint_also: 0, seek: None, found: None, trace: Default::default(), unkept: Default::default(), ev: std::cell::Cell::new("unlabelled") };
         s.persist()?;
         let mut s = s;
         if let Some(path) = std::env::var_os("ELG_TRACE") { let _ = s.trace_to(Path::new(&path)); }
@@ -358,6 +361,9 @@ impl Store {
         Ok(s)
     }
     pub fn vault(&self) -> &Path { &self.vault }
+    /// Why the open meeting is not being kept on disk (a full disk, say), while
+    /// that is so: until it is mended, a crash would lose what came after.
+    pub fn unkept(&self) -> Option<String> { self.unkept.borrow().clone() }
     /// Whether the meeting was recording when the app closed, and so is stopped now.
     pub fn cut_off(&self) -> bool { self.cut_off }
     /// The file a meeting that could not be read was put aside in, when that
@@ -386,8 +392,10 @@ impl Store {
     fn persist(&self) -> Result<()> {
         self.record(None);
         let p = self.data_dir.join("current.json");
-        if self.meeting.phase == Phase::Idle { let _ = fs::remove_file(p); return Ok(()) }
-        Ok(write_atomic(&p, &serde_json::to_vec(&self.meeting).expect("meeting serialises"))?)
+        if self.meeting.phase == Phase::Idle { let _ = fs::remove_file(p); self.unkept.take(); return Ok(()) }
+        let kept = write_atomic(&p, &serde_json::to_vec(&self.meeting).expect("meeting serialises")).map_err(Error::from);
+        self.unkept.replace(kept.as_ref().err().map(Error::to_string));
+        kept
     }
 
     /// Open a meeting and listen at once.
@@ -2361,6 +2369,40 @@ mod tests {
         // A healthy start has nothing to say.
         fs::remove_file(d.join(SET_ASIDE)).unwrap();
         assert_eq!(Store::open(&d, &v).unwrap().set_aside(), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_meeting_file_the_disk_will_not_hand_over_is_put_aside_too() {
+        use std::os::unix::fs::PermissionsExt;
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Pricing").unwrap();
+        s.set_notes("- every word I typed").unwrap();
+        drop(s);
+        let may = |mode| fs::Permissions::from_mode(mode);
+        fs::set_permissions(d.join("current.json"), may(0o000)).unwrap();
+        let s = Store::open(&d, &v).unwrap();
+        assert_eq!(s.meeting.phase, Phase::Idle);
+        fs::set_permissions(d.join(SET_ASIDE), may(0o600)).unwrap();
+        assert!(fs::read_to_string(d.join(SET_ASIDE)).unwrap().contains("every word I typed"));
+    }
+
+    #[test]
+    fn a_meeting_that_is_no_longer_kept_on_disk_says_so_until_it_is() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Pricing").unwrap();
+        assert_eq!(s.unkept(), None);
+        // The app's own folder stops taking writes while the meeting goes on.
+        let away = d.with_file_name("away");
+        fs::rename(&d, &away).unwrap();
+        assert!(s.engine_event(seg(Channel::System, "Speaker 1", "We decided to ship.")).is_err());
+        assert!(s.unkept().is_some());
+        assert_eq!(s.meeting.segments.len(), 1, "it is still in the meeting");
+        fs::rename(&away, &d).unwrap();
+        s.engine_event(seg(Channel::System, "Speaker 1", "On Friday.")).unwrap();
+        assert_eq!(s.unkept(), None);
     }
 
     #[test]
