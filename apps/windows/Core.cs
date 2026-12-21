@@ -64,7 +64,8 @@ public sealed class Core
         if (reply["event"]?.GetValue<string>() == "said" && reply["text"]?.GetValue<string>() is { } said) Said?.Invoke(said);
         if (reply["event"]?.GetValue<string>() == "update_installing") UpdateInstalling?.Invoke();
         if (reply["id"] is { } idNode && waiting.Remove(idNode.GetValue<int>(), out var done)) done(reply);
-        Changed?.Invoke();
+        // An answer without a state (to a key press) changes nothing on screen.
+        if (reply["state"] is not null) Changed?.Invoke();
     }
 
     /// True once the core has stopped by itself.

@@ -14,6 +14,11 @@ const SAY: &[&str] = &["t", "fill", "WrongPhase"];
 /// Sentences core hands over whole, in English, which the app translates where it
 /// shows them: each is still in its file, word for word, or this list is out of date.
 const FROM_CORE: &[(&str, &[&str])] = &[
+    ("engine.rs", &[
+        "The listening has ended. Your notes are safe: Stop saves the meeting, and Resume listens again.",
+        "I can't hear the meeting any more. Your notes are safe: Stop, then Resume, tries again.",
+        "The listening stopped by itself, so I started it again. A few seconds may be missing.",
+    ]),
     ("update.rs", &["The update couldn't be downloaded. Try again later, or get it from the website.", "The update wasn't signed by Elg, so it wasn't installed.",
         "The update couldn't be installed. Get it from the website instead.", "Elg updates once no meeting is open."]),
     ("meeting.rs", &["A name is plain words, at most 60 letters: no * [ ] | # ^ ` < > and no line breaks."]),

@@ -18,6 +18,8 @@ struct SavedMeeting: Decodable, Identifiable, Hashable {
 }
 /// The notes of a saved meeting while the model on this Mac is writing them.
 struct Writing: Decodable { let path: String; let text: String }
+/// A saved meeting whose notes could not be written, and why.
+struct Unwritten: Decodable { let path: String; let why: String }
 /// A meeting from the calendar, and what the calendar says is on now and next.
 struct CalendarEvent: Decodable, Equatable { let title: String; let time: String; let people: [String] }
 struct CalendarState: Decodable { var now: CalendarEvent?; var next: CalendarEvent? }
@@ -53,6 +55,7 @@ struct AppState: Decodable {
     var notes_leave: Bool?
     var speech_leaves: Bool?
     var writing: Writing?
+    var unwritten: Unwritten?
     var people: [String]?
     var everyone: [Person]?
     var speaking: Speaking?
@@ -96,7 +99,7 @@ struct Hit: Decodable, Identifiable {
     /// One file may answer several questions, each with a link of its own.
     var id: String { path + link }
 }
-struct ReplyResult: Decodable { var hits: [Hit]?; var questions: [AskedQuestion]?; var text: String?; var saved: String?; var renamed: Int?; var writer: WrittenBy?; var has_key: Bool?; var has_speech_key: Bool?; var speakers: [String]?; var transcript: String?; var transcriber: Transcriber?; var inputs: [String]?; var keys: [KeyBinding]?; var shown: [String: String]?; var wrong: [String]?; var commands: [Command]?; var path: String?; var edit: KeyEdit? }
+struct ReplyResult: Decodable { var reread: Bool?; var gone: Bool?; var hits: [Hit]?; var questions: [AskedQuestion]?; var text: String?; var saved: String?; var renamed: Int?; var writer: WrittenBy?; var has_key: Bool?; var has_speech_key: Bool?; var speakers: [String]?; var transcript: String?; var transcriber: Transcriber?; var inputs: [String]?; var keys: [KeyBinding]?; var shown: [String: String]?; var wrong: [String]?; var commands: [Command]?; var path: String?; var edit: KeyEdit? }
 struct Reply: Decodable {
     var id: Int?; var ok: Bool?; var error: String?; var event: String?; var state: AppState?; var result: ReplyResult?
     /// With the event "said": something to tell the user once.

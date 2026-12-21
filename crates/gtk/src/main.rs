@@ -153,11 +153,10 @@ pub struct Ui {
     pub answer: answer::Line,
     /// The notepad line the cursor was last on, as the store was told.
     pub on_line: Cell<Option<usize>>,
-}
-
-thread_local! {
     /// How often the engine was started again after falling over, in this meeting.
-    static ENGINE_RESTARTS: Cell<u8> = const { Cell::new(0) };
+    pub restarts: Cell<u8>,
+    /// The user knows that the meeting is not being kept on disk.
+    pub told_unkept: Cell<bool>,
 }
 
 impl Ui {
@@ -368,21 +367,13 @@ impl Ui {
             AfterDrain::Save => self.save_now(),
             AfterDrain::Listen => self.start_engine(),
             AfterDrain::Close => { self.save_now(); self.win.close(); }
-            // It fell over in the middle of a meeting: listen again, and say so.  Not for ever.
-            AfterDrain::Nothing if failed && self.phase() == Phase::Recording => {
-                let tries = ENGINE_RESTARTS.with(|n| n.replace(n.get() + 1));
-                if tries < 3 {
-                    self.toast(&t("The listening stopped by itself, so I started it again. A few seconds may be missing."));
-                    self.start_engine();
-                } else {
-                    self.checker.borrow_mut().take();
-                    self.toast(&t("I can't hear the meeting any more. Your notes are safe: Stop, then Resume, tries again."));
-                }
-            }
-            // It ended by itself without falling over: nothing is listening, and the page must not say otherwise.
+            // Nobody asked it to end: listen again, a few times, and say so.
             AfterDrain::Nothing if self.phase() == Phase::Recording => {
-                self.checker.borrow_mut().take();
-                self.toast(&t("The listening has ended. Your notes are safe: Stop saves the meeting, and Resume listens again."));
+                let mut restarts = self.restarts.get();
+                let (again, said) = elg_core::engine::ended_by_itself(failed, &mut restarts);
+                self.restarts.set(restarts);
+                self.toast(&t(said));
+                if again { self.start_engine() } else { self.checker.borrow_mut().take(); }
             }
             AfterDrain::Nothing => self.checker.borrow_mut().take().map_or((), drop),
         }
@@ -432,6 +423,7 @@ impl Ui {
     fn opened(self: &Rc<Self>, listening: bool) {
         self.base_elapsed.set(0.0);
         self.running_since.set(listening.then(Instant::now));
+        self.restarts.set(0);
         if listening { self.start_engine() }
         self.show_meeting();
     }
@@ -441,7 +433,6 @@ impl Ui {
         if self.phase() != Phase::Ready { return }
         // The page is filled again from the store: what was just typed goes there first.
         self.flush_notes();
-        ENGINE_RESTARTS.with(|n| n.set(0));
         if self.with(|s| s.begin()).is_some() { self.opened(true); self.say_what_is_followed() }
     }
 
@@ -596,7 +587,6 @@ impl Ui {
     }
 
     pub fn stop(self: &Rc<Self>) {
-        ENGINE_RESTARTS.with(|n| n.set(0));
         if self.phase() != Phase::Recording { return }
         // The page is filled again from the store: what was just typed goes there first.
         self.flush_notes();
@@ -655,6 +645,7 @@ impl Ui {
         self.flush_notes();
         self.cancel_countdown();
         if self.with(|s| s.resume()).is_none() { return }
+        self.restarts.set(0);
         self.running_since.set(Some(Instant::now()));
         // An engine still finishing the stop goes on to the end; the next one starts after it.
         if self.draining.get().is_some() { self.after_drain.set(AfterDrain::Listen) } else { self.start_engine() }
@@ -1079,6 +1070,9 @@ fn main() -> glib::ExitCode {
             if u.draining.get().is_some_and(|t| t.elapsed() > std::time::Duration::from_secs(30)) {
                 if let Some(c) = u.engine.borrow_mut().as_mut() { let _ = c.kill(); }
             }
+            // The disk stopped taking the open meeting: said once, as long as it lasts.
+            let unkept = u.store.borrow().as_ref().and_then(Store::unkept);
+            if !u.told_unkept.replace(unkept.is_some()) { if let Some(why) = unkept { u.toast(&why) } }
             u.asked_from_outside();
             ticks.set(ticks.get() + 1);
             if ticks.get().is_multiple_of(3) { u.watch_for_calls(&app2) }

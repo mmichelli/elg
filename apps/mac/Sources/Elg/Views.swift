@@ -172,6 +172,8 @@ struct SavedView: View {
             // Where the file is, or that its notes are being written.
             if let words = writingWords {
                 Text(words == 0 ? "Writing the notes: reading the meeting…" : "Writing the notes: \(words) words so far…").foregroundStyle(.secondary)
+            } else if let unwritten = core.state.unwritten, unwritten.path == path, !said {
+                Text("No written notes yet. \(unwritten.why)").foregroundStyle(.secondary)
             } else {
                 Text((said ? "Meetings/Transcripts/" : "Meetings/") + (shown as NSString).lastPathComponent).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
@@ -192,7 +194,7 @@ struct SavedView: View {
             }
             // While the notes are being written the file is the model's to finish.
             MarkdownEditor(text: $text, editable: writingWords == nil)
-                .onChange(of: text) { _, new in if loaded && writingWords == nil { core.send("write_saved", ["path": shown, "text": new]) } }
+                .onChange(of: text) { _, new in if loaded && writingWords == nil { write(new) } }
         }
         .frame(maxWidth: 720).padding(.horizontal, 24).padding(.top, 28).frame(maxWidth: .infinity)
         .floatBar {
@@ -232,6 +234,22 @@ struct SavedView: View {
         }
     }
 
+    /// The page goes into its file, unless another program changed that: then theirs is read
+    /// in, and a note that was moved or deleted is not put back.
+    func write(_ new: String) {
+        let file = shown
+        core.send("write_saved", ["path": file, "text": new]) { reply in
+            guard file == shown else { return }
+            if reply.result?.reread == true {
+                load()
+                core.message = "This note was changed in another program, so I read it in again. Your last edit here isn't in it."
+            } else if reply.result?.gone == true {
+                loaded = false
+                showPerson(nil)
+                core.message = "That note was moved or deleted in another program. I haven't put it back."
+            }
+        }
+    }
     func load() {
         loaded = false
         core.send("read_saved", ["path": shown]) { reply in

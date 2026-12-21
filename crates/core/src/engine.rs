@@ -379,6 +379,16 @@ impl Transcriber {
     }
 }
 
+/// The engine ended in the middle of a meeting without being asked to (spec
+/// promise 25): whether to start it again, and what to tell the user.
+/// `restarts` counts how often that was done in this meeting.
+pub fn ended_by_itself(failed: bool, restarts: &mut u8) -> (bool, &'static str) {
+    if !failed { return (false, "The listening has ended. Your notes are safe: Stop saves the meeting, and Resume listens again.") }
+    if *restarts >= 3 { return (false, "I can't hear the meeting any more. Your notes are safe: Stop, then Resume, tries again.") }
+    *restarts += 1;
+    (true, "The listening stopped by itself, so I started it again. A few seconds may be missing.")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

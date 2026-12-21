@@ -10,7 +10,7 @@
 //!   <- {"event":"changed","state":{...}}            (unasked, after engine output)
 #![recursion_limit = "256"]   // the state is one big json! literal
 use elg_core::editing::{Editing, Style};
-use elg_core::{clock, keys, write_atomic, Asked, Checker, EngineEvent, Hit, Kind, Phase, Store, Verdict, VaultIndex};
+use elg_core::{clock, keys, Asked, Checker, EngineEvent, Hit, Kept, Kind, Phase, Store, Verdict, VaultIndex};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{io::{BufRead, BufReader, Write}, path::PathBuf, process::{Child, Stdio}, sync::mpsc, thread, time::{Duration, Instant, UNIX_EPOCH}};
@@ -62,6 +62,14 @@ struct App {
     data_dir: PathBuf, engine_given: bool, models: &'static str,
     /// The notes being written for a saved meeting, if any.
     writing: Option<elg_core::writer::Job>,
+    /// Saved meetings whose notes are written once those are done, in order.
+    to_write: std::collections::VecDeque<PathBuf>,
+    /// The meeting whose notes could not be written, and why.
+    unwritten: Option<(PathBuf, String)>,
+    /// What each saved note's file held when the app last read or wrote it (spec promise 21).
+    known: std::collections::HashMap<PathBuf, String>,
+    /// How often the engine was started again after falling over, in this meeting.
+    restarts: u8,
     /// Counts the writing jobs, so a late word from a stopped one is not taken for the current one's.
     job: u32,
     /// Today's meetings from the calendar, and how many ticks ago they were read.
@@ -117,7 +125,7 @@ fn event(e: &elg_core::calendar::Event) -> Value {
 impl App {
     fn new(tx: mpsc::Sender<Msg>) -> App {
         App { store: None, index: VaultIndex::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0,
-              data_dir: PathBuf::new(), engine_given: false, models: "missing", writing: None, job: 0, notes_from: 0, notes_rev: 0,
+              data_dir: PathBuf::new(), engine_given: false, models: "missing", writing: None, to_write: Default::default(), unwritten: None, known: Default::default(), restarts: 0, job: 0, notes_from: 0, notes_rev: 0,
               editing: Editing::default(), events: vec![], events_age: 0, from_file: vec![], from_system: vec![], checker: None, answers_told: Value::Null, newer: None, updating: false,
               draining: None, waiting: vec![], engine_in: None, engines: 0, watching: false }
     }
@@ -251,6 +259,8 @@ impl App {
             "notes_leave": !elg_core::writer::By::load(&self.data_dir).local(),
             // True when the user chose a service to transcribe: then speech leaves the computer as it is said.
             "speech_leaves": !elg_core::Transcriber::load(&self.data_dir).local(),
+            // A meeting without written notes says why, where the notes would have been.
+            "unwritten": self.unwritten.as_ref().map(|(path, why)| json!({"path": path, "why": why})),
             "writing": self.writing.as_ref().map(|j| json!({"path": j.path, "text": j.text})),
         })
     }
@@ -283,6 +293,7 @@ impl App {
         self.base = 0.0;
         self.summary_upto = 0;
         self.since = listening.then(Instant::now);
+        self.restarts = 0;
         if listening { self.start_engine() }
     }
 
@@ -337,12 +348,27 @@ impl App {
 
     /// Have the notes of a saved meeting written, by the model on this computer or whoever the user chose.
     fn write_notes(&mut self, path: &std::path::Path) -> Result<(), String> {
+        // One meeting's notes at a time: another meeting waits its turn and is not forgotten.
+        if self.writing.as_ref().is_some_and(|j| j.path != path) {
+            if !self.to_write.iter().any(|p| p == path) { self.to_write.push_back(path.into()) }
+            return Ok(());
+        }
+        self.unwritten.take_if(|(of, _)| of == path);
         let tx = self.tx.clone();
         self.job += 1;
         let job = self.job;
         self.writing = None;
         self.writing = Some(elg_core::writer::Job::start(&self.data_dir, path, move |p| { let _ = tx.send(Msg::Written(job, p)); })?);
         Ok(())
+    }
+
+    /// Have a saved meeting's notes written without being asked: why not is kept for its page.
+    fn write_saved_notes(&mut self, path: PathBuf) {
+        if let Err(why) = self.write_notes(&path) { self.unwritten = Some((path, why)) }
+    }
+    /// The next meeting that waits for its notes.  One that cannot be started does not hold up the rest.
+    fn write_next(&mut self) {
+        while let Some(path) = self.to_write.pop_front().filter(|_| self.writing.is_none()) { self.write_saved_notes(path) }
     }
 
     /// Kill the engine: what it had not answered yet is lost.
@@ -361,13 +387,19 @@ impl App {
         if writeln!(input, "stop").and_then(|_| input.flush()).is_err() { return self.stop_engine() }
         self.draining = Some(Instant::now());
     }
-    /// The engine ended.  Whatever it never answered is lost.
-    fn engine_ended(&mut self) {
-        if let Some(mut c) = self.engine.take() { let _ = c.wait(); }
+    /// The engine ended.  Whatever it never answered is lost.  When nobody asked it to end it is
+    /// started again, a few times (spec promise 25); returns what to tell the user about it.
+    fn engine_ended(&mut self) -> Option<&'static str> {
+        let failed = self.engine.take().and_then(|mut c| c.wait().ok()).is_some_and(|status| !status.success());
         self.engine_in = None;
         self.draining = None;
         self.checker = None;
-        if let Some(s) = self.store.as_mut() { let _ = s.engine_gone(); }
+        let s = self.store.as_mut()?;
+        let _ = s.engine_gone();
+        if s.meeting.phase != Phase::Recording { return None }
+        let (again, said) = elg_core::engine::ended_by_itself(failed, &mut self.restarts);
+        if again { self.start_engine() }
+        Some(said)
     }
     fn start_engine(&mut self) {
         self.stop_engine();
@@ -378,18 +410,20 @@ impl App {
         let Some(mut command) = elg_core::engine::command(&self.engine_cmd, done, self.elapsed()) else { return };
         if self.watching { command.arg(elg_core::engine::WATCHED); }
         if self.store.as_ref().is_some_and(|s| s.meeting.in_room) { command.arg(elg_core::engine::IN_ROOM); }
-        if let Ok(mut child) = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
-            self.engines += 1;
-            self.engine_in = child.stdin.take();
-            if let Some(out) = child.stdout.take() {
-                let (tx, which) = (self.tx.clone(), self.engines);
-                thread::spawn(move || {
-                    for l in BufReader::new(out).lines().map_while(Result::ok) { if tx.send(Msg::Engine(l)).is_err() { return } }
-                    let _ = tx.send(Msg::EngineEnded(which));
-                });
-            }
-            self.engine = Some(child);
+        let mut child = match command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
+            Ok(child) => child,
+            Err(e) => { let _ = self.tx.send(Msg::Said(format!("The transcription didn't start. Your notes are safe. ({e})"))); return }
+        };
+        self.engines += 1;
+        self.engine_in = child.stdin.take();
+        if let Some(out) = child.stdout.take() {
+            let (tx, which) = (self.tx.clone(), self.engines);
+            thread::spawn(move || {
+                for l in BufReader::new(out).lines().map_while(Result::ok) { if tx.send(Msg::Engine(l)).is_err() { return } }
+                let _ = tx.send(Msg::EngineEnded(which));
+            });
         }
+        self.engine = Some(child);
     }
 
     /// The keys, and what is wrong in the user's keymap file.
@@ -489,7 +523,7 @@ impl App {
             let edit = did.map(|d| json!({"from": d.change.as_ref().map(|c| c.0), "to": d.change.as_ref().map(|c| c.1), "with": d.change.as_ref().map(|c| &c.2), "anchor": d.anchor, "at": d.at, "then": d.then}));
             return Ok(json!({"edit": edit}));
         }
-        if r.cmd == "stop_writing" { self.writing = None; return Ok(Value::Null) }
+        if r.cmd == "stop_writing" { self.writing = None; self.write_next(); return Ok(Value::Null) }
         // The app opened or closed the transcript: only while it is open does the
         // engine report words as they are said.  An engine that has gone is noticed where its output ends.
         if r.cmd == "watching" {
@@ -548,7 +582,7 @@ impl App {
             "begin" => { s.begin().map_err(e)?; self.opened(true) }
             "close" => { if let Some(p) = s.close().map_err(e)? { self.index = index_of(&self.data_dir, s.vault()); extra = json!({"saved": p}) } }
             "stop" => { s.set_elapsed(elapsed); s.stop().map_err(e)?; self.base = elapsed; self.since = None; self.finish_engine() }
-            "resume" => { s.resume().map_err(e)?; self.since = Some(Instant::now()); self.start_engine() }
+            "resume" => { s.resume().map_err(e)?; self.restarts = 0; self.since = Some(Instant::now()); self.start_engine() }
             "save" => { let p = s.save().map_err(e)?; self.index = index_of(&self.data_dir, s.vault()); extra = json!({"saved": p}); write = Some(p) }
             "set_notes" => {
                 // Counted even when it changes nothing, so the app knows this one has been seen.  A key
@@ -597,7 +631,9 @@ impl App {
             "read_saved" => {
                 // The note is what is shown and edited; who spoke comes from the transcript beside it.
                 let path = PathBuf::from(&r.path);
-                let text = std::fs::read_to_string(&path).map_err(io)?;
+                let file = std::fs::read_to_string(&path).map_err(io)?;
+                let text = elg_core::for_page(&file);
+                self.known.insert(path.clone(), file);
                 // The path may be the transcript itself: then "note" says where its meeting is.
                 let of = elg_core::meeting::note_of(&path);
                 let note = of.clone().unwrap_or_else(|| path.clone());
@@ -614,17 +650,39 @@ impl App {
                 // While the model writes this meeting's notes the file is its to finish: an edit made
                 // from the text as it was before would wipe what it wrote.
                 let busy = self.writing.as_ref().is_some_and(|j| j.path == std::path::Path::new(&r.path));
-                if !busy { write_atomic(&PathBuf::from(&r.path), text.as_bytes()).map_err(io)? }
+                let path = PathBuf::from(&r.path);
+                // Written only on top of what the app last saw there: what another program did
+                // to the note is never undone from the app's copy (spec promise 21).
+                match self.known.get(&path) {
+                    _ if busy => {}
+                    None => extra = json!({"reread": true}),
+                    Some(known) => {
+                        let new = elg_core::for_file(&text, known);
+                        match elg_core::write_unless_changed(&path, known, &new).map_err(io)? {
+                            Kept::Written => { self.known.insert(path, new); }
+                            Kept::Changed(_) => extra = json!({"reread": true}),
+                            Kept::Gone => extra = json!({"gone": true}),
+                        }
+                    }
+                }
             }
             "rename_speaker" => extra = json!({"renamed": s.rename_saved_speaker(&PathBuf::from(&r.path), &r.old, &r.name).map_err(e)?}),
             other => return Err(format!("Unknown command: {other}")),
         }
         // A saved meeting gets its notes written, unless its language is one the notes model does not write.
         if r.cmd != "set_notes" && self.store.as_ref().is_some_and(|s| s.meeting.notes != before) { self.notes_rev += 1 }
-        if let Some(p) = write { let _ = self.write_notes(&p); }
+        if let Some(p) = write { self.write_saved_notes(p) }
         Ok(extra)
     }
 }
+
+/// Changes this close together are told to the app as one.
+const TOGETHER: Duration = Duration::from_millis(100);
+
+/// What the app has been told: when it last got everything, whether something changed since,
+/// and whether it knows that the meeting is not being kept on disk.
+struct Told { all: Instant, due: bool, unkept: bool }
+impl Told { fn sent(&mut self) { (self.all, self.due) = (Instant::now(), false) } }
 
 fn main() {
     let (tx, rx) = mpsc::channel();
@@ -636,14 +694,25 @@ fn main() {
     thread::spawn(move || loop { thread::sleep(Duration::from_secs(1)); if t.send(Msg::Control).is_err() { return } });
     let mut app = App::new(tx);
     let mut out = std::io::stdout();
+    let mut told = Told { all: Instant::now(), due: false, unkept: false };
     let mut send = |v: Value| { let _ = writeln!(out, "{v}"); let _ = out.flush(); };
-    for msg in rx {
+    loop {
+        // A change is told with everything there is to show.  Late in a long meeting that is much,
+        // so changes that come close together are told as one; a single one is told at once.
+        if told.due && told.all.elapsed() >= TOGETHER {
+            send(json!({"event": "changed", "state": app.state()}));
+            told.sent();
+        }
+        let msg = if told.due { rx.recv_timeout(TOGETHER.saturating_sub(told.all.elapsed())) } else { rx.recv().map_err(|_| mpsc::RecvTimeoutError::Disconnected) };
+        let msg = match msg { Ok(msg) => msg, Err(mpsc::RecvTimeoutError::Timeout) => continue, Err(mpsc::RecvTimeoutError::Disconnected) => break };
         match msg {
             Msg::Line(l) if l.trim().is_empty() => {}
             Msg::Line(l) => match serde_json::from_str::<Req>(&l) {
                 // Saving, resuming or starting waits until the engine has finished what it heard.
                 Ok(r) if app.draining.is_some() && matches!(r.cmd.as_str(), "save" | "resume" | "start") => app.waiting.push(r),
-                Ok(r) => { let id = r.id; match app.handle(r) {
+                Ok(r) => { let (id, typing) = (r.id, matches!(r.cmd.as_str(), "set_notes" | "set_line")); match app.handle(r) {
+                    // The app knows what was typed: what else changed by it follows with the rest.
+                    Ok(extra) if typing => { send(json!({"id": id, "ok": true, "result": extra})); told.due = true }
                     Ok(extra) => send(json!({"id": id, "ok": true, "result": extra, "state": app.state()})),
                     Err(e) => send(json!({"id": id, "ok": false, "error": e, "state": app.state()})),
                 }}
@@ -651,7 +720,7 @@ fn main() {
             },
             Msg::EngineEnded(which) if which != app.engines => {}
             Msg::EngineEnded(_) => {
-                app.engine_ended();
+                if let Some(text) = app.engine_ended() { send(json!({"event": "said", "text": text})) }
                 for r in std::mem::take(&mut app.waiting) {
                     let id = r.id;
                     match app.handle(r) {
@@ -659,30 +728,32 @@ fn main() {
                         Err(e) => send(json!({"id": id, "ok": false, "error": e, "state": app.state()})),
                     }
                 }
-                send(json!({"event": "changed", "state": app.state()}));
+                told.due = true;
             }
-            Msg::Engine(l) => { if app.on_engine(&l) { send(json!({"event": "changed", "state": app.state()})) } }
-            Msg::Checked(asked, verdict) => { if app.on_checked(asked, verdict) { send(json!({"event": "changed", "state": app.state()})) } }
+            Msg::Engine(l) => { if app.on_engine(&l) { told.due = true } }
+            Msg::Checked(asked, verdict) => { if app.on_checked(asked, verdict) { told.due = true } }
             Msg::Models(ok) => {
                 app.models = if ok { "ready" } else { "failed" };
                 app.find_engine();
                 // A meeting already being recorded starts being transcribed.
                 if app.store.as_ref().is_some_and(|s| s.meeting.phase == Phase::Recording) && app.engine.is_none() { app.start_engine() }
-                send(json!({"event": "changed", "state": app.state()}));
+                told.due = true;
             }
             Msg::Written(job, _) if job != app.job => {}
             Msg::Written(_, elg_core::writer::Progress::More(piece)) => {
-                if let Some(j) = app.writing.as_mut() { j.text.push_str(&piece); send(json!({"event": "changed", "state": app.state()})) }
+                if let Some(j) = app.writing.as_mut() { j.text.push_str(&piece); told.due = true }
             }
             Msg::Written(_, elg_core::writer::Progress::Done(_)) => {
                 if let Some(j) = app.writing.take() {
                     let path = j.path.clone();
                     let done = j.finish();
                     app.reindex();
+                    if let Err(why) = &done { app.unwritten = Some((path.clone(), why.to_string())) }
+                    app.write_next();
                     send(json!({"event": "written", "path": path, "ok": done.is_ok(), "error": done.err().map(|e| e.to_string()), "state": app.state()}));
                 }
             }
-            Msg::Newer(v) => { if v != app.newer { app.newer = v; send(json!({"event": "changed", "state": app.state()})) } }
+            Msg::Newer(v) => { if v != app.newer { app.newer = v; told.due = true } }
             // Downloaded and signed: installed once the app has quit, which it does when told.
             Msg::Fetched(got) => {
                 app.updating = false;
@@ -697,7 +768,7 @@ fn main() {
             Msg::Calendar(events) => {
                 app.from_file = events;
                 let changed = app.join_calendars();
-                if changed { send(json!({"event": "changed", "state": app.state()})) }
+                if changed { told.due = true }
             }
             // An engine that has not finished half a minute after the stop is not going to.
             Msg::Tick if app.draining.is_some_and(|t| t.elapsed() > Duration::from_secs(30)) => {
@@ -706,7 +777,7 @@ fn main() {
             Msg::Said(text) => send(json!({"event": "said", "text": text})),
             Msg::Tick => {
                 // While the models download, the app shows how far it has got.
-                if app.models == "downloading" { send(json!({"event": "changed", "state": app.state()})) }
+                if app.models == "downloading" { told.due = true }
                 // The calendar is read again every ten minutes.
                 app.events_age += 1;
                 if app.store.is_some() && app.events_age >= 120 { app.read_calendar(); app.ask_for_update() }
@@ -715,13 +786,13 @@ fn main() {
                 let stale = app.store.is_some() && app.index.is_stale();
                 if stale { app.reindex() }
                 if stale || app.answers_moved() {
-                    send(json!({"event": "changed", "state": app.state()}));
+                    told.due = true;
                 }
             }
             // A program beside the app (the assistant's server) asked for a meeting to be started or stopped.
             Msg::Control => {
                 // Every second: answers the user asked for may have waited long enough for a speaker or the checker.
-                if app.store.as_ref().is_some_and(|s| s.looking()) && app.answers_moved() { send(json!({"event": "changed", "state": app.state()})) }
+                if app.store.as_ref().is_some_and(|s| s.looking()) && app.answers_moved() { told.due = true }
                 let Some(asked) = (if app.store.is_some() { elg_core::control::take(&app.data_dir) } else { None }) else { continue };
                 let phase = app.store.as_ref().map(|s| s.meeting.phase);
                 let run = |app: &mut App, cmd: &str, title: &str| serde_json::from_value::<Req>(json!({"cmd": cmd, "title": title, "now": true})).map_err(|e| e.to_string()).and_then(|r| app.handle(r));
@@ -740,10 +811,14 @@ fn main() {
                     _ => Err("Only start and stop can be asked for.".into()),
                 };
                 elg_core::control::answer(&app.data_dir, asked.id, &how);
-                send(json!({"event": "changed", "state": app.state()}));
+                told.due = true;
             }
             Msg::Eof => break,
         }
+        // The disk stopped taking the open meeting: said once, as long as it lasts.
+        let unkept = app.store.as_ref().and_then(Store::unkept);
+        if let Some(why) = unkept.as_ref().filter(|_| !told.unkept) { send(json!({"event": "said", "text": why})) }
+        told.unkept = unkept.is_some();
     }
     app.stop_engine();
 }
@@ -765,6 +840,111 @@ mod tests {
         let refused = app.handle(req(json!({"id": 3, "cmd": "open", "data_dir": data, "vault": other})));
         assert_eq!(refused.unwrap_err(), "Finish the meeting first, then change the vault.");
         assert_eq!(app.state()["phase"], "recording");
+    }
+
+    /// An engine that is this shell script.
+    #[cfg(unix)]
+    fn listening_with(t: &tempfile::TempDir, script: &str) -> (App, mpsc::Receiver<Msg>) {
+        use std::os::unix::fs::PermissionsExt;
+        let (data, vault, engine) = (t.path().join("data"), t.path().join("vault"), t.path().join("engine.sh"));
+        std::fs::create_dir_all(&vault).unwrap();
+        std::fs::write(&engine, format!("#!/bin/sh\n{script}\n")).unwrap();
+        std::fs::set_permissions(&engine, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let (tx, rx) = mpsc::channel();
+        let mut app = App::new(tx);
+        app.handle(req(json!({"id": 1, "cmd": "open", "data_dir": data, "vault": vault, "engine": engine}))).unwrap();
+        app.handle(req(json!({"id": 2, "cmd": "start", "title": "Sync", "now": true}))).unwrap();
+        (app, rx)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn listening_that_falls_over_is_started_again_a_few_times_and_then_said() {
+        let t = tempfile::tempdir().unwrap();
+        let (mut app, rx) = listening_with(&t, "exit 1");
+        let mut said = vec![];
+        while said.len() < 4 {
+            if let Msg::EngineEnded(which) = rx.recv_timeout(Duration::from_secs(10)).expect("every engine's end is noticed") {
+                assert_eq!(which, app.engines);
+                said.extend(app.engine_ended());
+            }
+        }
+        assert!(said[..3].iter().all(|s| s.contains("started it again")), "{said:?}");
+        assert!(said[3].contains("can't hear the meeting"), "{said:?}");
+        assert!(app.engine.is_none());
+        assert_eq!(app.state()["phase"], "recording", "the meeting itself goes on");
+        // Stop, then Resume, tries afresh.
+        app.handle(req(json!({"id": 3, "cmd": "stop"}))).unwrap();
+        app.handle(req(json!({"id": 4, "cmd": "resume"}))).unwrap();
+        assert_eq!(app.restarts, 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_engine_that_ends_after_the_stop_is_not_started_again() {
+        let t = tempfile::tempdir().unwrap();
+        let (mut app, rx) = listening_with(&t, "read line; exit 1");
+        app.handle(req(json!({"id": 3, "cmd": "stop"}))).unwrap();
+        while !matches!(rx.recv_timeout(Duration::from_secs(10)).unwrap(), Msg::EngineEnded(_)) {}
+        assert_eq!(app.engine_ended(), None);
+        assert!(app.engine.is_none());
+    }
+
+    #[test]
+    fn an_edit_from_another_program_is_never_written_over() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        let note = t.path().join("vault").join("note.md");
+        std::fs::write(&note, "\u{feff}one\r\n").unwrap();
+        let read = app.handle(req(json!({"cmd": "read_saved", "path": note}))).unwrap();
+        assert_eq!(read["text"], "one\n");
+        // Nobody else touched it: the edit goes in, in the form the file had.
+        app.handle(req(json!({"cmd": "write_saved", "path": note, "text": "one\ntwo\n"}))).unwrap();
+        assert_eq!(std::fs::read_to_string(&note).unwrap(), "\u{feff}one\r\ntwo\r\n");
+        // Obsidian adds a line: theirs stays, and the page is to be read in again.
+        std::fs::write(&note, "one\ntwo\nfrom Obsidian\n").unwrap();
+        let did = app.handle(req(json!({"cmd": "write_saved", "path": note, "text": "one\ntwo!\n"}))).unwrap();
+        assert_eq!(did["reread"], true);
+        assert_eq!(std::fs::read_to_string(&note).unwrap(), "one\ntwo\nfrom Obsidian\n");
+        // Until it has been, what the page holds is still the old text.
+        app.handle(req(json!({"cmd": "write_saved", "path": note, "text": "one\ntwo!!\n"}))).unwrap();
+        assert_eq!(std::fs::read_to_string(&note).unwrap(), "one\ntwo\nfrom Obsidian\n");
+        // Moved away: it is not put back.
+        std::fs::remove_file(&note).unwrap();
+        let did = app.handle(req(json!({"cmd": "write_saved", "path": note, "text": "one\n"}))).unwrap();
+        assert_eq!(did["gone"], true);
+        assert!(!note.exists());
+    }
+
+    #[test]
+    fn a_meeting_whose_notes_could_not_be_written_says_why() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        app.handle(req(json!({"cmd": "start", "title": "Sync", "now": true}))).unwrap();
+        app.handle(req(json!({"cmd": "stop"}))).unwrap();
+        let saved = app.handle(req(json!({"cmd": "save"}))).unwrap();
+        assert_eq!(app.state()["unwritten"], json!({"path": saved["saved"], "why": "Nothing was transcribed in this meeting"}));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_second_meetings_notes_wait_for_the_firsts() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        app.handle(req(json!({"cmd": "set_writer", "text": json!({"by": "command", "command": "cat >/dev/null; sleep 30"}).to_string()}))).unwrap();
+        let mut meeting = |title: &str| {
+            app.handle(req(json!({"cmd": "start", "title": title, "now": true}))).unwrap();
+            for at in 0..12 {
+                let said = format!("We decided to ship part {at} of the pricing page on Friday, and Anna writes the announcement for it.");
+                app.on_engine(&json!({"event": "segment", "at": at * 20, "chan": "system", "speaker": "Speaker 1", "text": said}).to_string());
+            }
+            app.handle(req(json!({"cmd": "stop"}))).unwrap();
+            app.handle(req(json!({"cmd": "save"}))).unwrap()["saved"].as_str().unwrap().to_string()
+        };
+        let (first, second) = (meeting("One"), meeting("Two"));
+        assert_eq!(app.state()["writing"]["path"], json!(first), "the first is not dropped for the second");
+        app.handle(req(json!({"cmd": "stop_writing"}))).unwrap();
+        assert_eq!(app.state()["writing"]["path"], json!(second));
     }
 
     #[test]

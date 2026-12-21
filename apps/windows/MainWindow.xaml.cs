@@ -199,7 +199,7 @@ public sealed partial class MainWindow : Window
             core.Send("toggle_line", new JsonObject { ["index"] = line });
         };
         // While the notes are being written the file is the model's to finish.
-        savedText.Edited += () => { if (!loading && savedPath is not null && writingPath != savedPath) core.Send("write_saved", new JsonObject { ["path"] = savedPath, ["text"] = savedText.Text }); };
+        savedText.Edited += () => { if (!loading && savedPath is not null && writingPath != savedPath) WriteSaved(savedPath); };
 
         // Shortcuts work wherever the focus is.
         ListenForKeys();
@@ -445,6 +445,24 @@ public sealed partial class MainWindow : Window
         screen = "summary";
         core.Send("summarize");
     }
+    /// The page goes into its file, unless another program changed that: then theirs is read
+    /// in, and a note that was moved or deleted is not put back.
+    private void WriteSaved(string path) =>
+        core.Send("write_saved", new JsonObject { ["path"] = path, ["text"] = savedText.Text }, reply =>
+        {
+            if (savedPath != path || screen != "saved") return;
+            if (reply["result"]?["reread"]?.GetValue<bool>() == true)
+            {
+                OpenSaved(path);
+                _ = Tell("This note was changed in another program, so I read it in again. Your last edit here isn't in it.");
+            }
+            else if (reply["result"]?["gone"]?.GetValue<bool>() == true)
+            {
+                ShowPerson(null);
+                _ = Tell("That note was moved or deleted in another program. I haven't put it back.");
+            }
+        });
+
     private void OpenSaved(string path)
     {
         core.Send("read_saved", new JsonObject { ["path"] = path }, reply =>
@@ -596,7 +614,9 @@ public sealed partial class MainWindow : Window
         if (view == "saved")
         {
             var words = (writing?["text"]?.GetValue<string>() ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
-            savedWhere.Text = nowWriting != savedPath ? (savedPath == savedNote ? "Meetings\\" : "Meetings\\Transcripts\\") + Path.GetFileName(savedPath) : words == 0 ? "Writing the notes: reading the meeting…" : $"Writing the notes: {words} words so far…";
+            var unwritten = core.State["unwritten"];
+            savedWhere.Text = nowWriting != savedPath && unwritten?["path"]?.GetValue<string>() == savedPath ? $"No written notes yet. {unwritten!["why"]!.GetValue<string>()}"
+                : nowWriting != savedPath ? (savedPath == savedNote ? "Meetings\\" : "Meetings\\Transcripts\\") + Path.GetFileName(savedPath) : words == 0 ? "Writing the notes: reading the meeting…" : $"Writing the notes: {words} words so far…";
         }
 
         FillAnswer();
