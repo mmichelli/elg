@@ -131,7 +131,22 @@ fn emit(ev: &EngineEvent) {
     }
 }
 
+/// Sound from a side that has been away this long: it was silent.  A device
+/// that is changed gives none for a moment, and Windows gives none at all while nothing plays.
+const AWAY: Duration = Duration::from_secs(1);
+/// Of such a silence this much is listened to, enough to end a turn; the rest is only counted.
+const SILENCE: Duration = Duration::from_secs(2);
+
+/// What to make of a side that gave no sound for `quiet`: how much silence to
+/// listen to in its place, and how much time to count on top.  Nothing for the
+/// usual moment between two blocks.
+fn silence(quiet: Duration) -> Option<(Duration, Duration)> {
+    (quiet > AWAY).then(|| (quiet.min(SILENCE), quiet.saturating_sub(SILENCE)))
+}
+
 struct Lane {
+    /// When sound last came, and the time that passed without any, in seconds, that `fed` does not count.
+    last: Instant, missed: f32,
     vad: Vad, pending: Vec<f32>, fed: usize, talking: bool,
     /// What was heard last: the turn in progress, or the moment before one.
     tape: live::Tape,
@@ -141,8 +156,8 @@ struct Lane {
 }
 
 impl Lane {
-    fn new(models: &Path) -> Result<Self, String> {
-        Ok(Lane { vad: Vad::new(&models.join("silero_vad.onnx"), RATE, WINDOW)?, pending: vec![], fed: 0, talking: false, tape: live::Tape::default(), turn: None, said: String::new(), tries: 0 })
+    fn new(models: &Path, last: Instant) -> Result<Self, String> {
+        Ok(Lane { last, missed: 0.0, vad: Vad::new(&models.join("silero_vad.onnx"), RATE, WINDOW)?, pending: vec![], fed: 0, talking: false, tape: live::Tape::default(), turn: None, said: String::new(), tries: 0 })
     }
     fn feed(&mut self, samples: &[f32]) {
         self.tape.push(samples);
@@ -254,7 +269,8 @@ fn is_echo(mic: &str, at: f32, heard: &VecDeque<(f32, String)>) -> bool {
 impl Engine {
     /// Transcribe a finished piece of speech and report it.  `known` is the voice
     /// already recognised while it was being said, if one was.
-    fn segment(&mut self, chan: Channel, start: usize, samples: Vec<f32>, fed: usize, known: Option<&str>) {
+    /// `start` and `fed` are places in the sound of that side, of which `missed` seconds were not heard.
+    fn segment(&mut self, chan: Channel, start: usize, samples: Vec<f32>, (fed, missed): (usize, f32), known: Option<&str>) {
         if samples.len() < RATE as usize / 4 { return emit(&EngineEvent::Nothing { chan }) }
         let lang = self.language(chan, &samples);
         let have = Have { main: self.asr.is_some(), norwegian: self.norwegian.installed(), whisper: self.whisper.installed() };
@@ -275,7 +291,7 @@ impl Engine {
             text
         };
         if text.is_empty() { return emit(&EngineEvent::Nothing { chan }) }
-        let at = self.offset + start as f32 / RATE as f32;
+        let at = self.offset + missed + start as f32 / RATE as f32;
         let speaker = match chan {
             Channel::Mic => {
                 if is_echo(&text, at, &self.heard) { return emit(&EngineEvent::Nothing { chan }) }
@@ -290,7 +306,7 @@ impl Engine {
         };
         let end = (start + samples.len()) as f32 / RATE as f32;
         emit(&EngineEvent::Segment { at, chan, speaker, text, lang });
-        let behind = if self.live { self.started.elapsed().as_secs_f32() - end } else { fed as f32 / RATE as f32 - end };
+        let behind = if self.live { self.started.elapsed().as_secs_f32() - missed - end } else { fed as f32 / RATE as f32 - end };
         emit(&EngineEvent::Lag { seconds: behind.max(0.0) });
     }
 
@@ -389,6 +405,91 @@ impl Engine {
     }
 }
 
+/// Sound as it is listened to: the microphone without the echo of the call.
+fn cleaned(cleaner: &mut Option<clean::Cleaner>, chan: Channel, samples: Vec<f32>) -> Vec<f32> {
+    match (cleaner, chan) {
+        (Some(c), Channel::System) => { c.played(&samples); samples }
+        (Some(c), Channel::Mic) => c.microphone(&samples),
+        (None, _) => samples,
+    }
+}
+
+/// Each piece of speech is announced, then answered by a segment or by nothing (spec: Capture, Transcribe, Hush).
+fn drain(lane: &mut Lane, chan: Channel, engine: &mut Engine) -> usize {
+    let mut pieces = 0;
+    while let Some(piece) = lane.vad.next() {
+        emit(&EngineEvent::Heard { chan });
+        // Somebody who goes on after a piece this long is in a new turn, from where it ended.
+        let (end, first) = (piece.start + piece.samples.len(), engine.hears_first());
+        let shown = engine.watched && (first || engine.can_say(chan));
+        lane.turn = lane.talking.then(|| live::Turn::new(end, 0, shown).settled(!first));
+        let known = recognised(&mut lane.said, &mut lane.tries, lane.talking);
+        engine.segment(chan, piece.start, piece.samples, (lane.fed, lane.missed), known.as_deref());
+        pieces += 1;
+    }
+    pieces
+}
+
+/// Listen to what came from one side, `heard` then: say who starts and stops
+/// talking, the words on their way while they are looked at, and each piece of speech that ended.
+fn hear(lane: &mut Lane, chan: Channel, samples: &[f32], heard: Instant, engine: &mut Engine) {
+    lane.feed(samples);
+    // Tell the app the moment somebody starts or stops talking, and who it
+    // is as soon as the voice is recognised, so a name can be put to them.
+    let now = lane.vad.is_speech();
+    let at = engine.offset + lane.missed + lane.fed as f32 / RATE as f32;
+    if now != lane.talking {
+        lane.talking = now;
+        if now {
+            // Who it was stays known until the turn is written; a new turn is a new question.
+            lane.said.clear();
+            lane.tries = 0;
+            let first = engine.hears_first();
+            let shown = engine.watched && (first || engine.can_say(chan));
+            lane.turn = Some(live::Turn::new(lane.fed - samples.len(), LEAD, shown).settled(!first));
+        }
+        emit(&EngineEvent::Talking { chan, on: now, at, speaker: String::new() });
+    }
+    if let Some(turn) = lane.turn.as_mut().filter(|_| now) {
+        if (chan == Channel::System || engine.in_room) && lane.said.is_empty() {
+            // Try at 1.5 s of speech, then at 2.5 and 3.5 s; after that it is a new voice.
+            let speech = lane.tape.between(turn.noticed, lane.tape.end());
+            if speech.len() >= RATE as usize * (3 + 2 * lane.tries as usize) / 2 {
+                lane.tries += 1;
+                match engine.peek(speech) {
+                    Some(name) => { lane.said = name.clone(); emit(&EngineEvent::Talking { chan, on: true, at, speaker: name }) }
+                    None if lane.tries >= 3 => lane.said = "?".into(),
+                    None => {}
+                }
+            }
+        }
+        // The words so far, while the user is looking.  Never at the cost of the
+        // transcript: while the computer is behind, sound waits to be read until it has caught up.
+        turn.shown &= engine.watched;
+        let behind = engine.live && heard.elapsed() > BEHIND;
+        if turn.shown && !turn.settled && !behind {
+            let speech = lane.tape.between(turn.noticed, lane.tape.end());
+            if speech.len() >= 2 * RATE as usize { turn.settled = true; turn.shown = engine.reads_live(chan, speech); }
+        }
+        if turn.shown && turn.settled && !behind {
+            if let Some(piece) = turn.piece(&lane.tape) {
+                let began = engine.offset + lane.missed + turn.noticed as f32 / RATE as f32;
+                if let Some(words) = engine.say(chan, began, piece) {
+                    turn.add(&words);
+                    let speaker = if lane.said == "?" { String::new() } else { lane.said.clone() };
+                    emit(&EngineEvent::Saying { chan, at: began, speaker, text: turn.words.clone() });
+                }
+            }
+        }
+    }
+    let pieces = drain(lane, chan, engine);
+    // Speech that ended without becoming a piece leaves no words behind.
+    if !now && pieces == 0 && lane.turn.take().is_some_and(|turn| !turn.words.is_empty()) {
+        emit(&EngineEvent::Saying { chan, at, speaker: String::new(), text: String::new() });
+    }
+    if !now { lane.turn = None }
+}
+
 fn main() {
     if std::env::args().any(|a| a == "--devices") { capture::list(); return }
     let result = run();
@@ -420,7 +521,7 @@ fn run() -> Result<(), String> {
     // --real-time: recordings are played as if heard live, so how far behind
     // the transcript runs is measured as it would be in a meeting.
     let paced = std::env::args().any(|a| a == "--real-time");
-    let streams = if live { capture::start(tx, arg("--mic"), arg("--system"))? } else { capture::play_files(tx, files.0, files.1, paced)?; vec![] };
+    let listening = if live { Some(capture::start(tx, arg("--mic"), arg("--system"))?) } else { capture::play_files(tx, files.0, files.1, paced)?; None };
     let started = Instant::now();
     let wanted = arg("--model").unwrap_or_default().to_lowercase();
     let mut folders: Vec<PathBuf> = std::fs::read_dir(models).map_err(|e| format!("{}: {e}", models.display()))?.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
@@ -502,25 +603,19 @@ fn run() -> Result<(), String> {
     let mut engine = Engine { service, asr, whisper, norwegian, lang_id, languages, last_lang: [String::new(), String::new()],
         split_speakers: !std::env::args().any(|a| a == "--one-remote-speaker"), in_room: std::env::args().any(|a| a == "--in-room"), voices, known, speakers: 0, last: [None, None], heard: VecDeque::new(),
         offset: arg("--at").and_then(|s| s.parse().ok()).unwrap_or(0.0), started, live: live || paced, watched: std::env::args().any(|a| a == "--live") };
-    let mut mic = Lane::new(models)?;
-    let mut system = Lane::new(models)?;
+    let mut mic = Lane::new(models, started)?;
+    let mut system = Lane::new(models, started)?;
     let flag = |name: &str| std::env::args().any(|a| a == name);
     let mut cleaner = clean::Cleaner::new(!flag("--no-echo-cancelling"), flag("--noise-removal"));
     eprintln!("elg-engine: ready after {:.1} s", started.elapsed().as_secs_f32());
-    // Each piece of speech is announced, then answered by a segment or by nothing (spec: Capture, Transcribe, Hush).
-    let drain = |lane: &mut Lane, chan: Channel, engine: &mut Engine| -> usize {
-        let mut pieces = 0;
-        while let Some(piece) = lane.vad.next() {
-            emit(&EngineEvent::Heard { chan });
-            // Somebody who goes on after a piece this long is in a new turn, from where it ended.
-            let (end, first) = (piece.start + piece.samples.len(), engine.hears_first());
-            let shown = engine.watched && (first || engine.can_say(chan));
-            lane.turn = lane.talking.then(|| live::Turn::new(end, 0, shown).settled(!first));
-            let known = recognised(&mut lane.said, &mut lane.tries, lane.talking);
-            engine.segment(chan, piece.start, piece.samples, lane.fed, known.as_deref());
-            pieces += 1;
-        }
-        pieces
+    // Silence in place of sound that did not come goes the way of sound.
+    let missing = |lane: &mut Lane, chan: Channel, now: Instant, cleaner: &mut Option<clean::Cleaner>, engine: &mut Engine| {
+        let Some((listen, count)) = silence(now.saturating_duration_since(lane.last)) else { return };
+        lane.last = now;
+        let nothing = vec![0.0; (listen.as_secs_f32() * RATE as f32) as usize];
+        hear(lane, chan, &cleaned(cleaner, chan, nothing), now, engine);
+        lane.missed += count.as_secs_f32();
+        if let Some(c) = cleaner { if !count.is_zero() { c.missed(chan, count) } }
     };
     for input in rx {
         let (chan, samples, heard) = match input {
@@ -528,71 +623,18 @@ fn run() -> Result<(), String> {
             Input::Live(on) => { engine.watched = on; continue }
             Input::Stop => break,
         };
-        let samples = match (&mut cleaner, chan) {
-            (Some(c), Channel::System) => { c.played(&samples); samples }
-            (Some(c), Channel::Mic) => c.microphone(&samples),
-            (None, _) => samples,
-        };
-        let lane = if chan == Channel::Mic { &mut mic } else { &mut system };
-        lane.feed(&samples);
-        // Tell the app the moment somebody starts or stops talking, and who it
-        // is as soon as the voice is recognised, so a name can be put to them.
-        let now = lane.vad.is_speech();
-        let at = engine.offset + lane.fed as f32 / RATE as f32;
-        if now != lane.talking {
-            lane.talking = now;
-            if now {
-                // Who it was stays known until the turn is written; a new turn is a new question.
-                lane.said.clear();
-                lane.tries = 0;
-                let first = engine.hears_first();
-                let shown = engine.watched && (first || engine.can_say(chan));
-                lane.turn = Some(live::Turn::new(lane.fed - samples.len(), LEAD, shown).settled(!first));
-            }
-            emit(&EngineEvent::Talking { chan, on: now, at, speaker: String::new() });
+        let (lane, other, elsewhere) = if chan == Channel::Mic { (&mut mic, &mut system, Channel::System) } else { (&mut system, &mut mic, Channel::Mic) };
+        if live {
+            missing(lane, chan, heard, &mut cleaner, &mut engine);
+            lane.last = heard;
+            // A turn on the other side that is not going on any more has ended, though no silence came to say so.
+            if other.talking { missing(other, elsewhere, heard, &mut cleaner, &mut engine) }
         }
-        if let Some(turn) = lane.turn.as_mut().filter(|_| now) {
-            if (chan == Channel::System || engine.in_room) && lane.said.is_empty() {
-                // Try at 1.5 s of speech, then at 2.5 and 3.5 s; after that it is a new voice.
-                let speech = lane.tape.between(turn.noticed, lane.tape.end());
-                if speech.len() >= RATE as usize * (3 + 2 * lane.tries as usize) / 2 {
-                    lane.tries += 1;
-                    match engine.peek(speech) {
-                        Some(name) => { lane.said = name.clone(); emit(&EngineEvent::Talking { chan, on: true, at, speaker: name }) }
-                        None if lane.tries >= 3 => lane.said = "?".into(),
-                        None => {}
-                    }
-                }
-            }
-            // The words so far, while the user is looking.  Never at the cost of the
-            // transcript: while the computer is behind, sound waits to be read until it has caught up.
-            turn.shown &= engine.watched;
-            let behind = engine.live && heard.elapsed() > BEHIND;
-            if turn.shown && !turn.settled && !behind {
-                let speech = lane.tape.between(turn.noticed, lane.tape.end());
-                if speech.len() >= 2 * RATE as usize { turn.settled = true; turn.shown = engine.reads_live(chan, speech); }
-            }
-            if turn.shown && turn.settled && !behind {
-                if let Some(piece) = turn.piece(&lane.tape) {
-                    let began = engine.offset + turn.noticed as f32 / RATE as f32;
-                    if let Some(words) = engine.say(chan, began, piece) {
-                        turn.add(&words);
-                        let speaker = if lane.said == "?" { String::new() } else { lane.said.clone() };
-                        emit(&EngineEvent::Saying { chan, at: began, speaker, text: turn.words.clone() });
-                    }
-                }
-            }
-        }
-        let pieces = drain(lane, chan, &mut engine);
-        // Speech that ended without becoming a piece leaves no words behind.
-        if !now && pieces == 0 && lane.turn.take().is_some_and(|turn| !turn.words.is_empty()) {
-            emit(&EngineEvent::Saying { chan, at, speaker: String::new(), text: String::new() });
-        }
-        if !now { lane.turn = None }
+        hear(lane, chan, &cleaned(&mut cleaner, chan, samples), heard, &mut engine);
     }
     // Asked to stop, or the files ran out: stop listening, and finish what is still in
     // the detectors - the sentence somebody was in the middle of is part of the meeting.
-    drop(streams);
+    drop(listening);
     for (lane, chan) in [(&mut system, Channel::System), (&mut mic, Channel::Mic)] {
         lane.vad.flush();
         // Speech in progress that turns out too short to be a piece is still answered.
@@ -617,6 +659,15 @@ mod tests {
         assert!(matches!(Input::asked("live on"), Some(Input::Live(true))));
         assert!(matches!(Input::asked(" live off "), Some(Input::Live(false))));
         assert!(Input::asked("anything else").is_none());
+    }
+
+    #[test]
+    fn a_side_that_gives_no_sound_is_silent_and_time_goes_on() {
+        let s = Duration::from_secs_f32;
+        assert_eq!(silence(s(0.1)), None, "the usual moment between two blocks");
+        assert_eq!(silence(s(1.5)), Some((s(1.5), s(0.0))));
+        // An hour asleep is counted, not listened through.
+        assert_eq!(silence(s(3600.0)), Some((s(2.0), s(3598.0))));
     }
 
     #[test]

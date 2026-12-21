@@ -3,18 +3,19 @@
 use crate::{Input, RATE};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use elg_core::Channel;
-use std::sync::mpsc::Sender;
+use std::sync::{atomic::{AtomicBool, Ordering::Relaxed}, mpsc::{self, Sender}, Arc};
+use std::time::{Duration, Instant};
 
 fn name(d: &cpal::Device) -> String { d.description().map(|x| x.name().to_string()).unwrap_or_else(|_| "unknown".into()) }
 
-fn host() -> cpal::Host {
+fn connect() -> cpal::Host {
     #[cfg(target_os = "linux")]
     if let Ok(h) = cpal::host_from_id(cpal::HostId::PulseAudio) { return h }
     cpal::default_host()
 }
 
 pub fn list() {
-    let host = host();
+    let host = connect();
     for d in host.input_devices().into_iter().flatten() { println!("input   {}", name(&d)) }
     for d in host.output_devices().into_iter().flatten() { println!("output  {}", name(&d)) }
 }
@@ -36,11 +37,20 @@ impl Downmix {
     }
 }
 
-fn open(device: &cpal::Device, loopback: bool, chan: Channel, tx: Sender<Input>) -> Result<cpal::Stream, String> {
+/// Whether a stream that reported this gives no more sound and has to be opened again.
+fn is_lost(kind: cpal::ErrorKind) -> bool {
+    use cpal::ErrorKind::*;
+    // A click or a thread without its priority: the sound goes on.
+    !matches!(kind, Xrun | RealtimeDenied | DeviceChanged)
+}
+
+/// Listen to a device.  `lost` is set when it stops giving sound: it was unplugged, or
+/// (Windows) another one took its place as the one in use.
+fn open(device: &cpal::Device, loopback: bool, chan: Channel, tx: Sender<Input>, lost: Arc<AtomicBool>) -> Result<cpal::Stream, String> {
     let config = if loopback { device.default_output_config() } else { device.default_input_config() }.map_err(|e| format!("{}: {e}", name(device)))?;
     let format = config.sample_format();
     let mut mix = Downmix::new(config.channels() as usize, config.sample_rate());
-    let err = |e| eprintln!("elg-engine: audio stream: {e}");
+    let err = move |e: cpal::Error| { eprintln!("elg-engine: audio stream: {e}"); if is_lost(e.kind()) { lost.store(true, Relaxed) } };
     macro_rules! stream { ($t:ty, $conv:expr) => {
         device.build_input_stream(config.into(), move |data: &[$t], _: &_| {
             let mut out = Vec::with_capacity(data.len() / 3 + 1);
@@ -58,42 +68,143 @@ fn open(device: &cpal::Device, loopback: bool, chan: Channel, tx: Sender<Input>)
     Ok(stream)
 }
 
-/// Start listening.  The returned streams must be kept alive.
-pub fn start(tx: Sender<Input>, mic: Option<String>, system: Option<String>) -> Result<Vec<cpal::Stream>, String> {
-    let host = host();
-    let inputs: Vec<cpal::Device> = host.input_devices().map(|d| d.collect()).unwrap_or_default();
-    let by_name = |want: &str| inputs.iter().find(|d| name(d).to_lowercase().contains(&want.to_lowercase())).cloned();
-    let mic_dev = match &mic { Some(n) => by_name(n), None => host.default_input_device() }.ok_or("no microphone found")?;
-    eprintln!("elg-engine: microphone: {}", name(&mic_dev));
-    let mut streams = vec![open(&mic_dev, false, Channel::Mic, tx.clone())?];
+/// A device to listen to, and whether it is an output whose sound is recorded.
+struct Found { device: cpal::Device, loopback: bool }
+impl Found {
+    /// What tells this device from the others while the meeting goes on.
+    fn id(&self) -> String { self.device.id().map_or_else(|_| name(&self.device), |id| id.to_string()) }
+}
 
-    // What the computer plays.  PulseAudio and PipeWire offer it as a
-    // "monitor" input; Windows and macOS (14.6 or later, after the user has
-    // allowed it once) let the output device itself be recorded.
-    if system.as_deref() == Some("off") { eprintln!("elg-engine: system audio is switched off; only the microphone is transcribed"); return Ok(streams) }
+fn by_name(devices: &[cpal::Device], want: &str) -> Option<cpal::Device> {
+    devices.iter().find(|d| name(d).to_lowercase().contains(&want.to_lowercase())).cloned()
+}
+fn inputs(host: &cpal::Host) -> Vec<cpal::Device> { host.input_devices().map(|d| d.collect()).unwrap_or_default() }
+
+/// The microphone to listen to right now: the one chosen in Settings, or while
+/// that is not plugged in, the one the computer uses.
+fn microphone(host: &cpal::Host, chosen: Option<&str>) -> Option<Found> {
+    chosen.and_then(|n| by_name(&inputs(host), n)).or_else(|| host.default_input_device()).map(|device| Found { device, loopback: false })
+}
+
+/// Where what the computer plays can be heard right now.  PulseAudio and
+/// PipeWire offer it as a "monitor" input; Windows and macOS (14.6 or later,
+/// after the user has allowed it once) let the output device itself be recorded.
+fn system_audio(host: &cpal::Host, chosen: Option<&str>) -> Option<Found> {
+    let inputs = inputs(host);
     // Prefer the monitor of the output the user is listening on to any other monitor.
-    let listening_on = host.default_output_device().map(|d| format!("monitor of {}", name(&d).to_lowercase()));
-    let monitor = match &system {
-        Some(n) => by_name(n),
-        None => listening_on.and_then(|want| inputs.iter().find(|d| name(d).to_lowercase() == want).cloned()).or_else(|| by_name("monitor")),
-    };
-    let sys = match monitor {
-        Some(d) => Some((d, false)),
-        None if cfg!(any(target_os = "windows", target_os = "macos")) => {
-            let outputs: Vec<cpal::Device> = host.output_devices().map(|d| d.collect()).unwrap_or_default();
-            let named = system.as_ref().and_then(|want| outputs.iter().find(|d| name(d).to_lowercase().contains(&want.to_lowercase())).cloned());
-            named.or_else(|| host.default_output_device()).map(|d| (d, true))
-        }
-        None => None,
-    };
-    match sys {
-        Some((d, loopback)) => match open(&d, loopback, Channel::System, tx) {
-            Ok(s) => { eprintln!("elg-engine: system audio: {}", name(&d)); streams.push(s) }
-            Err(e) => eprintln!("elg-engine: system audio unavailable ({e}); only the microphone is transcribed"),
-        },
-        None => eprintln!("elg-engine: no system-audio source found; only the microphone is transcribed"),
+    let listening_on = || host.default_output_device().map(|d| format!("monitor of {}", name(&d).to_lowercase()))
+        .and_then(|want| inputs.iter().find(|d| name(d).to_lowercase() == want).cloned());
+    if let Some(device) = chosen.and_then(|n| by_name(&inputs, n)) { return Some(Found { device, loopback: false }) }
+    if cfg!(any(target_os = "windows", target_os = "macos")) {
+        let outputs = || host.output_devices().map(|d| d.collect::<Vec<_>>()).unwrap_or_default();
+        if let Some(device) = chosen.and_then(|n| by_name(&outputs(), n)) { return Some(Found { device, loopback: true }) }
+        if let Some(device) = by_name(&inputs, "monitor") { return Some(Found { device, loopback: false }) }
+        return host.default_output_device().map(|device| Found { device, loopback: true });
     }
-    Ok(streams)
+    listening_on().or_else(|| by_name(&inputs, "monitor")).map(|device| Found { device, loopback: false })
+}
+
+/// How often the devices are looked at.
+const LOOKS: Duration = Duration::from_secs(1);
+/// A device that will not open is tried again after this long, then twice as long, up to `RARELY`.
+const RETRY: Duration = Duration::from_secs(1);
+const RARELY: Duration = Duration::from_secs(16);
+
+/// When to open a device: at once when another one is the one to listen to,
+/// or when the open one was lost; one that would not open, less and less often.
+#[derive(Default)]
+struct When { tried: Option<(String, Instant, Duration)> }
+impl When {
+    fn due(&self, open: Option<&str>, lost: bool, wanted: &str, now: Instant) -> bool {
+        if open == Some(wanted) && !lost { return false }
+        self.tried.as_ref().is_none_or(|(id, at, wait)| id != wanted || now.duration_since(*at) >= *wait)
+    }
+    fn failed(&mut self, wanted: &str, now: Instant) {
+        let wait = match &self.tried { Some((id, _, wait)) if id == wanted => (*wait * 2).min(RARELY), _ => RETRY };
+        self.tried = Some((wanted.into(), now, wait));
+    }
+    fn opened(&mut self) { self.tried = None }
+}
+
+/// One side of the meeting: the microphone, or what the computer plays.
+struct Ear {
+    chan: Channel, chosen: Option<String>, tx: Sender<Input>, when: When,
+    /// The device being listened to, and whether it has stopped giving sound.
+    open: Option<(cpal::Stream, String)>, lost: Arc<AtomicBool>,
+    /// That it cannot be listened to has been said.
+    troubled: bool,
+}
+
+impl Ear {
+    fn new(chan: Channel, chosen: Option<String>, tx: Sender<Input>) -> Ear {
+        Ear { chan, chosen, tx, when: When::default(), open: None, lost: Arc::default(), troubled: false }
+    }
+    fn what(&self) -> &'static str { if self.chan == Channel::Mic { "microphone" } else { "system audio" } }
+
+    /// Nothing is heard on this side.
+    fn deaf(&self) -> bool { self.open.is_none() || self.lost.load(Relaxed) }
+
+    /// Listen to the device that is the one to listen to now, when that is not the one open.
+    fn look(&mut self, host: &cpal::Host) -> Result<(), String> {
+        let find = if self.chan == Channel::Mic { microphone } else { system_audio };
+        let Some(found) = find(host, self.chosen.as_deref()) else { return Err(format!("no {} found", self.what())) };
+        let (id, now) = (found.id(), Instant::now());
+        if !self.when.due(self.open.as_ref().map(|(_, id)| id.as_str()), self.lost.load(Relaxed), &id, now) { return Ok(()) }
+        let lost = Arc::new(AtomicBool::new(false));
+        match open(&found.device, found.loopback, self.chan, self.tx.clone(), lost.clone()) {
+            Ok(stream) => {
+                eprintln!("elg-engine: {}: {}", self.what(), name(&found.device));
+                // The one before is let go only now that there is another.
+                (self.open, self.lost) = (Some((stream, id)), lost);
+                self.when.opened();
+                Ok(())
+            }
+            Err(e) => { self.when.failed(&id, now); Err(e) }
+        }
+    }
+}
+
+/// Listening goes on until this is dropped.
+pub struct Listening { stop: Option<Sender<()>>, keeper: Option<std::thread::JoinHandle<()>> }
+impl Drop for Listening {
+    fn drop(&mut self) {
+        self.stop.take();
+        if let Some(keeper) = self.keeper.take() { let _ = keeper.join(); }
+    }
+}
+
+/// Start listening, and keep at it: headphones that are put on, a headset that runs
+/// flat and a cable that is pulled change where the sound is while the
+/// meeting goes on, and it is followed there.  An error only when there is no microphone to begin with.
+pub fn start(tx: Sender<Input>, mic: Option<String>, system: Option<String>) -> Result<Listening, String> {
+    let (stop, stopped) = mpsc::channel::<()>();
+    let (ready, began) = mpsc::channel();
+    let keeper = std::thread::spawn(move || {
+        let mut host = connect();
+        let mut ears = vec![Ear::new(Channel::Mic, mic, tx.clone())];
+        if let Err(e) = ears[0].look(&host) { let _ = ready.send(Err(e)); return }
+        if system.as_deref() == Some("off") { eprintln!("elg-engine: system audio is switched off; only the microphone is transcribed"); drop(tx) }
+        else {
+            let mut ear = Ear::new(Channel::System, system, tx);
+            if let Err(e) = ear.look(&host) { eprintln!("elg-engine: system audio unavailable ({e}); only the microphone is transcribed until it is") }
+            ears.push(ear);
+        }
+        let _ = ready.send(Ok(()));
+        while let Err(mpsc::RecvTimeoutError::Timeout) = stopped.recv_timeout(LOOKS) {
+            // A sound server that was restarted takes the connection to it down with the streams.
+            if ears.iter().any(|ear| ear.lost.load(Relaxed)) { host = connect() }
+            for ear in &mut ears {
+                match ear.look(&host) {
+                    // Said when it becomes so, not every second.
+                    Err(e) => if !std::mem::replace(&mut ear.troubled, true) { eprintln!("elg-engine: {}: {e}; trying again", ear.what()) },
+                    Ok(()) => ear.troubled &= ear.deaf(),
+                }
+            }
+        }
+    });
+    let listening = Listening { stop: Some(stop), keeper: Some(keeper) };
+    began.recv().map_err(|_| "the audio devices cannot be reached".to_string())??;
+    Ok(listening)
 }
 
 /// Testing: feed recordings as if they were being heard now.
@@ -131,7 +242,36 @@ fn replay(tx: Sender<Input>, m: Vec<f32>, s: Vec<f32>, paced: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::{Duration, Instant};
+
+    #[test]
+    fn another_device_in_use_is_followed_at_once_and_a_dead_one_opened_again() {
+        let (when, now) = (When::default(), Instant::now());
+        assert!(when.due(None, false, "laptop", now), "nothing is open yet");
+        assert!(!when.due(Some("laptop"), false, "laptop", now));
+        assert!(when.due(Some("laptop"), false, "headset", now), "headphones were put on");
+        assert!(when.due(Some("laptop"), true, "laptop", now), "it stopped giving sound");
+    }
+
+    #[test]
+    fn a_device_that_will_not_open_is_tried_less_and_less_often_but_another_one_at_once() {
+        let (mut when, start) = (When::default(), Instant::now());
+        let mut tries = vec![];
+        for second in 0..60 {
+            let now = start + Duration::from_secs(second);
+            if when.due(None, false, "headset", now) { tries.push(second); when.failed("headset", now) }
+        }
+        assert_eq!(tries, [0, 1, 3, 7, 15, 31, 47]);
+        assert!(when.due(None, false, "laptop", start + Duration::from_secs(48)));
+        when.opened();
+        assert!(when.due(None, false, "headset", start + Duration::from_secs(48)));
+    }
+
+    #[test]
+    fn only_trouble_that_ends_the_sound_opens_a_device_again() {
+        use cpal::ErrorKind::*;
+        assert!([DeviceNotAvailable, StreamInvalidated, HostUnavailable].into_iter().all(is_lost));
+        assert!(![Xrun, RealtimeDenied, DeviceChanged].into_iter().any(is_lost));
+    }
 
     fn last_block_after(paced: bool) -> Duration {
         let (tx, rx) = std::sync::mpsc::channel();

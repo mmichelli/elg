@@ -648,7 +648,11 @@ on Mac and `%LOCALAPPDATA%\Elg\data` on Windows.
   results in those languages. A model is loaded the first time a meeting
   needs it, not before.
 - `microphone`, `system_audio`: part of a device name; `"off"` for
-  `system_audio` transcribes the microphone only.
+  `system_audio` transcribes the microphone only. Leave them empty and Elg
+  follows the computer: put your headphones on in the middle of a call, or
+  pull them out, and it listens there within a second or two. A microphone
+  you chose by name is used whenever it is plugged in, and the computer's own
+  while it is not.
 - `tell_speakers_apart`: set to `false` for one-to-one calls.
 - `echo_cancelling`: when you listen on loudspeakers, the others' voices
   reach your microphone too. The app notices this (the microphone gets loud

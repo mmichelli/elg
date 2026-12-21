@@ -91,6 +91,16 @@ impl Cleaner {
         self.played.drain(..whole);
     }
 
+    /// This much of a side was not heard: its loudness is counted on from
+    /// there, or the two sides would never be lined up again.
+    pub fn missed(&mut self, chan: elg_core::Channel, time: std::time::Duration) {
+        let steps = (time.as_millis() / 10) as u32;
+        let (level, count) = if chan == elg_core::Channel::Mic { (&mut self.mic_level, &mut self.steps) } else { (&mut self.out_level, &mut self.out_steps) };
+        level.clear();
+        *count += steps;
+        self.delay = None;
+    }
+
     /// The microphone, cleaned.  Returns whole 10 ms steps; the rest waits for the next call.
     pub fn microphone(&mut self, samples: &[f32]) -> Vec<f32> {
         self.heard.extend_from_slice(samples);
