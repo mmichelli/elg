@@ -13,7 +13,7 @@ use elg_core::editing::{Editing, Style};
 use elg_core::{clock, keys, Asked, Checker, EngineEvent, Hit, Kept, Kind, Phase, Store, Verdict, VaultIndex};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::{io::{BufRead, BufReader, Write}, path::PathBuf, process::{Child, Stdio}, sync::mpsc, thread, time::{Duration, Instant, UNIX_EPOCH}};
+use std::{io::{BufRead, BufReader, Write}, path::PathBuf, process::{Child, Stdio}, sync::{mpsc, Arc}, thread, time::{Duration, Instant, UNIX_EPOCH}};
 
 /// Whether "mod" in a key is Cmd.
 const MAC: bool = cfg!(target_os = "macos");
@@ -47,7 +47,10 @@ struct Req {
 #[derive(Deserialize)]
 struct Given { title: String, start: i64, end: i64, #[serde(default)] people: Vec<String> }
 
-enum Msg { Line(String), Engine(String), Models(bool), Written(u32, elg_core::writer::Progress), Calendar(Vec<elg_core::calendar::Event>), Checked(Asked, Verdict), EngineEnded(u32), Tick, Control, Eof,
+enum Msg { Line(String), Engine(String), Models(bool), Written(u32, elg_core::writer::Progress), Calendar(Vec<elg_core::calendar::Event>), Checked(Asked, Verdict), EngineEnded(u32), Tick,
+    /// The vault as it was read aside, and which reading that was; nothing when it had not changed.
+    Indexed(u32, Option<VaultIndex>),
+    Control, Eof,
     /// Something to tell the user once, in a message: what came of reading a calendar they gave.
     Said(String),
     /// The newer version there is, if any (spec 2d).
@@ -56,7 +59,10 @@ enum Msg { Line(String), Engine(String), Models(bool), Written(u32, elg_core::wr
     Fetched(Result<PathBuf, String>) }
 
 struct App {
-    store: Option<Store>, index: VaultIndex, engine_cmd: String, engine: Option<Child>,
+    /// Counts the readings of the vault, so that an older one never takes the place of a newer,
+    /// and whether one is under way.
+    reading: u32, looking: bool,
+    store: Option<Store>, index: Arc<VaultIndex>, engine_cmd: String, engine: Option<Child>,
     tx: mpsc::Sender<Msg>, since: Option<Instant>, base: f32, summary_upto: usize,
     /// Where the app keeps its data, and whether the speech models are "ready", "missing", "downloading" or "failed".
     data_dir: PathBuf, engine_given: bool, models: &'static str,
@@ -124,7 +130,7 @@ fn event(e: &elg_core::calendar::Event) -> Value {
 
 impl App {
     fn new(tx: mpsc::Sender<Msg>) -> App {
-        App { store: None, index: VaultIndex::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0,
+        App { reading: 0, looking: false, store: None, index: Arc::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0,
               data_dir: PathBuf::new(), engine_given: false, models: "missing", writing: None, to_write: Default::default(), unwritten: None, known: Default::default(), restarts: 0, job: 0, notes_from: 0, notes_rev: 0,
               editing: Editing::default(), events: vec![], events_age: 0, from_file: vec![], from_system: vec![], checker: None, answers_told: Value::Null, newer: None, updating: false,
               draining: None, waiting: vec![], engine_in: None, engines: 0, watching: false }
@@ -175,13 +181,40 @@ impl App {
         std::mem::replace(&mut self.answers_told, now.clone()) != now
     }
 
-    /// Read the vault again.  The checker learns which questions have an
-    /// answer now, and an answer that is gone goes from the screen too.
+    /// Read the vault again, now: what was just written there is to be found at once.
     fn reindex(&mut self) {
-        let Some(s) = self.store.as_mut() else { return };
-        self.index = index_of(&self.data_dir, s.vault());
-        s.answers_changed(self.index.questions());
+        let Some(s) = self.store.as_ref() else { return };
+        let fresh = index_of(&self.data_dir, s.vault());
+        self.reading += 1;
+        self.looking = false;
+        self.take_index(fresh);
+    }
+    /// The checker learns which questions have an answer now, and an answer
+    /// that is gone goes from the screen too.
+    fn take_index(&mut self, fresh: VaultIndex) {
+        self.index = Arc::new(fresh);
+        if let Some(s) = self.store.as_mut() { s.answers_changed(self.index.questions()) }
         if let Some(c) = self.checker.as_mut() { c.know(self.index.questions()) }
+    }
+    /// Read the vault again on a thread of its own, when `changed` or something in it is not as
+    /// it was.  A large vault takes seconds, and nobody who types waits for it.
+    fn read_vault(&mut self, changed: bool) {
+        let Some(s) = self.store.as_ref() else { return };
+        self.reading += 1;
+        self.looking = true;
+        let (tx, which, now) = (self.tx.clone(), self.reading, self.index.clone());
+        let (data, vault) = (self.data_dir.clone(), s.vault().to_path_buf());
+        thread::spawn(move || { let _ = tx.send(Msg::Indexed(which, (changed || now.is_stale()).then(|| index_of(&data, &vault)))); });
+    }
+    /// See whether another program changed the vault, unless that is being done.
+    fn look_at_vault(&mut self) { if !self.looking { self.read_vault(false) } }
+    /// The vault has been read.  True if there is something new in it.
+    fn indexed(&mut self, which: u32, fresh: Option<VaultIndex>) -> bool {
+        if which != self.reading { return false }
+        self.looking = false;
+        let Some(fresh) = fresh else { return false };
+        self.take_index(fresh);
+        true
     }
 
     /// The checker's answer about one turn.  True if the app has something new to show:
@@ -449,12 +482,13 @@ impl App {
                 return Err("Finish the meeting first, then change the vault.".into())
             }
             let store = Store::open(&PathBuf::from(&r.data_dir), &PathBuf::from(&r.vault)).map_err(e)?;
-            self.index = index_of(&PathBuf::from(&r.data_dir), store.vault());
             self.base = store.meeting.elapsed;
             self.store = Some(store);
             self.notes_rev += 1;   // a meeting found again shows its notes
             self.data_dir = PathBuf::from(&r.data_dir);
             self.follow_style();
+            self.index = Arc::default();
+            self.read_vault(true);
             self.engine_given = !r.engine.is_empty();
             self.engine_cmd = r.engine;
             self.find_engine();
@@ -580,10 +614,10 @@ impl App {
                 self.opened(now)
             }
             "begin" => { s.begin().map_err(e)?; self.opened(true) }
-            "close" => { if let Some(p) = s.close().map_err(e)? { self.index = index_of(&self.data_dir, s.vault()); extra = json!({"saved": p}) } }
+            "close" => { if let Some(p) = s.close().map_err(e)? { self.read_vault(true); extra = json!({"saved": p}) } }
             "stop" => { s.set_elapsed(elapsed); s.stop().map_err(e)?; self.base = elapsed; self.since = None; self.finish_engine() }
             "resume" => { s.resume().map_err(e)?; self.restarts = 0; self.since = Some(Instant::now()); self.start_engine() }
-            "save" => { let p = s.save().map_err(e)?; self.index = index_of(&self.data_dir, s.vault()); extra = json!({"saved": p}); write = Some(p) }
+            "save" => { let p = s.save().map_err(e)?; self.read_vault(true); extra = json!({"saved": p}); write = Some(p) }
             "set_notes" => {
                 // Counted even when it changes nothing, so the app knows this one has been seen.  A key
                 // pressed just as the meeting was saved has nowhere to go and is no error.
@@ -732,6 +766,7 @@ fn main() {
             }
             Msg::Engine(l) => { if app.on_engine(&l) { told.due = true } }
             Msg::Checked(asked, verdict) => { if app.on_checked(asked, verdict) { told.due = true } }
+            Msg::Indexed(which, index) => { if app.indexed(which, index) { app.answers_moved(); told.due = true } }
             Msg::Models(ok) => {
                 app.models = if ok { "ready" } else { "failed" };
                 app.find_engine();
@@ -747,7 +782,7 @@ fn main() {
                 if let Some(j) = app.writing.take() {
                     let path = j.path.clone();
                     let done = j.finish();
-                    app.reindex();
+                    app.read_vault(true);
                     if let Err(why) = &done { app.unwritten = Some((path.clone(), why.to_string())) }
                     app.write_next();
                     send(json!({"event": "written", "path": path, "ok": done.is_ok(), "error": done.err().map(|e| e.to_string()), "state": app.state()}));
@@ -783,9 +818,8 @@ fn main() {
                 if app.store.is_some() && app.events_age >= 120 { app.read_calendar(); app.ask_for_update() }
                 let e = app.elapsed();
                 if let Some(s) = app.store.as_mut() { if s.meeting.phase == Phase::Recording { s.set_elapsed(e) } }
-                let stale = app.store.is_some() && app.index.is_stale();
-                if stale { app.reindex() }
-                if stale || app.answers_moved() {
+                app.look_at_vault();
+                if app.answers_moved() {
                     told.due = true;
                 }
             }
@@ -914,6 +948,34 @@ mod tests {
         let did = app.handle(req(json!({"cmd": "write_saved", "path": note, "text": "one\n"}))).unwrap();
         assert_eq!(did["gone"], true);
         assert!(!note.exists());
+    }
+
+    #[test]
+    fn the_vault_is_read_again_aside_and_an_older_reading_never_replaces_a_newer_one() {
+        let t = tempfile::tempdir().unwrap();
+        let (data, vault) = (t.path().join("data"), t.path().join("vault"));
+        std::fs::create_dir_all(&vault).unwrap();
+        std::fs::write(vault.join("One.md"), "zebra").unwrap();
+        let (tx, rx) = mpsc::channel();
+        let mut app = App::new(tx);
+        app.handle(req(json!({"cmd": "open", "data_dir": data, "vault": vault}))).unwrap();
+        let next = || loop { if let Msg::Indexed(which, index) = rx.recv_timeout(Duration::from_secs(10)).unwrap() { return (which, index) } };
+        let (which, index) = next();
+        assert!(app.indexed(which, index));
+        let found = |app: &mut App| app.handle(req(json!({"cmd": "search", "query": "zebra"}))).unwrap()["hits"].as_array().unwrap().len();
+        assert_eq!(found(&mut app), 1);
+        // Nothing changed: there is nothing to tell.
+        app.look_at_vault();
+        let (which, index) = next();
+        assert!(!app.indexed(which, index));
+        // Obsidian adds a note.  While that is being read, the app reads the vault itself.
+        std::fs::write(vault.join("Two.md"), "zebra").unwrap();
+        app.look_at_vault();
+        let (which, old) = next();
+        std::fs::write(vault.join("Three.md"), "zebra").unwrap();
+        app.reindex();
+        assert!(!app.indexed(which, old));
+        assert_eq!(found(&mut app), 3);
     }
 
     #[test]
