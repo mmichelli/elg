@@ -34,6 +34,9 @@ pub enum EngineEvent {
     /// The piece of speech heard last on `chan` held no words: noise, or the
     /// call heard again through the microphone (spec: Hush).
     Nothing { chan: Channel },
+    /// The transcription service did not answer, and the models on this computer
+    /// have taken over.  Told once in a meeting, for the user to know.
+    FellBack { why: String },
     /// Asked to stop, the engine has answered everything it heard and is done.
     Done,
 }
@@ -377,6 +380,16 @@ impl Transcriber {
         if self.noise_removal { a.push("--noise-removal".into()) }
         a
     }
+}
+
+/// An engine that was asked to stop is given up on when it has said nothing
+/// for this long.  One that is behind and still answers is waited for:
+/// what it has not read yet is part of the meeting.
+pub const GIVEN_UP: std::time::Duration = std::time::Duration::from_secs(75);
+
+/// What the user is told when the service does not answer.
+pub fn fell_back(why: &str) -> String {
+    crate::words::fill("The transcription service didn't answer, so I'm transcribing on this computer for now. ({why})", &[("why", &why)])
 }
 
 /// The engine ended in the middle of a meeting without being asked to (spec

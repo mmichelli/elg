@@ -891,7 +891,7 @@ impl Store {
                 }
                 return Ok(());
             }
-            EngineEvent::Lag { .. } => return Ok(()),
+            EngineEvent::Lag { .. } | EngineEvent::FellBack { .. } => return Ok(()),
         }
         self.advance();
         self.persist()

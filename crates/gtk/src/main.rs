@@ -126,7 +126,7 @@ pub struct Ui {
     pub engine: RefCell<Option<Child>>,
     /// The engine's input: "stop" asks it to finish what it heard and end.
     pub engine_in: RefCell<Option<std::process::ChildStdin>>,
-    /// Since when the engine has been finishing, which engine that is, and what waits for it.
+    /// While the engine is finishing, when it last said something; which engine that is, and what waits for it.
     pub draining: Cell<Option<Instant>>,
     pub engines: Cell<u32>,
     pub after_drain: Cell<AfterDrain>,
@@ -1027,6 +1027,9 @@ fn main() -> glib::ExitCode {
                     continue;
                 }
                 let Some(ev) = EngineEvent::parse(&line) else { continue };
+                // Asked to stop, and still answering: it is behind, and is waited for.
+                if u.draining.get().is_some() { u.draining.set(Some(Instant::now())) }
+                if let EngineEvent::FellBack { why } = &ev { u.toast(&elg_core::engine::fell_back(why)); continue }
                 if let EngineEvent::Lag { seconds } = ev { u.lag.set(seconds) }
                 // After the stop the engine is still finishing what it heard: that is part of the meeting.
                 if u.phase() != Phase::Idle {
@@ -1066,8 +1069,7 @@ fn main() -> glib::ExitCode {
         glib::timeout_add_seconds_local(1, move || {
             if u.phase() == Phase::Recording { u.refresh() }
             answer::show(&u);
-            // An engine that has not finished half a minute after the stop is not going to.
-            if u.draining.get().is_some_and(|t| t.elapsed() > std::time::Duration::from_secs(30)) {
+            if u.draining.get().is_some_and(|t| t.elapsed() > elg_core::engine::GIVEN_UP) {
                 if let Some(c) = u.engine.borrow_mut().as_mut() { let _ = c.kill(); }
             }
             // The disk stopped taking the open meeting: said once, as long as it lasts.

@@ -96,7 +96,7 @@ struct App {
     answers_told: Value,
     /// A newer version of Elg, when there is one, and whether it is being downloaded.
     newer: Option<elg_core::update::Newer>, updating: bool,
-    /// The engine was asked to stop and is finishing what it heard: since when, and the
+    /// The engine was asked to stop and is finishing what it heard: when it last said something, and the
     /// requests that wait for it (save, resume, start).  `engines` tells one engine's end from the next.
     draining: Option<Instant>, waiting: Vec<Req>, engine_in: Option<std::process::ChildStdin>, engines: u32,
     /// The transcript is open in the app: the engine reports words while they are being said.
@@ -139,6 +139,8 @@ impl App {
     /// A line from the transcription engine.  A finished turn goes to the
     /// checker with the open checklist items.  True if it was applied.
     fn on_engine(&mut self, line: &str) -> bool {
+        // Asked to stop, and still answering: it is behind, and is waited for.
+        if self.draining.is_some() { self.draining = Some(Instant::now()) }
         let Some(s) = self.store.as_mut() else { return false };
         let Some(ev) = EngineEvent::parse(line) else { return false };
         // After the stop the engine is still finishing what it heard: that is part of the meeting.
@@ -146,6 +148,7 @@ impl App {
         let (turn, lang) = match &ev { EngineEvent::Segment { text, lang, .. } => (Some(text.clone()), lang.clone()), _ => (None, String::new()) };
         // How far behind the engine is changes nothing the app shows: no state is sent for it.
         if matches!(ev, EngineEvent::Lag { .. }) { return false }
+        if let EngineEvent::FellBack { why } = &ev { let _ = self.tx.send(Msg::Said(elg_core::engine::fell_back(why))); return false }
         let _ = s.engine_event(ev);
         if let (Some(turn), Some(c)) = (turn, self.checker.as_mut()) {
             let seg = s.meeting.segments.len() - 1;
@@ -805,8 +808,7 @@ fn main() {
                 let changed = app.join_calendars();
                 if changed { told.due = true }
             }
-            // An engine that has not finished half a minute after the stop is not going to.
-            Msg::Tick if app.draining.is_some_and(|t| t.elapsed() > Duration::from_secs(30)) => {
+            Msg::Tick if app.draining.is_some_and(|t| t.elapsed() > elg_core::engine::GIVEN_UP) => {
                 if let Some(c) = app.engine.as_mut() { let _ = c.kill(); }
             }
             Msg::Said(text) => send(json!({"event": "said", "text": text})),
@@ -1025,6 +1027,17 @@ mod tests {
         assert!(app.on_engine(r#"{"event":"segment","at":1.0,"chan":"system","speaker":"","text":"And that is the plan."}"#));
         assert_eq!(app.state()["segments"][0]["text"], "And that is the plan.");
         app.handle(req(json!({"id": 4, "cmd": "save"}))).unwrap();
+    }
+
+    #[test]
+    fn an_engine_that_is_behind_after_the_stop_is_waited_for_while_it_answers() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        app.handle(req(json!({"cmd": "start", "title": "Sync", "now": true}))).unwrap();
+        let long_ago = Instant::now().checked_sub(Duration::from_secs(60)).unwrap();
+        app.draining = Some(long_ago);
+        app.on_engine(r#"{"event":"lag","seconds":90}"#);
+        assert!(app.draining.unwrap() > long_ago);
     }
 
     #[test]

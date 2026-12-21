@@ -175,13 +175,27 @@ impl Lane {
 /// computer: OpenAI's, or one with the same protocol.  Each piece of speech
 /// goes to it as it is said, through the system's `curl`; the sound is
 /// handed over on standard input and is never written to disk.
-struct Service { address: String, model: String, auth: Option<String> }
+struct Service { address: String, model: String, auth: Option<String>, down: Down }
+
+/// How long a service that did not answer is left alone.
+const LEFT_ALONE: Duration = Duration::from_secs(30);
+
+/// Since when the service has not answered.  Meanwhile the models on this computer take
+/// over, and it is asked again now and then: each try costs seconds the transcript runs behind.
+#[derive(Default)]
+struct Down { since: Option<Instant>, said: bool }
+impl Down {
+    fn asks(&self, now: Instant) -> bool { self.since.is_none_or(|t| now.duration_since(t) >= LEFT_ALONE) }
+    /// It failed.  True the first time in a meeting: the user is told once.
+    fn failed(&mut self, now: Instant) -> bool { self.since = Some(now); !std::mem::replace(&mut self.said, true) }
+    fn answered(&mut self) { self.since = None }
+}
 
 impl Service {
     fn ask(&self, wav: &[u8], lang: &str) -> Result<String, String> {
         use std::{io::Write, process::{Command, Stdio}};
         let mut c = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
-        c.args(["-sS", "--fail-with-body", "--max-time", "60", "--proto", "=https,http", "-F", "file=@-;filename=speech.wav;type=audio/wav",
+        c.args(["-sS", "--fail-with-body", "--connect-timeout", "5", "--max-time", "30", "--proto", "=https,http", "-F", "file=@-;filename=speech.wav;type=audio/wav",
             "--form-string", &format!("model={}", self.model), "--form-string", "response_format=json"]);
         if !lang.is_empty() { c.args(["--form-string", &format!("language={lang}")]); }
         // The key is in a file that curl reads the header from, so it is not on the command line.
@@ -198,8 +212,8 @@ impl Service {
         said["text"].as_str().map(|t| t.trim().to_string()).ok_or_else(|| "the service's answer had no text".into())
     }
 
-    /// The text of a piece of speech.  One more try when the first fails;
-    /// speech that still cannot be sent is marked in the transcript rather than lost without a word.
+    /// The text of a piece of speech.  With no models here to take over there is one more try,
+    /// and speech that still cannot be sent is marked in the transcript rather than lost without a word.
     fn transcribe(&self, samples: &[f32], lang: &str) -> String {
         let wav = wav(samples);
         self.ask(&wav, lang).or_else(|_| self.ask(&wav, lang)).unwrap_or_else(|why| {
@@ -224,7 +238,8 @@ fn wav(samples: &[f32]) -> Vec<u8> {
 struct Engine {
     /// Set when a service transcribes in place of the models below.
     service: Option<Service>,
-    asr: Option<Recognizer>,
+    /// The main model.  With a service it loads only when that does not answer.
+    asr: later::Later<Recognizer>,
     /// For languages the main model does not know (or when it is not installed).
     whisper: later::Later<Recognizer>,
     norwegian: later::Later<Recognizer>,
@@ -273,23 +288,7 @@ impl Engine {
     fn segment(&mut self, chan: Channel, start: usize, samples: Vec<f32>, (fed, missed): (usize, f32), known: Option<&str>) {
         if samples.len() < RATE as usize / 4 { return emit(&EngineEvent::Nothing { chan }) }
         let lang = self.language(chan, &samples);
-        let have = Have { main: self.asr.is_some(), norwegian: self.norwegian.installed(), whisper: self.whisper.installed() };
-        let text = if let Some(service) = &self.service { service.transcribe(&samples, &lang).trim().to_string() } else {
-            let mut text = String::new();
-            // Two seconds and more of speech that a model made nothing of goes to the next one;
-            // a shorter piece that comes out empty was a cough or a click.
-            let long = samples.len() >= 2 * RATE as usize;
-            for (n, r) in routes(&lang, have).into_iter().enumerate() {
-                if n > 0 && !long { break }
-                text = match r {
-                    Route::Main => self.asr.as_ref().map(|m| m.transcribe(RATE, &samples)),
-                    Route::Norwegian => self.norwegian.get().map(|m| m.transcribe(RATE, &samples)),
-                    Route::Whisper => self.whisper.get().map(|m| m.transcribe(RATE, &samples)),
-                }.unwrap_or_default().trim().to_string();
-                if !text.is_empty() { if n > 0 { eprintln!("elg-engine: {r:?} read a turn the first model made nothing of") }; break }
-            }
-            text
-        };
+        let text = self.by_service(&samples, &lang).unwrap_or_else(|| self.by_models(&samples, &lang));
         if text.is_empty() { return emit(&EngineEvent::Nothing { chan }) }
         let at = self.offset + missed + start as f32 / RATE as f32;
         let speaker = match chan {
@@ -308,6 +307,43 @@ impl Engine {
         emit(&EngineEvent::Segment { at, chan, speaker, text, lang });
         let behind = if self.live { self.started.elapsed().as_secs_f32() - missed - end } else { fed as f32 / RATE as f32 - end };
         emit(&EngineEvent::Lag { seconds: behind.max(0.0) });
+    }
+
+    /// What there is to transcribe with on this computer.
+    fn have(&self) -> Have { Have { main: self.asr.installed(), norwegian: self.norwegian.installed(), whisper: self.whisper.installed() } }
+
+    /// What the service made of a piece of speech; `None` when the models here are to read it:
+    /// no service was chosen, or it does not answer and they are installed.
+    fn by_service(&mut self, samples: &[f32], lang: &str) -> Option<String> {
+        let here = !routes(lang, self.have()).is_empty();
+        let service = self.service.as_mut()?;
+        if !here { return Some(service.transcribe(samples, lang)) }
+        let now = Instant::now();
+        if !service.down.asks(now) { return None }
+        match service.ask(&wav(samples), lang) {
+            Ok(text) => { service.down.answered(); Some(text) }
+            Err(why) => {
+                eprintln!("elg-engine: transcription service: {why}; transcribing here");
+                if service.down.failed(Instant::now()) { emit(&EngineEvent::FellBack { why }) }
+                None
+            }
+        }
+    }
+
+    /// What the models on this computer made of a piece of speech.
+    fn by_models(&mut self, samples: &[f32], lang: &str) -> String {
+        // Two seconds and more of speech that a model made nothing of goes to the next one;
+        // a shorter piece that comes out empty was a cough or a click.
+        let long = samples.len() >= 2 * RATE as usize;
+        for (n, r) in routes(lang, self.have()).into_iter().enumerate() {
+            if n > 0 && !long { break }
+            let model = match r { Route::Main => self.asr.get(), Route::Norwegian => self.norwegian.get(), Route::Whisper => self.whisper.get() };
+            let text = model.map(|m| m.transcribe(RATE, samples)).unwrap_or_default();
+            if text.is_empty() { continue }
+            if n > 0 { eprintln!("elg-engine: {r:?} read a turn the first model made nothing of") }
+            return text;
+        }
+        String::new()
     }
 
     /// Which language is this?  One listed language needs no detection.  With
@@ -338,7 +374,7 @@ impl Engine {
     /// seconds well.  A Whisper wants the whole turn, and a service is not
     /// sent the same speech twice.
     fn can_say(&self, chan: Channel) -> bool {
-        let have = Have { main: self.asr.is_some(), norwegian: self.norwegian.installed(), whisper: self.whisper.installed() };
+        let have = self.have();
         self.service.is_none() && route(self.expected_language(chan), have) == Some(Route::Main)
     }
 
@@ -349,7 +385,7 @@ impl Engine {
     /// Whether the turn that starts with `speech` is in a language the model
     /// that reads pieces knows.  Asked once a turn, about two seconds in.
     fn reads_live(&mut self, chan: Channel, speech: &[f32]) -> bool {
-        let have = Have { main: self.asr.is_some(), norwegian: self.norwegian.installed(), whisper: self.whisper.installed() };
+        let have = self.have();
         let heard = self.lang_id.as_mut().and_then(|d| d.guess(speech, &self.languages)).map(|(lang, _)| lang);
         let lang = heard.unwrap_or_else(|| self.expected_language(chan).to_string());
         route(&lang, have) == Some(Route::Main)
@@ -358,8 +394,8 @@ impl Engine {
     /// The words of a piece of a turn still in progress, to show until the
     /// turn is over.  Nothing when they are not fit to show: the call heard
     /// again through the microphone, or words in the wrong alphabet.
-    fn say(&self, chan: Channel, at: f32, piece: &[f32]) -> Option<String> {
-        let words = self.asr.as_ref()?.transcribe(RATE, piece);
+    fn say(&mut self, chan: Channel, at: f32, piece: &[f32]) -> Option<String> {
+        let words = self.asr.get()?.transcribe(RATE, piece);
         let fit = live::in_its_alphabet(self.expected_language(chan), &words) && !(chan == Channel::Mic && is_echo(&words, at, &self.heard));
         fit.then_some(words)
     }
@@ -539,19 +575,22 @@ fn run() -> Result<(), String> {
     let provider = speech::calm_cpu(&std::env::temp_dir(), runs_on, &settings).unwrap_or_else(|e| { eprintln!("elg-engine: {e}; idle threads will spin"); "cpu".into() });
     let file = |dir: &Path, stem: &str| ["int8.onnx", "onnx"].iter().map(|ext| dir.join(format!("{stem}.{ext}"))).find(|p| p.exists()).map(|p| p.display().to_string());
 
-    // A service instead of the speech models here: then only speech detection and voices need models.
-    let service = arg("--service").map(|address| Service { address, model: arg("--service-model").unwrap_or_default(), auth: arg("--service-auth") });
-    if service.is_some() { folders.clear(); eprintln!("elg-engine: speech is transcribed by the service chosen in Settings") }
+    // A service instead of the speech models here: those are only used when it does not answer.
+    let service = arg("--service").map(|address| Service { address, model: arg("--service-model").unwrap_or_default(), auth: arg("--service-auth"), down: Down::default() });
+    if service.is_some() { eprintln!("elg-engine: speech is transcribed by the service chosen in Settings") }
 
     // Main model: a folder with tokens.txt and encoder / decoder / joiner.
-    let mut asr = None;
-    for dir in folders.iter().filter(|p| p.join("tokens.txt").exists()) {
-        if let (Some(encoder), Some(decoder), Some(joiner)) = (file(dir, "encoder"), file(dir, "decoder"), file(dir, "joiner")) {
-            asr = Some(Recognizer::transducer(encoder, decoder, joiner, dir.join("tokens.txt").display().to_string(), threads, &provider)?);
+    let transducer = folders.iter().filter(|p| p.join("tokens.txt").exists())
+        .find_map(|dir| Some((dir.clone(), file(dir, "encoder")?, file(dir, "decoder")?, file(dir, "joiner")?)));
+    let mut asr = match transducer {
+        Some((dir, encoder, decoder, joiner)) => {
             eprintln!("elg-engine: main speech model: {}", dir.display());
-            break;
+            let (tokens, provider) = (dir.join("tokens.txt").display().to_string(), provider.clone());
+            later::Later::new("the main speech model", move || Recognizer::transducer(encoder.clone(), decoder.clone(), joiner.clone(), tokens.clone(), threads, &provider))
         }
-    }
+        None => later::Later::none(),
+    };
+    if service.is_none() { asr = asr.now() }
     // Whisper folders hold <size>-encoder, <size>-decoder and <size>-tokens.txt.
     let whisper_parts = |dir: &Path| -> Option<(String, String, String)> {
         let prefix = std::fs::read_dir(dir).ok()?.flatten().filter_map(|e| e.file_name().to_str()?.strip_suffix("-tokens.txt").map(String::from)).next()?;
@@ -580,7 +619,7 @@ fn run() -> Result<(), String> {
         later::Later::new(what, move || Recognizer::whisper(encoder.clone(), decoder.clone(), tokens.clone(), language, threads, &provider))
     };
     let whisper = match whispers.iter().max_by_key(|(p, _)| size(p)) {
-        Some((_, parts)) if asr.is_none() => whisper_for("the model for other languages", parts, "").now(),
+        Some((_, parts)) if service.is_none() && !asr.installed() => whisper_for("the model for other languages", parts, "").now(),
         Some((_, parts)) => whisper_for("the model for other languages", parts, ""),
         None => later::Later::none(),
     };
@@ -588,7 +627,7 @@ fn run() -> Result<(), String> {
         Some((_, parts)) if languages.is_empty() || languages.iter().any(|l| l == "no" || l == "nn") => whisper_for("the Norwegian model", parts, "no"),
         _ => later::Later::none(),
     };
-    if service.is_none() && asr.is_none() && !whisper.installed() && !norwegian.installed() { return Err("no speech model found in the models directory".into()) }
+    if service.is_none() && !asr.installed() && !whisper.installed() && !norwegian.installed() { return Err("no speech model found in the models directory".into()) }
     if languages.len() > 1 && lang_id.is_none() { eprintln!("elg-engine: no language detector installed; lines will not be tagged with a language") }
     let voices = Voices::new(&models.join("speaker.onnx"))?;
     let dim = voices.dim();
@@ -659,6 +698,18 @@ mod tests {
         assert!(matches!(Input::asked("live on"), Some(Input::Live(true))));
         assert!(matches!(Input::asked(" live off "), Some(Input::Live(false))));
         assert!(Input::asked("anything else").is_none());
+    }
+
+    #[test]
+    fn a_service_that_does_not_answer_is_left_alone_for_a_while_and_said_once() {
+        let (mut down, now) = (Down::default(), Instant::now());
+        assert!(down.asks(now));
+        assert!(down.failed(now), "the user is told");
+        assert!(!down.asks(now + Duration::from_secs(5)));
+        assert!(down.asks(now + LEFT_ALONE));
+        assert!(!down.failed(now + LEFT_ALONE), "but only once");
+        down.answered();
+        assert!(down.asks(now + LEFT_ALONE));
     }
 
     #[test]

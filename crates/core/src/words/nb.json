@@ -132,6 +132,7 @@
   "The download didn't start. Check the connection and try again. ({e})": "Nedlastingen startet ikke. Sjekk nettforbindelsen og prøv igjen. ({e})",
   "The notes are written": "Notatene er skrevet",
   "Choose your vault folder first": "Velg mappen for notatene først",
+  "The transcription service didn't answer, so I'm transcribing on this computer for now. ({why})": "Transkriberingstjenesten svarte ikke, så jeg transkriberer på denne maskinen inntil videre. ({why})",
   "The transcription didn't start. Your notes are safe. ({e})": "Transkriberingen startet ikke. Notatene dine er trygge. ({e})",
   "The listening stopped by itself, so I started it again. A few seconds may be missing.": "Lyttingen stoppet av seg selv, så jeg startet den igjen. Noen sekunder kan mangle.",
   "I can't hear the meeting any more. Your notes are safe: Stop, then Resume, tries again.": "Jeg hører ikke møtet lenger. Notatene dine er trygge: «Stopp» og så «Fortsett» prøver på nytt.",

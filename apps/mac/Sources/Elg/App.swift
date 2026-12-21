@@ -5,7 +5,8 @@ enum Screen: Hashable { case meeting, summary, saved(String) }
 /// Asked before the app quits: a recording would end with it, and notes being written would be lost.
 final class Quitting: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let core = Core.shared else { return .terminateNow }
+        // A core that has stopped can save nothing and would never answer; the meeting is on disk.
+        guard let core = Core.shared, !core.stopped else { return .terminateNow }
         if core.state.phase == "recording" {
             let alert = NSAlert()
             alert.messageText = "Elg is recording"

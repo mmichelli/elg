@@ -494,7 +494,8 @@ public sealed partial class MainWindow : Window
     /// Whether the window may close now; if not, what has to come first is under way.
     public bool ReadyToClose()
     {
-        if (mayClose) return true;
+        // A core that has stopped can save nothing and would never answer; the meeting is on disk.
+        if (mayClose || core.Stopped) return true;
         if (core.Phase == "recording") { _ = AskBeforeClosing(); return false; }
         if (core.State["writing"] is not null) { CloseOnceWritten(); return false; }
         return true;
