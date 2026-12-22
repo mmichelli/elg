@@ -40,7 +40,9 @@ struct MarkdownEditor: NSViewRepresentable {
         if view.isEditable != editable { view.isEditable = editable }
         guard view.string != text else { return }
         // The core changed the text (a moment noted, a loaded note): the cursor keeps its line and column.
-        let (line, column) = Coordinator.lineAndColumn(view.string, view.selectedRange().location)
+        // A note just opened has it under the title: the line the cursor is on shows its Markdown.
+        let opened = view.string.isEmpty && text.hasPrefix("# ")
+        let (line, column) = opened ? (1, 0) : Coordinator.lineAndColumn(view.string, view.selectedRange().location)
         context.coordinator.updating = true
         let before = view.string
         view.string = text

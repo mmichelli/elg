@@ -526,7 +526,10 @@ public sealed partial class MainWindow : Window
     {
         core.Send("read_saved", new JsonObject { ["path"] = path }, reply =>
         {
-            loading = true; savedText.Text = reply["result"]?["text"]?.GetValue<string>() ?? ""; loading = false;
+            loading = true; savedText.Text = reply["result"]?["text"]?.GetValue<string>() ?? "";
+            // Under the title: the line the cursor is on shows its Markdown.
+            if (savedText.Text.IndexOf('\r') is >= 0 and var end) savedText.SelectionStart = end + 1;
+            loading = false;
             var note = reply["result"]?["note"]?.GetValue<string>() ?? "";
             savedNote = note.Length > 0 ? note : path;
             savedTranscript = reply["result"]?["transcript"]?.GetValue<string>() ?? "";

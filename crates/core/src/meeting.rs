@@ -205,7 +205,8 @@ fn title_in(notes: &str) -> Option<String> {
     let line = notes.lines().map(str::trim).find(|l| !l.is_empty())?;
     let name = line.trim_start_matches('#').trim().trim_end_matches(':').trim().trim_matches('*').trim();
     let item = line.starts_with(['-', '*', '+', '>', '[', '|', '`', '!']) && !line.starts_with("**");
-    let sentence = name.ends_with(['.', '?', '!', ',']) || name.split_whitespace().count() > 8 || name.chars().count() > 60;
+    // "What we need to get through:" says what comes after it; under a heading's marks it is still a name.
+    let sentence = (line.ends_with(':') && !line.starts_with('#')) || name.ends_with(['.', '?', '!', ',']) || name.split_whitespace().count() > 8 || name.chars().count() > 60;
     let general = ["agenda", "notes", "notater", "todo", "to do", "møte", "meeting", "saksliste"].contains(&name.to_lowercase().as_str());
     (!item && !sentence && !general && !name.contains("[[") && name.chars().filter(|c| c.is_alphabetic()).count() >= 3).then(|| name.to_string())
 }
@@ -2959,7 +2960,7 @@ mod tests {
     fn a_meeting_nobody_named_takes_the_name_its_notes_open_with() {
         assert_eq!(title_in("\nPricing sync\n- [ ] tiers"), Some("Pricing sync".into()));
         assert_eq!(title_in("## Launch: \n"), Some("Launch".into()));
-        for not in ["", "- [ ] tiers", "Agenda\n- a", "We talked about the prices.", "[[Kari]]", "1.", "one two three four five six seven eight nine"] { assert_eq!(title_in(not), None, "{not}") }
+        for not in ["", "- [ ] tiers", "Agenda\n- a", "We talked about the prices.", "What we need to get through:\n- [ ] a", "[[Kari]]", "1.", "one two three four five six seven eight nine"] { assert_eq!(title_in(not), None, "{not}") }
         let t = tempfile::tempdir().unwrap();
         let save = |title: &str| {
             let mut s = Store::open(&t.path().join("data"), t.path()).unwrap();

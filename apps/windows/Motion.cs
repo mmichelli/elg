@@ -17,7 +17,8 @@ public static class Motion
     /// How long a change takes.
     public static readonly TimeSpan Change = TimeSpan.FromMilliseconds(220);
     private static readonly Windows.UI.ViewManagement.UISettings Settings = new();
-    public static bool Moves => Settings.AnimationsEnabled;
+    // The build that films the motion runs on a Windows that is set to show none.
+    public static bool Moves => Settings.AnimationsEnabled || Environment.GetEnvironmentVariable("ELG_SHOW") == "motion";
 
     /// Fast at first and settling, from 0 to 1.
     private static double Settling(TimeSpan passed) => 1 - Math.Pow(1 - Math.Clamp(passed / Change, 0, 1), 3);
