@@ -50,6 +50,46 @@ public static class Motion
     }
     public static void Unstrike(TextBlock words) { var all = string.Concat(words.Inlines.OfType<Run>().Select(r => r.Text)); words.Opacity = 1; words.Inlines.Clear(); words.Text = all; }
 
+    /// One thing on the page goes and another comes in: what is below them slides to its new place.
+    public static void Fold(StackPanel page, FrameworkElement goes, FrameworkElement? comes, Action after)
+    {
+        if (!Moves) { after(); return; }
+        var had = goes.ActualHeight;
+        double needs = 0;
+        if (comes is not null)
+        {
+            comes.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            needs = comes.DesiredSize.Height;
+        }
+        goes.IsHitTestVisible = false; goes.MinHeight = 0;
+        // The space between two things goes with them.  It is what is below that moves up:
+        // something without a height cannot give up any more.
+        Action<double> Below(FrameworkElement x)
+        {
+            var next = page.Children.IndexOf(x) + 1;
+            if (next >= page.Children.Count || page.Children[next] is not FrameworkElement below) return _ => { };
+            var m = below.Margin;
+            return part => below.Margin = new Thickness(m.Left, m.Top - page.Spacing * part, m.Right, m.Bottom);
+        }
+        var closes = Below(goes);
+        Action<double> opens = comes is null ? _ => { } : Below(comes);
+        var began = DateTime.UtcNow;
+        void Draw(object? sender, object? e)
+        {
+            var at = Settling(DateTime.UtcNow - began);
+            goes.Height = had * (1 - at);
+            closes(at); opens(1 - at);
+            // Gone before the next row has moved up over it.
+            goes.Opacity = Math.Max(0, 1 - 2 * at);
+            if (comes is not null) { comes.Height = needs * at; comes.Opacity = at; }
+            if (at < 1) return;
+            CompositionTarget.Rendering -= Draw;
+            after();
+        }
+        Draw(null, null);
+        CompositionTarget.Rendering += Draw;
+    }
+
     /// The notes on the page have just been written: they come in from the top, line after line.
     public static void Written(MarkdownBox box)
     {
@@ -64,7 +104,7 @@ public static class Motion
             var clip = visual.Compositor.CreateInsetClip();
             visual.Clip = clip;
             var wipe = visual.Compositor.CreateScalarKeyFrameAnimation();
-            wipe.InsertKeyFrame(0, (float)Math.Max(box.ActualHeight - place.Bottom, 0));
+            wipe.InsertKeyFrame(0, (float)Math.Max(box.ActualHeight - box.Padding.Top - place.Bottom, 0));
             wipe.InsertKeyFrame(1, 0, visual.Compositor.CreateCubicBezierEasingFunction(new Vector2(0.3f, 0.6f), new Vector2(0.4f, 1)));
             wipe.Duration = TimeSpan.FromMilliseconds(700);
             var batch = visual.Compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
@@ -91,6 +131,7 @@ public static class Motion
         }
     }
 
+    // Where a text is on the page is told from inside the padding of its box.
     private static void Glow(MarkdownBox box, int start, int end)
     {
         if (box.XamlRoot is null) return;
@@ -100,7 +141,7 @@ public static class Motion
         var light = new Border { Width = place.Width + 14, Height = place.Height + 4, CornerRadius = new CornerRadius(6), IsHitTestVisible = false,
             Background = new SolidColorBrush(accent) { Opacity = 0.16 } };
         var over = new Popup { XamlRoot = box.XamlRoot, IsHitTestVisible = false, Child = light };
-        var at = box.TransformToVisual(null).TransformPoint(new Windows.Foundation.Point(place.X - 7, place.Y - 2));
+        var at = box.TransformToVisual(null).TransformPoint(new Windows.Foundation.Point(box.Padding.Left + place.X - 7, box.Padding.Top + place.Y - 2));
         (over.HorizontalOffset, over.VerticalOffset) = (at.X, at.Y);
         over.IsOpen = true;
         var visual = ElementCompositionPreview.GetElementVisual(light);

@@ -118,7 +118,7 @@ impl Row {
         let title = text(if item.state == "later" { &["section", "dim-label"] } else { &["section"] });
         title.set_label(&item.title);
         // The box beside it is only drawn: who can't see it hears it here.
-        let state = match item.state { "done" => t("Done"), "stopped" => t("Needs a hand"), _ => t("Not done yet") };
+        let state = match item.state { "done" => t("Done"), "stopped" => t("Needs your help"), _ => t("Not done yet") };
         title.update_property(&[gtk::accessible::Property::Label(&format!("{}. {state}", item.title))]);
         words.append(&title);
         if !item.text.is_empty() {
@@ -232,7 +232,7 @@ pub fn may_leave(ui: &Rc<Ui>) -> bool {
 /// What the download said last, for whoever wants to know or to ask somebody.
 fn why(ui: &Ui) {
     let details = ui.welcome.borrow().as_ref().and_then(|p| p.shown.as_ref()).map(|v| v.details.clone()).unwrap_or_default();
-    let dialog = adw::AlertDialog::new(Some(&t("What went wrong?")), Some(&t("This is the last the download said:")));
+    let dialog = adw::AlertDialog::new(Some(&t("What went wrong?")), Some(&t("The last message from the download:")));
     let said = gtk::Label::builder().label(&details).selectable(true).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).css_classes(["monospace", "caption"]).build();
     dialog.set_extra_child(Some(&said));
     dialog.add_response("close", &t("Close"));

@@ -210,7 +210,7 @@ impl Ui {
                 // A meeting that is on has its agenda followed from here.
                 if ui.phase() == Phase::Recording && ui.checker.borrow().is_none() { ui.start_checker() }
                 ui.write_waiting();
-                if ui.welcome.borrow().is_none() { ui.toast(&t("Everything is here. Meetings are transcribed and their notes written from now on.")) }
+                if ui.welcome.borrow().is_none() { ui.toast(&t("The models are ready. From now on, Elg transcribes your meetings and writes the notes.")) }
             } else if ui.welcome.borrow().is_none() { ui.toast(&t("The download didn't finish. Check the connection and try again.")) }
             ui.refresh();
             glib::ControlFlow::Break
@@ -831,7 +831,7 @@ impl Ui {
         use elg_core::meeting::Hears;
         let Some(hearing) = self.store.borrow().as_ref().map(|s| s.hearing()) else { return };
         let lag = self.lag.get();
-        let trouble = if self.config.borrow().engine.is_none() { t("Notes only: speech isn't here yet") }
+        let trouble = if self.config.borrow().engine.is_none() { t("Notes only: the speech model isn't here yet") }
             else if lag >= 1.0 { fill("Transcript is {n} s behind", &[("n", &lag.round())]) } else { String::new() };
         let mut words = vec![];
         let mut marks = String::new();
@@ -960,7 +960,7 @@ impl Ui {
                 self.base_elapsed.set(s.meeting.elapsed);
                 if let Some(aside) = s.set_aside() { self.toast(&fill("The meeting that was open couldn't be read back. I kept the file for you: {path}", &[("path", &aside.display())])) }
                 *self.store.borrow_mut() = Some(s);
-                if let Err(e) = keep_vault(&config_path(), &vault) { self.toast(&fill("I couldn't keep your choice of folder. ({e})", &[("e", &e)])) }
+                if let Err(e) = keep_vault(&config_path(), &vault) { self.toast(&fill("I couldn't save your choice of folder. ({e})", &[("e", &e)])) }
                 self.config.borrow_mut().vault = Some(vault);
                 self.reindex();
                 self.read_calendar();
@@ -968,7 +968,7 @@ impl Ui {
                 // A meeting cut off by a crash comes back stopped and is saved like any other,
                 // but with time to press Resume: the call may still be going on.
                 if self.phase() == Phase::Stopped { self.begin_countdown(30) }
-                if self.store.borrow().as_ref().is_some_and(|s| s.cut_off()) { self.toast(&t("Elg closed while recording, so the meeting stopped there. Resume carries on.")) }
+                if self.store.borrow().as_ref().is_some_and(|s| s.cut_off()) { self.toast(&t("Elg closed while recording, so the meeting stopped there. Press Resume to carry on.")) }
             }
             Err(e) => self.toast(&fill("I can't use that folder. Choose another one. ({e})", &[("e", &e)])),
         }

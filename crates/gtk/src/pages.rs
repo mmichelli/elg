@@ -176,7 +176,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     // A newer version, when there is one: a line to the side, gone once it is installed.
     let newer = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(8).visible(false).build();
     let newer_text = gtk::Label::builder().xalign(0.0).css_classes(["caption"]).build();
-    let update_btn = pill(&t("Update now"), &t("Download it, check that it was signed by Elg, and install it. Elg starts again; nothing of yours changes."));
+    let update_btn = pill(&t("Update now"), &t("Download it, check that it was signed by Elg, and install it. Elg restarts, and your notes and settings stay as they are."));
     update_btn.set_action_name(Some("win.update"));
     let newer_link = gtk::LinkButton::builder().uri(elg_core::update::DOWNLOAD).css_classes(["caption"]).build();
     newer.append(&newer_text); newer.append(&update_btn); newer.append(&newer_link);
@@ -302,7 +302,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let saved_where = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).wrap(true).lines(2).css_classes(["dim-label"]).build();
     let new_btn = pill(&t("Follow-up"), &t("Start a meeting with the same people, from what was decided here")); new_btn.remove_css_class("flat"); new_btn.add_css_class("suggested-action");
     let rename = pill(&t("Rename speaker"), &t("Give a speaker their name everywhere in this meeting"));
-    let word = pill(&t("Put a word right"), "");
+    let word = pill(&t("Correct a word"), "");
     let open = pill(&t("Open"), &t("In the app your computer opens Markdown files with"));
     let export = pill(&t("Download"), &t("Save a copy as a .md file"));
     let said = pill(&t("Transcript"), &t("What was said, line by line"));
@@ -450,7 +450,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         if on_moment { show_moment(&u, at.line() as usize) }
     });
     ui.notes.add_controller(click);
-    crate::markdown::hint(&ui.notes, &t("Type your notes, or what you want to get through.\nCtrl+Enter turns a line into a checkbox.\nWhen it comes up, Elg adds who and when. Ticking it off is yours."));
+    crate::markdown::hint(&ui.notes, &t("Type your notes, or what you want to get through.\nCtrl+Enter turns a line into a checkbox.\nWhen it comes up, Elg adds who and when. You tick it off."));
     // Tab in the title goes to the notes, like Enter: what is typed next must land there.
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -612,7 +612,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
         if let Some(path) = path {
             let on = ui.home_picked.borrow().contains(path);
             let t = gtk::Button::builder().label(if on { "✓" } else { "+" }).css_classes(["flat", "person"]).valign(gtk::Align::Center)
-                .tooltip_text(if on { t("The next meeting follows this one. Click to undo.") } else { t("Have the next meeting follow this one") }).build();
+                .tooltip_text(if on { t("Your next meeting will follow this one up. Click to undo.") } else { t("Follow this up in your next meeting") }).build();
             if on { t.add_css_class("talking") }
             let (u, path) = (ui.clone(), path.clone());
             t.connect_clicked(move |_| {
@@ -670,7 +670,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     let guard = ui.store.borrow();
     let Some(store) = guard.as_ref() else { ui.sidebar.remove_all(); ui.home_list.remove_all(); LISTED.set(0); return };
     let n = ui.home_picked.borrow().len();
-    rename_button(&ui.home_start, &match n { 0 => t("New meeting"), 1 => t("New meeting · follows 1"), n => fill("New meeting · follows {n}", &[("n", &n)]) });
+    rename_button(&ui.home_start, &match n { 0 => t("New meeting"), 1 => t("Follow up 1 meeting"), n => fill("Follow up {n} meetings", &[("n", &n)]) });
     let open = match store.meeting.phase { Phase::Ready => Some(t("Not started yet")), Phase::Recording => Some(t("Recording now")), Phase::Stopped => Some(t("Stopped, not saved yet")), Phase::Idle => None };
     // The lists are built again only when what they show has changed: this runs every second
     // of a meeting, and a few thousand rows built each time leave the window no time for anything else.
@@ -791,7 +791,7 @@ fn make_todo(ui: &Rc<Ui>, list: Vec<elg_core::todo::ToDo>) {
     }
     if !folded.is_empty() {
         let back = quiet(fill("{n} done", &[("n", &folded.len())]));
-        back.set_tooltip_text(Some(&t("Show what you ticked off, to take a tick back")));
+        back.set_tooltip_text(Some(&t("Show what you've ticked off")));
         let u = ui.clone();
         back.connect_clicked(move |_| { FOLDED.take(); let u = u.clone(); glib::idle_add_local_once(move || { let list = todo_now(&u); make_todo(&u, list) }); });
         foot.append(&back);
@@ -805,7 +805,7 @@ fn todo_row(ui: &Rc<Ui>, item: &elg_core::todo::ToDo) -> gtk::Revealer {
     let words = if item.who.is_empty() { item.what.clone() } else { format!("{}: {}", item.who, item.what) };
     let text = gtk::Label::builder().label(&words).xalign(0.0).hexpand(true).wrap(true).build();
     if item.done { crate::motion::strike(&text) }
-    let tip = |done: bool| if done { t("Take the tick back") } else { t("Tick it off, here and in the note") };
+    let tip = |done: bool| if done { t("Untick it") } else { t("Tick it off, here and in the note") };
     let tick = gtk::CheckButton::builder().child(&text).active(item.done).hexpand(true).tooltip_text(tip(item.done)).build();
     let from = gtk::Label::builder().label(format!("{} · {}", item.title, elg_core::calendar::day_said(&item.date, today))).ellipsize(pango::EllipsizeMode::End).max_width_chars(28).css_classes(["caption", "dim-label"]).build();
     let open = gtk::Button::builder().child(&from).valign(gtk::Align::Center).css_classes(["flat"]).tooltip_text(t("Open the note")).build();
@@ -864,7 +864,7 @@ fn fill_unnamed(ui: &Rc<Ui>, note: &std::path::Path) {
                 pop.popdown();
                 let shown = u.saved_path.borrow().clone();
                 match done {
-                    Some(Ok(_)) => { u.toast(&fill("{name} it is, in the transcript and in the notes.", &[("name", &name)])); u.reindex(); if let Some(path) = shown { u.open_saved(path) } }
+                    Some(Ok(_)) => { u.toast(&fill("Changed to {name} in the transcript and the notes.", &[("name", &name)])); u.reindex(); if let Some(path) = shown { u.open_saved(path) } }
                     Some(Err(e)) => u.toast(&e.to_string()),
                     None => {}
                 }
@@ -1125,7 +1125,7 @@ fn rename_speaker(ui: &Rc<Ui>) {
         match done {
             // Two voices given one name are one person from here on, which is what is wanted when
             // one person was heard as two: it is said, since it cannot be taken apart again.
-            Ok(_) if elg_core::meeting::anonymous(old) && !names.contains(&new) => { u.open_saved(path.clone()); u.toast(&fill("{name} it is, in the transcript and in the notes.", &[("name", &new)])) }
+            Ok(_) if elg_core::meeting::anonymous(old) && !names.contains(&new) => { u.open_saved(path.clone()); u.toast(&fill("Changed to {name} in the transcript and the notes.", &[("name", &new)])) }
             Ok(n) if n > 0 && names.contains(&new) => { u.open_saved(path.clone()); u.toast(&fill("{old} and {new} are one person now. Write the notes again, and they'll say {new} too.", &[("old", old), ("new", &new)])) }
             Ok(n) => { u.open_saved(path.clone()); u.toast(&if n == 1 { fill("Renamed 1 line. Write the notes again, and they'll say {new} too.", &[("new", &new)]) } else { fill("Renamed {n} lines. Write the notes again, and they'll say {new} too.", &[("n", &n), ("new", &new)]) }) }
             Err(e) => u.toast(&e.to_string()),
@@ -1151,9 +1151,9 @@ fn put_word_right(ui: &Rc<Ui>) {
     let later = gtk::CheckButton::builder().label(t("Do this in later meetings too")).active(true).build();
     let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
     for part in [was.upcast_ref::<gtk::Widget>(), right.upcast_ref(), said.upcast_ref(), later.upcast_ref()] { body.append(part) }
-    let d = adw::AlertDialog::new(Some(&t("Put a word right")), Some(&t("For a name or a word Elg heard wrongly. It is changed in the transcript and in what Elg wrote, never in what you typed.")));
+    let d = adw::AlertDialog::new(Some(&t("Correct a word")), Some(&t("For a name or a word Elg heard wrongly. It is changed in the transcript and in what Elg wrote, never in what you typed.")));
     d.set_extra_child(Some(&body));
-    d.add_responses(&[("cancel", t("Cancel").as_str()), ("right", t("Put it right").as_str())]);
+    d.add_responses(&[("cancel", t("Cancel").as_str()), ("right", t("Correct it").as_str())]);
     d.set_response_appearance("right", adw::ResponseAppearance::Suggested);
     d.set_default_response(Some("right"));
     d.set_close_response("cancel");
@@ -1184,7 +1184,7 @@ fn put_word_right(ui: &Rc<Ui>) {
             Some(Ok(n)) => {
                 u.open_saved(path.clone());
                 u.reindex();
-                u.toast(&if n == 1 { fill("{word} it is, in one place.", &[("word", &new)]) } else { fill("{word} it is, in {n} places.", &[("word", &new), ("n", &n)]) });
+                u.toast(&if n == 1 { fill("Changed to {word} in one place.", &[("word", &new)]) } else { fill("Changed to {word} in {n} places.", &[("word", &new), ("n", &n)]) });
             }
             Some(Err(e)) => u.toast(&t(&e.to_string())),
             None => {}

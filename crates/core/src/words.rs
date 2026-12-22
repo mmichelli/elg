@@ -152,8 +152,8 @@ fn words(dir: &Path, code: &str) -> (Words, Option<String>) {
         Ok(own) => { words.extend(own); None }
         Err(Wrong::NotAList) => Some(fill("{file} isn't a list of texts and their translations in braces, so nothing in it is used.", &[("file", file)])),
         Err(Wrong::NotAText(text)) => Some(fill("In {file}, the translation of \"{text}\" isn't a text, so nothing in the file is used.", &[("file", file), ("text", &text)])),
-        Err(Wrong::Lacks(names, text)) => Some(fill("In {file}, the translation of \"{text}\" must have {names} in it, as the text has. Until it does, nothing in the file is used.", &[("file", file), ("text", &text), ("names", &names)])),
-        Err(Wrong::Adds(names, text)) => Some(fill("In {file}, the translation of \"{text}\" has {names} in it, which the text has not. Until that is gone, nothing in the file is used.", &[("file", file), ("text", &text), ("names", &names)])),
+        Err(Wrong::Lacks(names, text)) => Some(fill("In {file}, the translation of \"{text}\" must have {names} in it, as the original does. Until it does, nothing in the file is used.", &[("file", file), ("text", &text), ("names", &names)])),
+        Err(Wrong::Adds(names, text)) => Some(fill("In {file}, the translation of \"{text}\" has {names} in it, which the original doesn't. Until that is gone, nothing in the file is used.", &[("file", file), ("text", &text), ("names", &names)])),
     };
     (words, wrong)
 }
@@ -251,8 +251,8 @@ mod tests {
             ("not json", "words/nb.json isn't a list of texts and their translations in braces, so nothing in it is used."),
             ("[\"Stop\"]", "words/nb.json isn't a list of texts and their translations in braces, so nothing in it is used."),
             (r#"{"Stop": "Stans", "Start": 1}"#, "In words/nb.json, the translation of \"Start\" isn't a text, so nothing in the file is used."),
-            (r#"{"Stop": "Stans", "Renamed {n} lines.": "Ga nytt navn til {m} linjer."}"#, "In words/nb.json, the translation of \"Renamed {n} lines.\" must have {n} in it, as the text has. Until it does, nothing in the file is used."),
-            (r#"{"Stop": "Stans {now}"}"#, "In words/nb.json, the translation of \"Stop\" has {now} in it, which the text has not. Until that is gone, nothing in the file is used."),
+            (r#"{"Stop": "Stans", "Renamed {n} lines.": "Ga nytt navn til {m} linjer."}"#, "In words/nb.json, the translation of \"Renamed {n} lines.\" must have {n} in it, as the original does. Until it does, nothing in the file is used."),
+            (r#"{"Stop": "Stans {now}"}"#, "In words/nb.json, the translation of \"Stop\" has {now} in it, which the original doesn't. Until that is gone, nothing in the file is used."),
         ] {
             file(dir, "nb", text);
             assert_eq!(words(dir, "nb"), (own.clone(), Some(says.to_string())), "{text}");

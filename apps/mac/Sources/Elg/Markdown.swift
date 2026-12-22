@@ -125,6 +125,8 @@ struct MarkdownEditor: NSViewRepresentable {
             (try! NSRegularExpression(pattern: "`([^`]+)`"), "code", 1),
             (try! NSRegularExpression(pattern: "\\[\\[([^\\]]+)\\]\\]"), "link", 2),
             (try! NSRegularExpression(pattern: "\\*([^*\\s][^*]*)\\*"), "italic", 1),
+            // Underscores inside a word, as in a file's name, are only underscores.
+            (try! NSRegularExpression(pattern: "(?<!\\w)_([^_\\s][^_]*)_(?!\\w)"), "italic", 1),
         ]
 
         static func style(_ view: NSTextView) {

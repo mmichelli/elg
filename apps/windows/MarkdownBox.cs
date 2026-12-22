@@ -23,6 +23,8 @@ public sealed class MarkdownBox : RichEditBox
         (new Regex(@"`([^`\r]+)`"), "code", 1),
         (new Regex(@"\[\[([^\]\r]+)\]\]"), "link", 2),
         (new Regex(@"\*([^*\s][^*\r]*)\*"), "italic", 1),
+        // Underscores inside a word, as in a file's name, are only underscores.
+        (new Regex(@"(?<!\w)_([^_\s][^_\r]*)_(?!\w)"), "italic", 1),
     };
 
     public MarkdownBox()

@@ -17,7 +17,7 @@ no issues, a handful of downloads. The scarce thing is no longer features. It is
 **1. The names are right.** (0.5, built on this branch)
 - *Why now:* it is the complaint most people could point to, it is worst outside English,
   and Elg had no answer. A wrong name spoils the transcript, the summary, and the links.
-- *Smallest version:* put a word right once. It is right in that meeting and in later ones.
+- *Smallest version:* correct a word once. It is right in that meeting and in later ones.
 - *It worked if* people have a few words under "What Elg remembers", and stop writing about names.
 
 **2. Ten people who aren't you.** (January, before any new feature)

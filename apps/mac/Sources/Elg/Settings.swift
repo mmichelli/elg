@@ -48,7 +48,7 @@ struct WriterSettings: View {
         switch by.by {
         case "": return "A model on this Mac writes the notes. Nothing leaves the Mac."
         case "command": return "When a meeting's notes are written, its notes and transcript are handed to the command. Where they go from there is up to the command."
-        default: return "When a meeting's notes are written, its notes and transcript are sent to the provider, under your own account and key. Audio is never sent, and nothing else is. This needs an API key, which is separate from a chat subscription."
+        default: return "When a meeting's notes are written, its notes and transcript are sent to the provider, under your own account and key. Nothing else is sent, and never audio. This needs an API key, which is separate from a chat subscription."
         }
     }
 
@@ -61,7 +61,7 @@ struct WriterSettings: View {
                 Text("A command of my own").tag("command")
             }
             if by.by == "anthropic" || by.by == "openai" {
-                SecureField("API key", text: $key, prompt: Text(hasKey ? "One is kept; type to replace it" : "")).onSubmit(save)
+                SecureField("API key", text: $key, prompt: Text(hasKey ? "One is saved; type to replace it" : "")).onSubmit(save)
                 TextField("Model", text: $by.model, prompt: Text(by.by == "anthropic" ? "claude-opus-5-5 if left empty" : "the provider's name for it")).onSubmit(save)
             }
             if by.by == "openai" {
@@ -70,7 +70,7 @@ struct WriterSettings: View {
             if by.by == "command" {
                 TextField("Command", text: $by.command, prompt: Text("reads the request, prints the notes, e.g. claude -p")).onSubmit(save)
             }
-        } header: { Text("Written notes") } footer: { Text(about).foregroundStyle(.secondary) }
+        } footer: { Text(about).foregroundStyle(.secondary) }
         .onChange(of: by.by) { _, _ in save() }
         .onDisappear(perform: save)
     }
@@ -141,7 +141,7 @@ struct SettingsView: View {
                 }
                 Section {
                     let known = core.state.known_voices ?? [], words = core.state.words ?? []
-                    if known.isEmpty && words.isEmpty { Text("Nothing yet. Name a speaker, or put a word right in a meeting, and it is remembered.").foregroundStyle(.secondary) }
+                    if known.isEmpty && words.isEmpty { Text("Nothing yet. Name a speaker or correct a word in a meeting, and Elg remembers it.").foregroundStyle(.secondary) }
                     ForEach(known, id: \.self) { name in
                         LabeledContent(name) { Button("Forget") { core.send("forget_voice", ["name": name]) } }
                     }
@@ -164,23 +164,23 @@ struct SettingsView: View {
                     } label: { Text("Keys in the notes"); Text("The keys you're used to from another editor.") }
                 }
                 Section {
-                    Picker("Speech is turned into text by", selection: $t.service) {
+                    Picker("Meetings are transcribed by", selection: $t.service) {
                         Text("This Mac").tag("")
                         Text("OpenAI, or a service like it").tag("openai")
                     }
                     if t.service == "openai" {
-                        SecureField("API key", text: $speechKey, prompt: Text(hasSpeechKey ? "One is kept; type to replace it" : "")).onSubmit(save)
+                        SecureField("API key", text: $speechKey, prompt: Text(hasSpeechKey ? "One is saved; type to replace it" : "")).onSubmit(save)
                         TextField("Model", text: $t.service_model, prompt: Text("e.g. gpt-4o-transcribe")).onSubmit(save)
                         TextField("Address", text: $t.service_address, prompt: Text("if not OpenAI itself")).onSubmit(save)
                     }
-                } header: { Text("Who does the work") } footer: {
+                } header: { Text("AI models") } footer: {
                     if t.service == "openai" {
                         Text("Each piece of speech, yours and the others', is sent to the service as it is said, under your own account and key. Nothing is kept as audio. Voices are still told apart on this Mac. Used from the next time a recording starts.").foregroundStyle(.secondary)
                     }
                 }
                 if loaded { WriterSettings(by: $writer, hasKey: $hasKey) }
                 Section {
-                    Toggle(isOn: $t.ask_for_updates) { Text("Ask once a day whether there's a newer version"); Text("Elg asks GitHub, and the question carries nothing of yours. When there is one, the home screen says so.") }
+                    Toggle(isOn: $t.ask_for_updates) { Text("Ask once a day whether there's a newer version"); Text("Elg asks GitHub, and sends nothing about you or your meetings. When there is one, the home screen says so.") }
                 } header: { Text("Updates") }
             }.formStyle(.grouped)
         }

@@ -63,7 +63,7 @@ impl Look {
         for (name, value) in changes {
             let Some((_, _, range)) = FIELDS.iter().find(|(n, ..)| n == name) else {
                 let names: Vec<&str> = FIELDS.iter().map(|(n, ..)| *n).collect();
-                return Err(fill("There is no \"{name}\" in the look. What can be set: {names}.", &[("name", name), ("names", &names.join(", "))]));
+                return Err(fill("The look has no setting called \"{name}\". You can set: {names}.", &[("name", name), ("names", &names.join(", "))]));
             };
             if let Some((least, most)) = range {
                 let Some(n) = value.as_f64().filter(|n| n.is_finite()) else { return Err(fill("\"{name}\" is a number from {least} to {most}.", &[("name", name), ("least", least), ("most", most)])) };
@@ -105,11 +105,11 @@ impl Look {
         let Ok(text) = std::fs::read_to_string(dir.join(FILE)) else { return (Look::default(), None) };
         let changes = match serde_json::from_str::<Value>(&text) {
             Ok(Value::Object(changes)) => changes,
-            _ => return (Look::default(), Some(fill("{file} isn't a list of settings in braces, so the look is Elg's own.", &[("file", &FILE)]))),
+            _ => return (Look::default(), Some(fill("{file} isn't a list of settings in braces, so Elg uses its own look.", &[("file", &FILE)]))),
         };
         match Look::default().with(&changes) {
             Ok(look) => (look, None),
-            Err(why) => (Look::default(), Some(fill("{why} Until {file} is put right, the look is Elg's own.", &[("why", &why), ("file", &FILE)]))),
+            Err(why) => (Look::default(), Some(fill("{why} Until {file} is fixed, Elg uses its own look.", &[("why", &why), ("file", &FILE)]))),
         }
     }
 
@@ -142,7 +142,7 @@ mod tests {
         for (wrong, says) in [
             (json!({"text": 19, "line": 5}), "\"line\" can be from 1.2 to 2; 5 would be hard to read."),
             (json!({"text": "big"}), "\"text\" is a number from 13 to 26."),
-            (json!({"colour": "#fff"}), "There is no \"colour\" in the look. What can be set: text, line, scale, column, font, accent, keys, tips, language."),
+            (json!({"colour": "#fff"}), "The look has no setting called \"colour\". You can set: text, line, scale, column, font, accent, keys, tips, language."),
             (json!({"accent": "red"}), "\"accent\" is a colour as #rrggbb, such as \"#2E5CAB\"; empty for Elg's own."),
             (json!({"font": "Inter; } * { color: red"}), "\"font\" is the plain name of a typeface: letters, figures, spaces, and hyphens."),
             (json!({"keys": "no"}), "\"keys\" is true or false."),
@@ -182,8 +182,8 @@ mod tests {
         std::fs::write(t.path().join(FILE), "{\"text\": 99}").unwrap();
         let (look, why) = Look::load(t.path());
         assert_eq!(look, Look::default());
-        assert_eq!(why.unwrap(), "\"text\" can be from 13 to 26; 99 would be hard to read. Until look.json is put right, the look is Elg's own.");
+        assert_eq!(why.unwrap(), "\"text\" can be from 13 to 26; 99 would be hard to read. Until look.json is fixed, Elg uses its own look.");
         std::fs::write(t.path().join(FILE), "not json").unwrap();
-        assert_eq!(Look::load(t.path()).1.unwrap(), "look.json isn't a list of settings in braces, so the look is Elg's own.");
+        assert_eq!(Look::load(t.path()).1.unwrap(), "look.json isn't a list of settings in braces, so Elg uses its own look.");
     }
 }

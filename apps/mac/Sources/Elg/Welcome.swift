@@ -31,7 +31,7 @@ struct WelcomePage: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .alert("What went wrong?", isPresented: $why) { Button("OK") {} } message: { Text("This is the last the download said:\n\n\(page.details)") }
+        .alert("What went wrong?", isPresented: $why) { Button("OK") {} } message: { Text("The last message from the download:\n\n\(page.details)") }
         .confirmationDialog("Which microphone?", isPresented: $choosing) {
             Button("System default") { core.send("welcome_microphone", ["name": ""]) }
             ForEach(microphones, id: \.self) { name in Button(name) { core.send("welcome_microphone", ["name": name]) } }
@@ -96,7 +96,7 @@ struct WelcomePage: View {
             else { RoundedRectangle(cornerRadius: 6).strokeBorder(edge, lineWidth: 2) }
         }
         .frame(width: 22, height: 22)
-        .accessibilityElement().accessibilityLabel(done ? "Done" : state == "stopped" ? "Needs a hand" : "Not done yet")
+        .accessibilityElement().accessibilityLabel(done ? "Done" : state == "stopped" ? "Needs your help" : "Not done yet")
     }
 
     @ViewBuilder private func button(_ b: Welcome.Press) -> some View {

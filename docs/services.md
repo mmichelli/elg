@@ -1,12 +1,12 @@
 # Having somebody else do the work
 
 Speech is turned into text, and the notes are written, on your own computer. You can
-hand either job to a service you choose, under **Settings → Who does the work**.
+hand either job to a service you choose, under **Settings → AI models**.
 Both are *This computer* until you change them.
 
 ## Having a service transcribe
 
-**Speech is turned into text by** is *This computer* unless you change it. The other choice is **OpenAI, or a service
+**Meetings are transcribed by** is *This computer* unless you change it. The other choice is **OpenAI, or a service
 like it**: any service with OpenAI's transcription protocol
 (`/v1/audio/transcriptions`). Give the model's name (for OpenAI, for example
 `gpt-4o-transcribe` or `whisper-1`), an API key, and an address if it is not

@@ -160,7 +160,7 @@ struct SavedView: View {
     @State private var asked: [AskedQuestion] = []
     /// Whether there is a folder of questions and answers: only then is it said how many were asked.
     @State private var keeps = false
-    @State private var correcting = false
+    @State private var correcting = PutRight.shown
     @State private var questions = ProcessInfo.processInfo.environment["ELG_SHOW"] == "questions"
     /// True while the transcript is shown in place of the notes.
     @State private var said = false
@@ -224,11 +224,11 @@ struct SavedView: View {
                     Button("Write the notes again") { if said { said = false; load() }; core.send("write_notes", ["path": path]) }.disabled(writingWords != nil)
                 }
                 Button("Rename a speaker") { oldName = speakers.first ?? ""; newName = ""; renaming = true }.disabled(speakers.isEmpty)
-                Button("Put a word right") { correcting = true }.disabled(writingWords != nil)
+                Button("Correct a word") { correcting = true }.disabled(writingWords != nil)
                 Button("Open the note") { openNote(shown) }
                 Button("Save a copy…", action: download)
                 Button("Questions and answers") { loadQuestions { questions = true } }.disabled(asked.isEmpty)
-            }.menuStyle(.button).fixedSize().help("Rename a speaker, put a word right, write the notes again, open, save a copy, and more")
+            }.menuStyle(.button).fixedSize().help("Rename a speaker, correct a word, write the notes again, open, save a copy, and more")
             Button("Follow-up", action: followUp).buttonStyle(.borderedProminent).help("Start a meeting with the same people, from what was decided here")
         }
         .onAppear(perform: load)
@@ -303,8 +303,10 @@ struct PutRight: View {
     @Environment(\.dismiss) private var dismiss
     let path: String
     let done: () -> Void
-    @State private var heard = ""
-    @State private var right = ""
+    /// For screenshots in CI: the box is open and filled in.
+    static let shown = ProcessInfo.processInfo.environment["ELG_SHOW"] == "word"
+    @State private var heard = PutRight.shown ? "tiers" : ""
+    @State private var right = PutRight.shown ? "plans" : ""
     @State private var later = true
     /// In how many places the word stands in this meeting.
     @State private var times = 0
@@ -313,7 +315,7 @@ struct PutRight: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Put a word right").font(.headline)
+            Text("Correct a word").font(.headline)
             Text("For a name or a word Elg heard wrongly. It is changed in the transcript and in what Elg wrote, never in what you typed.").font(.caption).fixedSize(horizontal: false, vertical: true)
             TextField("What Elg heard", text: $heard)
             TextField("What it should be", text: $right)
@@ -323,13 +325,14 @@ struct PutRight: View {
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Put it right") {
+                Button("Correct it") {
                     core.send("put_right", ["path": path, "old": heard, "name": right, "all": later]) { _ in done() }
                     dismiss()
                 }.keyboardShortcut(.defaultAction).disabled(times == 0 || blank(right))
             }
         }
         .padding(20).frame(width: 340)
+        .onAppear(perform: count)
         .onChange(of: heard) { _, _ in count() }
         .onChange(of: right) { _, _ in count() }
     }

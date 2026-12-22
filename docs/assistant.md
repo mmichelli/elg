@@ -93,7 +93,7 @@ edit it by hand:
 ```
 
 A file with a mistake in it changes nothing: Elg says what is wrong and wears
-its own look until the file is put right. For now the Linux app follows the
+its own look until the file is fixed. For now the Linux app follows the
 look; the Mac and Windows apps are next.
 
 ## The language of the interface
