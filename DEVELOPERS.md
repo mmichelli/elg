@@ -65,6 +65,7 @@ Every push builds all three apps in GitHub Actions and uploads them as artifacts
 - `design/` – UI design screens (light and dark) as HTML artboards.
 - `docs/superpowers/` – designs and implementation plans.
 - `docs/competitors.md` – how Elg compares with Granola and the open-source note-takers.
+- `docs/product/` – what people say about such apps, the jobs, and the plan.
 
 ## The checklist checker
 
