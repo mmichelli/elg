@@ -44,6 +44,8 @@ toastoverlay.answering toast { margin-bottom: 170px; }
 .key { font-size: 0.833em; font-weight: 400; opacity: 0.55; }
 .stop { color: @destructive_color; }
 .transcript { border-left: 1px solid alpha(currentColor, 0.1); }
+.who-is { background: none; padding: 0; }
+.who-is > button { padding: 2px 12px; min-height: 26px; color: @accent_color; background: alpha(@accent_bg_color, 0.12); }
 .saying { font-style: italic; }
 .who { font-weight: 700; font-size: 0.833em; letter-spacing: 0.01em; }
 .transcript { line-height: 1.45; }
@@ -187,6 +189,9 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     // Questions nobody could answer, until somebody has.
     let home_open = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).margin_top(12).build();
     home_page.append(&home_open);
+    // What is still to do from the last meetings.
+    let home_todo = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(0).margin_top(12).visible(false).build();
+    home_page.append(&home_todo);
     home_page.append(&gtk::ScrolledWindow::builder().child(&home_list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     let start = with_key_of(pill(&t("New meeting"), ""), "new"); start.set_action_name(Some("win.new")); start.remove_css_class("flat"); start.add_css_class("suggested-action");
     let vault_btn = pill(&t("Choose your folder…"), &t("Your Obsidian vault, or any folder")); vault_btn.set_action_name(Some("win.vault"));
@@ -387,7 +392,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     for action in &note_actions { win.add_action(action) }
     let ui = Rc::new(Ui {
         win, toasts, tip, tip_text, tip_act, tip_run: RefCell::new(None), tip_turn: std::cell::Cell::new(0), split, stack, title, status, sidebar, vault_label, notes, loaded_from, footer, stopped_text, in_room, people, people_text, add_label, people_key: RefCell::new(String::new()),
-        mode, summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, home_people, saved_people, asked_row, asked_text, home_open, newer, newer_text, newer_link, update_btn, newer_version: Default::default(), home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), to_write: Default::default(), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), asked_ended: Cell::new(false), just_recorded: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None), welcome: RefCell::new(None), welcome_box,
+        mode, summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, home_people, saved_people, asked_row, asked_text, home_open, home_todo, newer, newer_text, newer_link, update_btn, newer_version: Default::default(), home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), to_write: Default::default(), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), asked_ended: Cell::new(false), just_recorded: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None), welcome: RefCell::new(None), welcome_box,
         store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), checking_vault: Cell::new(false), config: RefCell::new(load_config()),
         engine: RefCell::new(None), engine_in: RefCell::new(None), draining: Cell::new(None), engines: Cell::new(0),
         after_drain: Cell::new(crate::AfterDrain::Nothing), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
@@ -642,6 +647,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
         ui.home_open.append(&b);
     }
     if unanswered.len() > 3 { ui.home_open.append(&gtk::Label::builder().label(fill("and {n} more", &[("n", &(unanswered.len() - 3))])).xalign(0.0).css_classes(["caption", "dim-label"]).build()) }
+    fill_todo(ui);
     ui.offer_start.set_visible(can_start);
     ui.offer_no.set_visible(caller.is_some());
     // Offer the models when the app has its engine but not the models, or not this release's checklist model.
@@ -720,13 +726,102 @@ pub fn show_person(ui: &Rc<Ui>, person: Option<String>) {
 }
 
 /// The people in a saved meeting, each a way to their other meetings.
-pub fn fill_saved_people(ui: &Rc<Ui>, text: &str) {
+pub fn fill_saved_people(ui: &Rc<Ui>, note: &std::path::Path, text: &str) {
     while let Some(c) = ui.saved_people.first_child() { ui.saved_people.remove(&c) }
     for name in elg_core::meeting::people_in(text) {
         let b = gtk::Button::builder().label(&name).css_classes(["flat", "person"]).tooltip_text(fill("Other meetings with {name}", &[("name", &name)])).build();
         let u = ui.clone();
         b.connect_clicked(move |_| show_person(&u, Some(name.clone())));
         ui.saved_people.append(&b);
+    }
+    fill_unnamed(ui, note);
+}
+
+/// How many things to do are listed until the user asks for all.
+const TODO_FIRST: usize = 4;
+
+/// What is still to do, on the home screen: yours first, or one person's when the list is theirs.
+/// Made again only when it changed, so that a click under way is never lost.
+fn fill_todo(ui: &Rc<Ui>) {
+    thread_local! { static SHOWN: RefCell<(Vec<elg_core::todo::ToDo>, bool)> = const { RefCell::new((vec![], false)) }; static ALL: Cell<bool> = const { Cell::new(false) }; }
+    let today = elg_core::calendar::now().date_naive();
+    let person = ui.home_person.borrow().clone();
+    let list: Vec<_> = ui.store.borrow().as_ref().filter(|s| s.meeting.phase == Phase::Idle).map(|s| s.todo(today)).unwrap_or_default().into_iter()
+        .filter(|t| person.as_ref().is_none_or(|p| *p == t.who)).collect();
+    if SHOWN.with_borrow(|(was, all)| *was == list && *all == ALL.get()) { return }
+    while let Some(old) = ui.home_todo.first_child() { ui.home_todo.remove(&old) }
+    ui.home_todo.set_visible(!list.is_empty());
+    ui.home_todo.append(&heading(&t("Still to do")));
+    // One more is shown rather than hidden behind a button of its own size.
+    let first = if ALL.get() || list.len() == TODO_FIRST + 1 { list.len() } else { TODO_FIRST };
+    for item in list.iter().take(first) {
+        let words = if item.who.is_empty() { item.what.clone() } else { format!("{}: {}", item.who, item.what) };
+        let text = gtk::Label::builder().label(&words).xalign(0.0).hexpand(true).wrap(true).build();
+        if item.done { text.add_css_class("dim-label"); text.set_attributes(Some(&{ let a = pango::AttrList::new(); a.insert(pango::AttrInt::new_strikethrough(true)); a })) }
+        let tick = gtk::CheckButton::builder().child(&text).active(item.done).hexpand(true).tooltip_text(if item.done { t("Take the tick back") } else { t("Tick it off, here and in the note") }).build();
+        let (u, key) = (ui.clone(), item.key.clone());
+        tick.connect_toggled(move |_| {
+            u.with(|s| s.tick(&key, today));
+            // Once the click is dealt with: the row it came from is made again.
+            let u = u.clone();
+            glib::idle_add_local_once(move || fill_todo(&u));
+        });
+        let from = gtk::Label::builder().label(format!("{} · {}", item.title, elg_core::calendar::day_said(&item.date, today))).ellipsize(pango::EllipsizeMode::End).max_width_chars(28).css_classes(["caption", "dim-label"]).build();
+        let open = gtk::Button::builder().child(&from).valign(gtk::Align::Center).css_classes(["flat"]).tooltip_text(t("Open the note")).build();
+        let (u, path) = (ui.clone(), item.path.clone());
+        open.connect_clicked(move |_| u.open_saved(path.clone()));
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        row.append(&tick); row.append(&open);
+        ui.home_todo.append(&row);
+    }
+    if list.len() > first {
+        let more = gtk::Button::builder().label(fill("Show {n} more", &[("n", &(list.len() - first))])).halign(gtk::Align::Start).css_classes(["flat", "caption"]).build();
+        let u = ui.clone();
+        more.connect_clicked(move |_| { ALL.set(true); let u = u.clone(); glib::idle_add_local_once(move || fill_todo(&u)); });
+        ui.home_todo.append(&more);
+    }
+    SHOWN.set((list, ALL.get()));
+}
+
+/// The voices in a saved meeting that nobody has named, each a question with an easy answer (spec promise 13b).
+fn fill_unnamed(ui: &Rc<Ui>, note: &std::path::Path) {
+    let note = note.to_path_buf();
+    // Notes on their way were asked for with the old labels, and would bring them back.
+    if ui.writing.borrow().as_ref().is_some_and(|job| job.path == note) { return }
+    for voice in elg_core::meeting::unnamed(&elg_core::meeting::whole(&note).unwrap_or_default()) {
+        let body = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).margin_top(6).margin_bottom(6).margin_start(6).margin_end(6).width_request(260).build();
+        body.append(&gtk::Label::builder().label(format!("“{}”", voice.said)).wrap(true).max_width_chars(34).xalign(0.0).css_classes(["saying", "dim-label"]).build());
+        let pop = gtk::Popover::builder().child(&body).build();
+        let named = {
+            let (u, note, label, pop) = (ui.clone(), note.clone(), voice.label.clone(), pop.clone());
+            Rc::new(move |name: &str| {
+                let name = name.trim().to_string();
+                if name.is_empty() { return }
+                let done = u.store.borrow().as_ref().map(|s| s.rename_saved_speaker(&note, &label, &name));
+                pop.popdown();
+                let shown = u.saved_path.borrow().clone();
+                match done {
+                    Some(Ok(_)) => { u.toast(&fill("{name} it is, in the transcript and in the notes.", &[("name", &name)])); u.reindex(); if let Some(path) = shown { u.open_saved(path) } }
+                    Some(Err(e)) => u.toast(&e.to_string()),
+                    None => {}
+                }
+            })
+        };
+        let names = ui.store.borrow().as_ref().map(|s| s.names_for(&note)).unwrap_or_default();
+        let choices = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).max_children_per_line(4).column_spacing(4).row_spacing(4).build();
+        for name in &names {
+            let b = gtk::Button::builder().label(name).css_classes(["flat", "person"]).build();
+            let (named, name) = (named.clone(), name.clone());
+            b.connect_clicked(move |_| named(&name));
+            choices.append(&b);
+        }
+        if !names.is_empty() { body.append(&choices) }
+        let entry = gtk::Entry::builder().placeholder_text(t("Their name")).build();
+        entry.connect_activate(move |e| named(&e.text()));
+        body.append(&entry);
+        pop.connect_map(move |_| { let entry = entry.clone(); glib::idle_add_local_once(move || { entry.grab_focus(); }); });
+        let ask = gtk::MenuButton::builder().label(fill("Who is {label}?", &[("label", &voice.label)])).popover(&pop).css_classes(["flat", "person", "who-is"]).build();
+        ui.saved_people.append(&ask);
     }
 }
 
@@ -967,6 +1062,7 @@ fn rename_speaker(ui: &Rc<Ui>) {
         match done {
             // Two voices given one name are one person from here on, which is what is wanted when
             // one person was heard as two: it is said, since it cannot be taken apart again.
+            Ok(_) if elg_core::meeting::anonymous(old) && !names.contains(&new) => { u.open_saved(path.clone()); u.toast(&fill("{name} it is, in the transcript and in the notes.", &[("name", &new)])) }
             Ok(n) if n > 0 && names.contains(&new) => { u.open_saved(path.clone()); u.toast(&fill("{old} and {new} are one person now. Write the notes again, and they'll say {new} too.", &[("old", old), ("new", &new)])) }
             Ok(n) => { u.open_saved(path.clone()); u.toast(&if n == 1 { fill("Renamed 1 line. Write the notes again, and they'll say {new} too.", &[("new", &new)]) } else { fill("Renamed {n} lines. Write the notes again, and they'll say {new} too.", &[("n", &n), ("new", &new)]) }) }
             Err(e) => u.toast(&e.to_string()),

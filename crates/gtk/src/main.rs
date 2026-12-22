@@ -100,6 +100,8 @@ pub struct Ui {
     pub saved_people: gtk::Box,
     /// How many questions the saved meeting on screen had, and the ones in the vault without an answer.
     pub asked_row: gtk::Box, pub asked_text: gtk::Label, pub home_open: gtk::Box,
+    /// What is still to do from the last month's meetings (spec promise 13c).
+    pub home_todo: gtk::Box,
     /// "Elg 0.4.0 is out", when there is a newer version (spec 2d): with
     /// "Update now" when it is signed and this copy can be replaced, else a link.
     pub newer: gtk::Box, pub newer_text: gtk::Label, pub newer_link: gtk::LinkButton, pub update_btn: gtk::Button,
@@ -363,6 +365,8 @@ impl Ui {
         let Some(cmd) = self.config.borrow().engine.clone() else { return };
         let done = self.store.borrow().as_ref().map_or(0, |s| s.meeting.segments.len());
         let Some(mut command) = elg_core::engine::command(&cmd, done, self.elapsed()) else { return };
+        let call = elg_core::Transcriber::load(&glib::user_data_dir().join("elg")).system_audio != "off";
+        if let Some(s) = self.store.borrow_mut().as_mut() { s.listens(call) }
         if self.transcript_rev.reveals_child() { command.arg(elg_core::engine::WATCHED); }
         if self.store.borrow().as_ref().is_some_and(|s| s.meeting.in_room) { command.arg(elg_core::engine::IN_ROOM); }
         match command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
@@ -820,6 +824,30 @@ impl Ui {
     /// The page to be on with no meeting open: the meetings, or the welcome page until it is left.
     pub fn first_page(&self) -> &'static str { if self.welcome.borrow().is_some() { "welcome" } else { "home" } }
 
+    /// Beside the red dot: which side is heard (spec promise 13a), or trouble.  The time is there on hover.
+    fn show_status(&self) {
+        use elg_core::meeting::Hears;
+        let Some(hearing) = self.store.borrow().as_ref().map(|s| s.hearing()) else { return };
+        let lag = self.lag.get();
+        let trouble = if self.config.borrow().engine.is_none() { t("Notes only: speech isn't here yet") }
+            else if lag >= 1.0 { fill("Transcript is {n} s behind", &[("n", &lag.round())]) } else { String::new() };
+        let mut words = vec![];
+        let mut marks = String::new();
+        if trouble.is_empty() {
+            let you = if hearing.room { t("Room") } else { t("You") };
+            for (name, hears) in std::iter::once((you, hearing.you)).chain(hearing.call.map(|c| (t("Call"), c))) {
+                // Told by the ring as well as by how strong the word is, not by colour alone.
+                let (ring, alpha, weight) = match hears { Hears::Now => ("●", 100, 700), Hears::Before => ("○", 65, 400), Hears::NotYet => ("◌", 45, 400) };
+                marks += &format!("<span alpha=\"{alpha}%\" weight=\"{weight}\">{ring} {}</span>   ", glib::markup_escape_text(&name));
+                words.push(match hears { Hears::Now => fill("{side}: speaking now", &[("side", &name)]), Hears::Before => fill("{side}: heard", &[("side", &name)]), Hears::NotYet => fill("{side}: not heard yet", &[("side", &name)]) });
+            }
+        } else { marks = format!("<span alpha=\"60%\">{}</span>  ", glib::markup_escape_text(&trouble)); words.push(trouble) }
+        self.status.set_markup(&format!("{marks}<span foreground=\"#e01b24\">●</span>"));
+        let said = format!("{}\n{}", fill("Recording \u{00b7} {time}", &[("time", &clock(self.elapsed()))]), words.join("\n"));
+        self.status.set_tooltip_text(Some(&said));
+        self.status.update_property(&[gtk::accessible::Property::Label(&said)]);
+    }
+
     /// Bring every label in line with the state.
     pub fn refresh(self: &Rc<Self>) {
         let page = self.stack.visible_child_name().unwrap_or_default();
@@ -830,13 +858,7 @@ impl Ui {
         self.load_btn.set_visible(page == "meeting");
         // A red dot while recording; the time is there on hover.  Only trouble takes words.
         self.status.set_visible(in_meeting && phase == Phase::Recording);
-        let lag = self.lag.get();
-        let trouble = if self.config.borrow().engine.is_none() { t("Notes only: speech isn't here yet") }
-            else if lag >= 1.0 { fill("Transcript is {n} s behind", &[("n", &lag.round())]) } else { String::new() };
-        self.status.set_markup(&format!("<span alpha=\"60%\">{}</span>  <span foreground=\"#e01b24\">●</span>", glib::markup_escape_text(&trouble)));
-        let recording = fill("Recording \u{00b7} {time}", &[("time", &clock(self.elapsed()))]);
-        self.status.set_tooltip_text(Some(&recording));
-        self.status.update_property(&[gtk::accessible::Property::Label(&format!("{recording}. {trouble}"))]);
+        self.show_status();
         self.footer.set_visible_child_name(match phase { Phase::Ready => "ready", Phase::Stopped => "stopped", _ => "recording" });
         let in_room = self.store.borrow().as_ref().is_some_and(|s| s.meeting.in_room);
         if self.in_room.is_active() != in_room { self.in_room.set_active(in_room) }
@@ -895,7 +917,7 @@ impl Ui {
         if let (true, Some(value), Some(adj)) = (again, scrolled, self.saved_text.vadjustment()) {
             glib::idle_add_local_once(move || adj.set_value(value));
         }
-        pages::fill_saved_people(self, &if of.is_some() { std::fs::read_to_string(&note).unwrap_or_default() } else { text.clone() });
+        pages::fill_saved_people(self, &note, &if of.is_some() { std::fs::read_to_string(&note).unwrap_or_default() } else { text.clone() });
         self.loading.set(false);
         // On the meeting itself, not on its transcript.
         questions::show_count(self, of.is_none().then_some(note.as_path()));
@@ -1101,7 +1123,7 @@ fn main() -> glib::ExitCode {
                     }
                     // Answers the user asked for wait for this: the speaker to finish, the talk to be written out.
                     answer::show(&u);
-                    if show { pages::fill_people(&u); pages::fill_transcript(&u) }
+                    if show { u.show_status(); pages::fill_people(&u); pages::fill_transcript(&u) }
                 }
             }
         });
@@ -1131,6 +1153,8 @@ fn main() -> glib::ExitCode {
             // The disk stopped taking the open meeting: said once, as long as it lasts.
             let unkept = u.store.borrow().as_ref().and_then(Store::unkept);
             if !u.told_unkept.replace(unkept.is_some()) { if let Some(why) = unkept { u.toast(&why) } }
+            let unheard = u.store.borrow_mut().as_mut().and_then(Store::unheard_side);
+            if let Some(said) = unheard { u.tip(&t(said), None) }
             u.asked_from_outside();
             ticks.set(ticks.get() + 1);
             if ticks.get().is_multiple_of(3) { u.watch_for_calls(&app2) }

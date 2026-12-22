@@ -129,6 +129,13 @@ fn question(l: &elg_core::questions::Listed) -> Value {
            "have": have, "entry": l.entry.as_ref().map(|e| &e.path)})
 }
 
+/// What is still to do, as the home screen lists it.
+fn todo(s: &Store) -> Value {
+    let today = elg_core::calendar::now().date_naive();
+    json!(s.todo(today).into_iter().map(|t| json!({"key": t.key, "who": t.who, "what": t.what, "mine": t.mine, "done": t.done, "path": t.path, "title": t.title,
+        "day": elg_core::calendar::day_said(&t.date, today)})).collect::<Vec<_>>())
+}
+
 fn event(e: &elg_core::calendar::Event) -> Value {
     json!({"title": e.title, "time": elg_core::calendar::times(e), "people": e.people})
 }
@@ -262,6 +269,10 @@ impl App {
                     || (elg_core::writer::By::load(&self.data_dir).local() && elg_core::writer::missing(&self.data_dir.join("models")))),
             "last_remote": s.last_remote().map(|(index, speaker, unnamed)| json!({"index": index, "speaker": speaker, "unnamed": unnamed, "text": s.meeting.segments[index].text})),
             "known_voices": s.known_voices(),
+            // Which side the engine hears: "now", "before" or "not_yet".  Without "call" the call is not listened to.
+            "hears": (m.phase == Phase::Recording).then(|| s.hearing()),
+            // What is still to do from the last month's meetings, yours first; only for the home screen.
+            "todo": if m.phase == Phase::Idle { todo(s) } else { json!([]) },
             "people": s.meeting.people,
             "speaking": s.speaking().map(|(name, now)| json!({"name": name, "now": now})),
             "segments": (0..m.segments.len()).map(seg).collect::<Vec<_>>(),
@@ -487,6 +498,8 @@ impl App {
         self.start_checker();
         let done = self.store.as_ref().map_or(0, |s| s.meeting.segments.len());
         let Some(mut command) = elg_core::engine::command(&self.engine_cmd, done, self.elapsed()) else { return };
+        let call = elg_core::Transcriber::load(&self.data_dir).system_audio != "off";
+        if let Some(s) = self.store.as_mut() { s.listens(call) }
         if self.watching { command.arg(elg_core::engine::WATCHED); }
         if self.store.as_ref().is_some_and(|s| s.meeting.in_room) { command.arg(elg_core::engine::IN_ROOM); }
         let mut child = match command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
@@ -743,6 +756,8 @@ impl App {
             "remove_person" => s.remove_person(&r.name).map_err(e)?,
             "name_speaking" => { s.name_speaking(&r.name).map_err(e)?; }
             "forget_voice" => { s.forget_voice(&r.name).map_err(e)?; }
+            // An item on the home screen's list is ticked, or that is taken back; "name" is its key.
+            "tick_todo" => s.tick(&r.name, elg_core::calendar::now().date_naive()).map_err(e)?,
             "toggle_keep" => { s.toggle_keep(r.index).map_err(e)?; }
             "relabel" => { s.relabel(r.index, &r.name, r.all).map_err(e)?; }
             "summarize" => self.summary_upto = s.meeting.segments.len(),
@@ -762,6 +777,8 @@ impl App {
                 extra = json!({
                     "text": text,
                     "speakers": elg_core::meeting::speakers_in(&whole),
+                    // The voices nobody has named, each with something it said, and names they may have.
+                    "unnamed": elg_core::meeting::unnamed(&whole), "names": s.names_for(&note),
                     "note": of.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
                     "transcript": if transcript.exists() { transcript.to_string_lossy().into_owned() } else { String::new() },
                 })
@@ -905,6 +922,7 @@ fn main() {
                 if app.store.is_some() && app.events_age >= 120 { app.read_calendar(); app.ask_for_update() }
                 let e = app.elapsed();
                 if let Some(s) = app.store.as_mut() { if s.meeting.phase == Phase::Recording { s.set_elapsed(e) } }
+                if let Some(text) = app.store.as_mut().and_then(Store::unheard_side) { send(json!({"event": "said", "text": text})) }
                 app.look_at_vault();
                 if app.answers_moved() {
                     told.due = true;
@@ -1259,6 +1277,25 @@ mod tests {
         app.handle(req(json!({"cmd": "welcome_done"}))).unwrap();
         app.handle(req(json!({"cmd": "start", "now": true}))).unwrap();
         assert_eq!(app.state()["phase"], "recording");
+    }
+
+    #[test]
+    fn the_apps_list_what_is_to_do_and_tick_it_and_show_who_is_heard() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        let dir = t.path().join("vault").join("Meetings");
+        std::fs::create_dir_all(&dir).unwrap();
+        let note = dir.join(format!("{} Sync.md", elg_core::calendar::now().format("%Y-%m-%d")));
+        std::fs::write(&note, "# Sync\n\n## Notes\n\n### Action items\n- [ ] Me: send the offer\n").unwrap();
+        let todo = app.state()["todo"].clone();
+        assert_eq!((&todo[0]["what"], &todo[0]["day"], &todo[0]["mine"]), (&json!("Send the offer"), &json!("Today"), &json!(true)));
+        app.handle(req(json!({"cmd": "tick_todo", "name": todo[0]["key"]}))).unwrap();
+        assert!(std::fs::read_to_string(&note).unwrap().contains("- [x] Me: send the offer"));
+        assert_eq!(app.state()["todo"][0]["done"], true);
+        app.handle(req(json!({"cmd": "start", "title": "Next", "now": true}))).unwrap();
+        app.on_engine(&json!({"event": "talking", "chan": "mic", "on": true, "at": 1.0}).to_string());
+        let state = app.state();
+        assert_eq!((&state["hears"]["you"], &state["hears"]["call"], &state["todo"]), (&json!("now"), &json!("not_yet"), &json!([])));
     }
 
     #[test]

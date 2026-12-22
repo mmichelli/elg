@@ -243,6 +243,7 @@ struct ContentView: View {
             if phase == "recording" {
                 let recording = "Recording · \(core.state.elapsed ?? "")"
                 HStack(spacing: 6) {
+                    if core.state.has_engine == true, let hears = core.state.hears { HearingView(hears: hears) }
                     if core.state.has_engine != true { Text("Notes only: speech isn't here yet").font(.caption).foregroundStyle(.secondary) }
                     Image(systemName: "circle.fill").font(.system(size: 8)).foregroundStyle(.red).accessibilityLabel(recording)
                 }.padding(6).contentShape(Rectangle()).help(recording)
@@ -542,6 +543,7 @@ struct Home: View {
                     if open.count > 3 { Text("and \(open.count - 3) more").font(.caption).foregroundStyle(.secondary).padding(.leading, 12) }
                 }.padding(.top, 8)
             }
+            TodoList(person: person, open: open)
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach((core.state.library ?? []).filter { m in person == nil || (m.people ?? []).contains(person!) }) { m in

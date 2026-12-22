@@ -386,6 +386,12 @@ To skip that step, turn on *Listen as soon as a meeting opens* in
 **Settings**. A meeting an assistant starts for you through MCP always listens
 at once.
 
+While it records, Elg shows which side it hears, beside the red dot: **You** and
+**Call** (or **Room**). A full dot is somebody speaking now, a ring somebody it has
+heard, a dotted ring nobody yet. If one side stays silent while the other talks,
+Elg says so once, with what to look at. Without *Transcribe the other people* there
+is no **Call**.
+
 ## Starting from the calendar, or when a call starts
 
 In **Settings**, *Calendar* takes an `.ics` file or the private address of
@@ -713,6 +719,11 @@ says no, it is finished later under the name it had chosen, never started
 over under another, and a file that is already in your vault under a name is
 never written over.
 
+On a saved meeting, each voice without a name is a question: **Who is Speaker 2?**
+It shows something they said, and the names it may be: first the people in the meeting
+who haven't spoken under their name, then the ones you meet most. The name goes into
+the transcript and into what Elg wrote in the note. What you typed yourself is left as it is.
+
 ## Your editor and Elg on the same note
 
 A saved meeting is a file in your vault, and you may have it open in Obsidian
@@ -751,6 +762,13 @@ transcribes, are written when the turn is finished, as before.
 A voice signature is a list of numbers, not audio; speech cannot be played
 back from it. It stays on this computer. Delete a name from `voices.json` to
 forget that person.
+
+**Still to do**, on the home screen, lists the action items nobody has ticked in the
+notes of the last thirty days: yours first, then the others'. Ticking one ticks it in
+the note, and in earlier notes that have the same item. It stays on the list until
+your next meeting, so you can take the tick back. An item carried on from meeting to
+meeting is listed once, and the newest note decides whether it is done. Click a
+person's name to see only what they said they would do.
 
 ## Summary
 

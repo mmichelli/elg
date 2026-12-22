@@ -42,6 +42,9 @@ public sealed partial class MainWindow : Window
     // The saved file on screen is a note or its transcript: the note it belongs to, where the transcript is, and who spoke.
     private string savedNote = "", savedTranscript = "";
     private List<string> savedSpeakers = new();
+    // The voices in it nobody has named, each with something it said, and names they may have.
+    private JsonArray savedUnnamed = new(), savedNames = new();
+    private bool allTodo;   // every item still to do is listed, not only the first few
     // The questions asked in the saved meeting on screen.
     private JsonArray savedAsked = new();
     private string? writingPath;   // the meeting whose notes are being written, as last seen
@@ -517,6 +520,8 @@ public sealed partial class MainWindow : Window
             savedNote = note.Length > 0 ? note : path;
             savedTranscript = reply["result"]?["transcript"]?.GetValue<string>() ?? "";
             savedSpeakers = (reply["result"]?["speakers"]?.AsArray() ?? new JsonArray()).Select(x => x!.GetValue<string>()).ToList();
+            savedUnnamed = reply["result"]?["unnamed"]?.DeepClone().AsArray() ?? new JsonArray();
+            savedNames = reply["result"]?["names"]?.DeepClone().AsArray() ?? new JsonArray();
             core.Send("questions", new JsonObject { ["path"] = savedNote }, r =>
             {
                 savedAsked = r["result"]?["questions"]?.AsArray() ?? new JsonArray();
@@ -595,6 +600,19 @@ public sealed partial class MainWindow : Window
         status.Visibility = view is "meeting" or "summary" && phase == "recording" ? Visibility.Visible : Visibility.Collapsed;
         var recording = $"Recording · {core.Text("elapsed")}";
         status.Inlines.Clear();
+        // Which side Elg hears: told by the ring as well as by how strong the word is, not by colour alone.
+        void Side(string name, string how)
+        {
+            var (ring, said) = how switch { "now" => ("●", "speaking now"), "before" => ("○", "heard"), _ => ("◌", "not heard yet") };
+            status.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = $"{ring} {name}   ", FontWeight = how == "now" ? FontWeights.Bold : FontWeights.Normal,
+                Foreground = (Brush)Application.Current.Resources[how switch { "now" => "TextFillColorPrimaryBrush", "before" => "TextFillColorSecondaryBrush", _ => "TextFillColorTertiaryBrush" }] });
+            recording += $"\n{name}: {said}";
+        }
+        if (core.State["has_engine"]?.GetValue<bool>() == true && core.State["hears"] is JsonObject hears)
+        {
+            Side(hears["room"]?.GetValue<bool>() == true ? "Room" : "You", hears["you"]?.GetValue<string>() ?? "");
+            if (hears["call"]?.GetValue<string>() is { } call) Side("Call", call);
+        }
         if (core.State["has_engine"]?.GetValue<bool>() != true)
             status.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "Notes only: speech isn't here yet   ", Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
         status.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "●", Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"] });
@@ -604,7 +622,7 @@ public sealed partial class MainWindow : Window
         // Most of what follows is rebuilt, and a rebuilt button loses a click that is under way: so only
         // when something other than the clock, the notes or the words being written has changed.
         var seen = core.State.DeepClone() as JsonObject ?? new JsonObject();
-        foreach (var fast in new[] { "elapsed", "notes", "notes_from" }) seen.Remove(fast);
+        foreach (var fast in new[] { "elapsed", "notes", "notes_from", "hears" }) seen.Remove(fast);
         if (seen["writing"] is JsonObject w) w.Remove("text");
         var key = seen.ToJsonString() + $"|{view}|{shownScreen}|{countdown}|{string.Join(",", homePicked)}|{homePerson}|{caller}|{notNow}|{savedPath}";
         var changed = key != renderKey;
@@ -810,6 +828,7 @@ public sealed partial class MainWindow : Window
             p.Children.Add(b);
         }
         if (open.Count > 3) p.Children.Add(Quiet($"and {open.Count - 3} more"));
+        AddTodo(p);
         foreach (var m in core.State["library"]?.AsArray() ?? new JsonArray())
         {
             var path = m!["path"]!.GetValue<string>();
@@ -1191,6 +1210,8 @@ public sealed partial class MainWindow : Window
             ToolTipService.SetToolTip(b, $"Other meetings with {name}");
             pills.Children.Add(b);
         }
+        // Notes on their way were asked for with the old labels, and would bring them back.
+        if (core.State["writing"]?["path"]?.GetValue<string>() != savedNote) foreach (var voice in savedUnnamed) pills.Children.Add(WhoIs(path, voice!));
         where.Children.Add(pills);
         if (path == savedNote && savedAsked.Count > 0)
         {
@@ -1202,6 +1223,61 @@ public sealed partial class MainWindow : Window
         Grid.SetRow(where, 1); g.Children.Add(where);
         Detach(savedText); Grid.SetRow(savedText, 2); g.Children.Add(savedText); held[savedText] = g;
         return Column(g, 760);
+    }
+
+    /// A voice in a saved meeting that nobody has named: something it said, and who it may be.
+    private Button WhoIs(string path, JsonNode voice)
+    {
+        var label = voice["label"]!.GetValue<string>();
+        var ask = new Button { Content = $"Who is {label}?", Padding = new Thickness(11, 5, 11, 6), Foreground = (Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"] };
+        var panel = new StackPanel { Spacing = 8, Width = 260 };
+        var fly = new Flyout { Content = panel };
+        void Name(string who)
+        {
+            who = who.Trim();
+            if (who.Length == 0) return;
+            fly.Hide();
+            core.Send("rename_speaker", new JsonObject { ["path"] = path, ["old"] = label, ["name"] = who }, _ => OpenSaved(path));
+        }
+        panel.Children.Add(new TextBlock { Text = $"“{voice["said"]!.GetValue<string>()}”", FontStyle = FontStyle.Italic, Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
+        foreach (var x in savedNames)
+        {
+            var who = x!.GetValue<string>();
+            panel.Children.Add(new Button { Content = who, HorizontalAlignment = HorizontalAlignment.Stretch }.OnClick(() => Name(who)));
+        }
+        var box = new TextBox { PlaceholderText = "Their name" };
+        box.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; Name(box.Text); } };
+        panel.Children.Add(box);
+        ask.Flyout = fly;
+        return ask;
+    }
+
+    /// What is still to do from the last meetings: yours first, or one person's when the list is
+    /// theirs.  A tick here is a tick in the note.
+    private void AddTodo(StackPanel page)
+    {
+        const int first = 4;
+        var list = (core.State["todo"]?.AsArray() ?? new JsonArray()).Where(t => homePerson is null || t!["who"]!.GetValue<string>() == homePerson).ToList();
+        if (list.Count == 0) return;
+        page.Children.Add(Heading("Still to do"));
+        // One more is shown rather than hidden behind a button of its own size.
+        var shown = allTodo || list.Count == first + 1 ? list.Count : first;
+        foreach (var t in list.Take(shown))
+        {
+            var (key, who, what, done, path) = (t!["key"]!.GetValue<string>(), t["who"]!.GetValue<string>(), t["what"]!.GetValue<string>(), t["done"]!.GetValue<bool>(), t["path"]!.GetValue<string>());
+            var row = new Grid { ColumnSpacing = 8 };
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var tick = new CheckBox { IsChecked = done, Content = new TextBlock { Text = who.Length == 0 ? what : $"{who}: {what}", TextWrapping = TextWrapping.Wrap, Opacity = done ? 0.6 : 1, TextDecorations = done ? TextDecorations.Strikethrough : TextDecorations.None } };
+            ToolTipService.SetToolTip(tick, done ? "Take the tick back" : "Tick it off, here and in the note");
+            tick.Click += (_, _) => core.Send("tick_todo", new JsonObject { ["name"] = key }, _ => { shownScreen = ""; Render(); });
+            row.Children.Add(tick);
+            var from = new HyperlinkButton { Content = new TextBlock { Text = $"{t["title"]!.GetValue<string>()} · {t["day"]!.GetValue<string>()}", FontSize = 12, Opacity = 0.7 }, Padding = new Thickness(4, 0, 4, 0) }.OnClick(() => OpenSaved(path));
+            ToolTipService.SetToolTip(from, "Open the note");
+            Grid.SetColumn(from, 1); row.Children.Add(from);
+            page.Children.Add(row);
+        }
+        if (list.Count > shown) page.Children.Add(new HyperlinkButton { Content = $"Show {list.Count - shown} more", Padding = new Thickness(0) }.OnClick(() => { allTodo = true; shownScreen = ""; Render(); }));
     }
 
     // Settings: where the vault is, how meetings are transcribed, and the voices the app remembers.

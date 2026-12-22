@@ -21,6 +21,9 @@ const FROM_CORE: &[(&str, &[&str])] = &[
     ]),
     ("update.rs", &["The update couldn't be downloaded. Try again later, or get it from the website.", "The update wasn't signed by Elg, so it wasn't installed.",
         "The update couldn't be installed. Get it from the website instead.", "Elg updates once no meeting is open."]),
+    ("meeting.rs", &["I haven't heard anything yet. Is the right microphone chosen in Settings?",
+        "I hear the call, but I haven't heard you yet. If you've said something, look at the microphone in Settings.",
+        "I hear you, but nothing from the call yet. If others are talking, see that their sound plays on this computer."]),
     ("meeting.rs", &["A name is plain words, at most 60 letters: no * [ ] | # ^ ` < > and no line breaks."]),
     ("writer.rs", &[
         "Add your Anthropic API key in Settings", "Name the model in Settings", "The provider's address must start with https://", "Add the provider's API key in Settings", "Give the command in Settings",

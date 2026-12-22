@@ -232,6 +232,15 @@ pub struct Store {
     /// Who was in each saved meeting, remembered until the file changes.
     /// Per saved note, as last read: when it changed, its people, and the title it is listed by.
     people_cache: std::cell::RefCell<std::collections::HashMap<PathBuf, (std::time::SystemTime, Vec<String>, String)>>,
+    /// The boxes of each note of the last month, as last read; and what was ticked on the
+    /// home screen since a meeting was last open, with the notes it was ticked in.
+    todo_cache: std::cell::RefCell<std::collections::HashMap<PathBuf, (std::time::SystemTime, crate::todo::Note)>>,
+    ticked: std::collections::HashMap<String, Vec<PathBuf>>,
+    /// Who the engine has heard (spec promise 13a): the microphone and the call, each with how
+    /// often somebody began to speak there and whether they are speaking now.
+    ears: [Ear; 2],
+    /// The call is listened to; and what has been said of a side that is not heard.
+    hears_call: bool, unheard_said: bool,
     /// The notepad line the user is on, as the app last said: nothing is noted there.
     editing_line: Option<usize>,
     /// How many moments were noted, and the one for each item, by that count.
@@ -251,6 +260,42 @@ pub struct Store {
     unkept: std::cell::RefCell<Option<String>>,
     /// What the change being made is, in the spec's terms, for the record.
     ev: std::cell::Cell<&'static str>,
+}
+
+/// One side of the meeting, as the engine hears it.
+#[derive(Debug, Default, Clone, Copy)]
+struct Ear { turns: u32, on: bool }
+
+/// What to show of a side: somebody speaks there now, somebody has, or nobody yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Hears { Now, Before, NotYet }
+
+/// Which side is heard: you (or, in the room, everyone there), and the call when it is listened to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub struct Hearing { pub you: Hears, pub call: Option<Hears>, pub room: bool }
+
+/// A voice in a saved meeting that nobody has put a name to, and something it said to know it by.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Unnamed { pub label: String, pub said: String }
+
+/// The voices without a name in a meeting with its transcript, in the order they spoke.
+pub fn unnamed(whole: &str) -> Vec<Unnamed> {
+    let mut all: Vec<Unnamed> = vec![];
+    for line in whole.lines() {
+        let Some((label, after)) = line.strip_prefix("**").and_then(|r| r.split_once("**")) else { continue };
+        let Some(said) = after.strip_prefix(" (").and_then(|r| r.split_once("): ")).map(|(_, said)| said) else { continue };
+        if !anonymous(label) || label.is_empty() { continue }
+        let said = said.rsplit_once(" ^t-").map_or(said, |(said, _)| said).trim();
+        let long = |s: &str| s.split_whitespace().count() >= 5;
+        match all.iter_mut().find(|u| u.label == label) {
+            // The first thing long enough to know somebody by; until then, whatever they said.
+            Some(u) => if !long(&u.said) && long(said) { u.said = said.into() },
+            None => all.push(Unnamed { label: label.into(), said: said.into() }),
+        }
+    }
+    for u in &mut all { if u.said.chars().count() > 90 { let cut: String = u.said.chars().take(88).collect(); u.said = format!("{}…", cut.rsplit_once(' ').map_or(cut.as_str(), |(whole, _)| whole)) } }
+    all
 }
 
 /// The moment noted beside an item: who spoke, once they have a name, and when.
@@ -364,7 +409,7 @@ impl Store {
             let last: Option<chrono::DateTime<chrono::Local>> = fs::metadata(&current).and_then(|m| m.modified()).ok().map(Into::into);
             meeting.stopped_at = last.map_or_else(time_of_day, |t| t.format("%H:%M").to_string());
         }
-        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, cut_off, talking: None, saying: vec![], pending: None, people_cache: Default::default(), editing_line: None, made: 0, made_at: Default::default(), hint: None, hint_also: 0, seek: None, found: None, trace: Default::default(), unkept: Default::default(), ev: std::cell::Cell::new("unlabelled") };
+        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, cut_off, talking: None, saying: vec![], pending: None, people_cache: Default::default(), todo_cache: Default::default(), ticked: Default::default(), ears: Default::default(), hears_call: true, unheard_said: false, editing_line: None, made: 0, made_at: Default::default(), hint: None, hint_also: 0, seek: None, found: None, trace: Default::default(), unkept: Default::default(), ev: std::cell::Cell::new("unlabelled") };
         s.persist()?;
         let mut s = s;
         if let Some(path) = std::env::var_os("ELG_TRACE") { let _ = s.trace_to(Path::new(&path)); }
@@ -425,6 +470,8 @@ impl Store {
     }
     fn open_new(&mut self, title: &str, phase: Phase) -> Result<()> {
         if self.meeting.phase != Phase::Idle { return Err(Error::WrongPhase("A meeting is already open")) }
+        (self.ears, self.unheard_said) = (Default::default(), false);
+        self.ticked.clear();
         self.meeting = Meeting { phase, title: title.trim().into(),
             date: today(),
             in_room: self.in_room_now(), ..Meeting::idle() };
@@ -877,6 +924,9 @@ impl Store {
                 // Speech that began is owed a piece until the engine announces one, after
                 // the talking ended: a stop in between must not drop it.
                 self.doing("talking");
+                let ear = &mut self.ears[usize::from(chan == Channel::System)];
+                if on && !ear.on { ear.turns += 1 }
+                ear.on = on;
                 if on && self.meeting.phase == Phase::Recording && !self.meeting.unheard.contains(&chan) { self.meeting.unheard.push(chan) }
                 self.record(None);
                 if chan == Channel::System {
@@ -1136,6 +1186,90 @@ impl Store {
         Some((if unnamed { String::new() } else { who.to_string() }, false))
     }
 
+    /// Whether the call is listened to in this recording; from the start of an engine on.
+    pub fn listens(&mut self, call: bool) { (self.hears_call, self.ears[0].on, self.ears[1].on) = (call, false, false) }
+
+    /// Which side is heard (spec promise 13a).
+    pub fn hearing(&self) -> Hearing {
+        let side = |chan: Channel| {
+            let ear = self.ears[usize::from(chan == Channel::System)];
+            if ear.on { Hears::Now } else if ear.turns > 0 || self.meeting.segments.iter().any(|s| s.chan == chan) { Hears::Before } else { Hears::NotYet }
+        };
+        let room = self.meeting.in_room;
+        Hearing { you: side(Channel::Mic), call: (self.hears_call && !(room && side(Channel::System) == Hears::NotYet)).then(|| side(Channel::System)), room }
+    }
+
+    /// What to tell the user of a side that is not heard at all.  Once in a meeting, and
+    /// only when it is odd: the other side has been talking, or nobody has for a while.
+    pub fn unheard_side(&mut self) -> Option<&'static str> {
+        const A_WHILE: f32 = 120.0;
+        const TALKS: u32 = 5;
+        if self.unheard_said || self.meeting.phase != Phase::Recording || self.meeting.elapsed < A_WHILE { return None }
+        let Hearing { you, call, .. } = self.hearing();
+        let said = match (you, call) {
+            (Hears::NotYet, None | Some(Hears::NotYet)) => "I haven't heard anything yet. Is the right microphone chosen in Settings?",
+            (Hears::NotYet, _) if self.ears[1].turns >= TALKS => "I hear the call, but I haven't heard you yet. If you've said something, look at the microphone in Settings.",
+            (_, Some(Hears::NotYet)) if self.ears[0].turns >= TALKS => "I hear you, but nothing from the call yet. If others are talking, see that their sound plays on this computer.",
+            _ => return None,
+        };
+        self.unheard_said = true;
+        Some(said)
+    }
+
+    /// Names a voice in a saved meeting may have: first those who were in it and have said
+    /// nothing under their name, then the others the user meets, most often first.
+    pub fn names_for(&self, note: &Path) -> Vec<String> {
+        let whole = whole(note).unwrap_or_default();
+        let speak = speakers_in(&whole);
+        let here = people_in(&whole);
+        let mut names: Vec<String> = here.iter().filter(|n| !speak.contains(n)).cloned().collect();
+        for (name, _) in self.everyone() { if !names.contains(&name) && !speak.contains(&name) { names.push(name) } }
+        names.truncate(6);
+        names
+    }
+
+    /// The notes of the last month, the newest first.  Only those are opened, and read again when they changed.
+    fn recent(&self, today: chrono::NaiveDate) -> Vec<crate::todo::Note> {
+        let mut cache = self.todo_cache.borrow_mut();
+        let mut all: Vec<(std::time::SystemTime, crate::todo::Note)> = fs::read_dir(self.vault.join(MEETINGS_DIR)).into_iter().flatten().flatten().filter_map(|e| {
+            let path = e.path();
+            if path.extension()? != "md" { return None }
+            let (date, title) = path.file_stem()?.to_str()?.split_once(' ').map(|(d, t)| (d.to_string(), t.to_string()))?;
+            let age = (today - date.parse::<chrono::NaiveDate>().ok()?).num_days();
+            if !(0..=crate::todo::DAYS).contains(&age) { return None }
+            let meta = fs::metadata(&path).ok().filter(|m| m.is_file())?;
+            let changed = meta.modified().ok()?;
+            if cache.get(&path).is_none_or(|(when, _)| *when != changed) {
+                let text = fs::read_to_string(&path).unwrap_or_default();
+                let note = crate::todo::Note { path: path.clone(), title: listed_title(&title, &text), date, people: people_in(&text), boxes: crate::todo::boxes(&text) };
+                cache.insert(path.clone(), (changed, note));
+            }
+            let made = fs::metadata(transcript_path(&path)).ok().and_then(|m| m.created().or_else(|_| m.modified()).ok()).unwrap_or(changed);
+            Some((made, cache[&path].1.clone()))
+        }).collect();
+        all.sort_by(|(made_a, a), (made_b, b)| b.date.cmp(&a.date).then(made_b.cmp(made_a)).then(b.path.cmp(&a.path)));
+        all.into_iter().map(|(_, note)| note).collect()
+    }
+
+    /// What is still to do, yours first (spec promise 13c).
+    pub fn todo(&self, today: chrono::NaiveDate) -> Vec<crate::todo::ToDo> { crate::todo::list(&self.recent(today), &self.ticked) }
+
+    /// The user ticks an item on the list, or takes that back.  It is done in each note that
+    /// has the item, on what the note holds at that moment.
+    pub fn tick(&mut self, key: &str, today: chrono::NaiveDate) -> Result<()> {
+        let back = self.ticked.remove(key);
+        let done = back.is_none();
+        let mut ticked = vec![];
+        for path in back.unwrap_or_else(|| self.recent(today).into_iter().map(|n| n.path).collect()) {
+            let Ok(text) = fs::read_to_string(&path) else { continue };
+            let new = crate::todo::tick(&text, key, done);
+            if new == text { continue }
+            if crate::write_unless_changed(&path, &text, &new)? == crate::Kept::Written { ticked.push(path) }
+        }
+        if done && !ticked.is_empty() { self.ticked.insert(key.into(), ticked); }
+        Ok(())
+    }
+
     /// Saved meetings, newest first.  The files are the meetings; there is no second copy.
     /// Whether a meeting has been saved in this vault: the first note found
     /// says so, without the whole list being made.
@@ -1246,7 +1380,13 @@ fn rename_speaker_in_one(path: &Path, old: &str, new: &str, spoke: bool) -> Resu
     // them.  The same words in bold anywhere else are the user's, or part of what was said.
     let (label, cited) = (format!("**{old}** ("), [format!("(**{old}**, "), format!("(**{old}**)")]);
     let mut n = 0;
+    // "Speaker 2" is a label nobody would type: where Elg wrote the notes it is put right in the
+    // sentences too.  A real name is not, and what the user typed is theirs (spec promise 13b).
+    let label_only = anonymous(old) && old.starts_with("Speaker ") && text.lines().any(|l| l.starts_with("_Written "));
+    let mut written = false;
     let renamed: Vec<String> = text.split('\n').map(|line| {
+        if let Some(name) = line.strip_prefix("## ") { written = label_only && name.trim() == "Notes" }
+        if written { return instead_of(line, old, new) }
         let struck = line.len() - line.trim_start_matches('~').len();
         let mut line = match line[struck..].strip_prefix(&label) {
             Some(rest) => { n += 1; format!("{}**{new}** ({rest}", &line[..struck]) }
@@ -1271,6 +1411,19 @@ fn rename_speaker_in_one(path: &Path, old: &str, new: &str, spoke: bool) -> Resu
         write_atomic(path, crate::notelang::localised(&text, lang).as_bytes())?
     }
     Ok(n)
+}
+
+/// The line with every whole `old` in it made `new`: "Speaker 1" is not the start of "Speaker 12".
+fn instead_of(line: &str, old: &str, new: &str) -> String {
+    let (mut out, mut rest) = (String::with_capacity(line.len()), line);
+    while let Some(at) = rest.find(old) {
+        let after = &rest[at + old.len()..];
+        let whole = !out.ends_with(char::is_alphanumeric) && !rest[..at].ends_with(char::is_alphanumeric) && !after.starts_with(char::is_alphanumeric);
+        out.push_str(&rest[..at]);
+        out.push_str(if whole { new } else { old });
+        rest = after;
+    }
+    out + rest
 }
 
 /// Each segment's block id in the transcript file: `t-` and its time, with
@@ -2724,6 +2877,82 @@ mod tests {
         assert_eq!(speakers_in(&whole(&old).unwrap()), vec!["Ann"]);
         assert_eq!(s.library().len(), 2);
         assert_eq!(rename_speaker_in_file(&paths[0], "Speaker 1", "Lena").unwrap(), 2);
+    }
+
+    fn speaks(s: &mut Store, chan: Channel, times: u32) {
+        for on in [true, false].repeat(times as usize) { s.engine_event(talking(chan, on)).unwrap() }
+    }
+
+    #[test]
+    fn both_sides_are_shown_as_heard_and_a_silent_one_is_said_once() {
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::open(&t.path().join("data"), t.path()).unwrap();
+        s.start("Call").unwrap();
+        s.listens(true);
+        assert_eq!(s.hearing(), Hearing { you: Hears::NotYet, call: Some(Hears::NotYet), room: false });
+        s.engine_event(talking(Channel::Mic, true)).unwrap();
+        assert_eq!(s.hearing().you, Hears::Now);
+        s.engine_event(talking(Channel::Mic, false)).unwrap();
+        assert_eq!(s.hearing().you, Hears::Before);
+        speaks(&mut s, Channel::Mic, 5);
+        assert_eq!(s.unheard_side(), None, "it is early yet");
+        s.set_elapsed(130.0);
+        assert!(s.unheard_side().unwrap().starts_with("I hear you, but nothing from the call"));
+        assert_eq!(s.unheard_side(), None, "once is enough");
+        // The call switched off in Settings is not missed.
+        s.listens(false);
+        assert_eq!(s.hearing().call, None);
+        // The next meeting starts afresh, and this time I am the one not heard.
+        s.stop().unwrap(); s.engine_gone().unwrap(); s.save().unwrap();
+        s.start("Next").unwrap();
+        s.listens(true);
+        assert_eq!(s.hearing().you, Hears::NotYet);
+        s.set_elapsed(130.0);
+        speaks(&mut s, Channel::System, 4);
+        assert_eq!(s.unheard_side(), None, "I may only be listening");
+        speaks(&mut s, Channel::System, 1);
+        assert!(s.unheard_side().unwrap().contains("I haven't heard you yet"));
+    }
+
+    #[test]
+    fn a_voice_is_named_from_the_saved_note_where_elg_wrote_its_label_and_nowhere_else() {
+        let t = tempfile::tempdir().unwrap();
+        let s = Store::open(&t.path().join("data"), t.path()).unwrap();
+        let dir = t.path().join(MEETINGS_DIR);
+        fs::create_dir_all(dir.join(TRANSCRIPTS_DIR)).unwrap();
+        let note = dir.join("2026-12-21 Sync.md");
+        fs::write(&note, "# Sync\n\nPeople: [[Kari]], [[Lina]]\n\n## Notes\n\n_Written on this computer from your notes and the transcript._\n\n### Action items\n- [ ] Speaker 1 will draft it with Speaker 12\n\n## My notes\n\nSpeaker 1 is the tall one\n").unwrap();
+        fs::write(transcript_path(&note), "# Sync\n\n## Transcript\n\n**Speaker 1** (00:01): Hi.\n\n**Speaker 1** (00:04): I can draft the email for the customers. ^t-0004\n\n**Lina** (00:09): Good.\n\n**Speaker 12** (00:11): Sure.\n").unwrap();
+        let voices = unnamed(&whole(&note).unwrap());
+        assert_eq!(voices.iter().map(|v| (v.label.as_str(), v.said.as_str())).collect::<Vec<_>>(), [("Speaker 1", "I can draft the email for the customers."), ("Speaker 12", "Sure.")]);
+        // Kari was there and has said nothing under her name; Lina has.
+        assert_eq!(s.names_for(&note), ["Kari"]);
+        s.rename_saved_speaker(&note, "Speaker 1", "Kari").unwrap();
+        let now = fs::read_to_string(&note).unwrap();
+        assert!(now.contains("- [ ] Kari will draft it with Speaker 12\n") && now.contains("Speaker 1 is the tall one"), "{now}");
+        assert_eq!(unnamed(&whole(&note).unwrap()).len(), 1);
+    }
+
+    #[test]
+    fn ticking_what_is_to_do_ticks_it_in_the_notes_and_can_be_taken_back() {
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::open(&t.path().join("data"), t.path()).unwrap();
+        let dir = t.path().join(MEETINGS_DIR);
+        fs::create_dir_all(&dir).unwrap();
+        let today: chrono::NaiveDate = "2026-12-22".parse().unwrap();
+        let put = |day: &str, what: &str| { let p = dir.join(format!("{day} Sync.md")); fs::write(&p, format!("# Sync\n\n## Notes\n\n### Action items\n- [ ] {what}\n")).unwrap(); p };
+        let (new, old) = (put("2026-12-21", "Me: send the offer"), put("2026-12-14", "Me: Send the offer."));
+        put("2026-10-01", "Me: something long gone");
+        let list = s.todo(today);
+        assert_eq!(list.iter().map(|t| (t.what.as_str(), t.done)).collect::<Vec<_>>(), [("Send the offer", false)]);
+        s.tick(&list[0].key, today).unwrap();
+        assert!([&new, &old].iter().all(|p| fs::read_to_string(p).unwrap().contains("- [x] ")));
+        assert!(s.todo(today)[0].done, "it stays for the moment");
+        s.tick(&list[0].key, today).unwrap();
+        assert!([&new, &old].iter().all(|p| fs::read_to_string(p).unwrap().contains("- [ ] ")));
+        s.tick(&list[0].key, today).unwrap();
+        s.start("Next").unwrap();
+        assert!(s.todo(today).is_empty(), "gone once there is a meeting in between");
     }
 
     #[test]

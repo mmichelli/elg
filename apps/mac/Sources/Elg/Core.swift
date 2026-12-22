@@ -25,6 +25,12 @@ struct Waiting: Decodable { let paths: [String]; let said: String }
 /// A meeting from the calendar, and what the calendar says is on now and next.
 struct CalendarEvent: Decodable, Equatable { let title: String; let time: String; let people: [String] }
 struct CalendarState: Decodable { var now: CalendarEvent?; var next: CalendarEvent? }
+/// Which side is heard: "now", "before" or "not_yet"; no call when it is not listened to.
+struct Hearing: Decodable, Equatable { let you: String; let call: String?; let room: Bool }
+/// An action item nobody has ticked, from the newest note that has it.
+struct ToDo: Decodable, Identifiable { let key: String; let who: String; let what: String; let mine: Bool; let done: Bool; let path: String; let title: String; let day: String; var id: String { key } }
+/// A voice in a saved meeting without a name, and something it said.
+struct Unnamed: Decodable, Identifiable { let label: String; let said: String; var id: String { label } }
 struct Speaking: Decodable { let name: String; let now: Bool }
 /// What somebody is in the middle of saying: shown under the transcript until their turn is finished.
 struct Saying: Decodable { let speaker: String; let text: String }
@@ -63,6 +69,10 @@ struct AppState: Decodable {
     var everyone: [Person]?
     var speaking: Speaking?
     var known_voices: [String]?
+    /// Which side the engine hears, while recording.
+    var hears: Hearing?
+    /// What is still to do from the last month's meetings, yours first.
+    var todo: [ToDo]?
     var segments: [Seg]?
     var saying: [Saying]?
     var summary: SummaryState?
@@ -102,7 +112,7 @@ struct Hit: Decodable, Identifiable {
     /// One file may answer several questions, each with a link of its own.
     var id: String { path + link }
 }
-struct ReplyResult: Decodable { var welcome: Bool?; var reread: Bool?; var gone: Bool?; var hits: [Hit]?; var questions: [AskedQuestion]?; var text: String?; var saved: String?; var renamed: Int?; var writer: WrittenBy?; var has_key: Bool?; var has_speech_key: Bool?; var speakers: [String]?; var transcript: String?; var transcriber: Transcriber?; var inputs: [String]?; var keys: [KeyBinding]?; var shown: [String: String]?; var wrong: [String]?; var commands: [Command]?; var path: String?; var edit: KeyEdit? }
+struct ReplyResult: Decodable { var unnamed: [Unnamed]?; var names: [String]?; var welcome: Bool?; var reread: Bool?; var gone: Bool?; var hits: [Hit]?; var questions: [AskedQuestion]?; var text: String?; var saved: String?; var renamed: Int?; var writer: WrittenBy?; var has_key: Bool?; var has_speech_key: Bool?; var speakers: [String]?; var transcript: String?; var transcriber: Transcriber?; var inputs: [String]?; var keys: [KeyBinding]?; var shown: [String: String]?; var wrong: [String]?; var commands: [Command]?; var path: String?; var edit: KeyEdit? }
 struct Reply: Decodable {
     var id: Int?; var ok: Bool?; var error: String?; var event: String?; var state: AppState?; var result: ReplyResult?
     /// With the event "welcome": the welcome page as it is now, or nothing once it has been left.

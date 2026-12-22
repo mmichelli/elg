@@ -151,6 +151,9 @@ struct SavedView: View {
 
     /// Who spoke, from the transcript, and where the transcript is (empty when there is none).
     @State private var speakers: [String] = []
+    /// The voices nobody has named, and names they may have.
+    @State private var unnamed: [Unnamed] = []
+    @State private var names: [String] = []
     @State private var transcript = ""
     /// The questions that were asked, and whether the list of them is open.
     @State private var asked: [AskedQuestion] = []
@@ -185,6 +188,12 @@ struct SavedView: View {
                     Button { showPerson(name) } label: {
                         Text(name).padding(.horizontal, 12).padding(.vertical, 5).background(Color.primary.opacity(0.07), in: Capsule())
                     }.buttonStyle(.plain).help("Other meetings with \(name)")
+                }
+                // Notes on their way were asked for with the old labels, and would bring them back.
+                if writingWords == nil {
+                    ForEach(unnamed) { voice in
+                        WhoIs(voice: voice, names: names) { who in core.send("rename_speaker", ["path": path, "old": voice.label, "name": who]) { _ in load() } }
+                    }
                 }
             }
             if !said && !asked.isEmpty {
@@ -257,6 +266,8 @@ struct SavedView: View {
         core.send("read_saved", ["path": shown]) { reply in
             text = reply.result?.text ?? ""
             speakers = reply.result?.speakers ?? []
+            unnamed = reply.result?.unnamed ?? []
+            names = reply.result?.names ?? []
             transcript = reply.result?.transcript ?? ""
             DispatchQueue.main.async { loaded = true }
         }

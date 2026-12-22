@@ -14,6 +14,7 @@ pub mod editing;
 pub mod engine;
 pub mod summarize;
 pub mod templates;
+pub mod todo;
 pub mod trace;
 pub mod meeting;
 pub mod notelang;
