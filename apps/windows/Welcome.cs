@@ -123,7 +123,7 @@ public sealed class Welcome
         var words = new StackPanel { Spacing = 5 };
         var head = new TextBlock { Text = Text(item, "title"), FontSize = 16, FontWeight = FontWeights.SemiBold, Opacity = state == "later" ? 0.6 : 1, TextWrapping = TextWrapping.Wrap };
         // The box beside it is only drawn: who can't see it hears it here.
-        AutomationProperties.SetName(head, $"{head.Text}. {(done ? "Done" : state == "stopped" ? "Needs a hand" : "Not done yet")}");
+        AutomationProperties.SetName(head, $"{head.Text}. {(done ? "Done" : state == "stopped" ? "Needs your help" : "Not done yet")}");
         words.Children.Add(head);
         if (Text(item, "text").Length > 0)
         {

@@ -1026,7 +1026,7 @@ mod tests {
                 said.extend(app.engine_ended());
             }
         }
-        assert!(said[..3].iter().all(|s| s.contains("started it again")), "{said:?}");
+        assert!(said[..3].iter().all(|s| s.contains("started listening again")), "{said:?}");
         assert!(said[3].contains("can't hear the meeting"), "{said:?}");
         assert!(app.engine.is_none());
         assert_eq!(app.state()["phase"], "recording", "the meeting itself goes on");

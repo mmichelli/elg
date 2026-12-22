@@ -363,7 +363,7 @@ impl Transcriber {
         if self.local() { return None }
         let a = self.service_address();
         let own = crate::own_network(&a);
-        if self.service_model.trim().is_empty() { Some("Name the transcription model in Settings") }
+        if self.service_model.trim().is_empty() { Some("Enter the transcription model's name in Settings") }
         // Speech and the key are only ever sent encrypted, or to the user's own computers.
         else if !a.starts_with("https://") && !own { Some("The transcription service's address must start with https://") }
         else if !has_speech_key(data) && !own { Some("Add the transcription service's API key in Settings") }
@@ -411,7 +411,7 @@ pub fn ended_by_itself(failed: bool, restarts: &mut u8) -> (bool, &'static str) 
     if !failed { return (false, "I've stopped listening. What you have is safe. Press Stop to save the meeting, or Stop and then Resume to listen again.") }
     if *restarts >= 3 { return (false, "I can't hear the meeting any more. What you have is safe. Press Stop, then Resume, to try again.") }
     *restarts += 1;
-    (true, "The listening stopped by itself, so I started it again. A few seconds may be missing.")
+    (true, "I stopped hearing the meeting for a moment, so I started listening again. A few seconds may be missing.")
 }
 
 #[cfg(test)]

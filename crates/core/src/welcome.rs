@@ -55,9 +55,9 @@ fn why(said: &str) -> String {
     if said.contains("no space left") || said.contains("not enough space") || matches!(curl, Some(23)) { return t("The disk is full.") }
     if said.contains("wrong checksum") || said.contains("was damaged") { return t("A file arrived damaged, so I threw it away.") }
     match curl {
-        Some(22) => t("The website that has the models said no."),
-        Some(_) => t("The connection went away."),
-        None => t("The download program ended by itself."),
+        Some(22) => t("The website with the models refused the download."),
+        Some(_) => t("The connection was lost."),
+        None => t("The download program stopped unexpectedly."),
     }
 }
 
@@ -338,11 +338,11 @@ impl Welcome {
         let start = |on| Button { act: "start", label: t("Start a meeting"), main: true, on };
         let (title, lead, picture, picture_said) = if can_start {
             let lead = if rest.here { t("Everything is here, and everything stays here: nothing you say leaves this computer.") }
-                else if is.downloading { t("Speech is here, so you can hold a meeting. The rest arrives while you talk.") }
-                else { t("Speech is here, so you can hold a meeting.") };
+                else if is.downloading { t("The speech model is ready, so you can hold a meeting. The rest downloads while you talk.") }
+                else { t("The speech model is ready, so you can hold a meeting.") };
             (t("Ready when you are"), lead, "call", t("Elg on a video call, smiling"))
         } else if stopped {
-            (t("Our first agenda"), t("One thing needs a hand, and then we can go on."), "parcel", t("Elg taking in a parcel at the cabin door while a hare runs off through the snow"))
+            (t("Our first agenda"), t("One thing needs your help, and then we can go on."), "parcel", t("Elg taking in a parcel at the cabin door while a hare runs off through the snow"))
         } else if is.downloading {
             (t("Our first agenda"), t("Have a coffee, or carry on. This goes on by itself, and picks up where it was if the connection drops."), "parcel", t("Elg taking in a parcel at the cabin door while a hare runs off through the snow"))
         } else {
@@ -352,14 +352,14 @@ impl Welcome {
         let typing = is.folder.is_some() && !can_listen && (stopped || engine::fetch_models(&self.data.join("models")).is_none());
         let (buttons, note) = if can_start { (vec![start(true), Button { act: "look", label: t("Look around first"), main: false, on: true }], String::new()) }
             else if typing { (vec![Button { act: "type", label: t("Take notes without listening"), main: false, on: true }], t("You type, and nothing is transcribed.")) }
-            else { (vec![start(false)], t("Ready once speech is here.")) };
+            else { (vec![start(false)], t("Ready once the speech model is.")) };
         View { title, lead, picture, picture_said, items, buttons, note, details: if stopped { details(&std::fs::read_to_string(log(&self.data)).unwrap_or_default()) } else { String::new() }, can_start }
     }
 
     fn models(&self, is: Now, can_listen: bool, stopped: bool, speech: Part, rest: Part) -> Item {
-        let title = t("Something to listen with");
+        let title = t("Models for speech and notes");
         let said = |bytes| amount(bytes, &language());
-        if can_listen && rest.here { return Item { state: "done", title, text: t("Speech, the agenda, and the notes: all here."), ..Item::default() } }
+        if can_listen && rest.here { return Item { state: "done", title, text: t("Speech, agenda, and notes: all downloaded."), ..Item::default() } }
         if engine::fetch_models(&self.data.join("models")).is_none() {
             if can_listen { return Item { state: "done", title, text: String::new(), ..Item::default() } }
             return Item { state: "stopped", title, text: t("This copy of Elg can't download the models. Install it again from elg.michelli.no."), ..Item::default() }
@@ -367,7 +367,7 @@ impl Welcome {
         let download = |label| vec![Button { act: "download", label, main: true, on: true }];
         if !is.downloading && !stopped {
             let size = said(speech.size + rest.size - speech.have - rest.have);
-            let text = fill("{size}, once. Speech comes first, so you can hold a meeting long before the rest is here.", &[("size", &size)]);
+            let text = fill("{size}, once. The speech model comes first, so you can hold a meeting long before the rest is here.", &[("size", &size)]);
             return Item { state: if is.folder.is_some() { "now" } else { "later" }, title, text, buttons: if is.folder.is_some() { download(fill("Download {size}", &[("size", &size)])) } else { vec![] }, ..Item::default() }
         }
         // The two parts, each with how far it is and how long it takes.
@@ -386,12 +386,12 @@ impl Welcome {
             let why = why(&std::fs::read_to_string(log(&self.data)).unwrap_or_default());
             let have = speech.have + rest.have;
             let text = if have < 1_000_000 { fill("The download stopped. {why}", &[("why", &why)]) }
-                else { fill("The download stopped. {why} The {have} you have is kept.", &[("why", &why), ("have", &said(have))]) };
-            let mut buttons = download(t("Go on with it"));
+                else { fill("The download stopped. {why} You keep the {have} you already have.", &[("why", &why), ("have", &said(have))]) };
+            let mut buttons = download(t("Resume the download"));
             buttons.push(Button { act: "why", label: t("What went wrong?"), main: false, on: true });
             return Item { state: "stopped", title, text, bars, buttons, ..Item::default() }
         }
-        let text = if can_listen { t("The agenda and the notes are still on their way. A meeting held now has its notes written when they arrive.") } else { t("Speech first, then what follows the agenda and writes the notes.") };
+        let text = if can_listen { t("The models for the agenda and the notes are still downloading. If you hold a meeting now, its notes are written when they arrive.") } else { t("Speech first, then the models that follow the agenda and write the notes.") };
         Item { state: if can_listen { "done" } else { "now" }, title, text, bars, ..Item::default() }
     }
 }
@@ -418,7 +418,7 @@ fn sound(now: Instant, is: Now, can_listen: bool, tried: &Try) -> Item {
         let text = if !tried.saying.is_empty() { format!("“{}…”", tried.saying) }
             else if silent { t("It's very quiet. Is this the right microphone?") }
             else if can_listen { t("I'm listening. Say a few words.") }
-            else if tried.spoke() { t("I can hear you. Your words show here once speech has arrived.") }
+            else if tried.spoke() { t("I can hear you. Your words show here once the speech model has arrived.") }
             else { t("I'm listening. Say something.") };
         // The meter is always as wide, so nothing moves when it fills.
         let levels = std::iter::repeat_n(0.0, METER - tried.levels.len()).chain(tried.levels.iter().copied()).collect();
@@ -492,12 +492,12 @@ mod tests {
 
     #[test]
     fn why_it_stopped_is_said_in_plain_words() {
-        assert_eq!(why("curl: (6) Could not resolve host: github.com\nx: the download stopped"), "The connection went away.");
+        assert_eq!(why("curl: (6) Could not resolve host: github.com\nx: the download stopped"), "The connection was lost.");
         assert_eq!(why("curl: (6) Could not resolve host\ncurl: (23) Failure writing output"), "The disk is full.");
         assert_eq!(why("tar: write error: No space left on device"), "The disk is full.");
         assert_eq!(why("meaning-1/talk.onnx: wrong checksum"), "A file arrived damaged, so I threw it away.");
-        assert_eq!(why("curl: (22) The requested URL returned error: 503"), "The website that has the models said no.");
-        assert_eq!(why(""), "The download program ended by itself.");
+        assert_eq!(why("curl: (22) The requested URL returned error: 503"), "The website with the models refused the download.");
+        assert_eq!(why(""), "The download program stopped unexpectedly.");
         assert_eq!(details("curl: (6) No host\n\ncurl: (6) No host\nx: the download stopped\n"), "curl: (6) No host\nx: the download stopped");
     }
 

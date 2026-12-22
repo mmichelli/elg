@@ -127,7 +127,7 @@ pub fn doctor(place: &Place) -> Vec<Check> {
     let notes = if by.local() { crate::writer::refusal(crate::writer::memory()).map(str::to_string) } else { by.lacks(&place.data).map(str::to_string) };
     all.push(check("notes", notes.is_none(),
         notes.clone().unwrap_or_else(|| if by.local() { "Written on this computer".into() } else { format!("Written by {}", by.by) }),
-        Some("In Elg: Settings → Written notes, or have your assistant write them over Elg's MCP server")));
+        Some("In Elg: Settings → AI models, or have your assistant write them over Elg's MCP server")));
     all
 }
 

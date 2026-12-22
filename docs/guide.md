@@ -17,19 +17,19 @@ Elg opens on a welcome page, with setting up as its first agenda:
 
 1. **A home for your notes.** One click makes `Documents/Elg`, or choose a
    folder of your own, such as an Obsidian vault.
-2. **Something to listen with.** The page says how much there is to download
-   (4.4 GB) and waits for you to press the button. Speech comes first
+2. **Models for speech and notes.** The page says how much there is to download
+   (4.4 GB) and waits for you to press the button. The speech model comes first
    (720 MB): once it is here you can start a meeting. The models that follow
    the agenda and write the notes arrive meanwhile.
 3. **A quick sound check.** Elg opens the microphone when you press the button,
-   shows how loud you are, and once speech has arrived, the words it heard. Then
+   shows how loud you are, and once the speech model has arrived, the words it heard. Then
    it closes the microphone again, after a minute at the latest.
 
 A meeting you hold before everything is here has its notes written when the model
 that writes them arrives, also if you closed Elg in between; the meeting's page
 says so. A download that stops keeps what it has. The page says why, and
-**Go on with it** carries on from there, as does opening Elg again. **Take notes
-without listening** is offered while there is no speech.
+**Resume the download** carries on from there, as does opening Elg again. **Take notes
+without listening** is offered while there is no speech model.
 
 The page is gone once you leave it. If you had a folder already, from an earlier
 version, you never see it: **Get the models** on the home screen is the same download.
@@ -176,13 +176,13 @@ the transcript and into what Elg wrote in the note. What you typed yourself is l
 ### A word heard wrongly
 
 Names are what speech models get wrong most, and they get them wrong the same way every
-time. **Put a word right**, under **Actions**, puts
-one right for the whole meeting: write what Elg heard, and what it should be. On Linux you
+time. **Correct a word**, under **Actions**, corrects
+one in the whole meeting: write what Elg heard, and what it should be. On Linux you
 can select the word first. Elg says how many places it stands in before you change anything.
 
 - It is changed in the transcript, and in what Elg wrote in the note. What you typed, who
   spoke, and links stay as they are.
-- Only the whole word counts, in capitals or not: putting "North" right leaves "Northcap"
+- Only the whole word counts, in capitals or not: correcting "North" leaves "Northcap"
   alone. "Helgerod's" follows "Helgerod"; the Norwegian "Helgerods" is a word of its own.
 - **Do this in later meetings too** is on. Elg then writes the word your way as it hears
   it. Leave it out for a word that is sometimes what was meant.
@@ -256,7 +256,7 @@ meeting starts a new one with the same people already listed and the earlier
 decisions and action items copied into the notes.
 
 A meeting can follow several earlier ones: tick them with **+** on the home
-screen and press **New meeting**, or, during a meeting, load one as a note
+screen and press **Follow up**, or, during a meeting, load one as a note
 (Ctrl L). Either way only its decisions, action items and people come along,
 never its whole transcript.
 
@@ -359,7 +359,7 @@ for Ctrl in this table.
 | Show or hide the transcript | `transcript` | Ctrl+T |
 | Open the answer that came up | `answer-open` | Ctrl+Shift+O |
 | Link the answer in your notes | `answer-link` | Ctrl+Shift+L |
-| Find the answer to that | `answer-find` | Ctrl+Shift+A |
+| Find the answer to what was just asked | `answer-find` | Ctrl+Shift+A |
 | Write the notes again | `write` | |
 | Settings | `settings` | Ctrl+, |
 | Change the shortcuts | `keymap` | |
@@ -377,7 +377,7 @@ note first, each also a command you can give a key:
 | Write the notes again | `write` | |
 | Read the transcript, or go back to the note | `note-transcript` | |
 | Rename a speaker | `note-rename` | |
-| Put a word right | `note-word` | |
+| Correct a word | `note-word` | |
 | Open the note | `note-open` | |
 | Save a copy… | `note-download` | |
 | Questions and answers | `note-questions` | |

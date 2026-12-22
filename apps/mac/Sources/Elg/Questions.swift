@@ -132,7 +132,7 @@ struct AnswerList: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
                 if list.listening { Text("Listening…").foregroundStyle(.secondary) }
-                else if list.found.isEmpty { Text("Nothing in your Q&A for that").foregroundStyle(.secondary) }
+                else if list.found.isEmpty { Text("Nothing about that in your questions and answers").foregroundStyle(.secondary) }
                 ForEach(Array(list.found.enumerated()), id: \.offset) { n, found in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(found.question).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -152,7 +152,7 @@ struct AnswerList: View {
                 Button("Open") { run("answer-open") }.help("Open the answer \(keys.shown["answer-open"] ?? "")")
                 Button("Link") { run("answer-link") }.help("Link to it in your notes \(keys.shown["answer-link"] ?? "")")
             }
-            Button { core.send("put_away") } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).help("Put it away").accessibilityLabel("Put it away")
+            Button { core.send("put_away") } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).help("Hide this answer").accessibilityLabel("Hide this answer")
         }
         .focusable(false)
         .padding(.leading, 6).padding(.trailing, 10).padding(.vertical, 8)
@@ -176,7 +176,7 @@ struct AnswerLine: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             Button("Open") { run("answer-open") }.help("Open the answer \(keys.shown["answer-open"] ?? "")")
             Button("Link") { run("answer-link") }.help("Link to it in your notes \(keys.shown["answer-link"] ?? "")")
-            Button { core.send("put_away") } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).help("Put it away").accessibilityLabel("Put it away")
+            Button { core.send("put_away") } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).help("Hide this answer").accessibilityLabel("Hide this answer")
         }
         .focusable(false)
         .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 8)
