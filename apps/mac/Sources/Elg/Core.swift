@@ -50,6 +50,8 @@ struct AppState: Decodable {
     var models: String?
     var can_get_models: Bool?
     var missing_models: Bool?
+    /// What the button that fetches them says.
+    var to_fetch: String?
     var calendar: CalendarState?
     var offer_on_call: Bool?
     /// A newer version of Elg, as "0.4.0", and the page to get it from.
@@ -183,7 +185,7 @@ final class Core: ObservableObject {
         }
         let vault = UserDefaults.standard.string(forKey: "vault")
         // Asked first: whether the welcome page is the one to show.
-        send("welcome", ["data_dir": Core.data.path, "path": Core.documents.path, "engine": Core.engine, "all": vault != nil]) { [weak self] reply in self?.welcoming = reply.result?.welcome == true }
+        send("welcome", ["data_dir": Core.data.path, "path": Core.documents.path, "engine": Core.engine, "all": vault != nil, "paths": Locale.preferredLanguages + [Locale.current.identifier]]) { [weak self] reply in self?.welcoming = reply.result?.welcome == true }
         if let vault { open(vault: vault) } else { loadKeys() }
     }
 

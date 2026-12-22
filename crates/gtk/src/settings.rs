@@ -133,6 +133,8 @@ pub fn open(ui: &Rc<Ui>) {
                 }
             }
             if let Some(why) = t.service_lacks(&data) { say_here(&elg_core::words::t(why)) }
+            // Norwegian was added, and its model was not part of the first download.
+            if t.languages != file.languages && elg_core::admin::norwegian_missing(&data, crate::given_engine().is_some()) { say_here(&elg_core::admin::no_norwegian()) }
             if std::env::var_os("ELG_ENGINE").is_none() { let engine = load_config().engine; ui.config.borrow_mut().engine = engine; }
             ui.read_calendar();
             ui.reindex();

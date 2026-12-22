@@ -660,12 +660,11 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     let downloading = ui.models_job.borrow().is_some();
     let data = glib::user_data_dir().join("elg");
     let models = data.join("models");
-    let no_writer = || elg_core::writer::By::load(&data).local() && elg_core::writer::missing(&models);
-    let missing = (ui.config.borrow().engine.is_none() || elg_core::checker::missing(&models) || no_writer()) && elg_core::engine::fetch_models(&models).is_some();
-    ui.models_btn.set_visible(missing || downloading);
+    let missing = elg_core::engine::fetch_models(&models).and_then(|_| elg_core::admin::to_fetch(&data, crate::given_engine().is_some()));
+    ui.models_btn.set_visible(missing.is_some() || downloading);
     ui.vault_btn.set_visible(ui.store.borrow().is_none());
     ui.models_btn.set_sensitive(!downloading);
-    if !downloading { ui.models_btn.set_label(&t("Get the models")) }
+    if let (false, Some(what)) = (downloading, missing) { ui.models_btn.set_label(&what) }
     if let Some(p) = ui.home_person.borrow().as_ref() { ui.home_text.set_text(&fill("Meetings with {name}. Click the name again to see all.", &[("name", p)])) }
     let guard = ui.store.borrow();
     let Some(store) = guard.as_ref() else { ui.sidebar.remove_all(); ui.home_list.remove_all(); LISTED.set(0); return };

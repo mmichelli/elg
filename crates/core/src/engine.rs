@@ -89,6 +89,44 @@ pub fn languages_shown(codes: &[String]) -> String {
     }).collect::<Vec<_>>().join(", ")
 }
 
+/// A language by name in the language Elg speaks: "Norwegian", or "norsk".
+fn language_name(code: &str) -> String {
+    let own = usize::from(crate::words::language() == "nb");
+    LANGUAGE_NAMES.iter().find(|(c, _)| *c == code).and_then(|(_, names)| names.get(own)).map_or_else(|| code.to_string(), |name| if own == 1 { name.to_string() } else { capital(name) })
+}
+
+/// Languages as somebody would say them: "Norwegian and English", or "Norsk og engelsk".
+pub fn languages_said(codes: &[String]) -> String {
+    let names: Vec<String> = codes.iter().map(|code| language_name(code)).collect();
+    capital(&match names.split_last() {
+        Some((last, before)) if !before.is_empty() => crate::words::fill("{some} and {last}", &[("some", &before.join(", ")), ("last", last)]),
+        _ => names.concat(),
+    })
+}
+
+fn capital(word: &str) -> String { let mut letters = word.chars(); letters.next().map_or(String::new(), |first| first.to_uppercase().chain(letters).collect()) }
+
+/// Countries where one of the languages above is what most people speak.
+const SPOKEN_IN: &[(&str, &str)] = &[("NO", "no"), ("SJ", "no"), ("SE", "sv"), ("DK", "da"), ("FI", "fi"), ("DE", "de"), ("AT", "de"), ("FR", "fr"), ("ES", "es"), ("IT", "it"), ("NL", "nl"),
+    ("PL", "pl"), ("PT", "pt"), ("BR", "pt"), ("UA", "uk"), ("EE", "et"), ("LV", "lv"), ("LT", "lt"), ("CZ", "cs"), ("SK", "sk"), ("HU", "hu"), ("RO", "ro"), ("BG", "bg"), ("GR", "el"), ("HR", "hr"), ("SI", "sl"), ("MT", "mt")];
+
+/// The language besides English that is probably spoken here, from how the computer is set up:
+/// "nb_NO.UTF-8", or "en-NO" for an English computer in Norway.  A language chosen counts before a country.
+pub fn spoken_here(settings: &[String]) -> Option<&'static str> {
+    let parts = |setting: &str| setting.split(['.', '@']).next().unwrap_or_default().split(['-', '_']).map(str::trim).map(str::to_string).collect::<Vec<_>>();
+    let language = settings.iter().find_map(|s| {
+        let code = language_code(parts(s).first()?)?;
+        LANGUAGE_NAMES.iter().map(|(c, _)| *c).find(|c| *c == code && *c != "en")
+    });
+    language.or_else(|| settings.iter().find_map(|s| parts(s).iter().skip(1).find_map(|p| SPOKEN_IN.iter().find(|(country, _)| country == p).map(|(_, code)| *code))))
+}
+
+/// How this computer is set up, as the system tells every program.
+pub fn computer() -> Vec<String> {
+    ["LC_ALL", "LC_MESSAGES", "LANGUAGE", "LANG", "LC_TIME", "LC_MONETARY", "LC_PAPER", "LC_MEASUREMENT"].into_iter().filter_map(|name| std::env::var(name).ok())
+        .flat_map(|v| v.split(':').map(str::to_string).collect::<Vec<_>>()).filter(|v| !v.is_empty()).collect()
+}
+
 /// The two-letter code of a language given by its code or its name ("no",
 /// "Norwegian", "norsk").  None for what is neither.
 pub fn language_code(typed: &str) -> Option<String> {
@@ -202,8 +240,8 @@ pub fn fetch_models(models: &std::path::Path) -> Option<std::process::Command> {
     c.arg(found).arg(models);
     // Nothing big is needed when a service transcribes and the notes are not written here.
     if models.parent().is_some_and(|d| !Transcriber::load(d).local() && !crate::writer::By::load(d).local()) { c.arg("light"); }
-    // With a language other than English set, also the speech model for Norwegian.
-    else if models.parent().is_some_and(|d| Transcriber::load(d).languages.iter().any(|l| l != "en")) { c.arg("any"); }
+    // Where Norwegian may be spoken, also the speech model for it (spec promise 27a).
+    else if models.parent().is_some_and(|d| Transcriber::load(d).hears_norwegian()) { c.arg("any"); }
     // The notes model only where the notes are written with it (spec 19).
     if models.parent().is_some_and(|d| !crate::writer::By::load(d).local()) || crate::writer::too_small(crate::writer::memory()) { c.env("ELG_NO_WRITER", "1"); }
     Some(c)
@@ -323,6 +361,9 @@ impl Transcriber {
         self.languages = languages_from(&self.languages.join(",")).0;
         self
     }
+    /// Whether Norwegian may be spoken in a meeting transcribed here: it was named, or no language
+    /// was.  It has a model of its own, and the others write nonsense for it.
+    pub fn hears_norwegian(&self) -> bool { self.local() && (self.languages.is_empty() || self.languages.iter().any(|l| l == "no")) }
     /// Whether to offer the user a folder for questions and answers.
     pub fn offers_questions(&self, vault: &std::path::Path) -> bool { !self.questions_declined && !self.questions_dir(vault).is_dir() }
     /// The user does not want the folder.
@@ -418,6 +459,27 @@ pub fn ended_by_itself(failed: bool, restarts: &mut u8) -> (bool, &'static str) 
 mod tests {
     use super::*;
     #[test]
+    fn what_is_spoken_here_is_guessed_from_how_the_computer_is_set_up() {
+        let guess = |settings: &[&str]| spoken_here(&settings.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert_eq!(guess(&["nb_NO.UTF-8"]), Some("no"));
+        assert_eq!(guess(&["nn-NO"]), Some("no"));
+        assert_eq!(guess(&["en_US.UTF-8", "nb_NO.UTF-8"]), Some("no"), "an English computer with Norwegian dates");
+        assert_eq!(guess(&["en-NO"]), Some("no"), "a Mac in English, in Norway");
+        assert_eq!(guess(&["de_AT@euro"]), Some("de"));
+        assert_eq!(guess(&["en-NO", "sv-SE"]), Some("sv"), "a language they chose counts before the country");
+        for english in [&["en_US.UTF-8"][..], &["C.UTF-8"], &["POSIX"], &["en-GB"], &["ja-JP"], &[]] { assert_eq!(guess(english), None, "{english:?}") }
+    }
+
+    #[test]
+    fn norwegian_speech_is_fetched_where_it_may_be_spoken() {
+        let with = |languages: &[&str]| Transcriber { languages: languages.iter().map(|l| l.to_string()).collect(), ..Transcriber::default() };
+        assert!(with(&["no", "en"]).hears_norwegian() && with(&["no"]).hears_norwegian());
+        assert!(with(&[]).hears_norwegian(), "any language is Norwegian too");
+        assert!(!with(&["en"]).hears_norwegian() && !with(&["de", "en"]).hears_norwegian());
+        assert!(!Transcriber { service: "openai".into(), ..with(&["no"]) }.hears_norwegian(), "a service hears it");
+    }
+
+    #[test]
     fn what_has_come_down_counts_every_file_under_the_folder() {
         let t = tempfile::tempdir().unwrap();
         std::fs::write(t.path().join("speaker.onnx"), vec![0; 300]).unwrap();
@@ -430,6 +492,8 @@ mod tests {
     fn a_language_can_be_given_by_its_name_and_what_is_not_one_is_told_apart() {
         // Shown back by name, and a name shown is a name taken.
         assert_eq!(languages_shown(&["no".into(), "en".into(), "is".into()]), "Norwegian, English, is");
+        assert_eq!(languages_said(&["no".into(), "en".into()]), "Norwegian and English");
+        assert_eq!(languages_said(&["en".into()]), "English");
         assert_eq!(languages_from("Norwegian, English, is").0, ["no", "en", "is"]);
         // Written the way people write it: with "and", with a stroke, in Norwegian.
         for typed in ["norsk og engelsk", "Norsk/Engelsk", "Norwegian and English", "norsk & engelsk", "Norwegian + English", "norsk eller engelsk"] {

@@ -53,6 +53,28 @@ pub struct Check { pub name: &'static str, pub ok: bool, pub says: String, #[ser
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Model { pub name: &'static str, pub file: &'static str, pub needed: bool, pub installed: bool, pub bytes: u64 }
 
+/// Whether the user named Norwegian among their languages and the model for it is not here (spec promise 27a).
+/// Where no language is named only the home screen tells of it: they may never speak it.
+/// With an engine of the user's own (`own`) the models are none of Elg's business.
+pub fn norwegian_missing(data: &Path, own: bool) -> bool {
+    !own && crate::Transcriber::load(data).languages.iter().any(|l| l == "no") && models(data).iter().any(|m| m.name == NORWEGIAN && m.needed && !m.installed)
+}
+const NORWEGIAN: &str = "Norwegian speech";
+
+/// Said when Norwegian may be spoken and cannot be written down yet.
+pub fn no_norwegian() -> String { crate::words::t("Norwegian isn't downloaded yet. Get it on the home screen.") }
+
+/// What the button on the home screen says when a download would bring something these settings use.
+/// Nothing when it is all here.  Speech is not missed where the user has an engine of their `own`.
+pub fn to_fetch(data: &Path, own: bool) -> Option<String> {
+    let lacking: Vec<_> = models(data).into_iter().filter(|m| m.needed && !m.installed && !(own && crate::welcome::for_speech(m.file))).map(|m| m.name).collect();
+    match lacking[..] {
+        [] => None,
+        [NORWEGIAN] => Some(crate::words::fill("Get Norwegian ({size})", &[("size", &crate::words::amount(crate::welcome::size("nb-whisper-small/nb-whisper-small-tokens.txt"), &crate::words::language()))])),
+        _ => Some(crate::words::t("Finish setting up")),
+    }
+}
+
 /// The command that fetches what is missing.
 const GET: &str = "elg models get";
 
@@ -61,7 +83,6 @@ const GET: &str = "elg models get";
 pub fn models(data: &Path) -> Vec<Model> {
     let (t, by) = (crate::Transcriber::load(data), crate::writer::By::load(data));
     let here = t.local();
-    let other_languages = t.languages.iter().any(|l| l != "en");
     let writes = by.local() && !crate::writer::too_small(crate::writer::memory());
     let dir = data.join("models");
     [("Finding speech", "silero_vad.onnx", true),
@@ -70,7 +91,7 @@ pub fn models(data: &Path) -> Vec<Model> {
      ("Telling languages apart", "lang-id/lang-id.onnx", true),
      ("Speech", "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/tokens.txt", here),
      ("Other languages", "sherpa-onnx-whisper-tiny/tiny-tokens.txt", here),
-     ("Norwegian speech", "nb-whisper-small/nb-whisper-small-tokens.txt", here && other_languages),
+     (NORWEGIAN, "nb-whisper-small/nb-whisper-small-tokens.txt", t.hears_norwegian()),
      ("Writing the notes", "writer-gemma4/gemma-4-E2B-it-Q4_K_M.gguf", writes)]
         .into_iter().map(|(name, file, needed)| {
             let path = dir.join(file);
@@ -329,6 +350,25 @@ mod tests {
     fn failing(p: &Place) -> Vec<&'static str> { doctor(p).into_iter().filter(|c| !c.ok).map(|c| c.name).collect() }
 
     #[test]
+    fn a_model_that_these_settings_miss_is_told_of() {
+        let t = tempfile::tempdir().unwrap();
+        let speaks = |languages: &[&str]| crate::Transcriber { languages: languages.iter().map(|l| l.to_string()).collect(), ..Default::default() }.save(t.path()).unwrap();
+        speaks(&["en"]);
+        assert_eq!(to_fetch(t.path(), false).as_deref(), Some("Finish setting up"));
+        for m in models(t.path()).iter().filter(|m| m.name != NORWEGIAN) {
+            let path = t.path().join("models").join(m.file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "x").unwrap();
+        }
+        assert_eq!((to_fetch(t.path(), false), norwegian_missing(t.path(), false)), (None, false));
+        // Norwegian is added in Settings, long after the first download.
+        speaks(&["en", "no"]);
+        assert_eq!(to_fetch(t.path(), false).as_deref(), Some("Get Norwegian (375 MB)"));
+        assert!(norwegian_missing(t.path(), false));
+        assert_eq!((to_fetch(t.path(), true), norwegian_missing(t.path(), true)), (None, false), "an engine of the user's own");
+    }
+
+    #[test]
     fn the_commands_are_told_apart_from_what_the_window_is_given() {
         for c in ["status", "doctor", "config", "models", "help", "--help"] { assert!(is_command(c), "{c}") }
         for c in ["", "--gapplication-service", "notes.md"] { assert!(!is_command(c), "{c}") }
@@ -363,6 +403,8 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let p = place(&t);
         let needed = |p: &Place| models(&p.data).into_iter().filter(|m| m.needed).map(|m| m.file).collect::<Vec<_>>();
+        assert!(needed(&p).iter().any(|f| f.starts_with("nb-whisper")), "any language, so Norwegian too");
+        change_settings(&p.data, &json!({"languages": ["en", "German"]})).unwrap();
         assert!(!needed(&p).iter().any(|f| f.starts_with("nb-whisper")), "Norwegian only when it is spoken");
         change_settings(&p.data, &json!({"languages": ["Norwegian", "en"]})).unwrap();
         assert!(needed(&p).iter().any(|f| f.starts_with("nb-whisper")));

@@ -584,7 +584,7 @@ struct Home: View {
             Button(action: settings) { WithKey("Settings", keys.shown["settings"]) }.help("Folder, languages, microphone, and remembered voices")
             if hasVault && (core.state.missing_models == true || core.state.models == "downloading") {
                 let busy = core.state.models == "downloading"
-                Button(busy ? core.state.downloaded.map { "Downloading the models… \($0) so far" } ?? "Downloading the models…" : "Get the models") { core.send("get_models") }.disabled(busy)
+                Button(busy ? core.state.downloaded.map { "Downloading the models… \($0) so far" } ?? "Downloading the models…" : core.state.to_fetch ?? "Finish setting up") { core.send("get_models") }.disabled(busy)
                     .help("Download the models that write the transcript, follow the agenda, and write the notes (about 5 GB, once). Without them a meeting is your typed notes only.")
             }
             if hasVault {

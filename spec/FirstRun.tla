@@ -1,7 +1,7 @@
 ------------------------------ MODULE FirstRun ------------------------------
 (***************************************************************************)
-(* The first time Elg is opened: a folder for the notes, the models that   *)
-(* listen and write, and a try of the microphone.  The connection comes    *)
+(* The first time Elg is opened: a folder for the notes, the languages you *)
+(* speak, the models that listen and write, and a try of the microphone.  The connection comes    *)
 (* and goes, and the app may be closed and opened again at any moment.     *)
 (*                                                                         *)
 (* WHAT THE APP PROMISES                                                   *)
@@ -13,6 +13,12 @@
 (*      meanwhile.  Without speech, a meeting begins from the welcome page *)
 (*      only when the user chose to take notes without listening, which is *)
 (*      offered once a download has stopped.                               *)
+(*  27a. YOUR LANGUAGES ARE HEARD - Elg asks which languages you speak in  *)
+(*      meetings before it downloads anything, with a guess from how the   *)
+(*      computer is set up, and the download has speech for them.  Speech  *)
+(*      is here only once it is here for all of them.  A language added    *)
+(*      later whose speech is missing is said on the home screen, where it *)
+(*      can be fetched: Elg never writes nonsense without saying why.      *)
 (*  28. NOTES THAT WAIT ARE WRITTEN - a meeting saved while the model that *)
 (*      writes the notes is on its way has its notes written when it       *)
 (*      arrives, also if the app was closed in between.                    *)
@@ -37,6 +43,7 @@ VARIABLES
     up,        \* the app is running
     page,      \* "welcome" or "app"
     folder,    \* a folder for the notes has been chosen
+    said,      \* the languages spoken in meetings are known: speech is speech for those
     asked,     \* the user asked for the models; kept on disk until all are here
     fetching,  \* "off", "on", "stopped"
     here,      \* pieces that have arrived, in order
@@ -48,17 +55,17 @@ VARIABLES
     typedOK,   \* the user chose to go without listening (for the promises only)
     trouble
 
-vars == <<up, page, folder, asked, fetching, here, mic, meeting, waiting, written, heardOnes, typedOK, trouble>>
+vars == <<up, page, folder, said, asked, fetching, here, mic, meeting, waiting, written, heardOnes, typedOK, trouble>>
 
 TypeOK ==
-    /\ up \in BOOLEAN /\ page \in {"welcome", "app"} /\ folder \in BOOLEAN
+    /\ up \in BOOLEAN /\ page \in {"welcome", "app"} /\ folder \in BOOLEAN /\ said \in BOOLEAN
     /\ asked \in BOOLEAN /\ fetching \in {"off", "on", "stopped"} /\ here \in 0..All
     /\ mic \in {"nobody", "try", "meeting"} /\ meeting \in {"none", "heard", "typed"}
     /\ waiting \in 0..MaxMeetings /\ written \in 0..MaxMeetings /\ heardOnes \in 0..MaxMeetings
     /\ typedOK \in BOOLEAN /\ trouble \in 0..MaxTrouble
 
 Init ==
-    /\ up = TRUE /\ page = "welcome" /\ folder = FALSE /\ asked = FALSE
+    /\ up = TRUE /\ page = "welcome" /\ folder = FALSE /\ said = FALSE /\ asked = FALSE
     /\ fetching = "off" /\ here = 0 /\ mic = "nobody" /\ meeting = "none"
     /\ waiting = 0 /\ written = 0 /\ heardOnes = 0 /\ typedOK = FALSE /\ trouble = 0
 
@@ -72,41 +79,47 @@ CanWrite  == here = All
 ChooseFolder ==
     /\ up /\ ~folder
     /\ folder' = TRUE
-    /\ UNCHANGED <<up, page, asked, fetching, here, mic, meeting, waiting, written, heardOnes, typedOK, trouble>>
+    /\ UNCHANGED <<said, up, page, asked, fetching, here, mic, meeting, waiting, written, heardOnes, typedOK, trouble>>
+
+\* What they speak.  It can be changed until the download is asked for; after that, in Settings.
+SayLanguages ==
+    /\ up /\ page = "welcome" /\ folder /\ ~asked /\ fetching = "off"
+    /\ said' = TRUE
+    /\ UNCHANGED <<up, page, folder, asked, fetching, here, mic, meeting, waiting, written, heardOnes, typedOK, trouble>>
 
 \* "Download", and "Go on with it" after it stopped.
 Ask ==
-    /\ up /\ folder /\ fetching # "on" /\ here < All
+    /\ up /\ folder /\ said /\ fetching # "on" /\ here < All
     /\ asked' = TRUE /\ fetching' = "on"
-    /\ UNCHANGED <<up, page, folder, here, mic, meeting, waiting, written, heardOnes, typedOK, trouble>>
+    /\ UNCHANGED <<said, up, page, folder, here, mic, meeting, waiting, written, heardOnes, typedOK, trouble>>
 
 Try ==
     /\ up /\ page = "welcome" /\ folder /\ mic = "nobody"
     /\ mic' = "try"
-    /\ UNCHANGED <<up, page, folder, asked, fetching, here, meeting, waiting, written, heardOnes, typedOK, trouble>>
+    /\ UNCHANGED <<said, up, page, folder, asked, fetching, here, meeting, waiting, written, heardOnes, typedOK, trouble>>
 
 \* "Start a meeting" on the welcome page.  A try still going on ends first.
 StartFirst ==
     /\ up /\ page = "welcome" /\ folder /\ CanListen
     /\ page' = "app" /\ meeting' = "heard" /\ mic' = "meeting"
-    /\ UNCHANGED <<up, folder, asked, fetching, here, waiting, written, heardOnes, typedOK, trouble>>
+    /\ UNCHANGED <<said, up, folder, asked, fetching, here, waiting, written, heardOnes, typedOK, trouble>>
 
 \* "Take notes without listening".
 StartTyped ==
     /\ up /\ page = "welcome" /\ folder /\ ~CanListen /\ fetching = "stopped"
     /\ page' = "app" /\ meeting' = "typed" /\ mic' = "nobody" /\ typedOK' = TRUE
-    /\ UNCHANGED <<up, folder, asked, fetching, here, waiting, written, heardOnes, trouble>>
+    /\ UNCHANGED <<said, up, folder, asked, fetching, here, waiting, written, heardOnes, trouble>>
 
 LookAround ==
     /\ up /\ page = "welcome" /\ folder /\ CanListen
     /\ page' = "app" /\ mic' = "nobody"
-    /\ UNCHANGED <<up, folder, asked, fetching, here, meeting, waiting, written, heardOnes, typedOK, trouble>>
+    /\ UNCHANGED <<said, up, folder, asked, fetching, here, meeting, waiting, written, heardOnes, typedOK, trouble>>
 
 StartLater ==
     /\ up /\ page = "app" /\ meeting = "none"
     /\ meeting' = IF CanListen THEN "heard" ELSE "typed"
     /\ mic' = IF CanListen THEN "meeting" ELSE "nobody"
-    /\ UNCHANGED <<up, page, folder, asked, fetching, here, waiting, written, heardOnes, typedOK, trouble>>
+    /\ UNCHANGED <<said, up, page, folder, asked, fetching, here, waiting, written, heardOnes, typedOK, trouble>>
 
 \* Stopped and saved.  With nothing transcribed there are no notes to write.
 Save ==
@@ -118,7 +131,7 @@ Save ==
                  ELSE IF asked THEN waiting' = waiting + 1 /\ UNCHANGED written
                  ELSE UNCHANGED <<waiting, written>>
          ELSE UNCHANGED <<heardOnes, waiting, written>>
-    /\ UNCHANGED <<up, page, folder, asked, fetching, here, typedOK, trouble>>
+    /\ UNCHANGED <<said, up, page, folder, asked, fetching, here, typedOK, trouble>>
 
 (***************************************************************************)
 (* What the app does by itself.                                            *)
@@ -133,25 +146,25 @@ Arrive ==
     /\ IF up /\ meeting = "typed" /\ here + 1 >= Speech
          THEN meeting' = "heard" /\ mic' = "meeting"
          ELSE UNCHANGED <<meeting, mic>>
-    /\ UNCHANGED <<up, page, folder, waiting, written, heardOnes, typedOK, trouble>>
+    /\ UNCHANGED <<said, up, page, folder, waiting, written, heardOnes, typedOK, trouble>>
 
 WriteWaiting ==
     /\ up /\ CanWrite /\ waiting > 0
     /\ waiting' = waiting - 1 /\ written' = written + 1
-    /\ UNCHANGED <<up, page, folder, asked, fetching, here, mic, meeting, heardOnes, typedOK, trouble>>
+    /\ UNCHANGED <<said, up, page, folder, asked, fetching, here, mic, meeting, heardOnes, typedOK, trouble>>
 
 \* The words were heard, or a minute went by.
 TryEnds ==
     /\ mic = "try"
     /\ mic' = "nobody"
-    /\ UNCHANGED <<up, page, folder, asked, fetching, here, meeting, waiting, written, heardOnes, typedOK, trouble>>
+    /\ UNCHANGED <<said, up, page, folder, asked, fetching, here, meeting, waiting, written, heardOnes, typedOK, trouble>>
 
 \* Opened again: a download that was asked for goes on.
 Open ==
     /\ ~up
     /\ up' = TRUE
     /\ fetching' = IF asked THEN "on" ELSE "off"
-    /\ UNCHANGED <<page, folder, asked, here, mic, meeting, waiting, written, heardOnes, typedOK, trouble>>
+    /\ UNCHANGED <<said, page, folder, asked, here, mic, meeting, waiting, written, heardOnes, typedOK, trouble>>
 
 (***************************************************************************)
 (* What goes wrong.                                                        *)
@@ -160,7 +173,7 @@ Open ==
 Stops ==
     /\ fetching = "on" /\ trouble < MaxTrouble
     /\ fetching' = "stopped" /\ trouble' = trouble + 1
-    /\ UNCHANGED <<up, page, folder, asked, here, mic, meeting, waiting, written, heardOnes, typedOK>>
+    /\ UNCHANGED <<said, up, page, folder, asked, here, mic, meeting, waiting, written, heardOnes, typedOK>>
 
 \* The app closes, and the download with it or not: it may go on by itself.
 \* An open meeting is looked after by the module Trouble.
@@ -168,9 +181,9 @@ Close ==
     /\ up /\ meeting = "none" /\ trouble < MaxTrouble
     /\ up' = FALSE /\ mic' = "nobody" /\ trouble' = trouble + 1
     /\ fetching' \in {fetching, "off"}
-    /\ UNCHANGED <<page, folder, asked, here, meeting, waiting, written, heardOnes, typedOK>>
+    /\ UNCHANGED <<said, page, folder, asked, here, meeting, waiting, written, heardOnes, typedOK>>
 
-Next == ChooseFolder \/ Ask \/ Try \/ StartFirst \/ StartTyped \/ LookAround \/ StartLater \/ Save
+Next == ChooseFolder \/ SayLanguages \/ Ask \/ Try \/ StartFirst \/ StartTyped \/ LookAround \/ StartLater \/ Save
         \/ Arrive \/ WriteWaiting \/ TryEnds \/ Open \/ Stops \/ Close
 
 Spec == Init /\ [][Next]_vars
@@ -191,6 +204,9 @@ HeardWhenItCanBe == up /\ meeting = "typed" => ~CanListen
 FirstMeetingListens ==
     [][(page = "welcome" /\ page' = "app") => (here >= Speech \/ (typedOK' /\ fetching = "stopped"))]_vars
 NeedsAFolder == page = "app" => folder
+
+\* 27a. Your languages are heard.
+LanguagesFirst == asked \/ fetching # "off" \/ here > 0 => said
 
 \* 28. Notes that wait are written.
 NoneForgotten == asked \/ here = All => waiting + written = heardOnes

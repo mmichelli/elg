@@ -265,8 +265,9 @@ impl App {
             "can_get_models": elg_core::engine::fetch_models(&self.data_dir.join("models")).is_some(),
             // True when a download would bring something: speech models, the checklist's, or the one that writes the notes.
             "missing_models": elg_core::engine::fetch_models(&self.data_dir.join("models")).is_some() && self.models != "downloading"
-                && (self.engine_cmd.is_empty() || elg_core::checker::missing(&self.data_dir.join("models"))
-                    || (elg_core::writer::By::load(&self.data_dir).local() && elg_core::writer::missing(&self.data_dir.join("models")))),
+                && elg_core::admin::to_fetch(&self.data_dir, self.engine_given).is_some(),
+            // What the button that fetches it says.
+            "to_fetch": elg_core::admin::to_fetch(&self.data_dir, self.engine_given),
             "last_remote": s.last_remote().map(|(index, speaker, unnamed)| json!({"index": index, "speaker": speaker, "unnamed": unnamed, "text": s.meeting.segments[index].text})),
             "known_voices": s.known_voices(),
             // The words the user has put right, each as it was heard and as it should be.
@@ -350,7 +351,7 @@ impl App {
         self.summary_upto = 0;
         self.since = listening.then(Instant::now);
         self.restarts = 0;
-        if listening { self.start_engine() }
+        if listening { self.start_engine(); self.say_no_norwegian() }
     }
 
     /// Use the engine shipped with the app, once its models are there.
@@ -393,6 +394,10 @@ impl App {
             None => Value::Null,
         };
         (now != self.welcome_told).then(|| { self.welcome_told = now.clone(); now })
+    }
+    /// Tell the user, once, that Norwegian is among their languages and cannot be written down yet.
+    fn say_no_norwegian(&self) {
+        if elg_core::admin::norwegian_missing(&self.data_dir, self.engine_given) { let _ = self.tx.send(Msg::Said(elg_core::admin::no_norwegian())); }
     }
     /// Leave the welcome page for good.  The microphone is closed with it.
     fn leave_welcome(&mut self) {
@@ -561,14 +566,14 @@ impl App {
             return Ok(Value::Null);
         }
         // Asked before anything else: whether the welcome page is the one to show.  "all": a folder
-        // was chosen earlier.  "path" is the folder to offer.  From then on the page comes as "welcome" events.
+        // was chosen earlier.  "path" is the folder to offer, "paths" how the computer is set up ("nb-NO").  From then on the page comes as "welcome" events.
         if r.cmd == "welcome" {
             self.data_dir = PathBuf::from(&r.data_dir);
             self.offered = PathBuf::from(&r.path);
             if !elg_core::welcome::first_run(&self.data_dir, r.all) { return Ok(json!({"welcome": false})) }
             let open = Arc::new(());
             let (tx, still) = (self.tx.clone(), Arc::downgrade(&open));
-            self.welcome = Some((elg_core::welcome::Welcome::new(&self.data_dir, Some(r.engine).filter(|e| !e.is_empty())), open));
+            self.welcome = Some((elg_core::welcome::Welcome::new(&self.data_dir, Some(r.engine).filter(|e| !e.is_empty()), if r.paths.is_empty() { elg_core::engine::computer() } else { r.paths }), open));
             // Often enough for a meter that follows a voice, and only while the page is open.
             thread::spawn(move || while still.upgrade().is_some() && tx.send(Msg::Welcome).is_ok() { thread::sleep(Duration::from_millis(100)) });
             return Ok(json!({"welcome": true}));
@@ -584,6 +589,7 @@ impl App {
                     self.find_engine();
                 }
                 "done" => self.leave_welcome(),
+                speak if speak.starts_with("speak_") => { w.speak(speak).map_err(io)?; self.find_engine() }
                 other => return Err(format!("Unknown command: welcome_{other}")),
             }
             return Ok(Value::Null);
@@ -683,6 +689,8 @@ impl App {
             // The transcription service's key, when one was typed; it is kept apart and never sent back.
             if let Some(key) = &r.key { elg_core::engine::set_speech_key(&self.data_dir, key).map_err(io)? }
             self.find_engine();
+            // Norwegian was added, and its model was not part of the first download.
+            if t.languages != kept.languages { self.say_no_norwegian() }
             self.read_calendar();
             if !t.calendar.trim().is_empty() && t.calendar != calendar_was { self.check_calendar(&t.calendar) }
             self.follow_style();
@@ -1326,7 +1334,7 @@ mod tests {
         let state = app.state();
         assert_eq!((&state["waiting"]["paths"], &state["unwritten"]), (&json!([saved]), &Value::Null));
         // Asked for in the meantime, the user is told the same.
-        assert!(app.handle(req(json!({"cmd": "write_notes", "path": saved}))).unwrap_err().contains("still downloading"));
+        assert!(app.handle(req(json!({"cmd": "write_notes", "path": saved}))).unwrap_err().contains("when the download is finished"));
         // It has come (here: somebody else writes them).
         app.handle(req(json!({"cmd": "set_writer", "text": json!({"by": "command", "command": "cat >/dev/null; sleep 5"}).to_string()}))).unwrap();
         app.write_waiting();
