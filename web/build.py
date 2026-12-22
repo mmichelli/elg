@@ -622,8 +622,8 @@ def download(lang):
 <section class="steps">
   <h2>{t("Getting started", "Kom i gang")}</h2>
   <ol>
-    <li><h3>{t("Choose your vault", "Velg hvelvet ditt")}</h3><p>{t("The first time you open Elg, it asks where your Obsidian vault is. Any folder will do.", "Første gang du åpner Elg, spør den hvor Obsidian-hvelvet ditt er. Alle mapper fungerer.")}</p></li>
-    <li><h3>{t("Get the models", "Hent modellene")}</h3><p>{t("A one-off download of about 5 GB, best not attempted on hotel wi-fi.", "En engangsnedlasting på rundt 5 GB. Kanskje ikke på hotell-wifi.")}</p></li>
+    <li><h3>{t("Give your notes a home", "Gi notatene et hjem")}</h3><p>{t("The first time you open Elg, it offers a folder in your documents. If you keep an Obsidian vault, choose that instead.", "Første gang du åpner Elg, tilbyr den en mappe blant dokumentene dine. Har du et Obsidian-hvelv, velger du det i stedet.")}</p></li>
+    <li><h3>{t("Fetch something to listen with", "Hent noe å lytte med")}</h3><p>{t("A one-off download of 4.4 GB, best not attempted on hotel wi-fi. The first 720 MB are speech, and once they are in you can hold a meeting. Say a few words to Elg while you wait, and it will tell you whether it hears you.", "En engangsnedlasting på 4,4 GB, kanskje ikke på hotell-wifi. De første 720 MB er tale, og når de er på plass, kan du holde et møte. Si noen ord til Elg mens du venter, så sier den om den hører deg.")}</p></li>
     <li><h3>{t("Choose your languages", "Velg språk")}</h3><p>{t("In Settings, list the languages your meetings are held in. English and Norwegian make a good start.", "I Innstillinger lister du språkene møtene dine bruker. Norsk og engelsk er en god start.")}</p></li>
     <li><h3>{t("Start a meeting", "Start et møte")}</h3><p>{t("Type the agenda, then talk. When Zoom, Teams or Google Meet starts, Elg offers to take notes.", "Skriv agendaen og snakk. Når Zoom, Teams eller Google Meet starter, tilbyr Elg å ta notater.")}</p></li>
   </ol>
@@ -631,7 +631,7 @@ def download(lang):
 <section class="more">
   <h2>{t("What it needs", "Hva den trenger")}</h2>
   {facts([
-    (t("Disk", "Lagring"), t("About 5 GB for the models: 900 MB for speech, 575 MB for the checklist and questions, 86 MB for languages and 3.1 GB for notes.", "Rundt 5 GB til modellene: tale 900 MB, sjekkliste og spørsmål 575 MB, språk 86 MB, notater 3,1 GB.")),
+    (t("Disk", "Lagring"), t("About 5 GB for the models: speech and languages, 575 MB for the checklist and questions, and 3.1 GB for notes.", "Rundt 5 GB til modellene: tale og språk, 575 MB til sjekkliste og spørsmål, og 3,1 GB til notater.")),
     (t("Memory", "Minne"), t("The notes are written after the meeting and need up to about 5.5 GB of memory while that happens. A computer that can't spare so much still records, transcribes and sums up, and Elg offers to have the notes written instead by a provider of your choice or by your own assistant.", "Notatene skrives etter møtet og trenger opptil rundt 5,5 GB mens de skrives. En datamaskin som ikke har så mye å gi, tar likevel opp, transkriberer og oppsummerer; da tilbyr Elg å la en tjeneste du velger eller din egen assistent skrive notatene.")),
     (t("Mac", "Mac"), t("Apple silicon (M1 or later). The notes are written on the graphics chip, while speech is turned into text on the processor, which proved faster in our tests.", "Apple silicon (M1 eller nyere). Notatene skrives på grafikkbrikken. Talen gjøres om til tekst på prosessoren, som var raskere da vi målte.")),
     (t("Help", "Hjelp"), t('The <a href="/guide/">guide</a> shows you how to use it. Questions and bug reports belong in <a href="https://github.com/mmichelli/elg/issues">GitHub issues</a>.', '<a href="/no/veiledning/">Veiledningen</a> viser hvordan du bruker den. Spørsmål og feil legger du i <a href="https://github.com/mmichelli/elg/issues">GitHub issues</a>.')),
@@ -1033,7 +1033,7 @@ def guide(lang):
 
     steps = [
         (t("set-up", "oppsett"), t("Set it up once", "Sett den opp én gang"), [
-            t("Elg asks where your Obsidian vault is, and any folder will do. Then press <b>Get the models</b> and let it download about 5 GB.", "Elg spør hvor Obsidian-hvelvet ditt er. Alle mapper fungerer. Trykk så <b>Get the models</b> og la den laste ned rundt 5 GB."),
+            t("Elg opens with a first agenda of three items: a folder for your notes, a download of 4.4 GB, and a quick sound check. You can hold a meeting as soon as speech is in, which is the first 720 MB. Its notes are written when the rest arrives.", "Elg åpner med en første agenda på tre punkter: en mappe til notatene, en nedlasting på 4,4 GB og en rask lydprøve. Du kan holde et møte så snart talen er på plass, og det er de første 720 MB. Notatene blir skrevet når resten er her."),
             t("In <b>Settings</b>, enter the languages your meetings are held in: <code>en, no</code>. If you are meeting around one table, turn on <b>Everyone is in the room</b> for that meeting before you press Start. The next meeting will start the same way.", "I <b>Settings</b> skriver du språkene møtene dine bruker: <code>en, no</code>. Sitter dere rundt samme bord? Slå på <b>Everyone is in the room</b> på møtet før du trykker Start. Neste møte starter likt."),
         ], "settings", t("Elg's settings: languages, microphone and switches", "Innstillingene i Elg: språk, mikrofon og brytere")),
         (t("start", "start"), t("Start a meeting", "Start et møte"), [

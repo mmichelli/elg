@@ -222,17 +222,23 @@ git clone https://github.com/mmichelli/elg && cd elg/packaging/arch && makepkg -
 
 ### The first time
 
-1. Choose your Obsidian vault, or any folder.
-2. In **Settings**, list the languages your meetings use, such as `English, Norwegian` (or `en, no`).
-3. Press **Get the models** on the home screen. It downloads about 5 GB, once,
-   for every language.
+Elg opens with its first agenda, and you tick it off together:
+
+1. **A home for your notes:** `Documents/Elg`, your Obsidian vault, or any folder.
+2. **Something to listen with:** a download of 4.4 GB, once. Speech comes first, so
+   you can hold a meeting while the rest arrives. Its notes are written when the
+   model for them is here.
+3. **A quick sound check:** say a few words, and see them written down.
+
+Then list the languages your meetings use in **Settings**, such as
+`English, Norwegian` (or `en, no`).
 
 An assistant that runs commands, such as Claude Code, can do this for you, and
 put things right later: tell it *Set up Elg on this computer, following
 elg.michelli.no/llms.txt*. It uses `elg doctor`, which checks everything and
 says how to fix each problem.
 
-Until the models are there, a meeting is only the notes you type. The
+Until speech is there, a meeting is only the notes you type. The
 [guide](https://elg.michelli.no/guide/) takes you through a meeting with
 pictures and lists the
 [shortcuts](https://elg.michelli.no/guide/#shortcuts). [Every setting](docs/guide.md) is described
