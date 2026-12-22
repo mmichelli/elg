@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum Screen: Hashable { case meeting, summary, saved(String) }
+enum Screen: Hashable { case meeting, summary, saved(String, said: String = "") }
 
 /// Asked before the app quits: a recording would end with it, and notes being written would be lost.
 final class Quitting: NSObject, NSApplicationDelegate {
@@ -102,7 +102,7 @@ struct ContentView: View {
                 }
         }
         .sheet(item: $lookup) { mode in
-            LookupView(mode: mode, typing: open && screen == .meeting, show: { screen = .saved($0) }) { text in notes += (notes.isEmpty || notes.hasSuffix("\n") ? "" : "\n") + text }
+            LookupView(mode: mode, typing: open && screen == .meeting, show: { screen = .saved($0, said: $1) }) { text in notes += (notes.isEmpty || notes.hasSuffix("\n") ? "" : "\n") + text }
         }
         .sheet(isPresented: $settings) { SettingsView() }
         .sheet(isPresented: $palette, onDismiss: { if let id = chosen { chosen = nil; run(id) } }) { PaletteView { chosen = $0 } }
@@ -191,7 +191,7 @@ struct ContentView: View {
         case "load": if open { screen = .meeting; lookup = .load }
         case "summary": if open { summarize() }
         case "transcript": if open { screen = .meeting; showTranscript.toggle() }
-        case "write": if case .saved(let path) = screen, core.state.can_write == true { core.send("write_notes", ["path": path]) }
+        case "write": if case .saved(let path, _) = screen, core.state.can_write == true { core.send("write_notes", ["path": path]) }
         case "settings": settings = true
         case "keymap": core.send("keymap_file") { reply in if let path = reply.result?.path { NSWorkspace.shared.open(URL(fileURLWithPath: path)) } }
         case "sidebar": columns = columns == .detailOnly ? .all : .detailOnly
@@ -226,10 +226,10 @@ struct ContentView: View {
             Color.clear   // the page is on its way
         } else if phase == "none" {
             Home(person: $person, newMeeting: newFromHome, settings: { settings = true }, lookUp: { lookup = .lookup }) { screen = .saved($0) }
-        } else if case .saved(let path) = screen {
-            SavedView(path: path,
+        } else if case .saved(let path, let said) = screen {
+            SavedView(path: path, opensOn: said,
                       followUp: { core.send("follow_up", ["path": path]) { r in if r.ok == true { screen = .meeting } } },
-                      showPerson: { person = $0; screen = .meeting }).id(path)
+                      showPerson: { person = $0; screen = .meeting }).id([path, said])
         } else if !open {
             Home(person: $person, newMeeting: newFromHome, settings: { settings = true }, lookUp: { lookup = .lookup }) { screen = .saved($0) }
         } else if screen == .summary {

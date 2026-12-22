@@ -729,7 +729,7 @@ public sealed partial class MainWindow : Window
             var words = (writing?["text"]?.GetValue<string>() ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
             var unwritten = core.State["unwritten"];
             var waits = (core.State["waiting"]?["paths"]?.AsArray() ?? new JsonArray()).Any(x => x!.GetValue<string>() == savedPath);
-            savedWhere.Text = waits && nowWriting != savedPath ? core.State["waiting"]!["said"]!.GetValue<string>() : nowWriting != savedPath && unwritten?["path"]?.GetValue<string>() == savedPath ? $"No written notes yet. {unwritten!["why"]!.GetValue<string>()}"
+            savedWhere.Text = waits && nowWriting != savedPath ? core.State["waiting"]!["said"]!.GetValue<string>() : nowWriting != savedPath && unwritten?["path"]?.GetValue<string>() == savedPath ? $"No written notes. {unwritten!["why"]!.GetValue<string>()}"
                 : nowWriting != savedPath ? "" : words == 0 ? "Writing the notes: reading the meeting…" : $"Writing the notes: {words} words so far…";
             savedWhere.Visibility = savedWhere.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }

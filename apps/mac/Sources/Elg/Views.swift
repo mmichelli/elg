@@ -10,7 +10,8 @@ struct LookupView: View {
     let mode: LookupMode
     /// The meeting's notes are on screen: only then is there somewhere to put a line.
     let typing: Bool
-    let show: (String) -> Void
+    /// A meeting to open, and its transcript when it is to open on that.
+    let show: (String, String) -> Void
     let insert: (String) -> Void
     @State private var query = ""
     @State private var hits: [Hit] = []
@@ -79,8 +80,7 @@ struct LookupView: View {
         // A meeting opens here; any other note where notes are edited.
         else if h.folder == "Meetings" {
             // What was only said is found in the transcript, so the meeting opens on that.
-            SavedView.opensOn = h.note == nil ? "" : h.path
-            show(h.note ?? h.path)
+            show(h.note ?? h.path, h.note == nil ? "" : h.path)
         } else { openNote(h.path) }
         dismiss()
     }
@@ -145,6 +145,8 @@ struct SummaryView: View {
 struct SavedView: View {
     @EnvironmentObject var core: Core
     let path: String
+    /// The transcript the meeting opens on; empty when it opens on its note.
+    let opensOn: String
     let followUp: () -> Void
     let showPerson: (String?) -> Void
     @State private var text = ""
@@ -168,8 +170,6 @@ struct SavedView: View {
     @State private var questions = ProcessInfo.processInfo.environment["ELG_SHOW"] == "questions"
     /// True while the transcript is shown in place of the notes.
     @State private var said = false
-    /// The transcript the next meeting opens on; empty when it opens on its note.
-    static var opensOn = ""
     /// The file on screen: the note, or its transcript.
     var shown: String { said && !transcript.isEmpty ? transcript : path }
 
@@ -189,7 +189,7 @@ struct SavedView: View {
             } else if let waiting = core.state.waiting, waiting.paths.contains(path), !said {
                 Text(waiting.said).foregroundStyle(.secondary)
             } else if let unwritten = core.state.unwritten, unwritten.path == path, !said {
-                Text("No written notes yet. \(unwritten.why)").foregroundStyle(.secondary)
+                Text("No written notes. \(unwritten.why)").foregroundStyle(.secondary)
             }
             // Notes on their way were asked for with the old labels, and would bring them back.
             if writingWords == nil && !unnamed.isEmpty {
@@ -234,7 +234,7 @@ struct SavedView: View {
             Button("Follow-up", action: followUp).buttonStyle(.borderedProminent).help("Start a meeting with the same people, from what was decided here")
         }
         .onAppear {
-            if !SavedView.opensOn.isEmpty { transcript = SavedView.opensOn; said = true; SavedView.opensOn = "" }
+            transcript = opensOn; said = !opensOn.isEmpty
             load()
         }
         // When the notes are written, show the file as it now is.

@@ -312,7 +312,7 @@ impl Ui {
             None if self.to_write.borrow().contains(&path) => t("These notes are next, as soon as another meeting's are done."),
             None if elg_core::welcome::waiting(&glib::user_data_dir().join("elg")).contains(&path) => elg_core::welcome::waiting_said(),
             None => match self.unwritten.borrow().as_ref().filter(|(of, _)| *of == path) {
-                Some((_, why)) => fill("No written notes yet. {why}", &[("why", why)]),
+                Some((_, why)) => fill("No written notes. {why}", &[("why", why)]),
                 None => String::new(),
             },
         };
