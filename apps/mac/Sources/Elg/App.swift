@@ -150,6 +150,7 @@ struct ContentView: View {
                     if want == "saved", let m = core.state.library?.first { screen = .saved(m.path) }
                     if want == "questions", let m = core.state.library?.last { screen = .saved(m.path) }
                     if want == "settings" { settings = true }
+                    if want == "welcome" { core.send("welcome_listen") }
                     if want == "ready" { start() }
                     if ["meeting", "transcript", "summary"].contains(want) { newMeeting(now: true) }
                 }
@@ -212,7 +213,11 @@ struct ContentView: View {
     }
 
     @ViewBuilder var detail: some View {
-        if phase == "none" {
+        if let page = core.welcome, !open, screen == .meeting {
+            WelcomePage(page: page, start: start)
+        } else if core.welcoming, phase == "none" {
+            Color.clear   // the page is on its way
+        } else if phase == "none" {
             Home(person: $person, newMeeting: newFromHome, settings: { settings = true }) { screen = .saved($0) }
         } else if case .saved(let path) = screen {
             SavedView(path: path,

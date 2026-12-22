@@ -42,12 +42,21 @@ jobs:
         shell: pwsh
         run: |
           $vault = "C:\vault"; $data = "$env:LOCALAPPDATA\Elg\data"
-          bash scripts/ci-seed.sh out/elg-service.exe "$PWD\out\elg-engine-demo.exe" $data $vault saved
-          $env:ELG_VAULT = $vault
-          $env:ELG_ENGINE = "$PWD\out\elg-engine-demo.exe`t--fast"
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          foreach ($screen in "home", "ready", "meeting", "transcript", "summary", "saved", "questions", "settings") {
+          # The first time Elg is opened; then with a folder and speech, while the microphone is tried.
+          foreach ($screen in "first", "welcome", "home", "ready", "meeting", "transcript", "summary", "saved", "questions", "settings") {
             $env:ELG_SHOW = $screen
+            if ($screen -eq "welcome") {
+              if (-not (Test-Path "$data\first-run")) { throw "the welcome page was not shown" }
+              $env:ELG_VAULT = New-Item -ItemType Directory -Force "C:\first"
+              $env:ELG_ENGINE = "$PWD\out\elg-engine-demo.exe"
+            }
+            if ($screen -eq "home") {
+              Remove-Item -Recurse -Force "$env:LOCALAPPDATA\Elg"
+              bash scripts/ci-seed.sh out/elg-service.exe "$PWD\out\elg-engine-demo.exe" $data $vault saved
+              $env:ELG_VAULT = $vault
+              $env:ELG_ENGINE = "$PWD\out\elg-engine-demo.exe`t--fast"
+            }
             $p = Start-Process -FilePath out\Elg.exe -PassThru
             Start-Sleep -Seconds 14
             if ($p.HasExited) { Get-Content "$env:LOCALAPPDATA\Elg\crash.txt" -ErrorAction SilentlyContinue; Get-WinEvent -FilterHashtable @{LogName="Application"; Level=2} -MaxEvents 3 -ErrorAction SilentlyContinue | Format-List TimeCreated, Message; throw "Elg exited with code $($p.ExitCode)" }

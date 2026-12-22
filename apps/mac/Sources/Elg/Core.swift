@@ -20,6 +20,8 @@ struct SavedMeeting: Decodable, Identifiable, Hashable {
 struct Writing: Decodable { let path: String; let text: String }
 /// A saved meeting whose notes could not be written, and why.
 struct Unwritten: Decodable { let path: String; let why: String }
+/// Saved meetings whose notes are written when the model for it has arrived, and what to say of them.
+struct Waiting: Decodable { let paths: [String]; let said: String }
 /// A meeting from the calendar, and what the calendar says is on now and next.
 struct CalendarEvent: Decodable, Equatable { let title: String; let time: String; let people: [String] }
 struct CalendarState: Decodable { var now: CalendarEvent?; var next: CalendarEvent? }
@@ -56,6 +58,7 @@ struct AppState: Decodable {
     var speech_leaves: Bool?
     var writing: Writing?
     var unwritten: Unwritten?
+    var waiting: Waiting?
     var people: [String]?
     var everyone: [Person]?
     var speaking: Speaking?
@@ -99,9 +102,11 @@ struct Hit: Decodable, Identifiable {
     /// One file may answer several questions, each with a link of its own.
     var id: String { path + link }
 }
-struct ReplyResult: Decodable { var reread: Bool?; var gone: Bool?; var hits: [Hit]?; var questions: [AskedQuestion]?; var text: String?; var saved: String?; var renamed: Int?; var writer: WrittenBy?; var has_key: Bool?; var has_speech_key: Bool?; var speakers: [String]?; var transcript: String?; var transcriber: Transcriber?; var inputs: [String]?; var keys: [KeyBinding]?; var shown: [String: String]?; var wrong: [String]?; var commands: [Command]?; var path: String?; var edit: KeyEdit? }
+struct ReplyResult: Decodable { var welcome: Bool?; var reread: Bool?; var gone: Bool?; var hits: [Hit]?; var questions: [AskedQuestion]?; var text: String?; var saved: String?; var renamed: Int?; var writer: WrittenBy?; var has_key: Bool?; var has_speech_key: Bool?; var speakers: [String]?; var transcript: String?; var transcriber: Transcriber?; var inputs: [String]?; var keys: [KeyBinding]?; var shown: [String: String]?; var wrong: [String]?; var commands: [Command]?; var path: String?; var edit: KeyEdit? }
 struct Reply: Decodable {
     var id: Int?; var ok: Bool?; var error: String?; var event: String?; var state: AppState?; var result: ReplyResult?
+    /// With the event "welcome": the welcome page as it is now, or nothing once it has been left.
+    var welcome: Welcome?
     /// With the event "said": something to tell the user once.
     var text: String?
 }
@@ -109,6 +114,9 @@ struct Reply: Decodable {
 final class Core: ObservableObject {
     @Published var state = AppState() { willSet { Theme.elg = newValue.colours != "computer" } }
     @Published var message: String?
+    /// The welcome page, while it is the one to show; `welcoming` before it is first told.
+    @Published var welcome: Welcome?
+    @Published var welcoming = false
     /// True once the core has stopped by itself: from then on the notes typed are kept in `rescue`.
     @Published var stopped = false
     static let rescue = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Elg/unsaved-notes.md")
@@ -160,7 +168,10 @@ final class Core: ObservableObject {
         } catch {
             message = "The app's core could not be started: \(error.localizedDescription)"
         }
-        if let vault = UserDefaults.standard.string(forKey: "vault") { open(vault: vault) } else { loadKeys() }
+        let vault = UserDefaults.standard.string(forKey: "vault")
+        // Asked first: whether the welcome page is the one to show.
+        send("welcome", ["data_dir": Core.data.path, "path": Core.documents.path, "engine": Core.engine, "all": vault != nil]) { [weak self] reply in self?.welcoming = reply.result?.welcome == true }
+        if let vault { open(vault: vault) } else { loadKeys() }
     }
 
     deinit { quitting = true; process?.terminate() }
@@ -187,6 +198,7 @@ final class Core: ObservableObject {
             guard let reply = try? JSONDecoder().decode(Reply.self, from: line) else { continue }
             if let s = reply.state { state = s }
             if reply.ok == false, let e = reply.error { message = e }
+            if reply.event == "welcome" { welcome = reply.welcome; welcoming = reply.welcome != nil }
             if reply.event == "said", let text = reply.text { message = text }
             // The update is downloaded and checked; it installs once this app has quit.
             if reply.event == "update_installing" { NSApplication.shared.terminate(nil) }
@@ -226,10 +238,22 @@ final class Core: ObservableObject {
         NSApplication.shared.hide(nil)
     }
 
+    /// The app's own folder, and an engine the user chose in place of the app's own.
+    private static let data = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Elg")
+    private static var engine: String { ProcessInfo.processInfo.environment["ELG_ENGINE"] ?? UserDefaults.standard.string(forKey: "engine") ?? "" }
+    /// Where notes go for somebody who has no folder in mind.
+    private static let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Elg")
+
+    /// The folder the welcome page offers, made now.
+    func useDocuments() {
+        do {
+            try FileManager.default.createDirectory(at: Core.documents, withIntermediateDirectories: true)
+            open(vault: Core.documents.path)
+        } catch { message = "I can't use that folder. Choose another one. (\(error.localizedDescription))" }
+    }
+
     func open(vault: String) {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Elg")
-        let engine = ProcessInfo.processInfo.environment["ELG_ENGINE"] ?? UserDefaults.standard.string(forKey: "engine") ?? ""
-        send("open", ["data_dir": support.path, "vault": vault, "engine": engine]) { reply in
+        send("open", ["data_dir": Core.data.path, "vault": vault, "engine": Core.engine]) { reply in
             if reply.ok == true { UserDefaults.standard.set(vault, forKey: "vault") }
         }
         loadKeys()

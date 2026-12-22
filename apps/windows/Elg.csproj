@@ -19,6 +19,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Content Include="..\..\packaging\icons\elg.ico" Link="elg.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\packaging\welcome\*.jpg" Link="welcome\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001" />

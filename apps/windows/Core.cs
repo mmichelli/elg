@@ -18,6 +18,9 @@ public sealed class Core
 
     public JsonNode State { get; private set; } = new JsonObject { ["phase"] = "none" };
     public event Action? Changed;
+    /// The welcome page as it is now; null when it is not shown, or has been left.
+    public JsonNode? Welcome { get; private set; }
+    public event Action? WelcomeMoved;
     public event Action<string>? Failed;
     /// Something to tell the user once: what came of reading a calendar they gave.
     public event Action<string>? Said;
@@ -62,6 +65,7 @@ public sealed class Core
         if (reply["state"] is { } s) State = s.DeepClone();
         if (reply["ok"]?.GetValue<bool>() == false) Failed?.Invoke(reply["error"]?.GetValue<string>() ?? "Something went wrong");
         if (reply["event"]?.GetValue<string>() == "said" && reply["text"]?.GetValue<string>() is { } said) Said?.Invoke(said);
+        if (reply["event"]?.GetValue<string>() == "welcome") { Welcome = reply["welcome"]?.DeepClone(); WelcomeMoved?.Invoke(); }
         if (reply["event"]?.GetValue<string>() == "update_installing") UpdateInstalling?.Invoke();
         if (reply["id"] is { } idNode && waiting.Remove(idNode.GetValue<int>(), out var done)) done(reply);
         // An answer without a state (to a key press) changes nothing on screen.

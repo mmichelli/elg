@@ -57,6 +57,8 @@ public sealed partial class MainWindow : Window
     private int ticks;
     private readonly TextBlock savedWhere = new() { Opacity = 0.65, TextWrapping = TextWrapping.Wrap };
     private string shownScreen = "";
+    private readonly Welcome welcome;
+    private bool welcomeTried;   // for the screenshots
     private int countdown;
     private int demo;
     private bool loading;
@@ -111,6 +113,8 @@ public sealed partial class MainWindow : Window
         if (File.Exists(icon)) AppWindow.SetIcon(icon);
         core = new Core(DispatcherQueue);
         core.Changed += Render;
+        welcome = new Welcome(PressWelcome);
+        core.WelcomeMoved += () => { if (core.Welcome is { } page) welcome.Update(page); if (core.Welcome is not null != (shownScreen == "welcome")) Render(); };
         core.Failed += message => _ = Tell(message);
         core.Said += message => _ = Tell(message);
         core.UpdateInstalling += () => Application.Current.Exit();
@@ -236,6 +240,7 @@ public sealed partial class MainWindow : Window
                 if (demo == 5 && want == "summary") { screen = "summary"; core.Send("summarize"); }
                 if (demo == 5 && want == "transcript") ToggleTranscript();
                 if (demo == 2 && want == "settings") Settings();
+                if (want == "welcome" && !welcomeTried) { welcomeTried = true; core.Send("welcome_listen"); }
             }
             if (++ticks % 3 == 0) WatchForCalls();
             if (ticks % 30 == 0 && core.Phase == "idle") Render();   // "next" becomes "now" as the clock moves
@@ -258,6 +263,8 @@ public sealed partial class MainWindow : Window
 
         if (!core.Running) Root.Loaded += (_, _) => _ = Tell("The app's core (elg-service.exe) could not be started.");
         var vault = Environment.GetEnvironmentVariable("ELG_VAULT") ?? ReadConfig("vault");
+        // Asked first: whether the welcome page is the one to show.
+        core.Send("welcome", new JsonObject { ["data_dir"] = DataDir, ["path"] = Documents, ["engine"] = Engine, ["all"] = !string.IsNullOrEmpty(vault) });
         if (!string.IsNullOrEmpty(vault) && Directory.Exists(vault)) OpenVault(vault);
         Render();
     }
@@ -357,11 +364,49 @@ public sealed partial class MainWindow : Window
     }
 
     // ---------- actions ----------
+    private static string DataDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Elg", "data");
+    /// Where notes go for somebody who has no folder in mind.
+    private static string Documents => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Elg");
+    /// An engine the user chose in place of the app's own.
+    private static string Engine => Environment.GetEnvironmentVariable("ELG_ENGINE") ?? ReadConfig("engine") ?? "";
+
+    /// What a button on the welcome page asks for.
+    private void PressWelcome(string act, FrameworkElement button)
+    {
+        switch (act)
+        {
+            case "documents":
+                try { Directory.CreateDirectory(Documents); OpenVault(Documents); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _ = Tell($"I can't use that folder. Choose another one. ({e.Message})"); }
+                break;
+            case "choose": ChooseVault(); break;
+            case "download": core.Send("get_models"); break;
+            case "why": _ = Tell("This is the last the download said:\n\n" + (core.Welcome?["details"]?.GetValue<string>() ?? "")); break;
+            case "listen": core.Send("welcome_listen"); break;
+            case "quiet": core.Send("welcome_quiet"); break;
+            case "microphone":
+                core.Send("settings", null, reply =>
+                {
+                    var menu = new MenuFlyout();
+                    foreach (var name in (reply["result"]?["inputs"]?.AsArray() ?? new JsonArray()).Select(x => x!.GetValue<string>()).Prepend(""))
+                    {
+                        var one = new MenuFlyoutItem { Text = name.Length == 0 ? "System default" : name };
+                        one.Click += (_, _) => core.Send("welcome_microphone", new JsonObject { ["name"] = name });
+                        menu.Items.Add(one);
+                    }
+                    // The button may have been made again meanwhile: then the menu opens at the page.
+                    menu.ShowAt(button.XamlRoot is not null && button.IsLoaded ? button : (FrameworkElement)welcome.Element);
+                });
+                break;
+            case "start": NewMeeting(); break;
+            case "type": core.Send("welcome_done", null, _ => NewMeeting()); break;
+            case "look": core.Send("welcome_done"); break;
+        }
+    }
+
     private void OpenVault(string vault)
     {
-        var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Elg", "data");
-        var engine = Environment.GetEnvironmentVariable("ELG_ENGINE") ?? ReadConfig("engine") ?? "";
-        core.Send("open", new JsonObject { ["data_dir"] = data, ["vault"] = vault, ["engine"] = engine }, reply =>
+        core.Send("open", new JsonObject { ["data_dir"] = DataDir, ["vault"] = vault, ["engine"] = Engine }, reply =>
         {
             if (reply["ok"]?.GetValue<bool>() != true) return;
             WriteConfig("vault", vault);
@@ -392,7 +437,7 @@ public sealed partial class MainWindow : Window
     /// A new meeting waits for Start, unless `now` or the user's setting says otherwise.
     private void NewMeeting(bool now = false)
     {
-        if (core.Phase == "none") { ChooseVault(); return; }
+        if (core.Phase == "none") { if (core.Welcome is null) ChooseVault(); return; }
         screen = "meeting"; savedPath = null;
         if (IsOpen) { Render(); return; }
         if (homePicked.Count > 0)
@@ -539,7 +584,7 @@ public sealed partial class MainWindow : Window
             if (lastPhase == "idle" && phase == "recording" && screen == "saved") { screen = "meeting"; savedPath = null; }
             lastPhase = phase;
         }
-        var view = phase == "none" ? "novault" : screen == "saved" && savedPath is not null ? "saved" : !IsOpen ? "home" : screen;
+        var view = core.Welcome is not null && !IsOpen && screen != "saved" ? "welcome" : phase == "none" ? "novault" : screen == "saved" && savedPath is not null ? "saved" : !IsOpen ? "home" : screen;
 
         // header
         title.Visibility = view is "meeting" or "summary" ? Visibility.Visible : Visibility.Collapsed;
@@ -616,7 +661,8 @@ public sealed partial class MainWindow : Window
         {
             var words = (writing?["text"]?.GetValue<string>() ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
             var unwritten = core.State["unwritten"];
-            savedWhere.Text = nowWriting != savedPath && unwritten?["path"]?.GetValue<string>() == savedPath ? $"No written notes yet. {unwritten!["why"]!.GetValue<string>()}"
+            var waits = (core.State["waiting"]?["paths"]?.AsArray() ?? new JsonArray()).Any(x => x!.GetValue<string>() == savedPath);
+            savedWhere.Text = waits && nowWriting != savedPath ? core.State["waiting"]!["said"]!.GetValue<string>() : nowWriting != savedPath && unwritten?["path"]?.GetValue<string>() == savedPath ? $"No written notes yet. {unwritten!["why"]!.GetValue<string>()}"
                 : nowWriting != savedPath ? (savedPath == savedNote ? "Meetings\\" : "Meetings\\Transcripts\\") + Path.GetFileName(savedPath) : words == 0 ? "Writing the notes: reading the meeting…" : $"Writing the notes: {words} words so far…";
         }
 
@@ -632,6 +678,7 @@ public sealed partial class MainWindow : Window
                 "novault" => HomePage("Choose the folder your notes go in: your Obsidian vault, or any other. Notes and transcripts stay on this PC."),
                 "home" => HomePage(core.State["speech_leaves"]?.GetValue<bool>() == true ? "Saved to your vault as Markdown. What is said is sent to the transcription service you chose in Settings; no audio is kept." : core.State["notes_leave"]?.GetValue<bool>() == true ? "Saved to your vault as Markdown. Audio stays on this PC; finished notes are written by the provider you chose in Settings." : "Notes and transcripts stay on this PC, saved to your vault as Markdown."),
                 "saved" => SavedPage(),
+                "welcome" => welcome.Element,
                 _ => MeetingPage(),
             };
         }
@@ -690,6 +737,7 @@ public sealed partial class MainWindow : Window
             footer.Content = FloatBar(Plain("Settings", "Vault, languages, microphone, and remembered voices", () => Settings(), key: KeyOf("settings")), get, Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "", () => NewMeeting(), accent: true, key: KeyOf("new")));
         }
         else if (view == "home") footer.Content = FloatBar(Plain("Settings", "Vault, languages, microphone, and remembered voices", () => Settings(), key: KeyOf("settings")), Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "", () => NewMeeting(), accent: true, key: KeyOf("new")));
+        else if (view == "welcome") footer.Content = null;
         else footer.Content = FloatBar(Plain("Choose folder…", "", ChooseVault, accent: true));
     }
 

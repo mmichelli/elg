@@ -172,6 +172,8 @@ struct SavedView: View {
             // Where the file is, or that its notes are being written.
             if let words = writingWords {
                 Text(words == 0 ? "Writing the notes: reading the meeting…" : "Writing the notes: \(words) words so far…").foregroundStyle(.secondary)
+            } else if let waiting = core.state.waiting, waiting.paths.contains(path), !said {
+                Text(waiting.said).foregroundStyle(.secondary)
             } else if let unwritten = core.state.unwritten, unwritten.path == path, !said {
                 Text("No written notes yet. \(unwritten.why)").foregroundStyle(.secondary)
             } else {
