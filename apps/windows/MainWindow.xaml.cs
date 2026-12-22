@@ -1378,7 +1378,7 @@ public sealed partial class MainWindow : Window
                 foot = new StackPanel { Children = { new HyperlinkButton { Content = "1 done", Padding = new Thickness(0) } } };
                 page.Children.Insert(page.Children.IndexOf(page.Children.OfType<Grid>().Last(x => x.Tag is "todo")) + 1, foot);
             }
-            Motion.Fold(todo.Row, foot, page.Spacing, () => { if (shownScreen == "home") { shownScreen = ""; renderKey = ""; Render(); } });
+            Motion.Fold(page, todo.Row, foot, () => { if (shownScreen == "home") { shownScreen = ""; renderKey = ""; Render(); } });
         };
         stays.Start();
     }

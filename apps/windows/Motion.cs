@@ -51,7 +51,7 @@ public static class Motion
     public static void Unstrike(TextBlock words) { var all = string.Concat(words.Inlines.OfType<Run>().Select(r => r.Text)); words.Opacity = 1; words.Inlines.Clear(); words.Text = all; }
 
     /// One thing on the page goes and another comes in: what is below them slides to its new place.
-    public static void Fold(FrameworkElement goes, FrameworkElement? comes, double spacing, Action after)
+    public static void Fold(StackPanel page, FrameworkElement goes, FrameworkElement? comes, Action after)
     {
         if (!Moves) { after(); return; }
         var had = goes.ActualHeight;
@@ -62,15 +62,26 @@ public static class Motion
             needs = comes.DesiredSize.Height;
         }
         goes.IsHitTestVisible = false; goes.MinHeight = 0;
+        // The space between two things goes with them.  It is what is below that moves up:
+        // something without a height cannot give up any more.
+        Action<double> Below(FrameworkElement x)
+        {
+            var next = page.Children.IndexOf(x) + 1;
+            if (next >= page.Children.Count || page.Children[next] is not FrameworkElement below) return _ => { };
+            var m = below.Margin;
+            return part => below.Margin = new Thickness(m.Left, m.Top - page.Spacing * part, m.Right, m.Bottom);
+        }
+        var closes = Below(goes);
+        Action<double> opens = comes is null ? _ => { } : Below(comes);
         var began = DateTime.UtcNow;
         void Draw(object? sender, object? e)
         {
             var at = Settling(DateTime.UtcNow - began);
             goes.Height = had * (1 - at);
-            goes.Margin = new Thickness(0, 0, 0, -spacing * at);
+            closes(at); opens(1 - at);
             // Gone before the next row has moved up over it.
             goes.Opacity = Math.Max(0, 1 - 2 * at);
-            if (comes is not null) { comes.Height = needs * at; comes.Margin = new Thickness(0, 0, 0, -spacing * (1 - at)); comes.Opacity = at; }
+            if (comes is not null) { comes.Height = needs * at; comes.Opacity = at; }
             if (at < 1) return;
             CompositionTarget.Rendering -= Draw;
             after();
