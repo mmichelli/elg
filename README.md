@@ -85,6 +85,9 @@ item links to that moment in it.
 
 <p align="center"><img src="site/img/guide/saved.webp" width="640" alt="A saved meeting in Elg, with the written notes and the people who were there"></p>
 
+What nobody has ticked off yet is gathered on the home screen, your own action
+items first. Tick one there and it is ticked in the note.
+
 The notes are written by a small language model, so read them through. It can
 get a detail wrong, and the transcript is there to check against. Elg checks
 them first: a line with a figure nobody said, or a task for somebody who

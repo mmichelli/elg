@@ -1057,6 +1057,7 @@ def guide(lang):
         ], "ticked", t("Three agenda items marked 💬 with who spoke and when, their boxes still unticked, a to-do ticked by hand, and, above the bar, the answer to a question that has just been asked", "Tre punkter med 💬, hvem som snakket og når, med boksene fortsatt åpne, en oppgave krysset av for hånd, og over linjen nederst svaret på et spørsmål som nettopp ble stilt")),
         (t("transcript", "transkripsjon"), t("See what has just been said", "Se hva som nettopp ble sagt"), [
             t("<b>Transcript</b> opens beside your notes, a couple of seconds behind the conversation.", "<b>Transcript</b> åpner seg ved siden av notatene, et par sekunder etter samtalen."),
+            t("Beside the red dot, <b>You</b> and <b>Call</b> show which side Elg hears. If one of you is missing, it says so while there is still time to find the right microphone.", "Ved siden av den røde prikken viser <b>You</b> og <b>Call</b> hvilken side Elg hører. Mangler en av dere, sier den fra mens det ennå er tid til å finne riktig mikrofon."),
         ], "transcript", t("The transcript beside the notes, with who said what and when", "Transkripsjonen ved siden av notatene, med hvem som sa hva og når")),
         (t("summary", "sammendrag"), t("Sum up before you hang up", "Oppsummer før dere legger på"), [
             t("<b>Summary</b> picks out the decisions, action items and open questions so far. They are quotations, so nothing is made up.", "<b>Summary</b> plukker ut beslutninger, oppgaver og åpne spørsmål så langt. Det er sitater, så ingenting er diktet opp."),
@@ -1068,7 +1069,7 @@ def guide(lang):
         (t("read", "les"), t("Read the notes and check them", "Les notatene, og sjekk dem"), [
             t("A small language model writes them on your computer, which takes about a minute for a short meeting and a few minutes for a long one. You will find them in your vault, in the <b>Meetings</b> folder, with your own notes and a link to the transcript.", "En liten språkmodell skriver dem på maskinen din: rundt et minutt for et kort møte, noen minutter for et langt. De ligger i hvelvet, i mappen <b>Meetings</b>, med dine egne notater og en lenke til transkripsjonen."),
             t("The model can get things wrong, so read the notes through, with the transcript one click away.", "Den kan ta feil. Les gjennom, med transkripsjonen ett klikk unna."),
-            t("<b>Rename speaker</b> corrects a name throughout the meeting, and <b>Follow-up</b> starts the next one.", "<b>Rename speaker</b> retter et navn gjennom hele møtet. <b>Follow-up</b> starter det neste."),
+            t("If a voice has no name, Elg asks who it was and shows you something they said. Give the name once, and it goes into the transcript and the notes. <b>Follow-up</b> starts the next meeting.", "Har en stemme ikke fått navn, spør Elg hvem det var og viser noe personen sa. Skriv navnet én gang, så står det i transkripsjonen og i notatene. <b>Follow-up</b> starter det neste møtet."),
         ], "saved", t("The saved meeting with written notes and links to the people and the transcript", "Det lagrede møtet med skrevne notater og lenker til personene og transkripsjonen")),
         (t("work", "arbeid"), t("Work with your notes", "Arbeid videre med notatene"), [
             t("What you typed is further down, under <b>My notes</b>. Tick off what is done, correct a line or add one; it is all saved to the file as you go.", "Det du skrev, står lenger ned, under <b>Mine notater</b>. Kryss av det som er ferdig, rett en linje eller legg til en. Alt lagres i filen underveis."),
@@ -1083,6 +1084,7 @@ def guide(lang):
         ], "questions", t("Three questions from the meeting: two with what was said in answer, and one nobody answered", "Tre spørsmål fra møtet: to med det som ble svart, og ett ingen svarte på")),
         (t("find", "finn"), t("Find it again", "Finn det igjen"), [
             t("<b>Look up</b> searches your whole vault, even in the middle of a meeting, and <kbd>Enter</kbd> puts the line into your notes.", "<b>Look up</b> søker i hele hvelvet, også midt i et møte. <kbd>Enter</kbd> setter linjen inn i notatene dine."),
+            t("<b>Still to do</b>, on the home screen, gathers the action items nobody has ticked, with your own at the top. Tick one there and it is ticked in the note.", "<b>Still to do</b> på startsiden samler oppgavene ingen har krysset av, med dine egne øverst. Kryss av der, så er det krysset av i notatet."),
             t("On the home screen, click a person to see the meetings you've had with them.", "På startsiden klikker du på en person for å se møtene dere har hatt."),
         ], "lookup", t("A search for “discount” in the middle of a meeting finds two notes", "Et søk på discount midt i et møte finner to notater")),
     ]
