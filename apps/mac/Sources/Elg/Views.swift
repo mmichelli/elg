@@ -21,7 +21,7 @@ struct LookupView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField(mode == .lookup ? "Search your vault" : "Find a note to load", text: $query)
+                TextField(mode == .lookup ? "Search your notes" : "Find a note to load", text: $query)
                     .textFieldStyle(.plain).font(.title3).focused($focused)
                     .onSubmit(pick)
                 Button("Esc") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -207,7 +207,7 @@ struct SavedView: View {
             }
             Button("Rename speaker") { oldName = speakers.first ?? ""; newName = ""; renaming = true }.disabled(speakers.isEmpty)
             if core.state.can_write == true {
-                Button("Write notes") { if said { said = false; load() }; core.send("write_notes", ["path": path]) }.disabled(writingWords != nil)
+                Button("Write the notes again") { if said { said = false; load() }; core.send("write_notes", ["path": path]) }.disabled(writingWords != nil)
                     .help("Have the notes written again from your notes and the transcript")
             }
             Button("Open") { openNote(shown) }.help("In the app your computer opens Markdown files with")

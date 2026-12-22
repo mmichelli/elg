@@ -176,7 +176,7 @@ impl fmt::Display for Error {
         match self {
             // Said in the user's language where it is shown: the sentence itself is the key.
             Error::WrongPhase(m) => write!(f, "{}", crate::words::t(m)),
-            Error::NoSuchLine => write!(f, "{}", crate::words::t("That line does not exist")),
+            Error::NoSuchLine => write!(f, "{}", crate::words::t("That line isn't there any more")),
             Error::Said(m) => write!(f, "{m}"),
             // Said as a person would: what went wrong and what to do, with the system's own words last.
             Error::Io(e) => match e.kind() {
@@ -320,7 +320,7 @@ pub fn listed_title(named: &str, note: &str) -> String {
 fn folder(dir: &Path) -> Result<()> {
     if dir.exists() && !dir.is_dir() {
         let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or(MEETINGS_DIR);
-        return Err(Error::Said(crate::words::fill("There's a file called {name} in your vault where Elg keeps its folder. Rename it, then save again.", &[("name", &name)])));
+        return Err(Error::Said(crate::words::fill("There's a file called {name} in your folder, just where Elg keeps a folder of its own. Rename the file, then save again.", &[("name", &name)])));
     }
     Ok(fs::create_dir_all(dir)?)
 }
@@ -982,7 +982,7 @@ impl Store {
         if self.meeting.phase != Phase::Stopped { return Err(Error::WrongPhase("Stop the meeting before saving")) }
         if self.meeting.answered < self.meeting.captured { return Err(Error::WrongPhase("Still transcribing the last few seconds. Try again in a moment.")) }
         // A vault renamed or moved while the meeting was on is not made again, empty, where it was.
-        if !self.vault.is_dir() { return Err(Error::WrongPhase("Your vault folder isn't where it was. Put it back, or choose it again in Settings, then save. Your meeting stays open here.")) }
+        if !self.vault.is_dir() { return Err(Error::WrongPhase("The folder for your notes isn't where it was. Put it back, or choose it again in Settings, then save. Your meeting stays open here.")) }
         let dir = self.vault.join(MEETINGS_DIR);
         folder(&dir)?;
         let title = if self.meeting.title.is_empty() { "Untitled meeting".to_string() } else { self.meeting.title.clone() };
@@ -2434,7 +2434,7 @@ mod tests {
         let moved = v.with_file_name("renamed vault");
         fs::rename(&v, &moved).unwrap();
         let said = s.save().unwrap_err().to_string();
-        assert!(said.starts_with("Your vault folder isn't where it was."), "{said}");
+        assert!(said.starts_with("The folder for your notes isn't where it was."), "{said}");
         assert!(!v.exists(), "an empty vault was made where the old one was");
         assert_eq!(s.meeting.phase, Phase::Stopped);
     }
@@ -2464,7 +2464,7 @@ mod tests {
         s.engine_event(seg(Channel::System, "Speaker 1", "We decided to ship.")).unwrap();
         s.stop().unwrap();
         let said = s.save().unwrap_err().to_string();
-        assert_eq!(said, "There's a file called Meetings in your vault where Elg keeps its folder. Rename it, then save again.");
+        assert_eq!(said, "There's a file called Meetings in your folder, just where Elg keeps a folder of its own. Rename the file, then save again.");
         // Nothing is lost: the meeting is still there to save.
         assert_eq!(s.meeting.phase, Phase::Stopped);
     }

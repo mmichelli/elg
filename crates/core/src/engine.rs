@@ -335,7 +335,7 @@ impl Transcriber {
         let mut chosen = Transcriber { questions_folder: String::new(), ..self.clone() };
         if let Some(folder) = folder {
             let inside = folder.strip_prefix(vault).ok().filter(|f| f.components().next().is_some())
-                .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "Choose a folder inside your vault"))?;
+                .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "Choose a folder inside the one for your notes"))?;
             chosen.questions_folder = inside.to_string_lossy().into_owned();
         }
         std::fs::create_dir_all(chosen.questions_dir(vault))?;
@@ -408,8 +408,8 @@ pub fn fell_back(why: &str) -> String {
 /// promise 25): whether to start it again, and what to tell the user.
 /// `restarts` counts how often that was done in this meeting.
 pub fn ended_by_itself(failed: bool, restarts: &mut u8) -> (bool, &'static str) {
-    if !failed { return (false, "The listening has ended. Your notes are safe: Stop saves the meeting, and Resume listens again.") }
-    if *restarts >= 3 { return (false, "I can't hear the meeting any more. Your notes are safe: Stop, then Resume, tries again.") }
+    if !failed { return (false, "I've stopped listening. What you have is safe. Press Stop to save the meeting, or Stop and then Resume to listen again.") }
+    if *restarts >= 3 { return (false, "I can't hear the meeting any more. What you have is safe. Press Stop, then Resume, to try again.") }
     *restarts += 1;
     (true, "The listening stopped by itself, so I started it again. A few seconds may be missing.")
 }

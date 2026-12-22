@@ -158,7 +158,7 @@ final class Core: ObservableObject {
             DispatchQueue.main.async {
                 guard let self, !self.quitting else { return }
                 self.stopped = true
-                self.message = "The app's core has stopped, so the recording has too. What you type is kept in \(Core.rescue.path). Restart Elg to carry on with this meeting."
+                self.message = "Part of Elg has stopped, and the recording with it. What you type is kept in \(Core.rescue.path). Restart Elg to carry on with this meeting."
             }
         }
         do {
@@ -166,7 +166,7 @@ final class Core: ObservableObject {
             process = p
             input = stdin.fileHandleForWriting
         } catch {
-            message = "The app's core could not be started: \(error.localizedDescription)"
+            message = "Elg couldn't start. Installing it again may help. (\(error.localizedDescription))"
         }
         let vault = UserDefaults.standard.string(forKey: "vault")
         // Asked first: whether the welcome page is the one to show.
@@ -264,7 +264,7 @@ final class Core: ObservableObject {
         send("keymap") { [weak self] reply in
             guard let self, let result = reply.result else { return }
             self.keys.take(result)
-            if let first = result.wrong?.first, first != self.wrongKey { self.message = "Keys: \(first)" }
+            if let first = result.wrong?.first, first != self.wrongKey { self.message = "Shortcuts: \(first)" }
             self.wrongKey = result.wrong?.first
         }
     }

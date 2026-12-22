@@ -514,7 +514,7 @@ impl App {
 
     /// The folder with questions and answers.
     fn questions_dir(&self) -> Result<PathBuf, String> {
-        let s = self.store.as_ref().ok_or("Choose your vault folder first")?;
+        let s = self.store.as_ref().ok_or("Choose a folder for your notes first")?;
         Ok(elg_core::Transcriber::load(&self.data_dir).questions_dir(s.vault()))
     }
 
@@ -525,7 +525,7 @@ impl App {
             // An open meeting would be read in again as if after a crash, stopped, with its
             // engine still listening: it is finished in the vault it began in.
             if self.store.as_ref().is_some_and(|s| s.meeting.phase != elg_core::Phase::Idle) {
-                return Err("Finish the meeting first, then change the vault.".into())
+                return Err("Finish the meeting first, then change the folder.".into())
             }
             let store = Store::open(&PathBuf::from(&r.data_dir), &PathBuf::from(&r.vault)).map_err(e)?;
             self.base = store.meeting.elapsed;
@@ -593,7 +593,7 @@ impl App {
         }
         if r.cmd == "questions_folder" {
             // No path is the usual folder.
-            let vault = self.store.as_ref().ok_or("Choose your vault folder first")?.vault();
+            let vault = self.store.as_ref().ok_or("Choose a folder for your notes first")?.vault();
             let folder = (!r.path.is_empty()).then(|| PathBuf::from(&r.path));
             elg_core::Transcriber::load(&self.data_dir).use_questions(&self.data_dir, vault, folder.as_deref()).map_err(io)?;
             self.reindex();
@@ -624,7 +624,7 @@ impl App {
             return Ok(json!({"commands": found.map(|a| json!({"id": a.id, "title": a.title, "key": map.shown(a.id)})).collect::<Vec<_>>()}));
         }
         if r.cmd == "keymap_file" {
-            if self.store.is_none() { return Err("Choose your vault folder first".into()) }
+            if self.store.is_none() { return Err("Choose a folder for your notes first".into()) }
             let path = self.data_dir.join(keys::FILE);
             keys::make_file(&path).map_err(io)?;
             return Ok(json!({"path": path}));
@@ -684,7 +684,7 @@ impl App {
         }
         let elapsed = self.elapsed();
         let now = r.now || elg_core::Transcriber::load(&self.data_dir).auto_start;
-        let s = self.store.as_mut().ok_or("Choose your vault folder first")?;
+        let s = self.store.as_mut().ok_or("Choose a folder for your notes first")?;
         let (mut extra, mut write) = (Value::Null, None);
         let before = s.meeting.notes.clone();
         // Text from Windows comes with its own line ends; a meeting file has "\n" only.
@@ -719,7 +719,7 @@ impl App {
             "toggle_line" => {
                 // Ctrl/Cmd+Enter: the core ticks or unticks that line as the user's own; the app takes the notes back.
                 let lines: Vec<&str> = s.meeting.notes.split('\n').collect();
-                let Some(old) = lines.get(r.index) else { return Err("That line does not exist".into()) };
+                let Some(old) = lines.get(r.index) else { return Err("That line isn't there any more".into()) };
                 let new = elg_core::checklist::toggle_line(old.trim_end_matches('\r'));
                 let text = lines.iter().enumerate().map(|(i, l)| if i == r.index { new.as_str() } else { l }).collect::<Vec<_>>().join("\n");
                 s.set_notes(&text).map_err(e)?;
@@ -964,7 +964,7 @@ mod tests {
         std::fs::create_dir_all(&other).unwrap();
         let data = t.path().join("data");
         let refused = app.handle(req(json!({"id": 3, "cmd": "open", "data_dir": data, "vault": other})));
-        assert_eq!(refused.unwrap_err(), "Finish the meeting first, then change the vault.");
+        assert_eq!(refused.unwrap_err(), "Finish the meeting first, then change the folder.");
         assert_eq!(app.state()["phase"], "recording");
     }
 

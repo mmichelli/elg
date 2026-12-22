@@ -20,15 +20,15 @@ pub fn open(ui: &Rc<Ui>) {
     let say = Rc::new(move |text: &str| if shut.get() { behind.toast(text) } else { over.add_toast(adw::Toast::new(text)) });
     let page = adw::PreferencesPage::new();
 
-    let group = adw::PreferencesGroup::builder().title(t("Vault")).build();
+    let group = adw::PreferencesGroup::builder().title(t("Your notes")).build();
     let where_ = ui.store.borrow().as_ref().map(|s| s.vault().display().to_string()).unwrap_or_else(|| t("Not chosen yet"));
-    let vault = adw::ActionRow::builder().title(t("Obsidian vault folder")).subtitle(where_).build();
+    let vault = adw::ActionRow::builder().title(t("Folder")).subtitle(where_).build();
     let change = gtk::Button::builder().label(t("Change…")).valign(gtk::Align::Center).css_classes(["flat"]).build();
     let (u, d) = (ui.clone(), dialog.clone());
     change.connect_clicked(move |_| { d.close(); u.choose_vault() });
     vault.add_suffix(&change);
     group.add(&vault);
-    let questions = adw::EntryRow::builder().title(fill("Questions and answers: a folder in the vault ({folder} if left empty)", &[("folder", &elg_core::questions::QUESTIONS_DIR)]))
+    let questions = adw::EntryRow::builder().title(fill("Questions and answers: a folder inside it ({folder} if left empty)", &[("folder", &elg_core::questions::QUESTIONS_DIR)]))
         .use_markup(false).text(&now.questions_folder).show_apply_button(true).build();
     group.add(&questions);
     page.add(&group);
@@ -62,7 +62,7 @@ pub fn open(ui: &Rc<Ui>) {
     group.add(&editor);
     page.add(&group);
 
-    let group = adw::PreferencesGroup::builder().title(t("Transcription")).description(t("Used from the next time a recording starts.")).build();
+    let group = adw::PreferencesGroup::builder().title(t("Transcription")).description(t("Used from the next time you press Start.")).build();
     let languages = adw::EntryRow::builder().title(t("Languages spoken, e.g. English, Norwegian (any if left empty)")).text(elg_core::engine::languages_shown(&now.languages)).show_apply_button(true).build();
     let mut names = vec![t("System default")];
     names.extend(elg_core::engine::inputs());

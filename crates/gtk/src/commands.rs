@@ -37,7 +37,7 @@ fn load(ui: &Ui) {
         s.button.update_property(&[gtk::accessible::Property::KeyShortcuts(&key)]);
     });
     KEYMAP.set(map);
-    if let Some(first) = wrong.first() { ui.toast(&fill("A line in your keys file was skipped ({first}). The rest is used.", &[("first", first)])) }
+    if let Some(first) = wrong.first() { ui.toast(&fill("A line in your shortcuts file was skipped ({first}). The rest is used.", &[("first", first)])) }
 }
 
 /// The key that was pressed, named as in the keymap file.  Shift does not
@@ -95,10 +95,10 @@ pub fn listen(ui: &Rc<Ui>) {
 /// Open the keymap file in the text editor; the first time it gets an explanation and an example.
 pub fn edit_keymap(ui: &Rc<Ui>) {
     let path = file();
-    if let Err(e) = keys::make_file(&path) { ui.toast(&fill("I couldn't make the file for your keys. ({e})", &[("e", &e)])); return }
+    if let Err(e) = keys::make_file(&path) { ui.toast(&fill("I couldn't make the file for your shortcuts. ({e})", &[("e", &e)])); return }
     let u = ui.clone();
     gtk::FileLauncher::new(Some(&gio::File::for_path(&path))).launch(Some(&ui.win), gio::Cancellable::NONE, move |opened| if opened.is_err() {
-        u.toast(&fill("Your keys are in {path}", &[("path", &file().display())]));
+        u.toast(&fill("Your shortcuts are in {path}", &[("path", &file().display())]));
     });
 }
 

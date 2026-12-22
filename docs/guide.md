@@ -536,7 +536,7 @@ for Ctrl in this table.
 | Resume the meeting | `resume` | |
 | Save the meeting now | `save` | |
 | Close the meeting | `close-meeting` | |
-| Look up in your vault | `lookup` | Ctrl+Shift+Space |
+| Look up in your notes | `lookup` | Ctrl+Shift+Space |
 | Start from a note | `load` | Ctrl+L |
 | Summary so far | `summary` | Ctrl+M |
 | Show or hide the transcript | `transcript` | Ctrl+T |
@@ -545,9 +545,9 @@ for Ctrl in this table.
 | Find the answer to that | `answer-find` | Ctrl+Shift+A |
 | Write the notes again | `write` | |
 | Settings | `settings` | Ctrl+, |
-| Change the keys | `keymap` | |
+| Change the shortcuts | `keymap` | |
 | Show or hide the list of meetings | `sidebar` | F9 |
-| Choose your vault folder | `vault` | |
+| Choose the folder for your notes | `vault` | |
 | Download the speech models | `models` | |
 | Quit Elg (as the window's close button; during a recording it asks first) | `quit` | Ctrl+Q on Linux |
 
@@ -567,7 +567,7 @@ note first, each also a command you can give a key:
 
 ### Your own keys
 
-**Change the keys** opens `keymap.json` (on Linux in `~/.config/elg`, on Mac
+**Change the shortcuts** opens `keymap.json` (on Linux in `~/.config/elg`, on Mac
 and Windows in the app's data folder). It is written as in VS Code:
 
     [

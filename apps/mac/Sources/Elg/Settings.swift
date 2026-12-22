@@ -109,14 +109,14 @@ struct SettingsView: View {
                 Button("Done") { save(); dismiss() }.keyboardShortcut(.defaultAction)
             }.padding(20)
             Form {
-                Section("Vault") {
-                    LabeledContent("Obsidian vault folder") {
+                Section("Your notes") {
+                    LabeledContent("Folder") {
                         HStack {
                             Text(core.state.vault ?? "Not chosen yet").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                             Button("Change…") { dismiss(); core.chooseVault() }
                         }
                     }
-                    TextField("Questions and answers", text: $t.questions_folder, prompt: Text("a folder in the vault (Q&A if left empty)")).onSubmit(save)
+                    TextField("Questions and answers", text: $t.questions_folder, prompt: Text("a folder inside it (Q&A if left empty)")).onSubmit(save)
                 }
                 Section("Appearance") {
                     Picker(selection: $t.colours) {
@@ -130,7 +130,7 @@ struct SettingsView: View {
                         Text("VS Code").tag("vscode")
                         Text("Vim").tag("vim")
                         Text("Emacs").tag("emacs")
-                    } label: { Text("Keys in the notes"); Text("The keys your hands know from another editor.") }
+                    } label: { Text("Keys in the notes"); Text("The keys you're used to from another editor.") }
                 }
                 Section {
                     TextField("Languages spoken", text: $languages, prompt: Text("e.g. English, Norwegian (any if left empty)")).onSubmit(save)
@@ -157,7 +157,7 @@ struct SettingsView: View {
                 } header: { Text("Transcription") } footer: {
                     Text(t.service == "openai"
                          ? "Each piece of speech, yours and the others', is sent to the service as it is said, under your own account and key. Nothing is kept as audio. Voices are still told apart on this Mac. Used from the next time a recording starts."
-                         : "Used from the next time a recording starts.").foregroundStyle(.secondary)
+                         : "Used from the next time you press Start.").foregroundStyle(.secondary)
                 }
                 Section {
                     Toggle(isOn: $t.auto_start) { Text("Listen as soon as a meeting opens"); Text("When it's off, you have time to write the agenda and let everyone arrive, and Elg listens when you press Start.") }

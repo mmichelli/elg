@@ -151,10 +151,10 @@ pub fn offer(ui: &Rc<Ui>) -> gtk::Box {
     let no = pill(&t("No thanks"), &t("You can choose a folder in Settings later"));
     let u = ui.clone();
     no.connect_clicked(move |_| done(&u, Transcriber::load(&data_dir()).without_questions(&data_dir())));
-    let choose = pill(&t("Choose…"), &t("Use a folder you already have in your vault"));
+    let choose = pill(&t("Choose…"), &t("Use a folder you already have among your notes"));
     let u = ui.clone();
     choose.connect_clicked(move |_| choose_folder(&u));
-    let make = pill(&fill("Create {folder}", &[("folder", &questions::QUESTIONS_DIR)]), &t("A new folder in your vault"));
+    let make = pill(&fill("Create {folder}", &[("folder", &questions::QUESTIONS_DIR)]), &t("A new folder among your notes"));
     make.remove_css_class("flat");
     let u = ui.clone();
     make.connect_clicked(move |_| use_folder(&u, None));

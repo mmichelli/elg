@@ -10,7 +10,7 @@ final class Quitting: NSObject, NSApplicationDelegate {
         if core.state.phase == "recording" {
             let alert = NSAlert()
             alert.messageText = "Elg is recording"
-            alert.informativeText = "Quit now and the meeting is stopped and saved to your vault first."
+            alert.informativeText = "Quit now and the meeting is stopped and saved first."
             alert.addButton(withTitle: "Keep recording")
             alert.addButton(withTitle: "Stop, save, and quit")
             guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
@@ -96,7 +96,7 @@ struct ContentView: View {
                     ToolbarItem(placement: .primaryAction) {
                         if open, screen == .meeting {
                             Button { lookup = .load } label: { Image(systemName: "doc.badge.plus") }
-                                .help("Start from a note in your vault \(keys.shown["load"] ?? "")")
+                                .help("Start from one of your notes \(keys.shown["load"] ?? "")")
                         }
                     }
                 }
@@ -243,7 +243,7 @@ struct ContentView: View {
             if phase == "recording" {
                 let recording = "Recording · \(core.state.elapsed ?? "")"
                 HStack(spacing: 6) {
-                    if core.state.has_engine != true { Text("Notes only: no speech models yet").font(.caption).foregroundStyle(.secondary) }
+                    if core.state.has_engine != true { Text("Notes only: speech isn't here yet").font(.caption).foregroundStyle(.secondary) }
                     Image(systemName: "circle.fill").font(.system(size: 8)).foregroundStyle(.red).accessibilityLabel(recording)
                 }.padding(6).contentShape(Rectangle()).help(recording)
             }
@@ -314,14 +314,14 @@ struct ContentView: View {
                 Button("Save now", action: save).buttonStyle(.borderedProminent)
             } else if phase == "ready" {
                 Text("Not listening yet").padding(.horizontal, 10)
-                Button { lookup = .lookup } label: { WithKey("Look up", keys.shown["lookup"]) }.help("Find something in your vault")
+                Button { lookup = .lookup } label: { WithKey("Look up", keys.shown["lookup"]) }.help("Find something in your notes")
                 Button("Close", action: close).help("Close without recording. What you wrote is kept as a note.")
                 Toggle("Everyone is in the room", isOn: Binding(get: { core.state.in_room ?? false }, set: { core.send("set_in_room", ["on": $0]) }))
                     .toggleStyle(.checkbox).help("Tells apart the voices around this computer, not only those on the call. Name your own voice once.")
                 Button(action: begin) { WithKey("Start", keys.shown["start-stop"]) }
                     .buttonStyle(.borderedProminent).help("Start listening")
             } else {
-                Button { lookup = .lookup } label: { WithKey("Look up", keys.shown["lookup"]) }.help("Find something in your vault")
+                Button { lookup = .lookup } label: { WithKey("Look up", keys.shown["lookup"]) }.help("Find something in your notes")
                 Button { showTranscript.toggle() } label: { WithKey("Transcript", keys.shown["transcript"]) }.help("Show or hide what is being said")
                 Button(action: summarize) { WithKey("Summary", keys.shown["summary"]) }.help("Summary so far")
                 Button(action: stop) { WithKey("Stop", keys.shown["start-stop"]) }
@@ -500,7 +500,7 @@ struct Home: View {
         let hasVault = core.state.phase != "none"
         VStack(alignment: .leading, spacing: 10) {
             Text("Meetings").font(.system(size: 28, weight: .bold))
-            Text(hasVault ? (core.state.speech_leaves == true ? "Saved to your vault as Markdown. What is said is sent to the transcription service you chose in Settings; no audio is kept." : core.state.notes_leave == true ? "Saved to your vault as Markdown. Audio stays on this Mac; finished notes are written by the provider you chose in Settings." : "Notes and transcripts stay on this Mac, saved to your vault as Markdown.")
+            Text(hasVault ? (core.state.speech_leaves == true ? "Saved in your folder as plain files. What is said is sent to the transcription service you chose in Settings; no audio is kept." : core.state.notes_leave == true ? "Saved in your folder as plain files. Audio stays on this Mac; finished notes are written by the provider you chose in Settings." : "Notes and transcripts stay on this Mac, as plain files in your folder.")
                           : "Choose the folder your notes go in: your Obsidian vault, or any other. Notes and transcripts stay on this Mac.").foregroundStyle(.secondary)
             if let v = core.state.newer, let page = URL(string: core.state.download ?? "") {
                 if core.state.can_update == true {
@@ -568,8 +568,8 @@ struct Home: View {
         .frame(maxWidth: 720, maxHeight: .infinity, alignment: .topLeading).padding(.horizontal, 24).padding(.top, 28)
         .frame(maxWidth: .infinity)
         .floatBar {
-            if !hasVault { Button("Choose your vault…") { core.chooseVault() }.help("Your Obsidian vault, or any folder") }
-            Button(action: settings) { WithKey("Settings", keys.shown["settings"]) }.help("Vault, languages, microphone, and remembered voices")
+            if !hasVault { Button("Choose your folder…") { core.chooseVault() }.help("Your Obsidian vault, or any folder") }
+            Button(action: settings) { WithKey("Settings", keys.shown["settings"]) }.help("Folder, languages, microphone, and remembered voices")
             if hasVault && (core.state.missing_models == true || core.state.models == "downloading") {
                 let busy = core.state.models == "downloading"
                 Button(busy ? core.state.downloaded.map { "Downloading the models… \($0) so far" } ?? "Downloading the models…" : "Get the models") { core.send("get_models") }.disabled(busy)
@@ -610,8 +610,8 @@ struct Sidebar: View {
         }
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Vault: \(core.state.vault ?? "not chosen")").font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                Button("Change vault…") { core.chooseVault() }.buttonStyle(.link)
+                Text("Folder: \(core.state.vault ?? "not chosen")").font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Button("Change folder…") { core.chooseVault() }.buttonStyle(.link)
             }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
         }
     }

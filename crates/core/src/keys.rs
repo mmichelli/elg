@@ -30,7 +30,7 @@ pub const ACTIONS: &[Action] = &[
     action("resume", "Resume the meeting", ""),
     action("save", "Save the meeting now", ""),
     action("close-meeting", "Close the meeting", ""),
-    action("lookup", "Look up in your vault", "mod+shift+space"),
+    action("lookup", "Look up in your notes", "mod+shift+space"),
     action("load", "Start from a note", "mod+l"),
     action("summary", "Summary so far", "mod+m"),
     action("transcript", "Show or hide the transcript", "mod+t"),
@@ -45,9 +45,9 @@ pub const ACTIONS: &[Action] = &[
     action("note-questions", "Questions and answers", ""),
     action("note-follow-up", "Start a follow-up meeting", ""),
     action("settings", "Settings", "mod+,"),
-    action("keymap", "Change the keys", ""),
+    action("keymap", "Change the shortcuts", ""),
     action("sidebar", "Show or hide the list of meetings", "f9"),
-    action("vault", "Choose your vault folder", ""),
+    action("vault", "Choose the folder for your notes", ""),
     action("models", "Get the models", ""),
     // Ctrl+Q is how Linux desktops quit; the Mac has Cmd+Q and Windows Alt+F4 of their own.
     action("quit", "Quit Elg", if cfg!(target_os = "linux") { "mod+q" } else { "" }),
@@ -153,7 +153,7 @@ impl Keymap {
         let mut wrong = vec![];
         let plain = without_comments(text);
         if plain.trim().is_empty() { return (map, wrong) }
-        let lines: Vec<Line> = match serde_json::from_str(&plain) { Ok(l) => l, Err(e) => return (map, vec![fill("The file with your keys has a mistake in it, so Elg's own keys are used. ({e})", &[("e", &e)])]) };
+        let lines: Vec<Line> = match serde_json::from_str(&plain) { Ok(l) => l, Err(e) => return (map, vec![fill("The file with your shortcuts has a mistake in it, so Elg's own are used. ({e})", &[("e", &e)])]) };
         for line in lines {
             if let Err(why) = map.add(&line) { wrong.push(why) }
         }

@@ -13,7 +13,7 @@ pub enum Mode { Lookup, Load }
 /// Open a note in the app this computer opens Markdown files with: Obsidian, if that is the one.
 pub fn open_note(ui: &Rc<Ui>, path: &Path) {
     let u = ui.clone();
-    gtk::FileLauncher::new(Some(&gio::File::for_path(path))).launch(Some(&ui.win), gio::Cancellable::NONE, move |r| if r.is_err() { u.toast(&t("That note didn't open. Is it still in your vault?")) });
+    gtk::FileLauncher::new(Some(&gio::File::for_path(path))).launch(Some(&ui.win), gio::Cancellable::NONE, move |r| if r.is_err() { u.toast(&t("That note didn't open. Is it still in your folder?")) });
 }
 
 /// A note's line as it reads: bold words, and a checkbox before a task.
@@ -33,10 +33,10 @@ fn line_shown(line: &str) -> gtk::Box {
 }
 
 pub fn open(ui: &Rc<Ui>, mode: Mode) {
-    if ui.store.borrow().is_none() { ui.toast(&t("Choose your vault folder first")); return }
+    if ui.store.borrow().is_none() { ui.toast(&t("Choose a folder for your notes first")); return }
     // Only while the meeting's notes are on screen is there somewhere to put a line.
     let typing = ui.phase() != Phase::Idle && ui.stack.visible_child_name().as_deref() == Some("meeting");
-    let entry = gtk::SearchEntry::builder().placeholder_text(if mode == Mode::Lookup { t("Search your vault") } else { t("Find a note to load") }).hexpand(true).build();
+    let entry = gtk::SearchEntry::builder().placeholder_text(if mode == Mode::Lookup { t("Search your notes") } else { t("Find a note to load") }).hexpand(true).build();
     entry.set_search_delay(0);
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Browse).build();
     let count = gtk::Label::builder().xalign(0.0).css_classes(["caption", "dim-label"]).margin_start(12).build();
@@ -52,7 +52,7 @@ pub fn open(ui: &Rc<Ui>, mode: Mode) {
     body.append(&gtk::ScrolledWindow::builder().child(&list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     body.append(&hint);
     let win = adw::Dialog::builder().content_width(680).content_height(440)
-        .title(if mode == Mode::Lookup { t("Look up in your vault") } else { t("Load a note from your vault") }).child(&body).focus_widget(&entry).build();
+        .title(if mode == Mode::Lookup { t("Look up in your notes") } else { t("Start from one of your notes") }).child(&body).focus_widget(&entry).build();
     win.add_css_class("spot");
 
     let hits: Rc<RefCell<Vec<Hit>>> = Rc::default();

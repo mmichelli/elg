@@ -207,7 +207,7 @@ impl Ui {
                 // A meeting that is on has its agenda followed from here.
                 if ui.phase() == Phase::Recording && ui.checker.borrow().is_none() { ui.start_checker() }
                 ui.write_waiting();
-                if ui.welcome.borrow().is_none() { ui.toast(&t("Models installed. Meetings are transcribed and their notes written from now on.")) }
+                if ui.welcome.borrow().is_none() { ui.toast(&t("Everything is here. Meetings are transcribed and their notes written from now on.")) }
             } else if ui.welcome.borrow().is_none() { ui.toast(&t("The download didn't finish. Check the connection and try again.")) }
             ui.refresh();
             glib::ControlFlow::Break
@@ -302,7 +302,7 @@ impl Ui {
             Some(0) => t("Writing the notes: reading the meeting…"),
             Some(1) => t("Writing the notes: 1 word so far…"),
             Some(n) => fill("Writing the notes: {n} words so far…", &[("n", &n)]),
-            None if self.to_write.borrow().contains(&path) => t("The notes are written when another meeting's are done."),
+            None if self.to_write.borrow().contains(&path) => t("These notes are next, as soon as another meeting's are done."),
             None if elg_core::welcome::waiting(&glib::user_data_dir().join("elg")).contains(&path) => elg_core::welcome::waiting_said(),
             None => match self.unwritten.borrow().as_ref().filter(|(of, _)| *of == path) {
                 Some((_, why)) => fill("No written notes yet. {why}", &[("why", why)]),
@@ -344,7 +344,7 @@ impl Ui {
     /// Run `f` on the store and show any refusal to the user.
     pub fn with<T>(&self, f: impl FnOnce(&mut Store) -> Result<T, elg_core::Error>) -> Option<T> {
         let mut guard = self.store.borrow_mut();
-        let Some(store) = guard.as_mut() else { drop(guard); self.toast(&t("Choose your vault folder first")); return None };
+        let Some(store) = guard.as_mut() else { drop(guard); self.toast(&t("Choose a folder for your notes first")); return None };
         match f(store) { Ok(v) => Some(v), Err(e) => { drop(guard); self.toast(&e.to_string()); None } }
     }
 
@@ -523,7 +523,7 @@ impl Ui {
         if self.phase() != Phase::Ready { return }
         self.flush_notes();
         match self.with(|s| s.close()) {
-            Some(Some(path)) => { self.reindex(); self.open_saved(path); self.toast(&t("Saved to your vault")) }
+            Some(Some(path)) => { self.reindex(); self.open_saved(path); self.toast(&t("Saved in your folder")) }
             Some(None) => self.show_meeting(),
             None => {}
         }
@@ -672,7 +672,7 @@ impl Ui {
     }
     /// Closing in the middle of a recording is asked about: the meeting would end with it.
     fn ask_before_closing(self: &Rc<Self>) {
-        let d = adw::AlertDialog::new(Some(&t("Elg is recording")), Some(&t("Close now and the meeting is stopped and saved to your vault first.")));
+        let d = adw::AlertDialog::new(Some(&t("Elg is recording")), Some(&t("Close now and the meeting is stopped and saved first.")));
         d.add_responses(&[("keep", t("Keep recording").as_str()), ("close", t("Stop, save, and close").as_str())]);
         d.set_response_appearance("close", adw::ResponseAppearance::Suggested);
         d.set_default_response(Some("keep"));
@@ -714,7 +714,7 @@ impl Ui {
         if let Some(path) = self.with(|s| s.save()) {
             self.reindex();
             self.open_saved(path.clone());
-            self.toast(&t("Saved to your vault"));
+            self.toast(&t("Saved in your folder"));
             self.write_notes(&path, false);
         } else if self.phase() == Phase::Stopped {
             // It could not be saved (the user has been told why): try again in a while, and Save now still works.
@@ -831,7 +831,7 @@ impl Ui {
         // A red dot while recording; the time is there on hover.  Only trouble takes words.
         self.status.set_visible(in_meeting && phase == Phase::Recording);
         let lag = self.lag.get();
-        let trouble = if self.config.borrow().engine.is_none() { t("Notes only: no speech models yet") }
+        let trouble = if self.config.borrow().engine.is_none() { t("Notes only: speech isn't here yet") }
             else if lag >= 1.0 { fill("Transcript is {n} s behind", &[("n", &lag.round())]) } else { String::new() };
         self.status.set_markup(&format!("<span alpha=\"60%\">{}</span>  <span foreground=\"#e01b24\">●</span>", glib::markup_escape_text(&trouble)));
         let recording = fill("Recording \u{00b7} {time}", &[("time", &clock(self.elapsed()))]);
@@ -927,11 +927,11 @@ impl Ui {
     pub fn set_vault(self: &Rc<Self>, vault: PathBuf) {
         // An open meeting would be read in again as if after a crash, stopped,
         // with its engine still listening: it is finished in the vault it began in.
-        if self.phase() != Phase::Idle { self.toast(&t("Finish the meeting first, then change the vault.")); return }
+        if self.phase() != Phase::Idle { self.toast(&t("Finish the meeting first, then change the folder.")); return }
         let data = glib::user_data_dir().join("elg");
         match Store::open(&data, &vault) {
             Ok(s) => {
-                self.vault_label.set_text(&fill("Vault: {path}", &[("path", &vault.display())]));
+                self.vault_label.set_text(&fill("Folder: {path}", &[("path", &vault.display())]));
                 self.base_elapsed.set(s.meeting.elapsed);
                 if let Some(aside) = s.set_aside() { self.toast(&fill("The meeting that was open couldn't be read back. I kept the file for you: {path}", &[("path", &aside.display())])) }
                 *self.store.borrow_mut() = Some(s);
@@ -950,7 +950,7 @@ impl Ui {
     }
 
     pub fn choose_vault(self: &Rc<Self>) {
-        if self.phase() != Phase::Idle { self.toast(&t("Finish the meeting first, then change the vault.")); return }
+        if self.phase() != Phase::Idle { self.toast(&t("Finish the meeting first, then change the folder.")); return }
         let ui = self.clone();
         gtk::FileDialog::builder().title(t("Choose the folder your notes go in")).build()
             .select_folder(Some(&self.win), gio::Cancellable::NONE, move |res| {
@@ -967,7 +967,7 @@ async fn global_key(ui: Rc<Ui>) -> ashpd::Result<()> {
     use futures_util::StreamExt;
     let portal = GlobalShortcuts::new().await?;
     let session = portal.create_session().await?;
-    let key = NewShortcut::new("lookup", t("Look up in your vault")).preferred_trigger(Some("CTRL+SHIFT+space"));
+    let key = NewShortcut::new("lookup", t("Look up in your notes")).preferred_trigger(Some("CTRL+SHIFT+space"));
     portal.bind_shortcuts(&session, &[key], &ashpd::WindowIdentifier::default()).await?.response()?;
     let mut pressed = portal.receive_activated().await?;
     while pressed.next().await.is_some() {

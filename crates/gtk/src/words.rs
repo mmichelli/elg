@@ -15,8 +15,8 @@ const SAY: &[&str] = &["t", "fill", "WrongPhase"];
 /// shows them: each is still in its file, word for word, or this list is out of date.
 const FROM_CORE: &[(&str, &[&str])] = &[
     ("engine.rs", &[
-        "The listening has ended. Your notes are safe: Stop saves the meeting, and Resume listens again.",
-        "I can't hear the meeting any more. Your notes are safe: Stop, then Resume, tries again.",
+        "I've stopped listening. What you have is safe. Press Stop to save the meeting, or Stop and then Resume to listen again.",
+        "I can't hear the meeting any more. What you have is safe. Press Stop, then Resume, to try again.",
         "The listening stopped by itself, so I started it again. A few seconds may be missing.",
     ]),
     ("update.rs", &["The update couldn't be downloaded. Try again later, or get it from the website.", "The update wasn't signed by Elg, so it wasn't installed.",
@@ -29,11 +29,11 @@ const FROM_CORE: &[(&str, &[&str])] = &[
         "There's too little in this meeting to write notes from, and I won't make any up. What was said is quoted in the note.",
         "The model that writes the notes isn't here yet. \"Get the models\" on the home screen fetches it.",
         "This computer hasn't the memory to spare for writing the notes itself. A provider under Settings → Written notes can write them, or your own assistant through Elg's MCP server.",
-        "The notes couldn't be started", "The notes could not be written",
+        "The notes couldn't be started", "The notes couldn't be written",
         "The notes came back as data, not as notes to read, so I left them out. \"Write the notes again\" under Actions tries once more.",
         "The notes that came back named people and figures that weren't in the meeting, so I left them out.",
     ]),
-    ("engine.rs", &["Name the transcription model in Settings", "The transcription service's address must start with https://", "Add the transcription service's API key in Settings", "Choose a folder inside your vault"]),
+    ("engine.rs", &["Name the transcription model in Settings", "The transcription service's address must start with https://", "Add the transcription service's API key in Settings", "Choose a folder inside the one for your notes"]),
     ("questions.rs", &["Write the question first", "That question already has an answer"]),
     ("calendar.rs", &[
         "There's no calendar file there. Check the path.",

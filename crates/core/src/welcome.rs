@@ -432,7 +432,7 @@ fn sound(now: Instant, is: Now, can_listen: bool, tried: &Try) -> Item {
     if tried.spoke() && !can_listen { return item("done", t("I can hear your microphone."), vec![button(t("Try again"), false)]) }
     if tried.spoke() { return item("done", t("I can hear you. Now say a few words, and see them written down."), vec![button(t("Try it"), true)]) }
     if tried.which > 0 { return item("now", t("I didn't hear anything. Is it the right microphone?"), vec![button(t("Try again"), true), another()]) }
-    item("now", if can_listen { t("Say a few words, and see them written down.") } else { t("I open the microphone when you press this, and close it again after.") }, vec![button(t("Try the microphone"), can_listen)])
+    item("now", if can_listen { t("Say a few words, and see them written down.") } else { t("The microphone opens when you press the button, and closes again afterwards.") }, vec![button(t("Try the microphone"), can_listen)])
 }
 
 fn home() -> Option<PathBuf> { std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).filter(|h| !h.is_empty()).map(PathBuf::from) }
