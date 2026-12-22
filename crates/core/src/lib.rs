@@ -12,6 +12,7 @@ pub mod checker;
 pub mod control;
 pub mod editing;
 pub mod engine;
+pub mod heard;
 pub mod summarize;
 pub mod templates;
 pub mod todo;

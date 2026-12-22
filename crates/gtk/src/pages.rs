@@ -302,6 +302,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let saved_where = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).wrap(true).lines(2).css_classes(["dim-label"]).build();
     let new_btn = pill(&t("Follow-up"), &t("Start a meeting with the same people, from what was decided here")); new_btn.remove_css_class("flat"); new_btn.add_css_class("suggested-action");
     let rename = pill(&t("Rename speaker"), &t("Give a speaker their name everywhere in this meeting"));
+    let word = pill(&t("Put a word right"), "");
     let open = pill(&t("Open"), &t("In the app your computer opens Markdown files with"));
     let export = pill(&t("Download"), &t("Save a copy as a .md file"));
     let said = pill(&t("Transcript"), &t("What was said, line by line"));
@@ -329,12 +330,12 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     more.set_action_name(Some("win.palette"));
     commands::show_key("palette", &more, None);
     let saved = floating(&column(&saved_page, READING), &[&all, &said, &more, &new_btn]);
-    for (id, button) in [("note-transcript", &said), ("note-rename", &rename), ("note-open", &open), ("note-download", &export), ("note-questions", &asked_open), ("note-follow-up", &new_btn)] {
+    for (id, button) in [("note-transcript", &said), ("note-rename", &rename), ("note-word", &word), ("note-open", &open), ("note-download", &export), ("note-questions", &asked_open), ("note-follow-up", &new_btn)] {
         let action = gtk::gio::SimpleAction::new(id, None);
         let b = button.clone();
         action.connect_activate(move |_, _| b.emit_clicked());
         // Questions and answers only when the meeting had a question.
-        if id == "note-questions" { asked_row.bind_property("visible", &action, "enabled").sync_create().build(); }
+        if id == "note-questions" { asked_open.bind_property("sensitive", &action, "enabled").sync_create().build(); }
         note_actions.push(action);
     }
 
@@ -395,7 +396,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     for action in &note_actions { win.add_action(action) }
     let ui = Rc::new(Ui {
         win, toasts, tip, tip_text, tip_act, tip_run: RefCell::new(None), tip_turn: std::cell::Cell::new(0), split, stack, title, status, sidebar, vault_label, notes, loaded_from, footer, stopped_text, in_room, people, people_text, add_label, people_key: RefCell::new(String::new()),
-        mode, summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, home_people, saved_people, asked_row, asked_text, home_open, home_todo, newer, newer_text, newer_link, update_btn, newer_version: Default::default(), home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), to_write: Default::default(), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), asked_ended: Cell::new(false), just_recorded: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None), welcome: RefCell::new(None), welcome_box,
+        mode, summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, home_people, saved_people, asked_row, asked_text, asked_open: asked_open.clone(), home_open, home_todo, newer, newer_text, newer_link, update_btn, newer_version: Default::default(), home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), to_write: Default::default(), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), asked_ended: Cell::new(false), just_recorded: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None), welcome: RefCell::new(None), welcome_box,
         store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), checking_vault: Cell::new(false), config: RefCell::new(load_config()),
         engine: RefCell::new(None), engine_in: RefCell::new(None), draining: Cell::new(None), engines: Cell::new(0),
         after_drain: Cell::new(crate::AfterDrain::Nothing), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
@@ -560,6 +561,8 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     });
     let u = ui.clone();
     rename.connect_clicked(move |_| rename_speaker(&u));
+    let u = ui.clone();
+    word.connect_clicked(move |_| put_word_right(&u));
     ui
 }
 
@@ -1126,6 +1129,65 @@ fn rename_speaker(ui: &Rc<Ui>) {
             Ok(n) if n > 0 && names.contains(&new) => { u.open_saved(path.clone()); u.toast(&fill("{old} and {new} are one person now. Write the notes again, and they'll say {new} too.", &[("old", old), ("new", &new)])) }
             Ok(n) => { u.open_saved(path.clone()); u.toast(&if n == 1 { fill("Renamed 1 line. Write the notes again, and they'll say {new} too.", &[("new", &new)]) } else { fill("Renamed {n} lines. Write the notes again, and they'll say {new} too.", &[("n", &n), ("new", &new)]) }) }
             Err(e) => u.toast(&e.to_string()),
+        }
+    });
+    d.present(Some(&ui.win));
+    field.grab_focus();
+}
+
+/// Put a name or a word that was heard wrongly right (spec promise 13d).  What is selected
+/// on the page is taken to be the word, and it is said how often it stands there meanwhile.
+fn put_word_right(ui: &Rc<Ui>) {
+    use elg_core::heard;
+    let Some(path) = ui.saved_path.borrow().clone() else { return };
+    let Some(note) = ui.saved_note() else { return };
+    // Notes on their way were asked for with the old word, and would bring it back.
+    if ui.writing.borrow().as_ref().is_some_and(|job| job.path == note) { ui.toast(&t(heard::WAIT)); return }
+    let b = ui.saved_text.buffer();
+    let marked = b.selection_bounds().map(|(from, to)| b.text(&from, &to, false).trim().to_string()).filter(|w| heard::plain(w)).unwrap_or_default();
+    let was = gtk::Entry::builder().placeholder_text(t("What Elg heard")).text(&marked).activates_default(true).build();
+    let right = gtk::Entry::builder().placeholder_text(t("What it should be")).activates_default(true).build();
+    let said = gtk::Label::builder().wrap(true).xalign(0.0).css_classes(["caption", "dim-label"]).build();
+    let later = gtk::CheckButton::builder().label(t("Do this in later meetings too")).active(true).build();
+    let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    for part in [was.upcast_ref::<gtk::Widget>(), right.upcast_ref(), said.upcast_ref(), later.upcast_ref()] { body.append(part) }
+    let d = adw::AlertDialog::new(Some(&t("Put a word right")), Some(&t("For a name or a word Elg heard wrongly. It is changed in the transcript and in what Elg wrote, never in what you typed.")));
+    d.set_extra_child(Some(&body));
+    d.add_responses(&[("cancel", t("Cancel").as_str()), ("right", t("Put it right").as_str())]);
+    d.set_response_appearance("right", adw::ResponseAppearance::Suggested);
+    d.set_default_response(Some("right"));
+    d.set_close_response("cancel");
+    let look = {
+        let (d, was, right, note) = (d.clone(), was.clone(), right.clone(), note.clone());
+        Rc::new(move || {
+            let (old, new) = (was.text(), right.text());
+            let blank = |w: &str| w.trim().is_empty();
+            let n = if blank(&old) { 0 } else { heard::times(&note, &old, &new) };
+            said.set_label(&match n {
+                _ if blank(&old) => String::new(),
+                _ if !heard::plain(&old) || !(blank(&new) || heard::plain(&new)) => t(heard::NOT_PLAIN),
+                0 => t("Elg didn't hear or write that in this meeting."),
+                1 => t("In one place in this meeting."),
+                n => fill("In {n} places in this meeting.", &[("n", &n)]),
+            });
+            d.set_response_enabled("right", n > 0 && heard::plain(&old) && heard::plain(&new));
+        })
+    };
+    look();
+    for field in [&was, &right] { let look = look.clone(); field.connect_changed(move |_| look()); }
+    let (u, field) = (ui.clone(), if marked.is_empty() { was.clone() } else { right.clone() });
+    d.connect_response(None, move |_, resp| {
+        if resp != "right" { return }
+        let new = right.text().trim().to_string();
+        let done = u.store.borrow().as_ref().map(|s| s.put_right(&path, &was.text(), &new, later.is_active()));
+        match done {
+            Some(Ok(n)) => {
+                u.open_saved(path.clone());
+                u.reindex();
+                u.toast(&if n == 1 { fill("{word} it is, in one place.", &[("word", &new)]) } else { fill("{word} it is, in {n} places.", &[("word", &new), ("n", &n)]) });
+            }
+            Some(Err(e)) => u.toast(&t(&e.to_string())),
+            None => {}
         }
     });
     d.present(Some(&ui.win));

@@ -269,6 +269,8 @@ impl App {
                     || (elg_core::writer::By::load(&self.data_dir).local() && elg_core::writer::missing(&self.data_dir.join("models")))),
             "last_remote": s.last_remote().map(|(index, speaker, unnamed)| json!({"index": index, "speaker": speaker, "unnamed": unnamed, "text": s.meeting.segments[index].text})),
             "known_voices": s.known_voices(),
+            // The words the user has put right, each as it was heard and as it should be.
+            "words": s.words_put_right(),
             // Which side the engine hears: "now", "before" or "not_yet".  Without "call" the call is not listened to.
             "hears": (m.phase == Phase::Recording).then(|| s.hearing()),
             // What is still to do from the last month's meetings, yours first; only for the home screen.
@@ -602,7 +604,8 @@ impl App {
         }
         if r.cmd == "questions" {
             let listed = elg_core::questions::of_meeting(&PathBuf::from(&r.path), &self.questions_dir()?).map_err(io)?;
-            return Ok(json!({"questions": listed.iter().map(question).collect::<Vec<_>>()}));
+            // Whether there is a folder of them: only then does the page say how many there were.
+            return Ok(json!({"questions": listed.iter().map(question).collect::<Vec<_>>(), "keeps": self.questions_dir()?.is_dir()}));
         }
         if r.cmd == "questions_folder" {
             // No path is the usual folder.
@@ -756,6 +759,7 @@ impl App {
             "remove_person" => s.remove_person(&r.name).map_err(e)?,
             "name_speaking" => { s.name_speaking(&r.name).map_err(e)?; }
             "forget_voice" => { s.forget_voice(&r.name).map_err(e)?; }
+            "forget_word" => { s.forget_word(&r.name).map_err(e)?; }
             // An item on the home screen's list is ticked, or that is taken back; "name" is its key.
             "tick_todo" => s.tick(&r.name, elg_core::calendar::now().date_naive()).map_err(e)?,
             "toggle_keep" => { s.toggle_keep(r.index).map_err(e)?; }
@@ -804,6 +808,15 @@ impl App {
                 }
             }
             "rename_speaker" => extra = json!({"renamed": s.rename_saved_speaker(&PathBuf::from(&r.path), &r.old, &r.name).map_err(e)?}),
+            // "old" is what was heard and "name" what it should be; with "all", in later meetings too.
+            "word_times" => extra = json!({"times": elg_core::heard::times(&PathBuf::from(&r.path), &r.old, &r.name)}),
+            "put_right" => {
+                // Notes on their way were asked for with the old word, and would bring it back.
+                let path = PathBuf::from(&r.path);
+                let note = elg_core::meeting::note_of(&path).unwrap_or_else(|| path.clone());
+                if self.writing.as_ref().is_some_and(|job| job.path == note) { return Err(elg_core::heard::WAIT.into()) }
+                extra = json!({"times": s.put_right(&path, &r.old, &r.name, r.all).map_err(e)?});
+            }
             other => return Err(format!("Unknown command: {other}")),
         }
         // A saved meeting gets its notes written, unless its language is one the notes model does not write.
@@ -1378,6 +1391,28 @@ mod tests {
         app.handle(req(json!({"cmd": "questions_folder"}))).unwrap();
         assert!(t.path().join("vault/Q&A").is_dir());
         assert!(app.handle(req(json!({"cmd": "questions_folder", "path": t.path()}))).is_err());
+    }
+
+    #[test]
+    fn a_word_is_counted_put_right_and_forgotten_from_the_app() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        app.handle(req(json!({"cmd": "start", "title": "Sync", "now": true}))).unwrap();
+        app.on_engine(&json!({"event": "segment", "at": 1.0, "chan": "system", "speaker": "", "text": "We decided to call Helgerod."}).to_string());
+        app.handle(req(json!({"cmd": "stop"}))).unwrap();
+        let note = app.handle(req(json!({"cmd": "save"}))).unwrap()["saved"].as_str().unwrap().to_string();
+        app.writing = None;
+        let ask = |app: &mut App, cmd: &str| app.handle(req(json!({"cmd": cmd, "path": note, "old": "helgerod", "name": "Helgevold", "all": true})));
+        let n = ask(&mut app, "word_times").unwrap()["times"].as_u64().unwrap();
+        assert!(n >= 2, "in the transcript and in the note: {n}");
+        assert_eq!(app.state()["words"], json!([]));
+        assert_eq!(ask(&mut app, "put_right").unwrap()["times"], n);
+        assert_eq!(ask(&mut app, "word_times").unwrap()["times"], 0);
+        assert_eq!(app.state()["words"], json!([{"heard": "helgerod", "right": "Helgevold"}]));
+        assert!(app.handle(req(json!({"cmd": "put_right", "path": note, "old": "a|b", "name": "c"}))).is_err());
+        app.handle(req(json!({"cmd": "forget_word", "name": "Helgerod"}))).unwrap();
+        assert_eq!(app.state()["words"], json!([]));
+        assert_eq!(app.handle(req(json!({"cmd": "questions", "path": note}))).unwrap()["keeps"], false);
     }
 
     #[test]

@@ -100,7 +100,7 @@ pub struct Ui {
     pub home_people: gtk::Box,
     pub saved_people: gtk::Box,
     /// How many questions the saved meeting on screen had, and the ones in the vault without an answer.
-    pub asked_row: gtk::Box, pub asked_text: gtk::Label, pub home_open: gtk::Box,
+    pub asked_row: gtk::Box, pub asked_text: gtk::Label, pub asked_open: gtk::Button, pub home_open: gtk::Box,
     /// What is still to do from the last month's meetings (spec promise 13c).
     pub home_todo: gtk::Box,
     /// "Elg 0.4.0 is out", when there is a newer version (spec 2d): with

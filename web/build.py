@@ -604,7 +604,7 @@ def assistant(lang):
     <div><dt>Mac</dt><dd><code>claude mcp add elg -- /Applications/Elg.app/Contents/MacOS/elg-mcp</code></dd></div>
     <div><dt>Windows</dt><dd>{t("Use the same command, with the full path to <code>elg-mcp.exe</code> in the Elg folder.", "Samme kommando, med full sti til <code>elg-mcp.exe</code> i Elg-mappen.")}</dd></div>
   </dl>
-  <p class="fine table-note">{t('Any client that supports MCP will work, including the Claude desktop app and LM Studio: give it the same program as its command. There is more in the <a href="https://github.com/mmichelli/elg/blob/main/docs/guide.md#letting-an-assistant-look-after-the-app">user guide</a>.', 'Alle klienter som snakker MCP virker, som Claude-appen eller LM Studio: gi dem det samme programmet som kommando. Mer i <a href="https://github.com/mmichelli/elg/blob/main/docs/guide.md#letting-an-assistant-look-after-the-app">brukerveiledningen</a> (på engelsk).')}</p>
+  <p class="fine table-note">{t('Any client that supports MCP will work, including the Claude desktop app and LM Studio: give it the same program as its command. There is more in the <a href="https://github.com/mmichelli/elg/blob/main/docs/assistant.md">user guide</a>.', 'Alle klienter som snakker MCP virker, som Claude-appen eller LM Studio: gi dem det samme programmet som kommando. Mer i <a href="https://github.com/mmichelli/elg/blob/main/docs/assistant.md">brukerveiledningen</a> (på engelsk).')}</p>
 </section>""" + closing(lang)
     return body
 
@@ -790,8 +790,8 @@ def faq(lang):
         (t("Will it slow down my call?", "Gjør den samtalen treg?"),
          t("It is built to run alongside a call on an ordinary laptop, and the notes are written after the meeting, once the call is over.", "Den er laget for å gå ved siden av en samtale på en vanlig bærbar. Notatene skrives etter møtet, når samtalen er ferdig.")),
         (t("Can I use it at work?", "Kan jeg bruke den på jobben?"),
-         t('Yes, with one caveat: the model that writes English notes is free for companies with annual revenue under USD 10 million. See the ' + a(url('en', 'terms'), 'terms') + '.',
-           'Ja. Ett forbehold: modellen som skriver engelske notater er gratis for selskaper under 10 millioner dollar i årlig omsetning. Se ' + a(url('no', 'terms'), 'vilkår') + '.')),
+         t('Yes, in a company of any size. The app and its models are open for work use. See the ' + a(url('en', 'terms'), 'terms') + '.',
+           'Ja, i selskaper av alle størrelser. Appen og modellene er åpne for bruk på jobb. Se ' + a(url('no', 'terms'), 'vilkår') + '.')),
         (t("Should I tell people I'm using it?", "Bør jeg si fra at jeg bruker den?"),
          t("Yes. Tell everyone in the meeting that you are taking notes with Elg. Depending on where you are, the law may require it.", "Ja. Si fra til alle i møtet at du tar notater med Elg. Der du er, kan loven kreve det.")),
         (t("Who makes it?", "Hvem lager den?"),
