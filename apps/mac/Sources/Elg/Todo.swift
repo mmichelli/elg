@@ -7,27 +7,54 @@ struct TodoList: View {
     let person: String?
     let open: (String) -> Void
     @State private var all = false
+    /// Finished items that have folded away; they can be shown again to take a tick back.
+    @State private var folded: Set<String> = []
     private let first = 4
 
     var body: some View {
-        let list = (core.state.todo ?? []).filter { person == nil || $0.who == person }
+        let everything = (core.state.todo ?? []).filter { person == nil || $0.who == person }
+        let list = everything.filter { !($0.done && folded.contains($0.key)) }
         // One more is shown rather than hidden behind a button of its own size.
         let shown = all || list.count == first + 1 ? list.count : first
-        if !list.isEmpty {
+        if !everything.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Still to do").font(.headline).foregroundStyle(.secondary)
-                ForEach(list.prefix(shown)) { item in
-                    HStack(spacing: 8) {
-                        Toggle(isOn: Binding(get: { item.done }, set: { _ in core.send("tick_todo", ["name": item.key]) })) {
-                            Text(item.who.isEmpty ? item.what : "\(item.who): \(item.what)").strikethrough(item.done).foregroundStyle(item.done ? .secondary : .primary)
-                        }
-                        .toggleStyle(.checkbox).help(item.done ? "Take the tick back" : "Tick it off, here and in the note")
-                        Spacer(minLength: 8)
-                        Button("\(item.title) · \(item.day)") { open(item.path) }.buttonStyle(.plain).font(.caption).foregroundStyle(.secondary).lineLimit(1).help("Open the note")
-                    }.padding(.vertical, 3)
-                }
-                if list.count > shown { Button("Show \(list.count - shown) more") { all = true }.buttonStyle(.link).font(.caption) }
+                if list.isEmpty { Text("Nothing left. Well done.").foregroundStyle(.secondary).padding(.vertical, 3) }
+                ForEach(list.prefix(shown)) { row($0) }
+                HStack(spacing: 14) {
+                    if list.count > shown { Button("Show \(list.count - shown) more") { all = true } }
+                    if everything.count > list.count {
+                        Button("\(everything.count - list.count) done") { withAnimation(Motion.animation) { folded = [] } }.help("Show what you ticked off, to take a tick back")
+                    }
+                }.buttonStyle(.link).font(.caption)
             }.padding(.top, 8)
+            .onReceive(NotificationCenter.default.publisher(for: .init("ElgTickFirst"))) { _ in if let item = list.first { tick(item) } }
+        }
+    }
+
+    private func row(_ item: ToDo) -> some View {
+        HStack(spacing: 8) {
+            Toggle(isOn: Binding(get: { item.done }, set: { _ in tick(item) })) {
+                Struck(words: item.who.isEmpty ? item.what : "\(item.who): \(item.what)", part: item.done ? 1 : 0)
+                    .foregroundStyle(item.done ? .secondary : .primary)
+                    .animation(Motion.animation, value: item.done)
+            }
+            .toggleStyle(.checkbox).help(item.done ? "Take the tick back" : "Tick it off, here and in the note")
+            Spacer(minLength: 8)
+            Button("\(item.title) · \(item.day)") { open(item.path) }.buttonStyle(.plain).font(.caption).foregroundStyle(.secondary).lineLimit(1).help("Open the note")
+        }
+        .padding(.vertical, 3)
+        .transition(.opacity)
+    }
+
+    private func tick(_ item: ToDo) {
+        core.send("tick_todo", ["name": item.key])
+        folded.remove(item.key)
+        guard !item.done else { return }
+        // A few seconds to change one's mind; then the row folds away.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+            guard core.state.todo?.first(where: { $0.key == item.key })?.done == true else { return }
+            withAnimation(Motion.animation) { _ = folded.insert(item.key) }
         }
     }
 }

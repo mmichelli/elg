@@ -143,7 +143,7 @@ struct ContentView: View {
             GlobalHotKey.register()
         }
         .onReceive(clock) { _ in
-            // For screenshots in CI: ELG_SHOW=home|ready|meeting|transcript|summary|saved|questions walks to one screen.
+            // For screenshots in CI: ELG_SHOW=home|ready|meeting|transcript|summary|saved|questions|motion walks to one screen.
             if phase != "none", let want = ProcessInfo.processInfo.environment["ELG_SHOW"] {
                 demo += 1
                 if demo == 1 {
@@ -158,6 +158,13 @@ struct ContentView: View {
                 if demo == 5 {
                     if want == "summary" { core.send("summarize"); screen = .summary }
                     if want == "transcript" { showTranscript = true }
+                }
+                // For a film of what moves: something is ticked, an item comes up, the notes are written.
+                if want == "motion" {
+                    if demo == 3 { NotificationCenter.default.post(name: .init("ElgTickFirst"), object: nil) }
+                    if demo == 10 { newMeeting(now: true) }
+                    if demo == 11 { notes = "What we need to get through:\n- [ ] annual discount\n- [ ] migration email" }
+                    if demo == 28 { stop() }
                 }
             }
             if phase == "recording" { core.send("state") }

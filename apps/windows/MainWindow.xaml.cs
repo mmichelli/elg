@@ -45,6 +45,9 @@ public sealed partial class MainWindow : Window
     // The voices in it nobody has named, each with something it said, and names they may have.
     private JsonArray savedUnnamed = new(), savedNames = new();
     private bool allTodo;   // every item still to do is listed, not only the first few
+    private readonly HashSet<string> foldedTodo = new();   // finished items that have folded away
+    private bool justWritten;   // the notes read in next have just been written
+    private CheckBox? firstTodo;   // for the film of what moves
     // The questions asked in the saved meeting on screen.
     private JsonArray savedAsked = new();
     private string? writingPath;   // the meeting whose notes are being written, as last seen
@@ -242,6 +245,14 @@ public sealed partial class MainWindow : Window
                 if (demo == 1) AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(0, 0, 1024, 740));
                 if (demo == 5 && want == "summary") { screen = "summary"; core.Send("summarize"); }
                 if (demo == 5 && want == "transcript") ToggleTranscript();
+                // For a film of what moves: something is ticked, an item comes up, the notes are written.
+                if (want == "motion")
+                {
+                    if (demo == 3 && firstTodo is { } box) { box.IsChecked = true; TickTodo(box); }
+                    if (demo == 10) NewMeeting(now: true);
+                    if (demo == 11) { notes.Text = "What we need to get through:\r- [ ] annual discount\r- [ ] migration email"; PushNotes(); }
+                    if (demo == 28) Stop();
+                }
                 if (demo == 2 && want == "settings") Settings();
                 if (want == "welcome" && !welcomeTried) { welcomeTried = true; core.Send("welcome_listen"); }
             }
@@ -526,6 +537,7 @@ public sealed partial class MainWindow : Window
             {
                 savedAsked = r["result"]?["questions"]?.AsArray() ?? new JsonArray();
                 savedPath = path; screen = "saved"; shownScreen = ""; Render();
+                if (justWritten) { justWritten = false; Motion.Written(savedText); }
             });
         });
     }
@@ -652,7 +664,9 @@ public sealed partial class MainWindow : Window
             {
                 // The cursor keeps its line and column: a tick on another line must not move it.
                 var (line, column) = LineAndColumn(notes.Text, notes.SelectionStart);
+                var before = notes.Text;
                 loading = true; notes.Text = coreNotes; notes.SelectionStart = OffsetOf(coreNotes, line, column); loading = false;
+                Motion.Arrives(notes, before, coreNotes);
             }
             // What was typed after the core stopped last time belongs to the meeting it left open.
             try
@@ -673,7 +687,7 @@ public sealed partial class MainWindow : Window
         // The notes of a saved meeting, written by the model on this PC: say so while it writes, show them when done.
         var writing = core.State["writing"];
         var nowWriting = writing?["path"]?.GetValue<string>();
-        if (writingPath is not null && nowWriting is null && writingPath == savedPath && view == "saved") { writingPath = null; OpenSaved(savedPath!); return; }
+        if (writingPath is not null && nowWriting is null && writingPath == savedPath && view == "saved") { writingPath = null; justWritten = true; OpenSaved(savedPath!); return; }
         writingPath = nowWriting;
         if (view == "saved")
         {
@@ -1257,27 +1271,70 @@ public sealed partial class MainWindow : Window
     private void AddTodo(StackPanel page)
     {
         const int first = 4;
-        var list = (core.State["todo"]?.AsArray() ?? new JsonArray()).Where(t => homePerson is null || t!["who"]!.GetValue<string>() == homePerson).ToList();
-        if (list.Count == 0) return;
+        var everything = (core.State["todo"]?.AsArray() ?? new JsonArray()).Where(t => homePerson is null || t!["who"]!.GetValue<string>() == homePerson).ToList();
+        firstTodo = null;
+        if (everything.Count == 0) return;
+        foldedTodo.RemoveWhere(key => !everything.Any(t => t!["key"]!.GetValue<string>() == key && t["done"]!.GetValue<bool>()));
+        var list = everything.Where(t => !foldedTodo.Contains(t!["key"]!.GetValue<string>())).ToList();
         page.Children.Add(Heading("Still to do"));
+        if (list.Count == 0) page.Children.Add(Quiet("Nothing left. Well done."));
         // One more is shown rather than hidden behind a button of its own size.
         var shown = allTodo || list.Count == first + 1 ? list.Count : first;
-        foreach (var t in list.Take(shown))
+        foreach (var t in list.Take(shown)) page.Children.Add(TodoRow(t!));
+        var foot = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
+        if (list.Count > shown) foot.Children.Add(new HyperlinkButton { Content = $"Show {list.Count - shown} more", Padding = new Thickness(0) }.OnClick(() => { allTodo = true; shownScreen = ""; renderKey = ""; Render(); }));
+        if (everything.Count > list.Count)
         {
-            var (key, who, what, done, path) = (t!["key"]!.GetValue<string>(), t["who"]!.GetValue<string>(), t["what"]!.GetValue<string>(), t["done"]!.GetValue<bool>(), t["path"]!.GetValue<string>());
-            var row = new Grid { ColumnSpacing = 8 };
-            row.ColumnDefinitions.Add(new ColumnDefinition());
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var tick = new CheckBox { IsChecked = done, Content = new TextBlock { Text = who.Length == 0 ? what : $"{who}: {what}", TextWrapping = TextWrapping.Wrap, Opacity = done ? 0.6 : 1, TextDecorations = done ? TextDecorations.Strikethrough : TextDecorations.None } };
-            ToolTipService.SetToolTip(tick, done ? "Take the tick back" : "Tick it off, here and in the note");
-            tick.Click += (_, _) => core.Send("tick_todo", new JsonObject { ["name"] = key }, _ => { shownScreen = ""; Render(); });
-            row.Children.Add(tick);
-            var from = new HyperlinkButton { Content = new TextBlock { Text = $"{t["title"]!.GetValue<string>()} · {t["day"]!.GetValue<string>()}", FontSize = 12, Opacity = 0.7 }, Padding = new Thickness(4, 0, 4, 0) }.OnClick(() => OpenSaved(path));
-            ToolTipService.SetToolTip(from, "Open the note");
-            Grid.SetColumn(from, 1); row.Children.Add(from);
-            page.Children.Add(row);
+            var back = new HyperlinkButton { Content = $"{everything.Count - list.Count} done", Padding = new Thickness(0) }.OnClick(() => { foldedTodo.Clear(); shownScreen = ""; renderKey = ""; Render(); });
+            ToolTipService.SetToolTip(back, "Show what you ticked off, to take a tick back");
+            foot.Children.Add(back);
         }
-        if (list.Count > shown) page.Children.Add(new HyperlinkButton { Content = $"Show {list.Count - shown} more", Padding = new Thickness(0) }.OnClick(() => { allTodo = true; shownScreen = ""; Render(); }));
+        if (foot.Children.Count > 0) page.Children.Add(foot);
+    }
+
+    private sealed record Todo(string Key, Grid Row, TextBlock Words);
+
+    private Grid TodoRow(JsonNode t)
+    {
+        var (key, who, what, done, path) = (t["key"]!.GetValue<string>(), t["who"]!.GetValue<string>(), t["what"]!.GetValue<string>(), t["done"]!.GetValue<bool>(), t["path"]!.GetValue<string>());
+        var row = new Grid { ColumnSpacing = 8, OpacityTransition = new ScalarTransition { Duration = Motion.Change } };
+        row.ColumnDefinitions.Add(new ColumnDefinition());
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var words = new TextBlock { Text = who.Length == 0 ? what : $"{who}: {what}", TextWrapping = TextWrapping.Wrap };
+        if (done) Motion.Strike(words, atOnce: true);
+        var tick = new CheckBox { IsChecked = done, Content = words, Tag = new Todo(key, row, words) };
+        ToolTipService.SetToolTip(tick, done ? "Take the tick back" : "Tick it off, here and in the note");
+        // Not on Checked: that is also raised when the page is made.
+        tick.Click += (_, _) => TickTodo(tick);
+        firstTodo ??= tick;
+        row.Children.Add(tick);
+        var from = new HyperlinkButton { Content = new TextBlock { Text = $"{t["title"]!.GetValue<string>()} · {t["day"]!.GetValue<string>()}", FontSize = 12, Opacity = 0.7 }, Padding = new Thickness(4, 0, 4, 0) }.OnClick(() => OpenSaved(path));
+        ToolTipService.SetToolTip(from, "Open the note");
+        Grid.SetColumn(from, 1); row.Children.Add(from);
+        return row;
+    }
+
+    /// The user ticked an item, or took that back.  This row shows it at once; the page is not made again under the click.
+    private void TickTodo(CheckBox tick)
+    {
+        if (tick.Tag is not Todo todo) return;
+        core.Send("tick_todo", new JsonObject { ["name"] = todo.Key });
+        ToolTipService.SetToolTip(tick, tick.IsChecked == true ? "Take the tick back" : "Tick it off, here and in the note");
+        if (tick.IsChecked != true) { Motion.Unstrike(todo.Words); return; }
+        Motion.Strike(todo.Words);
+        // A few seconds to change one's mind; then the row folds away.
+        var stays = DispatcherQueue.CreateTimer();
+        stays.Interval = TimeSpan.FromSeconds(4); stays.IsRepeating = false;
+        stays.Tick += (_, _) =>
+        {
+            if (tick.IsChecked != true || !todo.Row.IsLoaded) return;
+            if (Motion.Moves) todo.Row.Opacity = 0;
+            var gone = DispatcherQueue.CreateTimer();
+            gone.Interval = Motion.Moves ? Motion.Change : TimeSpan.Zero; gone.IsRepeating = false;
+            gone.Tick += (_, _) => { foldedTodo.Add(todo.Key); if (shownScreen == "home") { shownScreen = ""; renderKey = ""; Render(); } };
+            gone.Start();
+        };
+        stays.Start();
     }
 
     // Settings: where the vault is, how meetings are transcribed, and the voices the app remembers.

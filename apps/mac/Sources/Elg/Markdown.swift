@@ -7,6 +7,8 @@ import AppKit
 struct MarkdownEditor: NSViewRepresentable {
     @Binding var text: String
     var editable = true
+    /// The next text put in is notes that have just been written: they come in line by line.
+    var justWritten = false
     /// Told the line the cursor is on (counted from 0), or nil when the editor is not focused.
     var onLine: ((Int?) -> Void)? = nil
 
@@ -40,10 +42,12 @@ struct MarkdownEditor: NSViewRepresentable {
         // The core changed the text (a moment noted, a loaded note): the cursor keeps its line and column.
         let (line, column) = Coordinator.lineAndColumn(view.string, view.selectedRange().location)
         context.coordinator.updating = true
+        let before = view.string
         view.string = text
         view.setSelectedRange(NSRange(location: Coordinator.offset(text, line: line, column: column), length: 0))
         context.coordinator.updating = false
         Coordinator.style(view)
+        if justWritten { Motion.written(view) } else { Motion.arrives(view, before: before, after: text) }
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {

@@ -154,6 +154,7 @@ struct SavedView: View {
     /// The voices nobody has named, and names they may have.
     @State private var unnamed: [Unnamed] = []
     @State private var names: [String] = []
+    @State private var justWritten = false
     @State private var transcript = ""
     /// The questions that were asked, and whether the list of them is open.
     @State private var asked: [AskedQuestion] = []
@@ -204,7 +205,7 @@ struct SavedView: View {
                 }.padding(12).background(Theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
             }
             // While the notes are being written the file is the model's to finish.
-            MarkdownEditor(text: $text, editable: writingWords == nil)
+            MarkdownEditor(text: $text, editable: writingWords == nil, justWritten: justWritten)
                 .onChange(of: text) { _, new in if loaded && writingWords == nil { write(new) } }
         }
         .frame(maxWidth: 720).padding(.horizontal, 24).padding(.top, 28).frame(maxWidth: .infinity)
@@ -225,7 +226,12 @@ struct SavedView: View {
         }
         .onAppear(perform: load)
         // When the notes are written, show the file as it now is.
-        .onChange(of: writingWords == nil) { _, done in if done { load() } }
+        .onChange(of: writingWords == nil) { _, done in
+            guard done else { return }
+            justWritten = true
+            load()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { justWritten = false }
+        }
         .sheet(isPresented: $questions) { QuestionsView(path: path, asked: asked).environmentObject(core) }
         .sheet(isPresented: $renaming) {
             VStack(alignment: .leading, spacing: 12) {
