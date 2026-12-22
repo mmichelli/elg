@@ -23,7 +23,10 @@ pub fn listed(ui: &Ui, note: &Path) -> Vec<Listed> {
 /// Says on the saved meeting's page how many questions were asked in it.
 pub fn show_count(ui: &Ui, note: Option<&Path>) {
     let n = note.map_or(0, |note| listed(ui, note).len());
-    ui.asked_row.set_visible(n > 0);
+    // The outcomes come first on the page. The count is for somebody who keeps a folder of
+    // answers; for everyone else the questions are in the list of actions.
+    ui.asked_row.set_visible(n > 0 && folder(ui).is_some_and(|dir| dir.is_dir()));
+    ui.asked_open.set_sensitive(n > 0);
     ui.asked_text.set_text(&if n == 1 { t("One question was asked in this meeting.") } else { fill("{n} questions were asked in this meeting.", &[("n", &n)]) });
 }
 

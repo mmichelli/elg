@@ -47,6 +47,8 @@ public sealed partial class MainWindow : Window
     private bool allTodo;   // every item still to do is listed, not only the first few
     // The questions asked in the saved meeting on screen.
     private JsonArray savedAsked = new();
+    // Whether there is a folder of questions and answers: only then is it said how many were asked.
+    private bool keepsAnswers;
     private string? writingPath;   // the meeting whose notes are being written, as last seen
     // The offer on the home screen: a call that has started, or the calendar's meeting.
     private InfoBar offer = new();
@@ -525,6 +527,7 @@ public sealed partial class MainWindow : Window
             core.Send("questions", new JsonObject { ["path"] = savedNote }, r =>
             {
                 savedAsked = r["result"]?["questions"]?.AsArray() ?? new JsonArray();
+                keepsAnswers = r["result"]?["keeps"]?.GetValue<bool>() == true;
                 savedPath = path; screen = "saved"; shownScreen = ""; Render();
             });
         });
@@ -727,22 +730,32 @@ public sealed partial class MainWindow : Window
             // The buttons act on the meeting, whichever of its two files is on screen.
             var saved = savedNote;
             var onNotes = shown == saved;
-            var write = Plain("Write the notes again", "Have the notes written again from your notes and the transcript", () =>
+            // What is done to the note is in one menu, so that the bar holds only where to go from it.
+            var does = new MenuFlyout();
+            void Does(string name, bool can, Action act)
+            {
+                var item = new MenuFlyoutItem { Text = name, IsEnabled = can };
+                item.Click += (_, _) => act();
+                does.Items.Add(item);
+            }
+            if (core.State["can_write"]?.GetValue<bool>() == true) Does("Write the notes again", nowWriting is null, () =>
             {
                 if (!onNotes) OpenSaved(saved);
                 core.Send("write_notes", new JsonObject { ["path"] = saved });
             });
+            Does("Rename a speaker", savedSpeakers.Count > 0, () => _ = RenameSpeaker(shown));
+            Does("Put a word right", nowWriting is null, () => _ = PutWordRight(shown));
+            Does("Open the note", true, () => _ = OpenNote(shown));
+            Does("Save a copy…", true, () => _ = Download(shown));
+            Does("Questions and answers", savedAsked.Count > 0, () => _ = Questions(saved));
+            var actions = Plain("Actions", "Rename a speaker, put a word right, write the notes again, open, save a copy, and more", () => { });
+            actions.Flyout = does;
             var said = Plain(onNotes ? "Transcript" : "Back to notes", onNotes ? "What was said, line by line" : "", () => OpenSaved(onNotes ? savedTranscript : saved));
             said.Visibility = savedTranscript.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            write.IsEnabled = nowWriting is null;
-            write.Visibility = core.State["can_write"]?.GetValue<bool>() == true ? Visibility.Visible : Visibility.Collapsed;
             footer.Content = FloatBar(
                 Plain("All meetings", "", () => ShowPerson(null)),
                 said,
-                Plain("Rename speaker", "Give a speaker their name everywhere in this meeting", () => _ = RenameSpeaker(shown)),
-                write,
-                Plain("Open", "In the app your computer opens Markdown files with", () => _ = OpenNote(shown)),
-                Plain("Download", "Save a copy as a .md file", () => _ = Download(shown)),
+                actions,
                 Plain("Follow-up", "Start a meeting with the same people, from what was decided here", () =>
                     core.Send("follow_up", new JsonObject { ["path"] = saved }, _ => { savedPath = null; screen = "meeting"; shownScreen = ""; Render(); }), accent: true));
         }
@@ -1213,7 +1226,7 @@ public sealed partial class MainWindow : Window
         // Notes on their way were asked for with the old labels, and would bring them back.
         if (core.State["writing"]?["path"]?.GetValue<string>() != savedNote) foreach (var voice in savedUnnamed) pills.Children.Add(WhoIs(path, voice!));
         where.Children.Add(pills);
-        if (path == savedNote && savedAsked.Count > 0)
+        if (path == savedNote && keepsAnswers && savedAsked.Count > 0)
         {
             var look = new Button { Content = "Questions and answers" }.OnClick(() => _ = Questions(path));
             ToolTipService.SetToolTip(look, "See what was asked, and keep the answers");
@@ -1301,25 +1314,6 @@ public sealed partial class MainWindow : Window
             return sw;
         }
 
-        panel.Children.Add(Head("Your notes"));
-        panel.Children.Add(Small(core.Text("vault")));
-        var change = false;
-        var changeBtn = new Button { Content = "Change…" };
-        panel.Children.Add(changeBtn);
-
-        panel.Children.Add(Head("Appearance"));
-        var colours = new ComboBox { Header = "Colours", HorizontalAlignment = HorizontalAlignment.Stretch,
-            ItemsSource = new List<string> { "Elg", "This PC" }, SelectedIndex = Str("colours") == "computer" ? 1 : 0 };
-        panel.Children.Add(colours);
-        panel.Children.Add(Small("Light or dark follows the PC. A change is shown the next time Elg starts."));
-
-        panel.Children.Add(Head("Writing"));
-        var editors = new[] { "", "vscode", "vim", "emacs" };
-        var editor = new ComboBox { Header = "Keys in the notes", HorizontalAlignment = HorizontalAlignment.Stretch,
-            ItemsSource = new List<string> { "Standard", "VS Code", "Vim", "Emacs" }, SelectedIndex = Math.Max(0, Array.IndexOf(editors, Str("editor"))) };
-        panel.Children.Add(editor);
-        panel.Children.Add(Small("The keys you're used to from another editor."));
-
         panel.Children.Add(Head("Transcription"));
         panel.Children.Add(Small("Used from the next time you press Start."));
         var languages = new TextBox { Header = "Languages spoken", PlaceholderText = "e.g. English, Norwegian (any if left empty)",
@@ -1333,8 +1327,53 @@ public sealed partial class MainWindow : Window
         panel.Children.Add(microphone);
         var listen = Switch("Transcribe the other people", "Listens to what the computer plays", Str("system_audio") != "off");
         var apart = Switch("Tell the other speakers apart", "By voice; turn off for one-to-one calls", Flag("tell_speakers_apart", true));
-        var echo = Switch("Cancel echo", "Keeps the others' voices out of your own lines on loudspeakers", Flag("echo_cancelling", true));
-        var noise = Switch("Remove background noise", "Rarely needed", Flag("noise_removal", false));
+
+        panel.Children.Add(Head("Starting a meeting"));
+        var calendar = new TextBox { Header = "Calendar", PlaceholderText = "an .ics file, or its private address", Text = Str("calendar") };
+        panel.Children.Add(calendar);
+        panel.Children.Add(Small("A new meeting takes its title and people from the calendar event that is on. Elg only downloads from an address; nothing about your meetings is sent."));
+        var atOnce = Switch("Listen as soon as a meeting opens", "Off: you get time to write the agenda and let everyone arrive, and Elg listens when you press Start", Flag("auto_start", false));
+        var offerOn = Switch("Offer to take notes when a call starts", "When another app starts using the microphone", Flag("offer_on_call", true));
+
+        panel.Children.Add(Head("Your notes"));
+        panel.Children.Add(Small(core.Text("vault")));
+        var change = false;
+        var changeBtn = new Button { Content = "Change…" };
+        panel.Children.Add(changeBtn);
+        var questions = new TextBox { Header = "Questions and answers: a folder inside it", PlaceholderText = "Q&A", Text = Str("questions_folder") };
+        panel.Children.Add(questions);
+
+        panel.Children.Add(Head("What Elg remembers"));
+        panel.Children.Add(Small("People you have named are recognised in later meetings. What is kept is a list of numbers describing the voice, not audio."));
+        void Remembered(string title, string command, string name)
+        {
+            var row = new Grid();
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
+            var forget = new Button { Content = "Forget" };
+            forget.Click += (_, _) => { core.Send(command, new JsonObject { ["name"] = name }); panel.Children.Remove(row); };
+            Grid.SetColumn(forget, 1); row.Children.Add(forget);
+            panel.Children.Add(row);
+        }
+        var known = (core.State["known_voices"]?.AsArray() ?? new JsonArray()).Select(x => x!.GetValue<string>()).ToList();
+        var words = (core.State["words"]?.AsArray() ?? new JsonArray()).Select(x => (heard: x!["heard"]!.GetValue<string>(), right: x["right"]!.GetValue<string>())).ToList();
+        if (known.Count + words.Count == 0) panel.Children.Add(Small("Nothing yet. Name a speaker, or put a word right in a meeting, and it is remembered."));
+        foreach (var name in known) Remembered(name, "forget_voice", name);
+        foreach (var word in words) Remembered($"{word.right} (heard as {word.heard})", "forget_word", word.heard);
+
+        panel.Children.Add(Head("Appearance"));
+        var colours = new ComboBox { Header = "Colours", HorizontalAlignment = HorizontalAlignment.Stretch,
+            ItemsSource = new List<string> { "Elg", "This PC" }, SelectedIndex = Str("colours") == "computer" ? 1 : 0 };
+        panel.Children.Add(colours);
+        panel.Children.Add(Small("Light or dark follows the PC. A change is shown the next time Elg starts."));
+        var editors = new[] { "", "vscode", "vim", "emacs" };
+        var editor = new ComboBox { Header = "Keys in the notes", HorizontalAlignment = HorizontalAlignment.Stretch,
+            ItemsSource = new List<string> { "Standard", "VS Code", "Vim", "Emacs" }, SelectedIndex = Math.Max(0, Array.IndexOf(editors, Str("editor"))) };
+        panel.Children.Add(editor);
+        panel.Children.Add(Small("The keys you're used to from another editor."));
+
+        panel.Children.Add(Head("Who does the work"));
         // Who turns speech into text: the models on this PC unless the user says otherwise.
         var byService = new ComboBox { Header = "Speech is turned into text by", HorizontalAlignment = HorizontalAlignment.Stretch,
             ItemsSource = new List<string> { "This PC", "OpenAI, or a service like it" }, SelectedIndex = Str("service") == "openai" ? 1 : 0 };
@@ -1351,22 +1390,7 @@ public sealed partial class MainWindow : Window
         byService.SelectionChanged += (_, _) => ShowService();
         ShowService();
 
-        panel.Children.Add(Head("Questions and answers"));
-        var questions = new TextBox { Header = "A folder inside the one for your notes", PlaceholderText = "Q&A", Text = Str("questions_folder") };
-        panel.Children.Add(questions);
-
-        panel.Children.Add(Head("Starting a meeting"));
-        var calendar = new TextBox { Header = "Calendar", PlaceholderText = "an .ics file, or its private address", Text = Str("calendar") };
-        panel.Children.Add(calendar);
-        panel.Children.Add(Small("A new meeting takes its title and people from the calendar event that is on. Elg only downloads from an address; nothing about your meetings is sent."));
-        var atOnce = Switch("Listen as soon as a meeting opens", "Off: you get time to write the agenda and let everyone arrive, and Elg listens when you press Start", Flag("auto_start", false));
-        var offerOn = Switch("Offer to take notes when a call starts", "When another app starts using the microphone", Flag("offer_on_call", true));
-
-        panel.Children.Add(Head("Updates"));
-        var updatesOn = Switch("Ask once a day whether there's a newer version", "Elg asks GitHub, and the question carries nothing of yours. When there is one, the home screen says so.", Flag("ask_for_updates", true));
-
         // Who writes the notes: the model on this PC unless the user says otherwise.
-        panel.Children.Add(Head("Written notes"));
         var w = got?["writer"];
         var kinds = new[] { "", "anthropic", "openai", "command" };
         var hasKey = got?["has_key"]?.GetValue<bool>() == true;
@@ -1397,21 +1421,8 @@ public sealed partial class MainWindow : Window
         who.SelectionChanged += (_, _) => ShowWriter();
         ShowWriter();
 
-        panel.Children.Add(Head("Voices Elg remembers"));
-        panel.Children.Add(Small("People you have named are recognised in later meetings. What is kept is a list of numbers describing the voice, not audio."));
-        var known = (core.State["known_voices"]?.AsArray() ?? new JsonArray()).Select(x => x!.GetValue<string>()).ToList();
-        if (known.Count == 0) panel.Children.Add(Small("Nobody yet. Name a speaker in a meeting and their voice is remembered."));
-        foreach (var name in known)
-        {
-            var row = new Grid();
-            row.ColumnDefinitions.Add(new ColumnDefinition());
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.Children.Add(new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center });
-            var forget = new Button { Content = "Forget" };
-            forget.Click += (_, _) => { core.Send("forget_voice", new JsonObject { ["name"] = name }); panel.Children.Remove(row); };
-            Grid.SetColumn(forget, 1); row.Children.Add(forget);
-            panel.Children.Add(row);
-        }
+        panel.Children.Add(Head("Updates"));
+        var updatesOn = Switch("Ask once a day whether there's a newer version", "Elg asks GitHub, and the question carries nothing of yours. When there is one, the home screen says so.", Flag("ask_for_updates", true));
 
         var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Settings", Content = new ScrollViewer { Content = panel, MaxHeight = 520, Padding = new Thickness(0, 0, 16, 0) },
             PrimaryButtonText = "Done", DefaultButton = ContentDialogButton.Primary };
@@ -1425,7 +1436,7 @@ public sealed partial class MainWindow : Window
             ["languages"] = langs, ["model"] = Str("model"),
             ["microphone"] = microphone.SelectedIndex <= 0 ? "" : names[microphone.SelectedIndex],
             ["system_audio"] = listen.IsOn ? keptSystem : "off",
-            ["tell_speakers_apart"] = apart.IsOn, ["echo_cancelling"] = echo.IsOn, ["noise_removal"] = noise.IsOn,
+            ["tell_speakers_apart"] = apart.IsOn, ["echo_cancelling"] = Flag("echo_cancelling", true), ["noise_removal"] = Flag("noise_removal", false),
             ["calendar"] = calendar.Text.Trim(), ["offer_on_call"] = offerOn.IsOn, ["ask_for_updates"] = updatesOn.IsOn, ["auto_start"] = atOnce.IsOn, ["questions_folder"] = questions.Text.Trim(),
             ["colours"] = colours.SelectedIndex == 1 ? "computer" : "", ["editor"] = editors[Math.Max(0, editor.SelectedIndex)],
             ["service"] = byService.SelectedIndex == 1 ? "openai" : "", ["service_model"] = serviceModel.Text.Trim(), ["service_address"] = serviceAddress.Text.Trim(),
@@ -1612,6 +1623,39 @@ public sealed partial class MainWindow : Window
         try { result = await dialog.ShowAsync(); } catch (Exception) { return; }
         if (result != ContentDialogResult.Primary || string.IsNullOrWhiteSpace(name.Text)) return;
         core.Send("rename_speaker", new JsonObject { ["path"] = path, ["old"] = names[who.SelectedIndex], ["name"] = name.Text.Trim() }, _ => OpenSaved(path));
+    }
+
+    /// Put a name or a word that was heard wrongly right, in this meeting and in later ones.
+    private async Task PutWordRight(string path)
+    {
+        var heard = new TextBox { PlaceholderText = "What Elg heard" };
+        var right = new TextBox { PlaceholderText = "What it should be" };
+        var said = new TextBlock { FontSize = 12, Opacity = 0.65, TextWrapping = TextWrapping.Wrap };
+        var later = new CheckBox { Content = "Do this in later meetings too", IsChecked = true };
+        var panel = new StackPanel { Spacing = 8, Width = 320 };
+        panel.Children.Add(new TextBlock { Text = "For a name or a word Elg heard wrongly. It is changed in the transcript and in what Elg wrote, never in what you typed.", TextWrapping = TextWrapping.Wrap, FontSize = 12 });
+        foreach (var c in new FrameworkElement[] { heard, right, said, later }) panel.Children.Add(c);
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Put a word right", Content = panel, PrimaryButtonText = "Put it right", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary, IsPrimaryButtonEnabled = false };
+        void Count()
+        {
+            var (old, now) = (heard.Text, right.Text);
+            dialog.IsPrimaryButtonEnabled = false;
+            if (string.IsNullOrWhiteSpace(old)) { said.Text = ""; return; }
+            core.Send("word_times", new JsonObject { ["path"] = path, ["old"] = old, ["name"] = now }, r =>
+            {
+                // An answer to what was typed before is no answer to what is typed now.
+                if (old != heard.Text || now != right.Text) return;
+                var n = r["result"]?["times"]?.GetValue<int>() ?? 0;
+                said.Text = n == 0 ? "Elg didn't hear or write that in this meeting." : n == 1 ? "In one place in this meeting." : $"In {n} places in this meeting.";
+                dialog.IsPrimaryButtonEnabled = n > 0 && !string.IsNullOrWhiteSpace(now);
+            });
+        }
+        heard.TextChanged += (_, _) => Count();
+        right.TextChanged += (_, _) => Count();
+        ContentDialogResult result;
+        try { result = await dialog.ShowAsync(); } catch (Exception) { return; }
+        if (result != ContentDialogResult.Primary) return;
+        core.Send("put_right", new JsonObject { ["path"] = path, ["old"] = heard.Text, ["name"] = right.Text, ["all"] = later.IsChecked == true }, _ => OpenSaved(path));
     }
 
     private async Task Download(string path)

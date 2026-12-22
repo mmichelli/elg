@@ -898,6 +898,7 @@ impl Store {
                 self.answer();
                 let room = self.meeting.in_room;
                 let (speaker, fixed) = self.speaker_of(chan, speaker);
+                let text = crate::heard::Words::load(&self.data_dir).put(&text);
                 let kind = tag(&text);
                 self.meeting.elapsed = self.meeting.elapsed.max(at);
                 if (chan == Channel::System || room) && speaker != ME && !anonymous(&speaker) && !self.meeting.people.contains(&speaker) { self.meeting.people.push(speaker.clone()) }
@@ -947,7 +948,7 @@ impl Store {
                     return Ok(());
                 }
                 let (speaker, _) = self.speaker_of(chan, speaker);
-                let now = Saying { chan, at, speaker, text };
+                let now = Saying { chan, at, speaker, text: crate::heard::Words::load(&self.data_dir).put(&text) };
                 // A turn keeps its place while its words grow; a new turn on the channel goes last.
                 match self.saying.iter_mut().find(|s| s.chan == chan && s.at == at) {
                     Some(same) => *same = now,
@@ -1134,6 +1135,28 @@ impl Store {
         let mut book = VoiceBook::load(&self.data_dir);
         if n > 0 && book.name_parked(path, old, new) { book.save(&self.data_dir)?; }
         Ok(n)
+    }
+
+    /// Put a word that was heard wrongly right in a saved meeting, and in later ones when
+    /// `later` says so (spec promise 13d).  Returns in how many places it stood.
+    pub fn put_right(&self, path: &Path, heard: &str, right: &str, later: bool) -> Result<usize> {
+        use crate::heard;
+        if !heard::plain(heard) || !heard::plain(right) { return Err(Error::WrongPhase(heard::NOT_PLAIN)) }
+        let n = heard::put_right(path, heard, right)?;
+        if later && n > 0 {
+            let mut words = heard::Words::load(&self.data_dir);
+            words.add(heard, right);
+            words.save(&self.data_dir)?;
+        }
+        Ok(n)
+    }
+    /// The words that are put right as they are heard.
+    pub fn words_put_right(&self) -> Vec<crate::heard::Word> { crate::heard::Words::load(&self.data_dir).list }
+    pub fn forget_word(&self, heard: &str) -> Result<bool> {
+        let mut words = crate::heard::Words::load(&self.data_dir);
+        let gone = words.forget(heard);
+        if gone { words.save(&self.data_dir)? }
+        Ok(gone)
     }
 
     /// The people whose voices the app knows.
@@ -2496,6 +2519,32 @@ mod tests {
         // Their line in the transcript, and where the note cites it.
         assert_eq!(s.rename_saved_speaker(&note, "Speaker 1", " Åse Kårstad-Lie ").unwrap(), 2);
         assert!(fs::read_to_string(transcript_path(&note)).unwrap().contains("**Åse Kårstad-Lie** ("));
+    }
+
+    #[test]
+    fn a_word_put_right_is_right_in_the_meeting_and_in_the_next_one() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Nordvik").unwrap();
+        s.engine_event(seg(Channel::System, "Speaker 1", "Helgerod will call.")).unwrap();
+        assert_eq!(s.meeting.segments[0].text, "Helgerod will call.", "nothing is put right unasked");
+        s.stop().unwrap();
+        let note = s.save().unwrap();
+        for odd in ["", "  ", "a|b", "x\ny"] {
+            assert!(s.put_right(&note, odd, "Helgevold", true).is_err() && s.put_right(&note, "Helgerod", odd, true).is_err(), "{odd:?}");
+        }
+        // For this meeting only: the next one is heard as before.
+        assert!(s.put_right(&note, "will", "shall", false).unwrap() > 0);
+        assert!(s.words_put_right().is_empty());
+        assert!(s.put_right(&note, " helgerod ", "Helgevold", true).unwrap() > 0);
+        assert!(whole(&note).unwrap().contains("Helgevold shall call."));
+        s.start("Next").unwrap();
+        s.engine_event(seg(Channel::System, "Speaker 1", "Helgerod will call.")).unwrap();
+        s.engine_event(EngineEvent::Saying { chan: Channel::System, at: 9.0, speaker: "Speaker 1".into(), text: "And Helgerod".into() }).unwrap();
+        assert_eq!((s.meeting.segments[0].text.as_str(), s.saying()[0].text.as_str()), ("Helgevold will call.", "And Helgevold"));
+        assert!(s.forget_word("Helgerod").unwrap());
+        s.engine_event(seg(Channel::System, "Speaker 1", "Helgerod again.")).unwrap();
+        assert_eq!(s.meeting.segments[1].text, "Helgerod again.");
     }
 
     #[test]

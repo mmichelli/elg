@@ -176,7 +176,7 @@ the transcript and into what Elg wrote in the note. What you typed yourself is l
 ### A word heard wrongly
 
 Names are what speech models get wrong most, and they get them wrong the same way every
-time. **Put a word right** (under **Actions** on Linux, in the bar on Mac and Windows) puts
+time. **Put a word right**, under **Actions**, puts
 one right for the whole meeting: write what Elg heard, and what it should be. On Linux you
 can select the word first. Elg says how many places it stands in before you change anything.
 
@@ -333,7 +333,7 @@ that** (Ctrl+Shift+A, ⇧⌘A on a Mac).
 What is said after the question does not change the list. The list is only
 there while the meeting is recorded, and it replaces the line if one is up.
 
-After the meeting, **Questions and answers** (under **Actions** on Linux) lists the
+After the meeting, **Questions and answers**, under **Actions**, lists the
 questions that were asked. Add the ones worth keeping to the folder (you can change the
 answer first), or add one of your own. Once you have the folder, the saved meeting's page
 says how many there were.

@@ -69,6 +69,8 @@ struct AppState: Decodable {
     var everyone: [Person]?
     var speaking: Speaking?
     var known_voices: [String]?
+    /// The words the user has put right: as each was heard, and as it should be.
+    var words: [HeardWord]?
     /// Which side the engine hears, while recording.
     var hears: Hearing?
     /// What is still to do from the last month's meetings, yours first.
@@ -112,7 +114,8 @@ struct Hit: Decodable, Identifiable {
     /// One file may answer several questions, each with a link of its own.
     var id: String { path + link }
 }
-struct ReplyResult: Decodable { var unnamed: [Unnamed]?; var names: [String]?; var welcome: Bool?; var reread: Bool?; var gone: Bool?; var hits: [Hit]?; var questions: [AskedQuestion]?; var text: String?; var saved: String?; var renamed: Int?; var writer: WrittenBy?; var has_key: Bool?; var has_speech_key: Bool?; var speakers: [String]?; var transcript: String?; var transcriber: Transcriber?; var inputs: [String]?; var keys: [KeyBinding]?; var shown: [String: String]?; var wrong: [String]?; var commands: [Command]?; var path: String?; var edit: KeyEdit? }
+struct HeardWord: Decodable, Identifiable { let heard: String; let right: String; var id: String { heard } }
+struct ReplyResult: Decodable { var times: Int?; var keeps: Bool?; var unnamed: [Unnamed]?; var names: [String]?; var welcome: Bool?; var reread: Bool?; var gone: Bool?; var hits: [Hit]?; var questions: [AskedQuestion]?; var text: String?; var saved: String?; var renamed: Int?; var writer: WrittenBy?; var has_key: Bool?; var has_speech_key: Bool?; var speakers: [String]?; var transcript: String?; var transcriber: Transcriber?; var inputs: [String]?; var keys: [KeyBinding]?; var shown: [String: String]?; var wrong: [String]?; var commands: [Command]?; var path: String?; var edit: KeyEdit? }
 struct Reply: Decodable {
     var id: Int?; var ok: Bool?; var error: String?; var event: String?; var state: AppState?; var result: ReplyResult?
     /// With the event "welcome": the welcome page as it is now, or nothing once it has been left.

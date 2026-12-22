@@ -14,6 +14,7 @@ const SAY: &[&str] = &["t", "fill", "WrongPhase"];
 /// Sentences core hands over whole, in English, which the app translates where it
 /// shows them: each is still in its file, word for word, or this list is out of date.
 const FROM_CORE: &[(&str, &[&str])] = &[
+    ("heard.rs", &["Plain words, at most 60 letters: no * [ ] | # ^ ` < > and no line breaks.", "The notes are being written. Try again when they are done."]),
     ("engine.rs", &[
         "I've stopped listening. What you have is safe. Press Stop to save the meeting, or Stop and then Resume to listen again.",
         "I can't hear the meeting any more. What you have is safe. Press Stop, then Resume, to try again.",
