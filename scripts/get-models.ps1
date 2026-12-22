@@ -29,7 +29,7 @@ function Checked($Address, $Folder, $File, $Sha) {
   # One that is whole already was only not checked yet.
   $Whole = (Test-Path "$Folder\$File.part") -and ((Get-FileHash "$Folder\$File.part" -Algorithm SHA256).Hash -eq $Sha.ToUpper())
   if (-not $Whole) { Get-Into $Address "$Folder\$File.part" }
-  if ((Get-FileHash "$Folder\$File.part" -Algorithm SHA256).Hash -ne $Sha.ToUpper()) { Remove-Item "$Folder\$File.part"; throw "$Folder\$File: wrong checksum" }
+  if ((Get-FileHash "$Folder\$File.part" -Algorithm SHA256).Hash -ne $Sha.ToUpper()) { Remove-Item "$Folder\$File.part"; throw "$Folder\$($File): wrong checksum" }
   Move-Item "$Folder\$File.part" "$Folder\$File"
 }
 # An archive with one folder in it.  The folder gets its name once all of it is there.
