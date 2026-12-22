@@ -354,6 +354,10 @@ pub fn anonymous(label: &str) -> bool { label.is_empty() || label.starts_with("S
 
 pub const MEETINGS_DIR: &str = "Meetings";
 
+/// A title as it was typed, pasted, or read from a calendar, without the line breaks and tabs
+/// that no heading and not every disk can hold.
+fn one_line(title: &str) -> String { title.replace(char::is_control, " ").trim().into() }
+
 /// A title as it can stand in a file's name: what a file name cannot hold becomes a dash.
 /// A file's name holds 255 bytes on most disks, and " (12) transcript.md" must fit after it:
 /// a long title is cut for the name.  The note itself carries all of it.
@@ -475,7 +479,7 @@ impl Store {
         if self.meeting.phase != Phase::Idle { return Err(Error::WrongPhase("A meeting is already open")) }
         (self.ears, self.unheard_said) = (Default::default(), false);
         self.ticked.clear();
-        self.meeting = Meeting { phase, title: title.trim().into(),
+        self.meeting = Meeting { phase, title: one_line(title),
             date: today(),
             in_room: self.in_room_now(), ..Meeting::idle() };
         self.persist()
@@ -517,7 +521,7 @@ impl Store {
         self.doing("start_event");
         let again = format!("{title} (");
         match self.library().into_iter().find(|m| m.title == title || m.title.starts_with(&again)) {
-            Some(last) => { self.follow_up(&[last.path], now)?; self.meeting.title = title.trim().into() }
+            Some(last) => { self.follow_up(&[last.path], now)?; self.meeting.title = one_line(title) }
             None => self.start_or_prepare(title, now)?,
         }
         for n in people.iter().map(|n| n.trim()).filter(|n| !n.is_empty() && *n != ME) {
@@ -595,7 +599,7 @@ impl Store {
     }
     pub fn set_title(&mut self, title: &str) -> Result<()> {
         self.open_meeting()?;
-        self.meeting.title = title.trim().into();
+        self.meeting.title = one_line(title);
         self.persist()
     }
     /// Everyone is in the room, or the meeting is a call: chosen on the meeting
@@ -2663,6 +2667,17 @@ mod tests {
         assert!(said(std::io::ErrorKind::PermissionDenied).starts_with("I'm not allowed to write to that folder. Your meeting stays open"));
         assert!(said(std::io::ErrorKind::StorageFull).starts_with("The disk is full."));
         assert!(said(std::io::ErrorKind::Other).contains("Your meeting stays open here") && said(std::io::ErrorKind::Other).ends_with("(os words)"));
+    }
+
+    #[test]
+    fn a_pasted_title_is_one_line_and_a_name_every_disk_can_hold() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Pricing\nsync").unwrap();
+        assert_eq!(s.meeting.title, "Pricing sync");
+        s.set_title("Pricing\tsync\nwith Kari").unwrap();
+        s.stop().unwrap();
+        assert!(s.save().unwrap().ends_with(format!("{} Pricing sync with Kari.md", crate::calendar::now().format("%Y-%m-%d"))));
     }
 
     #[test]

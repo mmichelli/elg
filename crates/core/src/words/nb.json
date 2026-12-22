@@ -284,7 +284,7 @@
   "The disk is full. Your meeting stays open here; make some room and save again. ({e})": "Disken er full. Møtet ditt blir stående åpent her; rydd litt plass og lagre på nytt. ({e})",
   "A file or folder I needed is gone. ({e})": "En fil eller mappe jeg trengte, er borte. ({e})",
   "The disk couldn't save it. Your meeting stays open here. ({e})": "Disken klarte ikke å lagre. Møtet ditt blir stående åpent her. ({e})",
-  "Nothing was transcribed in this meeting": "Ingenting ble transkribert i dette møtet",
+  "I didn't hear anything in this meeting. Is the right microphone chosen in Settings?": "Jeg hørte ingenting i dette møtet. Er riktig mikrofon valgt i Innstillinger?",
   "There's too little in this meeting to write notes from, and I won't make any up. What was said is quoted in the note.": "Det er for lite i dette møtet til å skrive notater av, og jeg dikter ikke opp noe. Det som ble sagt, er sitert i notatet.",
   "Elg can't write notes yet. Press \"Finish setting up\" on the home screen.": "Elg kan ikke skrive notater ennå. Trykk «Gjør ferdig oppsettet» på startsiden.",
   "The notes couldn't be started": "Notatene kunne ikke settes i gang",

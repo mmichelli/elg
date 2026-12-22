@@ -574,7 +574,7 @@ mod tests {
         let (one, two) = (Path::new("/v/One.md"), Path::new("/v/Two.md"));
         assert!(!waits(t.path(), one, writer::NO_MODEL), "nobody asked for it");
         std::fs::write(wish(t.path()), "").unwrap();
-        assert!(!waits(t.path(), one, "Nothing was transcribed in this meeting"));
+        assert!(!waits(t.path(), one, "I didn't hear anything in this meeting. Is the right microphone chosen in Settings?"));
         assert!(waits(t.path(), one, writer::NO_MODEL) && waits(t.path(), two, writer::NO_MODEL) && waits(t.path(), one, writer::NO_MODEL));
         assert_eq!(waiting(t.path()), [one, two]);
         assert!(can_be_written(t.path()).is_empty(), "it is not here yet");
