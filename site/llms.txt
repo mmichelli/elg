@@ -34,7 +34,7 @@ Download from https://github.com/mmichelli/elg/releases/latest
 Then:
 
 1. Ask the user before `elg models get`: it downloads several gigabytes.
-2. The user opens Elg once and chooses the folder their notes go in, usually their Obsidian vault.
+2. The user opens Elg once and chooses the folder their notes go in on the welcome page: `Documents/Elg`, or their Obsidian vault. The page can also fetch the models, speech first, and try the microphone.
 3. `elg doctor` until every check passes.
 
 ## Settings an assistant can change
