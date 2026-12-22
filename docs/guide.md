@@ -765,8 +765,9 @@ forget that person.
 
 **Still to do**, on the home screen, lists the action items nobody has ticked in the
 notes of the last thirty days: yours first, then the others'. Ticking one ticks it in
-the note, and in earlier notes that have the same item. It stays on the list until
-your next meeting, so you can take the tick back. An item carried on from meeting to
+the note, and in earlier notes that have the same item. After a few
+seconds it folds away (on Linux) and is counted as done: press that to see it again
+and take the tick back, until your next meeting. An item carried on from meeting to
 meeting is listed once, and the newest note decides whether it is done. Click a
 person's name to see only what they said they would do.
 

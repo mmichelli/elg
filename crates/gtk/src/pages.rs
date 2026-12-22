@@ -44,6 +44,9 @@ toastoverlay.answering toast { margin-bottom: 170px; }
 .key { font-size: 0.833em; font-weight: 400; opacity: 0.55; }
 .stop { color: @destructive_color; }
 .transcript { border-left: 1px solid alpha(currentColor, 0.1); }
+.glow { background: alpha(@accent_bg_color, 0.14); border-radius: 8px; }
+@keyframes lands { from { -gtk-icon-transform: scale(0.2); } to { -gtk-icon-transform: scale(1); } }
+checkbutton.ticked check { animation: lands 240ms ease-out; }
 .who-is { background: none; padding: 0; }
 .who-is > button { padding: 2px 12px; min-height: 26px; color: @accent_color; background: alpha(@accent_bg_color, 0.12); }
 .saying { font-style: italic; }
@@ -740,47 +743,104 @@ pub fn fill_saved_people(ui: &Rc<Ui>, note: &std::path::Path, text: &str) {
 /// How many things to do are listed until the user asks for all.
 const TODO_FIRST: usize = 4;
 
+/// How long a finished item stays, to be taken back, before its row folds away.
+const DONE_STAYS: std::time::Duration = std::time::Duration::from_secs(4);
+thread_local! {
+    /// The list as it is on the screen, and whether all of it is.
+    static TODO: RefCell<(Vec<elg_core::todo::ToDo>, bool)> = const { RefCell::new((vec![], false)) };
+    /// Whether the user asked for all, and the finished items that have been folded away.
+    static TODO_ALL: Cell<bool> = const { Cell::new(false) };
+    static FOLDED: RefCell<Vec<String>> = const { RefCell::new(vec![]) };
+}
+
+fn todo_now(ui: &Ui) -> Vec<elg_core::todo::ToDo> {
+    let person = ui.home_person.borrow().clone();
+    ui.store.borrow().as_ref().filter(|s| s.meeting.phase == Phase::Idle).map(|s| s.todo(elg_core::calendar::now().date_naive())).unwrap_or_default().into_iter()
+        .filter(|t| person.as_ref().is_none_or(|p| *p == t.who)).collect()
+}
+
 /// What is still to do, on the home screen: yours first, or one person's when the list is theirs.
 /// Made again only when it changed, so that a click under way is never lost.
 fn fill_todo(ui: &Rc<Ui>) {
-    thread_local! { static SHOWN: RefCell<(Vec<elg_core::todo::ToDo>, bool)> = const { RefCell::new((vec![], false)) }; static ALL: Cell<bool> = const { Cell::new(false) }; }
-    let today = elg_core::calendar::now().date_naive();
-    let person = ui.home_person.borrow().clone();
-    let list: Vec<_> = ui.store.borrow().as_ref().filter(|s| s.meeting.phase == Phase::Idle).map(|s| s.todo(today)).unwrap_or_default().into_iter()
-        .filter(|t| person.as_ref().is_none_or(|p| *p == t.who)).collect();
-    if SHOWN.with_borrow(|(was, all)| *was == list && *all == ALL.get()) { return }
+    let list = todo_now(ui);
+    if TODO.with_borrow(|(was, all)| *was == list && *all == TODO_ALL.get()) { return }
+    make_todo(ui, list);
+}
+
+fn make_todo(ui: &Rc<Ui>, list: Vec<elg_core::todo::ToDo>) {
     while let Some(old) = ui.home_todo.first_child() { ui.home_todo.remove(&old) }
     ui.home_todo.set_visible(!list.is_empty());
     ui.home_todo.append(&heading(&t("Still to do")));
+    // One that was taken back, or is gone from the notes, is not folded any more.
+    FOLDED.with_borrow_mut(|folded| folded.retain(|key| list.iter().any(|t| t.done && t.key == *key)));
+    let (folded, shown): (Vec<_>, Vec<_>) = list.iter().partition(|t| FOLDED.with_borrow(|f| f.contains(&t.key)));
     // One more is shown rather than hidden behind a button of its own size.
-    let first = if ALL.get() || list.len() == TODO_FIRST + 1 { list.len() } else { TODO_FIRST };
-    for item in list.iter().take(first) {
-        let words = if item.who.is_empty() { item.what.clone() } else { format!("{}: {}", item.who, item.what) };
-        let text = gtk::Label::builder().label(&words).xalign(0.0).hexpand(true).wrap(true).build();
-        if item.done { text.add_css_class("dim-label"); text.set_attributes(Some(&{ let a = pango::AttrList::new(); a.insert(pango::AttrInt::new_strikethrough(true)); a })) }
-        let tick = gtk::CheckButton::builder().child(&text).active(item.done).hexpand(true).tooltip_text(if item.done { t("Take the tick back") } else { t("Tick it off, here and in the note") }).build();
-        let (u, key) = (ui.clone(), item.key.clone());
-        tick.connect_toggled(move |_| {
-            u.with(|s| s.tick(&key, today));
-            // Once the click is dealt with: the row it came from is made again.
-            let u = u.clone();
-            glib::idle_add_local_once(move || fill_todo(&u));
-        });
-        let from = gtk::Label::builder().label(format!("{} · {}", item.title, elg_core::calendar::day_said(&item.date, today))).ellipsize(pango::EllipsizeMode::End).max_width_chars(28).css_classes(["caption", "dim-label"]).build();
-        let open = gtk::Button::builder().child(&from).valign(gtk::Align::Center).css_classes(["flat"]).tooltip_text(t("Open the note")).build();
-        let (u, path) = (ui.clone(), item.path.clone());
-        open.connect_clicked(move |_| u.open_saved(path.clone()));
-        let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        row.append(&tick); row.append(&open);
-        ui.home_todo.append(&row);
-    }
-    if list.len() > first {
-        let more = gtk::Button::builder().label(fill("Show {n} more", &[("n", &(list.len() - first))])).halign(gtk::Align::Start).css_classes(["flat", "caption"]).build();
+    let first = if TODO_ALL.get() || shown.len() == TODO_FIRST + 1 { shown.len() } else { TODO_FIRST };
+    for item in shown.iter().take(first) { ui.home_todo.append(&todo_row(ui, item)) }
+    if shown.is_empty() { ui.home_todo.append(&gtk::Label::builder().label(t("Nothing left. Well done.")).xalign(0.0).css_classes(["dim-label"]).build()) }
+    let foot = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    let quiet = |label: String| gtk::Button::builder().label(label).css_classes(["flat", "caption"]).build();
+    if shown.len() > first {
+        let more = quiet(fill("Show {n} more", &[("n", &(shown.len() - first))]));
         let u = ui.clone();
-        more.connect_clicked(move |_| { ALL.set(true); let u = u.clone(); glib::idle_add_local_once(move || fill_todo(&u)); });
-        ui.home_todo.append(&more);
+        more.connect_clicked(move |_| { TODO_ALL.set(true); let u = u.clone(); glib::idle_add_local_once(move || fill_todo(&u)); });
+        foot.append(&more);
     }
-    SHOWN.set((list, ALL.get()));
+    if !folded.is_empty() {
+        let back = quiet(fill("{n} done", &[("n", &folded.len())]));
+        back.set_tooltip_text(Some(&t("Show what you ticked off, to take a tick back")));
+        let u = ui.clone();
+        back.connect_clicked(move |_| { FOLDED.take(); let u = u.clone(); glib::idle_add_local_once(move || { let list = todo_now(&u); make_todo(&u, list) }); });
+        foot.append(&back);
+    }
+    if foot.first_child().is_some() { ui.home_todo.append(&foot) }
+    TODO.set((list, TODO_ALL.get()));
+}
+
+fn todo_row(ui: &Rc<Ui>, item: &elg_core::todo::ToDo) -> gtk::Revealer {
+    let today = elg_core::calendar::now().date_naive();
+    let words = if item.who.is_empty() { item.what.clone() } else { format!("{}: {}", item.who, item.what) };
+    let text = gtk::Label::builder().label(&words).xalign(0.0).hexpand(true).wrap(true).build();
+    if item.done { crate::motion::strike(&text) }
+    let tip = |done: bool| if done { t("Take the tick back") } else { t("Tick it off, here and in the note") };
+    let tick = gtk::CheckButton::builder().child(&text).active(item.done).hexpand(true).tooltip_text(tip(item.done)).build();
+    let from = gtk::Label::builder().label(format!("{} · {}", item.title, elg_core::calendar::day_said(&item.date, today))).ellipsize(pango::EllipsizeMode::End).max_width_chars(28).css_classes(["caption", "dim-label"]).build();
+    let open = gtk::Button::builder().child(&from).valign(gtk::Align::Center).css_classes(["flat"]).tooltip_text(t("Open the note")).build();
+    let (u, path) = (ui.clone(), item.path.clone());
+    open.connect_clicked(move |_| u.open_saved(path.clone()));
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    row.append(&tick); row.append(&open);
+    let fold = gtk::Revealer::builder().child(&row).reveal_child(true).transition_type(gtk::RevealerTransitionType::SlideDown).transition_duration(crate::motion::CHANGE.as_millis() as u32).build();
+    // A few seconds to change one's mind; then the row folds away.
+    let (u, key, folds, ticks) = (ui.clone(), item.key.clone(), fold.downgrade(), tick.downgrade());
+    let fold_later = move || {
+        let (u, key, folds, ticks) = (u.clone(), key.clone(), folds.clone(), ticks.clone());
+        glib::timeout_add_local_once(DONE_STAYS, move || {
+            let (Some(row), Some(tick)) = (folds.upgrade(), ticks.upgrade()) else { return };
+            if !tick.is_active() || !row.reveals_child() { return }
+            row.set_reveal_child(false);
+            glib::timeout_add_local_once(crate::motion::CHANGE, move || {
+                FOLDED.with_borrow_mut(|folded| if !folded.contains(&key) { folded.push(key) });
+                let list = todo_now(&u);
+                make_todo(&u, list);
+            });
+        });
+    };
+    // Ticked already when the list was made again, because another row folded away.
+    if item.done { fold_later() }
+    let (u, key) = (ui.clone(), item.key.clone());
+    tick.connect_toggled(move |tick| {
+        if u.with(|s| s.tick(&key, today)).is_none() { return }
+        let done = tick.is_active();
+        tick.set_tooltip_text(Some(&tip(done)));
+        // This row shows it already: the list is not made again under the click.
+        TODO.set((todo_now(&u), TODO_ALL.get()));
+        if !done { return crate::motion::unstrike(&text) }
+        crate::motion::tick(tick);
+        crate::motion::strike(&text);
+        fold_later();
+    });
+    fold
 }
 
 /// The voices in a saved meeting that nobody has named, each a question with an easy answer (spec promise 13b).

@@ -4,6 +4,7 @@ mod colours;
 mod commands;
 mod editing;
 mod markdown;
+mod motion;
 mod answer;
 mod look;
 mod lookup;
@@ -281,7 +282,7 @@ impl Ui {
             let done = job.finish();
             elg_core::welcome::waited(&glib::user_data_dir().join("elg"), &path);
             ui.reindex();
-            if ui.saved_path.borrow().as_deref() == Some(path.as_path()) && ui.stack.visible_child_name().as_deref() == Some("saved") { ui.open_saved(path.clone()) }
+            if ui.saved_path.borrow().as_deref() == Some(path.as_path()) && ui.stack.visible_child_name().as_deref() == Some("saved") { ui.open_saved(path.clone()); if done.is_ok() { motion::written_notes(&ui.saved_text) } }
             match done {
                 Ok(()) => ui.toast(&t("The notes are written")),
                 // Why not stands under the title too: a message is gone in a few seconds.
@@ -747,6 +748,7 @@ impl Ui {
                 None => { b.delete(&mut start, &mut end); b.insert(&mut start, &t.text) }
             }
             if let Some(at) = rests { b.place_cursor(&b.iter_at_offset(at)) }
+            motion::arrives(&self.notes, t.line as i32);
         }
         b.end_irreversible_action();
         self.loading.set(false);

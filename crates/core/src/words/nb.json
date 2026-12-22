@@ -481,5 +481,8 @@
   "{side}: not heard yet": "{side}: ikke hørt ennå",
   "I haven't heard anything yet. Is the right microphone chosen in Settings?": "Jeg har ikke hørt noe ennå. Er riktig mikrofon valgt i Innstillinger?",
   "I hear the call, but I haven't heard you yet. If you've said something, look at the microphone in Settings.": "Jeg hører samtalen, men har ikke hørt deg ennå. Har du sagt noe, se på mikrofonen i Innstillinger.",
-  "I hear you, but nothing from the call yet. If others are talking, see that their sound plays on this computer.": "Jeg hører deg, men ingenting fra samtalen ennå. Snakker de andre, se at lyden deres spilles av på denne datamaskinen."
+  "I hear you, but nothing from the call yet. If others are talking, see that their sound plays on this computer.": "Jeg hører deg, men ingenting fra samtalen ennå. Snakker de andre, se at lyden deres spilles av på denne datamaskinen.",
+  "Nothing left. Well done.": "Ingenting igjen. Godt jobbet.",
+  "{n} done": "{n} ferdig",
+  "Show what you ticked off, to take a tick back": "Vis det du har krysset av, for å ta bort et kryss"
 }

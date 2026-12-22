@@ -90,6 +90,20 @@ The rule every background follows, so it works at any size:
 A new background is drawn to the same brief: the mascot's style, Norwegian
 nature, a plain flat sky in the band colour, scenery in the bottom fifth.
 
+## Motion
+
+Good service is hardly noticed. Something moves only to show what just happened:
+
+- **An item comes up:** its line glows for a moment, and who and when slide in beside it.
+- **Something is ticked:** the tick lands and, on the home screen, a line is drawn through
+  the words. A few seconds later the row folds away and is counted as done, to be brought back.
+- **The notes are written:** they come in line by line, once they have been checked. What the
+  model is still writing is never shown: a line that is taken out again would do harm.
+
+The rules: a change takes 150 to 250 milliseconds and nobody waits for it; one thing moves at a
+time, and never the line being typed on; a page that is opened stands still. No bouncing and no
+confetti: the play is the moose's. Where the computer is set to less motion, nothing moves.
+
 ## The moose
 
 One character everywhere: round muzzle, pale palmate antlers, navy headphones.
