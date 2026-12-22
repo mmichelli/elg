@@ -287,7 +287,9 @@ public sealed partial class MainWindow : Window
         if (!core.Running) Root.Loaded += (_, _) => _ = Tell("Elg couldn't start: elg-service.exe is missing or was blocked. Installing it again may help.");
         var vault = Environment.GetEnvironmentVariable("ELG_VAULT") ?? ReadConfig("vault");
         // Asked first: whether the welcome page is the one to show.
-        core.Send("welcome", new JsonObject { ["data_dir"] = DataDir, ["path"] = Documents, ["engine"] = Engine, ["all"] = !string.IsNullOrEmpty(vault) });
+        core.Send("welcome", new JsonObject { ["data_dir"] = DataDir, ["path"] = Documents, ["engine"] = Engine, ["all"] = !string.IsNullOrEmpty(vault),
+            // How the computer is set up: from it the core guesses what is spoken here.
+            ["paths"] = new JsonArray(System.Globalization.CultureInfo.CurrentUICulture.Name, System.Globalization.CultureInfo.CurrentCulture.Name) });
         if (!string.IsNullOrEmpty(vault) && Directory.Exists(vault)) OpenVault(vault);
         Render();
     }
@@ -424,6 +426,8 @@ public sealed partial class MainWindow : Window
             case "start": NewMeeting(); break;
             case "type": core.Send("welcome_done", null, _ => NewMeeting()); break;
             case "look": core.Send("welcome_done"); break;
+            // What is spoken in meetings: the core has the answers.
+            case var speak when speak.StartsWith("speak_"): core.Send("welcome_" + speak); break;
         }
     }
 
@@ -829,7 +833,7 @@ public sealed partial class MainWindow : Window
         {
             var busy = core.Text("models") == "downloading";
             var downloaded = core.Text("downloaded");
-            var get = Plain(!busy ? "Finish setting up" : downloaded == "" ? "Downloading…" : $"Downloading… {downloaded} so far", "One download, about 5 GB. Until then, a meeting is only what you type.", () => core.Send("get_models"));
+            var get = Plain(!busy ? (core.Text("to_fetch") is { Length: > 0 } what ? what : "Finish setting up") : downloaded == "" ? "Downloading…" : $"Downloading… {downloaded} so far", "", () => core.Send("get_models"));
             get.IsEnabled = !busy;
             footer.Content = FloatBar(Plain("Settings", "Folder, languages, microphone, and remembered voices", () => Settings(), key: KeyOf("settings")), Plain("Look up", "Find something in your notes", () => _ = Lookup(load: false), key: KeyOf("lookup")), get, Plain(homePicked.Count == 0 ? "New meeting" : $"Follow up {homePicked.Count} meeting{(homePicked.Count == 1 ? "" : "s")}", "", () => NewMeeting(), accent: true, key: KeyOf("new")));
         }

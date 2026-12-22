@@ -215,7 +215,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     home_page.append(&gtk::ScrolledWindow::builder().child(&home_list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     let start = with_key_of(pill(&t("New meeting"), ""), "new"); start.set_action_name(Some("win.new")); start.remove_css_class("flat"); start.add_css_class("suggested-action");
     let vault_btn = pill(&t("Choose your folder…"), &t("Your Obsidian vault, or any folder")); vault_btn.set_action_name(Some("win.vault"));
-    let models_btn = pill(&t("Finish setting up"), &t("One download, about 5 GB. Until then, a meeting is only what you type."));
+    let models_btn = pill(&t("Finish setting up"), "");
     models_btn.set_action_name(Some("win.models"));
     let settings_btn = with_key_of(pill(&t("Settings"), &t("Folder, languages, microphone, and remembered voices")), "settings"); settings_btn.set_action_name(Some("win.settings"));
     let search = with_key_of(pill(&t("Look up"), &t("Find something in your notes")), "lookup"); search.set_action_name(Some("win.lookup"));
@@ -693,12 +693,11 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     let downloading = ui.models_job.borrow().is_some();
     let data = glib::user_data_dir().join("elg");
     let models = data.join("models");
-    let no_writer = || elg_core::writer::By::load(&data).local() && elg_core::writer::missing(&models);
-    let missing = (ui.config.borrow().engine.is_none() || elg_core::checker::missing(&models) || no_writer()) && elg_core::engine::fetch_models(&models).is_some();
-    ui.models_btn.set_visible(missing || downloading);
+    let missing = elg_core::engine::fetch_models(&models).and_then(|_| elg_core::admin::to_fetch(&data, crate::given_engine().is_some()));
+    ui.models_btn.set_visible(missing.is_some() || downloading);
     ui.vault_btn.set_visible(ui.store.borrow().is_none());
     ui.models_btn.set_sensitive(!downloading);
-    if !downloading { ui.models_btn.set_label(&t("Finish setting up")) }
+    if let (false, Some(what)) = (downloading, missing) { ui.models_btn.set_label(&what) }
     if let Some(p) = ui.home_person.borrow().as_ref() { ui.home_text.set_text(&fill("Meetings with {name}", &[("name", p)])) }
     let guard = ui.store.borrow();
     let Some(store) = guard.as_ref() else { ui.home_text.set_visible(true); ui.sidebar.remove_all(); ui.home_list.remove_all(); LISTED.set(0); return };

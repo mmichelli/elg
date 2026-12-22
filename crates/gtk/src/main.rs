@@ -504,6 +504,8 @@ impl Ui {
     /// followed and is not: the models are not there, or nothing in the notes
     /// is a checkbox.  A tip, never a complaint.
     fn say_what_is_followed(self: &Rc<Self>) {
+        // First of all, that what they say can be written down.
+        if elg_core::admin::norwegian_missing(&glib::user_data_dir().join("elg"), given_engine().is_some()) { self.tip(&elg_core::admin::no_norwegian(), None); return }
         let buffer = self.notes.buffer();
         // With what is hidden behind a drawn box, or every box would read as a plain line.
         let notes = buffer.text(&buffer.start_iter(), &buffer.end_iter(), true).to_string();

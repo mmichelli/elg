@@ -583,8 +583,7 @@ struct Home: View {
             if hasVault { Button(action: lookUp) { WithKey("Look up", keys.shown["lookup"]) }.help("Find something in your notes") }
             if hasVault && (core.state.missing_models == true || core.state.models == "downloading") {
                 let busy = core.state.models == "downloading"
-                Button(busy ? core.state.downloaded.map { "Downloading… \($0) so far" } ?? "Downloading…" : "Finish setting up") { core.send("get_models") }.disabled(busy)
-                    .help("One download, about 5 GB. Until then, a meeting is only what you type.")
+                Button(busy ? core.state.downloaded.map { "Downloading… \($0) so far" } ?? "Downloading…" : core.state.to_fetch ?? "Finish setting up") { core.send("get_models") }.disabled(busy)
             }
             if hasVault {
                 Button(action: newMeeting) {
