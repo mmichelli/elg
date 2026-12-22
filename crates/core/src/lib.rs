@@ -21,6 +21,7 @@ pub mod questions;
 pub mod shown;
 pub mod vault;
 pub mod voices;
+pub mod welcome;
 pub mod update;
 pub mod writer;
 

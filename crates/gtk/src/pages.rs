@@ -11,6 +11,19 @@ use std::{path::PathBuf, cell::{Cell, RefCell}, rc::Rc, sync::{Arc, RwLock}};
 // largest of them.  Reading text is set open (1.5), headings close (1.15 to 1.25) and the
 // large ones a little tighter between the letters; times are set in figures of one width.
 const CSS: &str = "
+.first-title { font-size: 2.2em; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
+.first-lead { font-size: 1.0625em; line-height: 1.5; }
+.first-item { border-top: 1px solid alpha(currentColor, 0.12); padding: 18px 0; }
+.first-item label { line-height: 1.45; }
+.first-item .trouble { color: @warning_color; }
+.first-item progressbar trough, .first-item progressbar progress { min-height: 8px; border-radius: 4px; }
+.first-tick { min-width: 24px; min-height: 24px; border-radius: 6px; box-shadow: inset 0 0 0 2px alpha(currentColor, 0.45); }
+.first-tick.now { box-shadow: inset 0 0 0 2px @accent_bg_color; }
+.first-tick.stopped { box-shadow: inset 0 0 0 2px @warning_color; }
+.first-tick.done { background: @accent_bg_color; color: @accent_fg_color; box-shadow: none; }
+.first-picture { border-radius: 18px; }
+.first-meter { color: @accent_color; }
+.quiet-pill { background: none; box-shadow: inset 0 0 0 1px alpha(currentColor, 0.2); }
 .counting { font-feature-settings: 'tnum'; }
 .notepad { font-size: 1.0625em; line-height: 1.5; }
 .notepad text { background: none; }
@@ -317,8 +330,11 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         note_actions.push(action);
     }
 
-    let stack = gtk::Stack::new();
+    // Each page is as narrow as it can be itself, whatever the others need.
+    let stack = gtk::Stack::builder().hhomogeneous(false).build();
     stack.add_named(&home, Some("home"));
+    let welcome_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    stack.add_named(&welcome_box, Some("welcome"));
     stack.add_named(&meeting, Some("meeting"));
     stack.add_named(&summary, Some("summary"));
     stack.add_named(&saved, Some("saved"));
@@ -344,7 +360,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
     view.set_content(Some(&toasts));
-    let split = adw::OverlaySplitView::builder().sidebar(&side).content(&view).show_sidebar(false).min_sidebar_width(240.0).build();
+    let split = adw::OverlaySplitView::builder().sidebar(&side).content(&view).show_sidebar(false).pin_sidebar(true).min_sidebar_width(240.0).build();
     let win = adw::ApplicationWindow::builder().application(app).title("Elg").default_width(1100).default_height(760).width_request(360).height_request(420).content(&split).build();
     // When the widest button bar has no room beside the sidebar, the sidebar slides over the page
     // instead; when it has no room at all, the two buttons that can be done without go.
@@ -371,7 +387,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     for action in &note_actions { win.add_action(action) }
     let ui = Rc::new(Ui {
         win, toasts, tip, tip_text, tip_act, tip_run: RefCell::new(None), tip_turn: std::cell::Cell::new(0), split, stack, title, status, sidebar, vault_label, notes, loaded_from, footer, stopped_text, in_room, people, people_text, add_label, people_key: RefCell::new(String::new()),
-        mode, summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, home_people, saved_people, asked_row, asked_text, home_open, newer, newer_text, newer_link, update_btn, newer_version: Default::default(), home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), to_write: Default::default(), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), asked_ended: Cell::new(false), just_recorded: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None),
+        mode, summary_box, summary_more, saved_text, saved_where, saved_title, home_list, home_text, home_people, saved_people, asked_row, asked_text, home_open, newer, newer_text, newer_link, update_btn, newer_version: Default::default(), home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), to_write: Default::default(), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), asked_ended: Cell::new(false), just_recorded: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None), welcome: RefCell::new(None), welcome_box,
         store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), checking_vault: Cell::new(false), config: RefCell::new(load_config()),
         engine: RefCell::new(None), engine_in: RefCell::new(None), draining: Cell::new(None), engines: Cell::new(0),
         after_drain: Cell::new(crate::AfterDrain::Nothing), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
@@ -696,7 +712,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
 /// Show the meetings list, for one person or (None) everyone.
 pub fn show_person(ui: &Rc<Ui>, person: Option<String>) {
     *ui.home_person.borrow_mut() = person;
-    ui.stack.set_visible_child_name("home");
+    ui.stack.set_visible_child_name(ui.first_page());
     ui.refresh();
 }
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Download the models the app needs, once: speech (about 900 MB), telling
-# languages apart (86 MB), the checklist and questions (about 575 MB) and the one
-# that writes the notes, in every language (3.1 GB).  With "any" as second
+# Download the models the app needs, once: speech, with telling languages apart
+# (720 MB), then the checklist and questions (about 575 MB) and the one that
+# writes the notes, in every language (3.1 GB).  With "any" as second
 # argument, for meetings in languages other than English, also Norwegian
 # speech (375 MB).  With ELG_NO_WRITER set, the notes model is left out: the
 # notes are not written on this computer.
@@ -14,13 +14,26 @@ esac
 DIR="${1:-$DEFAULT}"
 BASE=https://github.com/k2-fsa/sherpa-onnx/releases/download
 ASR=sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8
-mkdir -p "$DIR" && cd "$DIR"
+mkdir -p "$DIR" && cd "$DIR" && DIR="$PWD"
+# One download at a time.  The app may have been closed and opened again while one
+# goes on: the second waits, and then finds everything here.
+while ! mkdir downloading 2>/dev/null; do
+  other="$(cat downloading/pid 2>/dev/null || true)"
+  if [ -n "$other" ] && ps -p "$other" -o args= 2>/dev/null | grep -q get-models; then sleep 1; continue; fi
+  # Its owner is gone, or has yet to say who it is.
+  sleep 1
+  [ "$(cat downloading/pid 2>/dev/null || true)" != "$other" ] || rm -rf downloading
+done
+echo $$ > downloading/pid
+trap 'rm -rf "$DIR/downloading"' EXIT
+# How far it is, only for somebody who is looking.
+QUIET=(); [ -t 2 ] || QUIET=(-sS)
 # Fetch an address into a file.  A connection that breaks or stalls is taken up
 # where it was, now and the next time this is run: the largest file is 3 GB.
 get() { # address file
   local try
   for try in 1 2 3 4 5; do
-    if curl -fL --connect-timeout 20 --speed-limit 1000 --speed-time 60 -C - -o "$2" "$1"; then return 0; fi
+    if curl ${QUIET[@]+"${QUIET[@]}"} -fL --connect-timeout 20 --speed-limit 1000 --speed-time 60 -C - -o "$2" "$1"; then return 0; fi
     [ "$try" = 5 ] || sleep $((try * 2))
   done
   echo "$2: the download stopped; run this again to go on with it" >&2
@@ -52,6 +65,26 @@ checked "$BASE/speaker-recongition-models/wespeaker_en_voxceleb_CAM++.onnx" . sp
 # Elg's own models, from its releases.
 ELG=https://github.com/mmichelli/elg/releases/download
 fetch() { checked "$ELG/$1/$3" "$2" "$3" "$4"; } # release folder file sha256
+# Telling languages apart, so each turn goes to the model for its language.
+fetch languages-1 lang-id lang-id-labels.txt ce47fc9a94ffb272516546e879f9c132cc95863a1d26864fbed05ef95980773a
+fetch languages-1 lang-id lang-id.onnx bb1cc555e03058bdfee5a5273c3719fd567ca5517a397db8977716abb53cc18c
+# The models that turn speech into text, before the large ones: a meeting can be
+# held once these are here (spec: FirstRun.tla, promise 27).  With "light" a service
+# transcribes and writes the notes, and only the small models and the ones for the
+# checklist and questions are needed here.
+if [ "${2:-}" != light ]; then
+  rm -f asr.tar.bz2 lid.tar.bz2   # cut-off downloads of earlier versions
+  [ -f "$ASR/tokens.txt" ] || unpacked "$BASE/asr-models/$ASR.tar.bz2" "$ASR"
+  # A small second model for the languages the main model does not know.
+  LID=sherpa-onnx-whisper-tiny
+  [ -f "$LID/tiny-tokens.txt" ] || unpacked "$BASE/asr-models/$LID.tar.bz2" "$LID"
+  if [ "${2:-}" = any ]; then
+    # Norwegian speech: the National Library of Norway's Whisper.
+    fetch languages-1 nb-whisper-small nb-whisper-small-encoder.int8.onnx b4c6c42131bb0072240edd3a82eb929520f4a19feafeb2a559eb9928d4257a3b
+    fetch languages-1 nb-whisper-small nb-whisper-small-decoder.int8.onnx eeeb850839c9d0852995dd31e57e1af7699a34b13bc70be3aafa5e75b9c6c345
+    fetch languages-1 nb-whisper-small nb-whisper-small-tokens.txt b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126
+  fi
+fi
 # The checklist and questions: which agenda item the talk has come to, and
 # which question you have an answer to.  They run here whoever transcribes.
 fetch meaning-1 meaning-1 tokenizer.json 794764476bf529c8802b8153ebf942a8b33998c15181144ef2d6eeb6ec47202f
@@ -60,30 +93,12 @@ fetch meaning-1 meaning-1 ask.onnx 791f12d7e5dea7a71d7541604316899da48d1e3fbefed
 fetch meaning-1 meaning-1 heads.json 2e43844b9fd8acb37d326a3931bc04af12978e0fbae36e8ff34b09474c9c8260
 # The models of earlier versions are not used any more.
 rm -rf checker checker-2
-# Telling languages apart, so each turn goes to the model for its language.
-fetch languages-1 lang-id lang-id-labels.txt ce47fc9a94ffb272516546e879f9c132cc95863a1d26864fbed05ef95980773a
-fetch languages-1 lang-id lang-id.onnx bb1cc555e03058bdfee5a5273c3719fd567ca5517a397db8977716abb53cc18c
-# "light": a service transcribes and writes the notes, so only the models
-# above (finding speech, telling voices and languages apart, the checklist
-# and questions) are needed here.
-if [ "${2:-}" = light ]; then echo "Models are in $DIR"; exit 0; fi
-rm -f asr.tar.bz2 lid.tar.bz2   # cut-off downloads of earlier versions
-[ -f "$ASR/tokens.txt" ] || unpacked "$BASE/asr-models/$ASR.tar.bz2" "$ASR"
-# A small second model for the languages the main model does not know.
-LID=sherpa-onnx-whisper-tiny
-[ -f "$LID/tiny-tokens.txt" ] || unpacked "$BASE/asr-models/$LID.tar.bz2" "$LID"
 # The model that writes the notes after a meeting, in every language: Gemma 4
 # E2B (Apache 2.0), the file Elg was measured with.  The models of earlier
 # versions go once it is in.
-if [ -z "${ELG_NO_WRITER:-}" ]; then
+if [ -z "${ELG_NO_WRITER:-}" ] && [ "${2:-}" != light ]; then
   rm -f writer-gemma4/model.part
   checked "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/0314792d7f1f7e229411f620751375812bb9faf2/gemma-4-E2B-it-Q4_K_M.gguf" writer-gemma4 gemma-4-E2B-it-Q4_K_M.gguf 740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8
 fi
 [ -f writer-gemma4/gemma-4-E2B-it-Q4_K_M.gguf ] && rm -rf writer writer-any
-if [ "${2:-}" = any ]; then
-  # Norwegian speech: the National Library of Norway's Whisper.
-  fetch languages-1 nb-whisper-small nb-whisper-small-encoder.int8.onnx b4c6c42131bb0072240edd3a82eb929520f4a19feafeb2a559eb9928d4257a3b
-  fetch languages-1 nb-whisper-small nb-whisper-small-decoder.int8.onnx eeeb850839c9d0852995dd31e57e1af7699a34b13bc70be3aafa5e75b9c6c345
-  fetch languages-1 nb-whisper-small nb-whisper-small-tokens.txt b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126
-fi
 echo "Models are in $DIR"

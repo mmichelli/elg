@@ -31,10 +31,13 @@
 //!   elg-engine --models DIR --mic-wav a.wav --system-wav b.wav [--real-time]   (testing: played to the
 //!                    end, then finished as after `stop`; a `stop` or the end of the input before that cuts it short)
 //!   elg-engine --devices                                         (list inputs)
+//!   elg-engine --sound-check [--mic NAME]                        (how loud the microphone is, until `stop`; no models needed)
+//! With `--levels` the meeting's engine tells how loud the microphone is too.
 mod capture;
 mod clean;
 mod langid;
 mod later;
+mod level;
 mod live;
 mod speech;
 
@@ -534,8 +537,8 @@ fn main() {
 }
 
 fn run() -> Result<(), String> {
-    let models = arg("--models").or_else(|| std::env::var("ELG_MODELS").ok()).ok_or("say where the models are with --models DIR")?;
-    let models = Path::new(&models);
+    let given = |name: &str| std::env::args().any(|a| a == name);
+    let only_levels = given(elg_core::engine::SOUND_CHECK);
     // Listen first: the models take a few seconds to load, and what is said
     // meanwhile waits in memory instead of being missed.
     let (tx, rx) = mpsc::channel::<Input>();
@@ -552,6 +555,17 @@ fn run() -> Result<(), String> {
         }
         let _ = asked.send(Input::Stop);
     });
+    if only_levels {
+        let _listening = capture::start(tx, arg("--mic"), Some("off".into()))?;
+        let mut meter = level::Meter::default();
+        for input in rx {
+            match input { Input::Heard { samples, .. } => meter.hear(&samples, |level| emit(&EngineEvent::Level { level })), Input::Live(_) => {}, Input::Stop => break }
+        }
+        return Ok(())
+    }
+    let models = arg("--models").or_else(|| std::env::var("ELG_MODELS").ok()).ok_or("say where the models are with --models DIR")?;
+    let models = Path::new(&models);
+    let tx = if given(elg_core::engine::LEVELS) { level::tap(tx) } else { tx };
     let files = (arg("--mic-wav"), arg("--system-wav"));
     let live = files.0.is_none() && files.1.is_none();
     // --real-time: recordings are played as if heard live, so how far behind

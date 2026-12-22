@@ -10,6 +10,7 @@ mod lookup;
 mod pages;
 mod questions;
 mod settings;
+mod welcome;
 #[cfg(test)]
 mod words;
 
@@ -25,10 +26,28 @@ use std::{cell::{Cell, RefCell}, io::{BufRead, BufReader}, path::PathBuf, proces
 pub struct Config { pub vault: Option<PathBuf>, pub engine: Option<String> }
 
 fn config_path() -> PathBuf { glib::user_config_dir().join("elg").join("config.json") }
+/// The settings file: the folder, and an engine only when the user put one there.
+fn kept_config(path: &std::path::Path) -> Config {
+    let mut c: Config = std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    // Up to 0.4.6 the app's own engine was kept too, with the settings of that day in it,
+    // and what was changed in the settings afterwards was never used.
+    c.engine = c.engine.filter(|e| !e.contains("\t--models\t"));
+    c
+}
+
+/// Keep the folder.  The app's own engine is found anew each time, with the settings of the moment.
+fn keep_vault(path: &std::path::Path, vault: &std::path::Path) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() { std::fs::create_dir_all(dir)? }
+    elg_core::write_atomic(path, &serde_json::to_vec_pretty(&Config { vault: Some(vault.into()), ..kept_config(path) }).expect("settings serialise"))
+}
+
+/// An engine the user chose in place of the app's own.
+fn given_engine() -> Option<String> { std::env::var("ELG_ENGINE").ok().or_else(|| kept_config(&config_path()).engine) }
+
 fn load_config() -> Config {
-    let mut c: Config = std::fs::read(config_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let mut c = kept_config(&config_path());
     if let Ok(v) = std::env::var("ELG_VAULT") { c.vault = Some(v.into()) }
-    if let Ok(e) = std::env::var("ELG_ENGINE") { c.engine = Some(e) }
+    c.engine = given_engine();
     if c.engine.is_none() { c.engine = {
         let data = glib::user_data_dir().join("elg");
         elg_core::engine::bundled(&data.join("models"), &elg_core::Transcriber::load(&data))
@@ -98,6 +117,8 @@ pub struct Ui {
     pub load_btn: gtk::Button,
     pub models_btn: gtk::Button,
     pub vault_btn: gtk::Button,
+    /// The welcome page, while it is the first thing shown (spec: FirstRun.tla), and where it is drawn.
+    pub welcome: RefCell<Option<welcome::Page>>, pub welcome_box: gtk::Box,
     /// The download of the speech models, while it runs.
     pub models_job: RefCell<Option<Child>>,
     /// The offer on the home screen: a call that has started, or the calendar's meeting.
@@ -163,30 +184,47 @@ impl Ui {
     /// Download the speech models (the user asked), then start using them.
     pub fn get_models(self: &Rc<Self>) {
         if self.models_job.borrow().is_some() { return }
-        let Some(mut command) = elg_core::engine::fetch_models(&glib::user_data_dir().join("elg").join("models")) else { return };
-        match command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+        let data = glib::user_data_dir().join("elg");
+        match elg_core::welcome::download(&data) {
             Ok(child) => { *self.models_job.borrow_mut() = Some(child); self.models_btn.set_label(&t("Downloading the models…")); self.models_btn.add_css_class("counting") }
-            Err(e) => { self.toast(&fill("The download didn't start. Check the connection and try again. ({e})", &[("e", &e)])); return }
+            Err(why) => { self.toast(&why); return }
         }
         self.refresh();
         let ui = self.clone();
         glib::timeout_add_seconds_local(1, move || {
             let done = ui.models_job.borrow_mut().as_mut().and_then(|c| c.try_wait().ok().flatten());
             let Some(status) = done else {
-                let so_far = elg_core::engine::downloaded(&glib::user_data_dir().join("elg").join("models"));
+                let so_far = elg_core::engine::downloaded(&data.join("models"));
+                // Speech comes first, and is used as soon as it is here (spec promise 27).
+                if ui.config.borrow().engine.is_none() && elg_core::welcome::parts(&data).0.here { ui.find_engine(); ui.refresh() }
                 ui.models_btn.set_label(&fill("Downloading the models… {amount} so far", &[("amount", &elg_core::words::amount(so_far, &elg_core::words::language()))]));
                 return glib::ControlFlow::Continue
             };
             ui.models_job.borrow_mut().take();
+            elg_core::welcome::downloaded(&data, status.success());
             if status.success() {
-                let engine = load_config().engine;
-                ui.config.borrow_mut().engine = engine;
-                if ui.phase() == Phase::Recording { ui.start_engine() }
-                ui.toast(&t("Models installed. Meetings are transcribed and their notes written from now on."));
-            } else { ui.toast(&t("The download didn't finish. Check the connection and try again.")) }
+                ui.find_engine();
+                // A meeting that is on has its agenda followed from here.
+                if ui.phase() == Phase::Recording && ui.checker.borrow().is_none() { ui.start_checker() }
+                ui.write_waiting();
+                if ui.welcome.borrow().is_none() { ui.toast(&t("Models installed. Meetings are transcribed and their notes written from now on.")) }
+            } else if ui.welcome.borrow().is_none() { ui.toast(&t("The download didn't finish. Check the connection and try again.")) }
             ui.refresh();
             glib::ControlFlow::Break
         });
+    }
+
+    /// Look for the engine again: the models have come.  A meeting already open is listened to from here on.
+    fn find_engine(self: &Rc<Self>) {
+        let had = self.config.borrow().engine.is_some();
+        let engine = load_config().engine;
+        self.config.borrow_mut().engine = engine;
+        if !had && self.phase() == Phase::Recording { self.start_engine() }
+    }
+
+    /// Meetings saved before the model that writes the notes was here get them now (spec promise 28).
+    fn write_waiting(self: &Rc<Self>) {
+        for path in elg_core::welcome::can_be_written(&glib::user_data_dir().join("elg")) { self.write_notes(&path, false) }
     }
 
     /// Have the notes of a saved meeting written by the model on this
@@ -206,6 +244,14 @@ impl Ui {
             // Asked for, the reason is said at once.  After a save it stands under the title:
             // a meeting without written notes says why, where the notes would have been.
             Err(why) => {
+                let data = glib::user_data_dir().join("elg");
+                // The model is on its way: they are written when it is here.
+                if elg_core::welcome::waits(&data, path, &why) {
+                    if asked { self.toast(&elg_core::welcome::waiting_said()) }
+                    self.show_writing();
+                    return
+                }
+                elg_core::welcome::waited(&data, path);
                 let why = t(&why);
                 if asked { self.toast(&why) } else { *self.unwritten.borrow_mut() = Some((path.to_path_buf(), why)); self.show_writing() }
                 return
@@ -231,6 +277,7 @@ impl Ui {
             let Some(job) = ui.writing.borrow_mut().take() else { return glib::ControlFlow::Break };
             let path = job.path.clone();
             let done = job.finish();
+            elg_core::welcome::waited(&glib::user_data_dir().join("elg"), &path);
             ui.reindex();
             if ui.saved_path.borrow().as_deref() == Some(path.as_path()) && ui.stack.visible_child_name().as_deref() == Some("saved") { ui.open_saved(path.clone()) }
             match done {
@@ -256,6 +303,7 @@ impl Ui {
             Some(1) => t("Writing the notes: 1 word so far…"),
             Some(n) => fill("Writing the notes: {n} words so far…", &[("n", &n)]),
             None if self.to_write.borrow().contains(&path) => t("The notes are written when another meeting's are done."),
+            None if elg_core::welcome::waiting(&glib::user_data_dir().join("elg")).contains(&path) => elg_core::welcome::waiting_said(),
             None => match self.unwritten.borrow().as_ref().filter(|(of, _)| *of == path) {
                 Some((_, why)) => fill("No written notes yet. {why}", &[("why", why)]),
                 None => path.strip_prefix(&vault).unwrap_or(&path).display().to_string(),
@@ -302,13 +350,16 @@ impl Ui {
 
     fn elapsed(&self) -> f32 { self.base_elapsed.get() + self.running_since.get().map_or(0.0, |t| t.elapsed().as_secs_f32()) }
 
+    fn start_checker(&self) {
+        let Some(tx) = self.verdicts.borrow().clone() else { return };
+        *self.checker.borrow_mut() = elg_core::checker::find(&glib::user_data_dir().join("elg").join("models"))
+            .and_then(|c| Checker::start(c, move |a, v| { let _ = tx.send_blocking((a, v)); }).ok());
+        self.tell_questions();
+    }
+
     fn start_engine(self: &Rc<Self>) {
         self.stop_engine();
-        if let Some(tx) = self.verdicts.borrow().clone() {
-            *self.checker.borrow_mut() = elg_core::checker::find(&glib::user_data_dir().join("elg").join("models"))
-                .and_then(|c| Checker::start(c, move |a, v| { let _ = tx.send_blocking((a, v)); }).ok());
-            self.tell_questions();
-        }
+        self.start_checker();
         let Some(cmd) = self.config.borrow().engine.clone() else { return };
         let done = self.store.borrow().as_ref().map_or(0, |s| s.meeting.segments.len());
         let Some(mut command) = elg_core::engine::command(&cmd, done, self.elapsed()) else { return };
@@ -405,6 +456,8 @@ impl Ui {
 
     /// Open a new meeting.  It listens at once when `now`, else waits for Start.
     pub fn new_meeting(self: &Rc<Self>, now: bool) {
+        // The first meeting waits for what the welcome page is there for.
+        if !welcome::may_leave(self) { self.show_meeting(); return }
         if self.store.borrow().is_none() { self.choose_vault(); return }
         if self.phase() != Phase::Idle { self.show_meeting(); return }
         let earlier = self.home_picked.take();
@@ -752,7 +805,7 @@ impl Ui {
     }
 
     pub fn show_meeting(self: &Rc<Self>) {
-        if self.phase() == Phase::Idle { self.stack.set_visible_child_name("home"); self.refresh(); return }
+        if self.phase() == Phase::Idle { self.stack.set_visible_child_name(self.first_page()); self.refresh(); return }
         let (notes, title) = { let g = self.store.borrow(); let m = &g.as_ref().unwrap().meeting; (m.notes.clone(), m.title.clone()) };
         self.loading.set(true);
         let b = self.notes.buffer();
@@ -764,12 +817,15 @@ impl Ui {
         self.notes.grab_focus();
     }
 
+    /// The page to be on with no meeting open: the meetings, or the welcome page until it is left.
+    pub fn first_page(&self) -> &'static str { if self.welcome.borrow().is_some() { "welcome" } else { "home" } }
+
     /// Bring every label in line with the state.
     pub fn refresh(self: &Rc<Self>) {
         let page = self.stack.visible_child_name().unwrap_or_default();
         let phase = self.phase();
         let in_meeting = page == "meeting" || page == "summary";
-        self.title.set_visible(page != "home");
+        self.title.set_visible(page != "home" && page != "welcome");
         self.title.set_editable(page == "meeting");
         self.load_btn.set_visible(page == "meeting");
         // A red dot while recording; the time is there on hover.  Only trouble takes words.
@@ -879,9 +935,8 @@ impl Ui {
                 self.base_elapsed.set(s.meeting.elapsed);
                 if let Some(aside) = s.set_aside() { self.toast(&fill("The meeting that was open couldn't be read back. I kept the file for you: {path}", &[("path", &aside.display())])) }
                 *self.store.borrow_mut() = Some(s);
+                if let Err(e) = keep_vault(&config_path(), &vault) { self.toast(&fill("I couldn't keep your choice of folder. ({e})", &[("e", &e)])) }
                 self.config.borrow_mut().vault = Some(vault);
-                let _ = std::fs::create_dir_all(config_path().parent().unwrap());
-                let _ = elg_core::write_atomic(&config_path(), &serde_json::to_vec_pretty(&*self.config.borrow()).unwrap());
                 self.reindex();
                 self.read_calendar();
                 self.show_meeting();
@@ -1113,8 +1168,34 @@ fn main() -> glib::ExitCode {
         });
 
         let vault = ui.config.borrow().vault.clone();
-        match vault { Some(v) if v.is_dir() => ui.set_vault(v), _ => ui.refresh() }
+        let data = glib::user_data_dir().join("elg");
+        if elg_core::welcome::first_run(&data, vault.is_some()) { welcome::open(&ui) }
+        match vault { Some(v) if v.is_dir() => ui.set_vault(v), _ => ui.show_meeting() }
+        // A download that was asked for goes on, and notes that waited for it are written.
+        if elg_core::welcome::wanted(&data) { ui.get_models() }
+        ui.write_waiting();
         ui.win.present();
     });
     app.run()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_apps_own_engine_is_never_kept_with_the_settings_of_one_day() {
+        let t = tempfile::tempdir().unwrap();
+        let file = t.path().join("elg").join("config.json");
+        // What earlier versions left behind.
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, r#"{"vault": "/old", "engine": "/usr/lib/elg/elg-engine\t--models\t/m\t--languages\ten"}"#).unwrap();
+        assert_eq!(kept_config(&file).engine, None);
+        assert_eq!(kept_config(&file).vault, Some("/old".into()));
+        // One the user wrote there themselves stays.
+        std::fs::write(&file, r#"{"vault": "/old", "engine": "my-engine --fast"}"#).unwrap();
+        keep_vault(&file, std::path::Path::new("/new")).unwrap();
+        let kept = kept_config(&file);
+        assert_eq!((kept.vault, kept.engine), (Some("/new".into()), Some("my-engine --fast".into())));
+    }
 }

@@ -870,6 +870,9 @@ pub fn able(data: &Path) -> bool {
     if by.local() { model_dir(&data.join("models")).is_some() && !too_small(memory()) } else { by.lacks(data).is_none() }
 }
 
+/// Why the notes are not written: the model for it has not been downloaded.
+pub const NO_MODEL: &str = "The model that writes the notes isn't here yet. \"Get the models\" on the home screen fetches it.";
+
 impl Job {
     /// Start writing the notes of the saved meeting at `path`.  `tell` is
     /// called from another thread with each new piece and once at the end.
@@ -894,7 +897,7 @@ impl Job {
             }
             _ => {
                 if let Some(why) = refusal(memory()) { return Err(why.into()) }
-                (command(&data.join("models")).ok_or("The model that writes the notes isn't here yet. \"Get the models\" on the home screen fetches it.")?, request)
+                (command(&data.join("models")).ok_or(NO_MODEL)?, request)
             }
         };
         let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| crate::words::fill("The notes couldn't be started. ({e})", &[("e", &e)]))?;

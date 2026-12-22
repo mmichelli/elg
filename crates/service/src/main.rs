@@ -53,6 +53,8 @@ enum Msg { Line(String), Engine(String), Models(bool), Written(u32, elg_core::wr
     Control, Eof,
     /// Something to tell the user once, in a message: what came of reading a calendar they gave.
     Said(String),
+    /// The welcome page is to be looked at again.
+    Welcome,
     /// The newer version there is, if any (spec 2d).
     Newer(Option<elg_core::update::Newer>),
     /// The update the user asked for, downloaded and shown to be signed, or why not.
@@ -76,6 +78,9 @@ struct App {
     known: std::collections::HashMap<PathBuf, String>,
     /// How often the engine was started again after falling over, in this meeting.
     restarts: u8,
+    /// The welcome page while it is the first thing shown (spec: FirstRun.tla), with what keeps
+    /// it moving, the folder it offers, and what the app was last told of it.
+    welcome: Option<(elg_core::welcome::Welcome, Arc<()>)>, offered: PathBuf, welcome_told: Value,
     /// Counts the writing jobs, so a late word from a stopped one is not taken for the current one's.
     job: u32,
     /// Today's meetings from the calendar, and how many ticks ago they were read.
@@ -131,7 +136,7 @@ fn event(e: &elg_core::calendar::Event) -> Value {
 impl App {
     fn new(tx: mpsc::Sender<Msg>) -> App {
         App { reading: 0, looking: false, store: None, index: Arc::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0,
-              data_dir: PathBuf::new(), engine_given: false, models: "missing", writing: None, to_write: Default::default(), unwritten: None, known: Default::default(), restarts: 0, job: 0, notes_from: 0, notes_rev: 0,
+              data_dir: PathBuf::new(), engine_given: false, models: "missing", writing: None, to_write: Default::default(), unwritten: None, known: Default::default(), welcome: None, offered: PathBuf::new(), welcome_told: Value::Null, restarts: 0, job: 0, notes_from: 0, notes_rev: 0,
               editing: Editing::default(), events: vec![], events_age: 0, from_file: vec![], from_system: vec![], checker: None, answers_told: Value::Null, newer: None, updating: false,
               draining: None, waiting: vec![], engine_in: None, engines: 0, watching: false }
     }
@@ -297,6 +302,8 @@ impl App {
             "speech_leaves": !elg_core::Transcriber::load(&self.data_dir).local(),
             // A meeting without written notes says why, where the notes would have been.
             "unwritten": self.unwritten.as_ref().map(|(path, why)| json!({"path": path, "why": why})),
+            // Saved meetings whose notes are written when the model for it has arrived, and what to say of them.
+            "waiting": {"paths": elg_core::welcome::waiting(&self.data_dir), "said": elg_core::welcome::waiting_said()},
             "writing": self.writing.as_ref().map(|j| json!({"path": j.path, "text": j.text})),
         })
     }
@@ -342,12 +349,41 @@ impl App {
     /// Download the speech models; the app hears about the result as a "changed" event.
     fn get_models(&mut self) -> Result<(), String> {
         if self.models == "downloading" { return Ok(()) }
-        let mut command = elg_core::engine::fetch_models(&self.data_dir.join("models")).ok_or("This copy of the app cannot download the speech models")?;
-        let mut child = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| format!("The download didn't start. Check the connection and try again. ({e})"))?;
+        let mut child = elg_core::welcome::download(&self.data_dir)?;
         self.models = "downloading";
         let tx = self.tx.clone();
         thread::spawn(move || { let ok = child.wait().is_ok_and(|s| s.success()); let _ = tx.send(Msg::Models(ok)); });
         Ok(())
+    }
+
+    /// Speech comes first, and is used as soon as it is here (spec promise 27).  True if it just came.
+    fn speech_came(&mut self) -> bool {
+        if self.models != "downloading" || !self.engine_cmd.is_empty() || !elg_core::welcome::parts(&self.data_dir).0.here { return false }
+        self.models_changed();
+        !self.engine_cmd.is_empty()
+    }
+    /// Look for the engine again.  A meeting already open is listened to, and its agenda followed, from here on.
+    fn models_changed(&mut self) {
+        self.find_engine();
+        if self.store.as_ref().is_none_or(|s| s.meeting.phase != Phase::Recording) || self.engine_cmd.is_empty() { return }
+        if self.engine.is_none() { self.start_engine() } else if self.checker.is_none() { self.start_checker() }
+    }
+    /// Meetings saved before the model that writes the notes was here get them now (spec promise 28).
+    fn write_waiting(&mut self) {
+        for path in elg_core::welcome::can_be_written(&self.data_dir) { self.write_saved_notes(path) }
+    }
+
+    /// The welcome page as it is now, when it is not what the app was last told.
+    fn welcome_moved(&mut self) -> Option<Value> {
+        let now = match self.welcome.as_mut() {
+            Some((w, _)) => json!(w.view(Instant::now(), elg_core::welcome::Now { folder: self.store.as_ref().map(|s| s.vault()), offered: &self.offered, downloading: self.models == "downloading" })),
+            None => Value::Null,
+        };
+        (now != self.welcome_told).then(|| { self.welcome_told = now.clone(); now })
+    }
+    /// Leave the welcome page for good.  The microphone is closed with it.
+    fn leave_welcome(&mut self) {
+        if self.welcome.take().is_some() { elg_core::welcome::done(&self.data_dir) }
     }
 
     /// One list from both calendars, in order.  The same meeting in both is listed once.
@@ -400,7 +436,11 @@ impl App {
 
     /// Have a saved meeting's notes written without being asked: why not is kept for its page.
     fn write_saved_notes(&mut self, path: PathBuf) {
-        if let Err(why) = self.write_notes(&path) { self.unwritten = Some((path, why)) }
+        let Err(why) = self.write_notes(&path) else { return };
+        // The model is on its way: they are written when it is here.
+        if elg_core::welcome::waits(&self.data_dir, &path, &why) { return }
+        elg_core::welcome::waited(&self.data_dir, &path);
+        self.unwritten = Some((path, why))
     }
     /// The next meeting that waits for its notes.  One that cannot be started does not hold up the rest.
     fn write_next(&mut self) {
@@ -437,11 +477,14 @@ impl App {
         if again { self.start_engine() }
         Some(said)
     }
-    fn start_engine(&mut self) {
-        self.stop_engine();
+    fn start_checker(&mut self) {
         let tx = self.tx.clone();
         self.checker = elg_core::checker::find(&self.data_dir.join("models")).and_then(|c| Checker::start(c, move |a, v| { let _ = tx.send(Msg::Checked(a, v)); }).ok());
         if let Some(c) = self.checker.as_mut() { c.know(self.index.questions()) }
+    }
+    fn start_engine(&mut self) {
+        self.stop_engine();
+        self.start_checker();
         let done = self.store.as_ref().map_or(0, |s| s.meeting.segments.len());
         let Some(mut command) = elg_core::engine::command(&self.engine_cmd, done, self.elapsed()) else { return };
         if self.watching { command.arg(elg_core::engine::WATCHED); }
@@ -497,6 +540,37 @@ impl App {
             self.find_engine();
             self.read_calendar();
             self.ask_for_update();
+            // A download that was asked for goes on, and notes that waited for it are written.
+            if elg_core::welcome::wanted(&self.data_dir) { let _ = self.get_models(); }
+            self.write_waiting();
+            return Ok(Value::Null);
+        }
+        // Asked before anything else: whether the welcome page is the one to show.  "all": a folder
+        // was chosen earlier.  "path" is the folder to offer.  From then on the page comes as "welcome" events.
+        if r.cmd == "welcome" {
+            self.data_dir = PathBuf::from(&r.data_dir);
+            self.offered = PathBuf::from(&r.path);
+            if !elg_core::welcome::first_run(&self.data_dir, r.all) { return Ok(json!({"welcome": false})) }
+            let open = Arc::new(());
+            let (tx, still) = (self.tx.clone(), Arc::downgrade(&open));
+            self.welcome = Some((elg_core::welcome::Welcome::new(&self.data_dir, Some(r.engine).filter(|e| !e.is_empty())), open));
+            // Often enough for a meter that follows a voice, and only while the page is open.
+            thread::spawn(move || while still.upgrade().is_some() && tx.send(Msg::Welcome).is_ok() { thread::sleep(Duration::from_millis(100)) });
+            return Ok(json!({"welcome": true}));
+        }
+        if let Some(what) = r.cmd.strip_prefix("welcome_") {
+            let Some((w, _)) = self.welcome.as_mut() else { return Ok(Value::Null) };
+            match what {
+                "listen" => w.listen(),
+                "quiet" => w.hush(),
+                "microphone" => {
+                    elg_core::Transcriber { microphone: r.name, ..elg_core::Transcriber::load(&self.data_dir) }.save(&self.data_dir).map_err(io)?;
+                    w.listen();
+                    self.find_engine();
+                }
+                "done" => self.leave_welcome(),
+                other => return Err(format!("Unknown command: welcome_{other}")),
+            }
             return Ok(Value::Null);
         }
         if r.cmd == "update_now" {
@@ -504,8 +578,9 @@ impl App {
             return Ok(Value::Null);
         }
         if r.cmd == "write_notes" {
-            self.write_notes(&PathBuf::from(&r.path))?;
-            return Ok(Value::Null);
+            let path = PathBuf::from(&r.path);
+            return self.write_notes(&path).map(|()| Value::Null)
+                .map_err(|why| if elg_core::welcome::waits(&self.data_dir, &path, &why) { elg_core::welcome::waiting_said() } else { why });
         }
         if r.cmd == "calendar_events" {
             self.from_system = r.events.iter().filter_map(|e| elg_core::calendar::given(&e.title, e.start, e.end, &e.people)).collect();
@@ -598,6 +673,14 @@ impl App {
             // The questions may be in another folder now.
             self.reindex();
             return Ok(Value::Null);
+        }
+        // The first meeting waits for what the welcome page is there for: a folder, and speech.
+        if matches!(r.cmd.as_str(), "start" | "follow_up") && self.welcome.is_some() {
+            self.welcome_moved();
+            if self.welcome_told["can_start"] != true { return Err("Speech isn't here yet. The welcome page shows how far it is.".into()) }
+            self.leave_welcome();
+            // Speech may have come this very second.
+            if self.engine_cmd.is_empty() { self.find_engine() }
         }
         let elapsed = self.elapsed();
         let now = r.now || elg_core::Transcriber::load(&self.data_dir).auto_start;
@@ -772,11 +855,12 @@ fn main() {
             Msg::Indexed(which, index) => { if app.indexed(which, index) { app.answers_moved(); told.due = true } }
             Msg::Models(ok) => {
                 app.models = if ok { "ready" } else { "failed" };
-                app.find_engine();
-                // A meeting already being recorded starts being transcribed.
-                if app.store.as_ref().is_some_and(|s| s.meeting.phase == Phase::Recording) && app.engine.is_none() { app.start_engine() }
+                elg_core::welcome::downloaded(&app.data_dir, ok);
+                app.models_changed();
+                app.write_waiting();
                 told.due = true;
             }
+            Msg::Welcome => {}
             Msg::Written(job, _) if job != app.job => {}
             Msg::Written(_, elg_core::writer::Progress::More(piece)) => {
                 if let Some(j) = app.writing.as_mut() { j.text.push_str(&piece); told.due = true }
@@ -785,6 +869,7 @@ fn main() {
                 if let Some(j) = app.writing.take() {
                     let path = j.path.clone();
                     let done = j.finish();
+                    elg_core::welcome::waited(&app.data_dir, &path);
                     app.read_vault(true);
                     if let Err(why) = &done { app.unwritten = Some((path.clone(), why.to_string())) }
                     app.write_next();
@@ -827,6 +912,7 @@ fn main() {
             }
             // A program beside the app (the assistant's server) asked for a meeting to be started or stopped.
             Msg::Control => {
+                if app.speech_came() { told.due = true }
                 // Every second: answers the user asked for may have waited long enough for a speaker or the checker.
                 if app.store.as_ref().is_some_and(|s| s.looking()) && app.answers_moved() { told.due = true }
                 let Some(asked) = (if app.store.is_some() { elg_core::control::take(&app.data_dir) } else { None }) else { continue };
@@ -850,6 +936,10 @@ fn main() {
                 told.due = true;
             }
             Msg::Eof => break,
+        }
+        // The welcome page, when it moved or was left.
+        if app.welcome.is_some() || !app.welcome_told.is_null() {
+            if let Some(view) = app.welcome_moved() { send(json!({"event": "welcome", "welcome": view})) }
         }
         // The disk stopped taking the open meeting: said once, as long as it lasts.
         let unkept = app.store.as_ref().and_then(Store::unkept);
@@ -1129,6 +1219,68 @@ mod tests {
         let mut app = App::new(tx);
         app.handle(req(json!({"id": 1, "cmd": "open", "data_dir": data, "vault": vault}))).unwrap();
         app
+    }
+
+    #[test]
+    fn the_first_meeting_waits_for_a_folder_and_speech() {
+        let t = tempfile::tempdir().unwrap();
+        let (data, vault) = (t.path().join("data"), t.path().join("vault"));
+        std::fs::create_dir_all(&vault).unwrap();
+        let (tx, rx) = mpsc::channel();
+        let mut app = App::new(tx);
+        let hello = |app: &mut App, engine: &str, had: bool| app.handle(req(json!({"cmd": "welcome", "data_dir": data, "path": t.path().join("Elg"), "engine": engine, "all": had}))).unwrap()["welcome"].clone();
+        assert_eq!(hello(&mut app, "", false), true);
+        assert!(matches!(rx.recv_timeout(Duration::from_secs(5)), Ok(Msg::Welcome)), "it is looked at by itself");
+        let view = app.welcome_moved().unwrap();
+        assert_eq!((view["items"][0]["state"].as_str(), view["can_start"].as_bool()), (Some("now"), Some(false)));
+        assert!(app.welcome_moved().is_none(), "nothing new to tell");
+        app.handle(req(json!({"cmd": "open", "data_dir": data, "vault": vault}))).unwrap();
+        assert_eq!(app.welcome_moved().unwrap()["items"][0]["state"], "done");
+        assert!(app.handle(req(json!({"cmd": "start", "now": true}))).unwrap_err().starts_with("Speech isn't here yet."));
+        assert_eq!(app.state()["phase"], "idle");
+        // Opened again with speech there: the page is still the one to show, until the first meeting.
+        let mut app = App::new(mpsc::channel().0);
+        assert_eq!(hello(&mut app, "engine", true), true);
+        app.handle(req(json!({"cmd": "open", "data_dir": data, "vault": vault, "engine": "/nowhere/engine"}))).unwrap();
+        app.handle(req(json!({"cmd": "start"}))).unwrap();
+        assert!(app.welcome.is_none());
+        assert_eq!(app.welcome_moved(), Some(Value::Null), "the app is told that it is over");
+        assert_eq!(hello(&mut App::new(mpsc::channel().0), "", true), false);
+    }
+
+    #[test]
+    fn notes_the_user_goes_on_without_listening_for_are_only_typed() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = App::new(mpsc::channel().0);
+        let vault = t.path().join("vault");
+        std::fs::create_dir_all(&vault).unwrap();
+        app.handle(req(json!({"cmd": "welcome", "data_dir": t.path().join("data")}))).unwrap();
+        app.handle(req(json!({"cmd": "open", "data_dir": t.path().join("data"), "vault": vault}))).unwrap();
+        app.handle(req(json!({"cmd": "welcome_done"}))).unwrap();
+        app.handle(req(json!({"cmd": "start", "now": true}))).unwrap();
+        assert_eq!(app.state()["phase"], "recording");
+    }
+
+    #[test]
+    fn a_meeting_saved_before_the_model_came_waits_for_it() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        std::fs::write(t.path().join("data").join("models-wanted"), "").unwrap();
+        app.handle(req(json!({"cmd": "start", "title": "Early", "now": true}))).unwrap();
+        for at in 0..12 {
+            let said = format!("We decided to ship part {at} of the pricing page on Friday, and Anna writes the announcement for it.");
+            app.on_engine(&json!({"event": "segment", "at": at * 20, "chan": "system", "speaker": "Speaker 1", "text": said}).to_string());
+        }
+        app.handle(req(json!({"cmd": "stop"}))).unwrap();
+        let saved = app.handle(req(json!({"cmd": "save"}))).unwrap()["saved"].clone();
+        let state = app.state();
+        assert_eq!((&state["waiting"]["paths"], &state["unwritten"]), (&json!([saved]), &Value::Null));
+        // Asked for in the meantime, the user is told the same.
+        assert!(app.handle(req(json!({"cmd": "write_notes", "path": saved}))).unwrap_err().contains("still downloading"));
+        // It has come (here: somebody else writes them).
+        app.handle(req(json!({"cmd": "set_writer", "text": json!({"by": "command", "command": "cat >/dev/null; sleep 5"}).to_string()}))).unwrap();
+        app.write_waiting();
+        assert_eq!(app.state()["writing"]["path"], saved);
     }
 
     #[test]

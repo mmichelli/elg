@@ -37,6 +37,13 @@ fn main() {
     });
     let stopped = || stop.load(std::sync::atomic::Ordering::SeqCst);
     let done = || { let mut o = std::io::stdout(); let _ = writeln!(o, "{}", serde_json::to_string(&EngineEvent::Done).unwrap()).and_then(|_| o.flush()); std::process::exit(0) };
+    // The microphone is being tried: a voice that comes and goes.
+    if args.iter().any(|a| a == elg_core::engine::LEVELS) {
+        std::thread::spawn(|| for level in [0.2, 0.45, 0.7, 0.9, 0.55, 0.8, 0.95, 0.5, 0.3, 0.6, 0.85, 0.4, 0.7, 0.35, 0.25, 0.15].into_iter().cycle() {
+            println!("{}", serde_json::to_string(&EngineEvent::Level { level }).unwrap());
+            sleep(Duration::from_millis(100));
+        });
+    }
     let mut out = std::io::stdout();
     for (i, (chan, speaker, text)) in script.iter().enumerate().skip(from) {
         if stopped() { done() }

@@ -27,6 +27,10 @@ jobs:
           $lid = "sherpa-onnx-whisper-tiny"
           Unpacked "$Base/asr-models/$lid.tar.bz2" $lid
           if (-not (Test-Path "$lid\tiny-tokens.txt")) { throw "not unpacked" }
+          # A second download waits for this one to end.
+          $second = $true; try { [IO.File]::Open("$PWD\downloading", "OpenOrCreate", "ReadWrite", "None").Close() } catch [System.IO.IOException] { $second = $false }
+          if ($second) { throw "two downloads at a time" }
+          $Turn.Close(); Remove-Item downloading
           if ((Get-ChildItem).Count -ne 2) { Get-ChildItem; throw "something was left behind" }
       - uses: actions/setup-java@v4
         with:

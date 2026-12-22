@@ -1,6 +1,6 @@
-# Download the models the app needs, once: speech (about 900 MB), telling
-# languages apart (86 MB), the checklist and questions (about 575 MB) and the one
-# that writes the notes, in every language (3.1 GB).  With "any" as second
+# Download the models the app needs, once: speech, with telling languages apart
+# (720 MB), then the checklist and questions (about 575 MB) and the one that
+# writes the notes, in every language (3.1 GB).  With "any" as second
 # argument, for meetings in languages other than English, also Norwegian
 # speech (375 MB).  With ELG_NO_WRITER set, the notes model is left out: the
 # notes are not written on this computer.
@@ -10,11 +10,20 @@ $Base = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
 $Asr = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
 New-Item -ItemType Directory -Force $Dir | Out-Null
 Set-Location $Dir
+# One download at a time.  The app may have been closed and opened again while one
+# goes on: the second waits, and then finds everything here.  Windows lets go of the
+# file when this ends, however it ends.
+$Turn = $null
+while (-not $Turn) {
+  try { $Turn = [IO.File]::Open((Join-Path (Get-Location).ProviderPath "downloading"), "OpenOrCreate", "ReadWrite", "None") } catch [System.IO.IOException] { Start-Sleep 1 }
+}
+# How far it is, only for somebody who is looking.
+$Quiet = @(if ([Console]::IsErrorRedirected) { "-sS" })
 # Fetch an address into a file.  A connection that breaks or stalls is taken up
 # where it was, now and the next time this is run: the largest file is 3 GB.
 function Get-Into($Address, $File) {
   foreach ($Try in 1..5) {
-    curl.exe -fL --connect-timeout 20 --speed-limit 1000 --speed-time 60 -C - -o $File $Address
+    curl.exe @Quiet -fL --connect-timeout 20 --speed-limit 1000 --speed-time 60 -C - -o $File $Address
     if ($LASTEXITCODE -eq 0) { return }
     if ($Try -lt 5) { Start-Sleep ($Try * 2) }
   }
@@ -49,6 +58,26 @@ Checked "$Base/speaker-recongition-models/wespeaker_en_voxceleb_CAM++.onnx" "." 
 # Elg's own models, from its releases.
 $Elg = "https://github.com/mmichelli/elg/releases/download"
 function Fetch($Release, $Folder, $File, $Sha) { Checked "$Elg/$Release/$File" $Folder $File $Sha }
+# Telling languages apart, so each turn goes to the model for its language.
+Fetch "languages-1" "lang-id" "lang-id-labels.txt" "ce47fc9a94ffb272516546e879f9c132cc95863a1d26864fbed05ef95980773a"
+Fetch "languages-1" "lang-id" "lang-id.onnx" "bb1cc555e03058bdfee5a5273c3719fd567ca5517a397db8977716abb53cc18c"
+# The models that turn speech into text, before the large ones: a meeting can be
+# held once these are here (spec: FirstRun.tla, promise 27).  With "light" a service
+# transcribes and writes the notes, and only the small models and the ones for the
+# checklist and questions are needed here.
+if ($More -ne "light") {
+  foreach ($Old in "asr.tar.bz2", "lid.tar.bz2") { if (Test-Path $Old) { Remove-Item $Old } }   # cut-off downloads of earlier versions
+  if (-not (Test-Path "$Asr\tokens.txt")) { Unpacked "$Base/asr-models/$Asr.tar.bz2" $Asr }
+  # A small second model for the languages the main model does not know.
+  $Lid = "sherpa-onnx-whisper-tiny"
+  if (-not (Test-Path "$Lid\tiny-tokens.txt")) { Unpacked "$Base/asr-models/$Lid.tar.bz2" $Lid }
+  if ($More -eq "any") {
+    # Norwegian speech: the National Library of Norway's Whisper.
+    Fetch "languages-1" "nb-whisper-small" "nb-whisper-small-encoder.int8.onnx" "b4c6c42131bb0072240edd3a82eb929520f4a19feafeb2a559eb9928d4257a3b"
+    Fetch "languages-1" "nb-whisper-small" "nb-whisper-small-decoder.int8.onnx" "eeeb850839c9d0852995dd31e57e1af7699a34b13bc70be3aafa5e75b9c6c345"
+    Fetch "languages-1" "nb-whisper-small" "nb-whisper-small-tokens.txt" "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126"
+  }
+}
 # The checklist and questions: which agenda item the talk has come to, and
 # which question you have an answer to.  They run here whoever transcribes.
 Fetch "meaning-1" "meaning-1" "tokenizer.json" "794764476bf529c8802b8153ebf942a8b33998c15181144ef2d6eeb6ec47202f"
@@ -57,30 +86,14 @@ Fetch "meaning-1" "meaning-1" "ask.onnx" "791f12d7e5dea7a71d7541604316899da48d1e
 Fetch "meaning-1" "meaning-1" "heads.json" "2e43844b9fd8acb37d326a3931bc04af12978e0fbae36e8ff34b09474c9c8260"
 # The models of earlier versions are not used any more.
 foreach ($Old in "checker", "checker-2") { if (Test-Path $Old) { Remove-Item -Recurse -Force $Old } }
-# Telling languages apart, so each turn goes to the model for its language.
-Fetch "languages-1" "lang-id" "lang-id-labels.txt" "ce47fc9a94ffb272516546e879f9c132cc95863a1d26864fbed05ef95980773a"
-Fetch "languages-1" "lang-id" "lang-id.onnx" "bb1cc555e03058bdfee5a5273c3719fd567ca5517a397db8977716abb53cc18c"
-# "light": a service transcribes and writes the notes, so only the models
-# above (finding speech, telling voices and languages apart, the checklist
-# and questions) are needed here.
-if ($More -eq "light") { Write-Output "Models are in $Dir"; exit 0 }
-foreach ($Old in "asr.tar.bz2", "lid.tar.bz2") { if (Test-Path $Old) { Remove-Item $Old } }   # cut-off downloads of earlier versions
-if (-not (Test-Path "$Asr\tokens.txt")) { Unpacked "$Base/asr-models/$Asr.tar.bz2" $Asr }
-# A small second model for the languages the main model does not know.
-$Lid = "sherpa-onnx-whisper-tiny"
-if (-not (Test-Path "$Lid\tiny-tokens.txt")) { Unpacked "$Base/asr-models/$Lid.tar.bz2" $Lid }
 # The model that writes the notes after a meeting, in every language: Gemma 4
 # E2B (Apache 2.0), the file Elg was measured with.  The models of earlier
 # versions go once it is in.
-if (-not $env:ELG_NO_WRITER) {
+if (-not $env:ELG_NO_WRITER -and $More -ne "light") {
   if (Test-Path writer-gemma4\model.part) { Remove-Item writer-gemma4\model.part }
   Checked "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/0314792d7f1f7e229411f620751375812bb9faf2/gemma-4-E2B-it-Q4_K_M.gguf" "writer-gemma4" "gemma-4-E2B-it-Q4_K_M.gguf" "740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8"
 }
 if (Test-Path writer-gemma4\gemma-4-E2B-it-Q4_K_M.gguf) { Remove-Item -Recurse -Force -ErrorAction SilentlyContinue writer, writer-any }
-if ($More -eq "any") {
-  # Norwegian speech: the National Library of Norway's Whisper.
-  Fetch "languages-1" "nb-whisper-small" "nb-whisper-small-encoder.int8.onnx" "b4c6c42131bb0072240edd3a82eb929520f4a19feafeb2a559eb9928d4257a3b"
-  Fetch "languages-1" "nb-whisper-small" "nb-whisper-small-decoder.int8.onnx" "eeeb850839c9d0852995dd31e57e1af7699a34b13bc70be3aafa5e75b9c6c345"
-  Fetch "languages-1" "nb-whisper-small" "nb-whisper-small-tokens.txt" "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126"
-}
 Write-Host "Models are in $Dir"
+$Turn.Close()
+Remove-Item downloading -ErrorAction SilentlyContinue

@@ -37,6 +37,9 @@ pub enum EngineEvent {
     /// The transcription service did not answer, and the models on this computer
     /// have taken over.  Told once in a meeting, for the user to know.
     FellBack { why: String },
+    /// How loud the microphone is now, from 0 (a quiet room) to 1: only while it is tried
+    /// (`LEVELS`, `SOUND_CHECK`), ten times a second.
+    Level { level: f32 },
     /// Asked to stop, the engine has answered everything it heard and is done.
     Done,
 }
@@ -49,6 +52,11 @@ impl EngineEvent {
 
 /// The argument that starts an engine with the transcript already looked at.
 pub const WATCHED: &str = "--live";
+
+/// The argument that makes an engine also tell how loud the microphone is.
+pub const LEVELS: &str = "--levels";
+/// The argument that starts an engine that only does that: it needs no models.
+pub const SOUND_CHECK: &str = "--sound-check";
 
 /// Tell a running engine whether the user is looking at the transcript.  Only
 /// then does it report words while they are being said (`Saying`): that is
@@ -131,16 +139,21 @@ pub fn command(configured: &str, done: usize, at: f32) -> Option<std::process::C
 /// tells the microphone's voices apart too, instead of writing them all as you.
 pub const IN_ROOM: &str = "--in-room";
 
+/// The engine's program, when it is installed next to the app.
+pub fn beside() -> Option<std::path::PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    Some(exe.parent()?.join(if cfg!(windows) { "elg-engine.exe" } else { "elg-engine" })).filter(|p| p.exists())
+}
+
 /// The engine shipped with the app: used when nothing else is configured,
 /// the program sits next to the app, and the speech models are installed.
 pub fn bundled(models: &std::path::Path, how: &Transcriber) -> Option<String> {
-    let exe = std::env::current_exe().ok()?;
-    let engine = exe.parent()?.join(if cfg!(windows) { "elg-engine.exe" } else { "elg-engine" });
+    let engine = beside()?;
     let has_models = std::fs::read_dir(models).ok()?.flatten().any(|e| e.path().join("tokens.txt").exists());
     // With a service transcribing, only the two small models that find speech and tell voices apart are needed.
     let service = models.parent().and_then(|data| how.service_args(data));
     let has_models = if service.is_some() { has_small_models(models) } else { has_models };
-    (engine.exists() && has_models).then(|| {
+    has_models.then(|| {
         let mut parts = vec![engine.display().to_string(), "--models".into(), models.display().to_string()];
         if let Some(data) = models.parent() { parts.extend(["--voices".to_string(), crate::voices::VoiceBook::path(data).display().to_string()]) }
         parts.extend(service.unwrap_or_default());
@@ -177,9 +190,8 @@ pub fn set_speech_key(data: &std::path::Path, key: &str) -> std::io::Result<()> 
 /// models from their publishers on GitHub and sends nothing.  `None` when
 /// the app was built without the script or without the engine.
 pub fn fetch_models(models: &std::path::Path) -> Option<std::process::Command> {
-    let exe = std::env::current_exe().ok()?;
-    let dir = exe.parent()?;
-    if !dir.join(if cfg!(windows) { "elg-engine.exe" } else { "elg-engine" }).exists() { return None }
+    let engine = beside()?;
+    let dir = engine.parent()?;
     let script = if cfg!(windows) { "get-models.ps1" } else { "get-models.sh" };
     let found = [dir.join(script), dir.join("../Resources").join(script), dir.join("../share/elg").join(script)].into_iter().find(|p| p.exists())?;
     let mut c = if cfg!(windows) {
@@ -211,7 +223,7 @@ pub fn downloaded(models: &std::path::Path) -> u64 {
 /// The microphones and other audio inputs the engine can listen to, by
 /// name.  Empty when the engine is not installed next to the app.
 pub fn inputs() -> Vec<String> {
-    let Some(engine) = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join(if cfg!(windows) { "elg-engine.exe" } else { "elg-engine" }))) else { return vec![] };
+    let Some(engine) = beside() else { return vec![] };
     let Ok(out) = std::process::Command::new(engine).arg("--devices").stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output() else { return vec![] };
     let mut names: Vec<String> = String::from_utf8_lossy(&out.stdout).lines().filter_map(|l| l.strip_prefix("input")).map(|n| n.trim().to_string())
         .filter(|n| !n.is_empty() && !n.to_lowercase().starts_with("monitor of")).collect();
