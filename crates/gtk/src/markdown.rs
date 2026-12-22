@@ -64,6 +64,8 @@ pub fn attach(view: &gtk::TextView, toggle: impl Fn(i32) + 'static) {
     b.create_tag(Some("h3"), &[("weight", &700), ("scale", &1.2), ("line-height", &1.25f32), ("pixels-above-lines", &2)]);
     b.create_tag(Some("bold"), &[("weight", &650)]);
     b.create_tag(Some("gap"), &[("scale", &0.5)]);
+    b.create_tag(Some("close"), &[("scale", &0.12)]);
+    b.create_tag(Some("fact"), &[("scale", &0.833), ("foreground-rgba", &grey)]);
     b.create_tag(Some("italic"), &[("style", &gtk::pango::Style::Italic)]);
     b.create_tag(Some("code"), &[("family", &"monospace"), ("scale", &0.92)]);
     b.create_tag(Some("link"), &[("foreground-rgba", &LINK)]);
@@ -389,13 +391,26 @@ fn restyle_soon(view: &gtk::TextView, due: &Rc<Cell<bool>>) {
     });
 }
 
+/// The lines that say when a saved meeting was and who was there: those between its title and
+/// its first heading, when they open with a date.  None in notes of one's own.
+fn facts(text: &str) -> std::ops::Range<usize> {
+    let mut lines = text.lines();
+    if !lines.next().is_some_and(|title| title.starts_with("# ")) { return 0..0 }
+    let dated = |line: &str| line.len() >= 10 && line.bytes().take(10).enumerate().all(|(i, c)| if i == 4 || i == 7 { c == b'-' } else { c.is_ascii_digit() });
+    let Some(heading) = lines.clone().position(|line| line.starts_with('#')) else { return 0..0 };
+    if lines.find(|line| !line.trim().is_empty()).is_some_and(dated) { 1..heading + 1 } else { 0..0 }
+}
+
 fn restyle(view: &gtk::TextView) {
     let (b, base) = (view.buffer(), view.left_margin());
     let (start, end) = b.bounds();
     b.remove_all_tags(&start, &end);
     let here = cursor_line(&b);
     let text = b.text(&start, &end, true).to_string();
+    let facts = facts(&text);
     for (n, (line, code)) in lines_of(&text).enumerate() {
+        let fact = facts.contains(&n);
+        let last_fact = n + 1 == facts.end;
         let n = n as i32;
         let tag = |name: &str, from: usize, to: usize| {
             if let (Some(i), Some(j)) = (b.iter_at_line_index(n, from as i32), b.iter_at_line_index(n, to as i32)) { b.apply_tag_by_name(name, &i, &j) }
@@ -408,10 +423,12 @@ fn restyle(view: &gtk::TextView) {
         let boxed = box_mark(line);
         // An empty line between two paragraphs is half a line of air, not a whole one.  Not
         // where the cursor is: there it is a line to write on.
-        if line.trim().is_empty() && n != here {
-            if let (Some(i), Some(j)) = (b.iter_at_line(n), b.iter_at_line(n + 1)) { b.apply_tag_by_name("gap", &i, &j) }
+        if line.trim().is_empty() && (n != here || fact) {
+            let air = if fact && !last_fact { "close" } else { "gap" };
+            if let (Some(i), Some(j)) = (b.iter_at_line(n), b.iter_at_line(n + 1)) { b.apply_tag_by_name(air, &i, &j) }
             continue;
         }
+        if fact { tag("fact", 0, line.len()) }
         if let Some((from, to)) = moment_span(line) {
             tag("moment", from, to);
             // The mark in the text gives way to an icon drawn in the room before the time.
@@ -497,6 +514,13 @@ pub fn show_cited(view: &gtk::TextView, id: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_facts_of_a_saved_meeting_are_known_from_notes_of_ones_own() {
+        let saved = "# Weekly\n\n2026-12-22 \u{00b7} 24 min\n\nPeople: [[Kari]]\n\nTranscript: [[x]]\n\n## Notes\n\n2026-12-01 was late";
+        assert_eq!(facts(saved), 1..8);
+        for own in ["# Plan\n\nAsk about the price\n\n## Next", "2026-12-22 is the day\n\n## Next", "# Plan\n\n2026-12-22 is the day", ""] { assert!(facts(own).is_empty(), "{own}") }
+    }
 
     #[test]
     fn a_line_too_long_to_style_is_shown_as_written() {

@@ -35,6 +35,9 @@ const CSS: &str = "
 .cited { background: alpha(@accent_bg_color, 0.16); box-shadow: 0 0 0 6px alpha(@accent_bg_color, 0.16); border-radius: 4px; transition: background 400ms, box-shadow 400ms; }
 .floatbar { background: @popover_bg_color; border-radius: 999px; padding: 5px; box-shadow: 0 6px 24px alpha(black, 0.16), 0 0 0 1px alpha(currentColor, 0.08); }
 .floatbar button { padding: 4px 16px; font-weight: 500; }
+.floatbar .in-bar { background: none; padding: 0; }
+.floatbar .in-bar > button { border-radius: 999px; }
+.floatbar .in-bar arrow { min-width: 0; min-height: 0; -gtk-icon-size: 0; }
 toastoverlay.answering toast { margin-bottom: 170px; }
 .answer { border-radius: 18px; padding: 8px 8px 8px 18px; }
 .answer button { padding: 4px 10px; }
@@ -110,9 +113,9 @@ fn rename_button(b: &gtk::Button, name: &str) {
     b.update_property(&[gtk::accessible::Property::Label(name)]);
 }
 /// A page with one small floating bar of controls over its lower edge.
-fn floating(page: &impl IsA<gtk::Widget>, controls: &[&gtk::Button]) -> gtk::Overlay {
+fn floating(page: &impl IsA<gtk::Widget>, controls: &[&dyn AsRef<gtk::Widget>]) -> gtk::Overlay {
     let bar = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(2).halign(gtk::Align::Center).valign(gtk::Align::End).margin_bottom(22).css_classes(["floatbar"]).build();
-    for b in controls { bar.append(*b) }
+    for b in controls { bar.append((*b).as_ref()) }
     let o = gtk::Overlay::builder().child(page).build();
     o.add_overlay(&bar);
     o
@@ -340,11 +343,19 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let write = pill(&t("Write the notes again"), &t("Have the notes written again from your notes and the transcript"));
     write.set_action_name(Some("win.write"));
     // The bar holds where you go from a note: back, to what was said, on to the next meeting.
-    // What is done to the note (rename a speaker, write its notes again, open, download) is
-    // in the list of actions, with everything else the app can do.
-    let more = pill(&t("Actions"), &t("Rename a speaker, write the notes again, open, download, and more"));
-    more.set_action_name(Some("win.palette"));
-    commands::show_key("palette", &more, None);
+    // What is done to the note is a short menu: only what the bar lacks.  Every command the app
+    // has is in the list with a key of its own.
+    let does = gtk::gio::Menu::new();
+    for group in [&["write", "note-word", "note-rename", "note-questions"][..], &["note-open", "note-download"]] {
+        let section = gtk::gio::Menu::new();
+        for a in group.iter().filter_map(|id| elg_core::keys::ACTIONS.iter().find(|a| a.id == *id)) {
+            let item = gtk::gio::MenuItem::new(Some(&t(a.title)), Some(&format!("win.{}", a.id)));
+            item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
+            section.append_item(&item);
+        }
+        does.append_section(None, &section);
+    }
+    let more = gtk::MenuButton::builder().label(t("Actions")).menu_model(&does).direction(gtk::ArrowType::Up).css_classes(["flat", "in-bar"]).build();
     let saved = floating(&column(&saved_page, READING), &[&all, &said, &more, &new_btn]);
     for (id, button) in [("note-transcript", &said), ("note-rename", &rename), ("note-word", &word), ("note-open", &open), ("note-download", &export), ("note-questions", &asked_open), ("note-follow-up", &new_btn)] {
         let action = gtk::gio::SimpleAction::new(id, None);

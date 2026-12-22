@@ -369,8 +369,8 @@ for Ctrl in this table.
 | Quit Elg (as the window's close button; during a recording it asks first) | `quit` | Ctrl+Q on Linux |
 
 A saved meeting has a short bar: **All meetings**, **Transcript**, **Actions**
-and **Follow-up**. **Actions** opens the same list with what can be done to the
-note first, each also a command you can give a key:
+and **Follow-up**. **Actions** is a short menu of what can be done to the note. Each
+is also a command you can give a key:
 
 | On a saved meeting | Command | Key |
 |---|---|---|
