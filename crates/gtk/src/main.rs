@@ -81,24 +81,29 @@ pub struct Ui {
     pub notes: gtk::TextView,
     /// Vim's mode, when its keys are the chosen ones.
     pub mode: gtk::Label,
-    pub loaded_from: gtk::Label,
     pub footer: gtk::Stack,
     pub stopped_text: gtk::Label,
     /// The meeting's mode, chosen before Start: everyone in the room, or a call.
-    pub in_room: gtk::CheckButton,
+    pub in_room: gtk::ToggleButton,
     pub people: gtk::Box,
     pub people_text: gtk::Label,
+    pub voice_btn: gtk::MenuButton,
     pub people_key: RefCell<String>,
     pub add_label: gtk::Label,
     pub summary_box: gtk::Box,
     pub summary_more: gtk::Button,
     pub saved_text: gtk::TextView,
     pub saved_where: gtk::Label,
+    pub file_name: gtk::Label,
     pub saved_title: gtk::Label,
     pub home_list: gtk::ListBox,
     pub home_text: gtk::Label,
     pub home_people: gtk::Box,
     pub saved_people: gtk::Box,
+    /// The heading of the list of meetings, with the people beside it.
+    pub home_earlier: gtk::Box,
+    /// Whether the pointer is over a link in the saved note.
+    pub over_link: Cell<bool>,
     /// How many questions the saved meeting on screen had, and the ones in the vault without an answer.
     pub asked_row: gtk::Box, pub asked_text: gtk::Label, pub asked_open: gtk::Button, pub home_open: gtk::Box,
     /// What is still to do from the last month's meetings (spec promise 13c).
@@ -189,7 +194,7 @@ impl Ui {
         if self.models_job.borrow().is_some() { return }
         let data = glib::user_data_dir().join("elg");
         match elg_core::welcome::download(&data) {
-            Ok(child) => { *self.models_job.borrow_mut() = Some(child); self.models_btn.set_label(&t("Downloading the models…")); self.models_btn.add_css_class("counting") }
+            Ok(child) => { *self.models_job.borrow_mut() = Some(child); self.models_btn.set_label(&t("Downloading…")); self.models_btn.add_css_class("counting") }
             Err(why) => { self.toast(&why); return }
         }
         self.refresh();
@@ -200,7 +205,7 @@ impl Ui {
                 let so_far = elg_core::engine::downloaded(&data.join("models"));
                 // Speech comes first, and is used as soon as it is here (spec promise 27).
                 if ui.config.borrow().engine.is_none() && elg_core::welcome::parts(&data).0.here { ui.find_engine(); ui.refresh() }
-                ui.models_btn.set_label(&fill("Downloading the models… {amount} so far", &[("amount", &elg_core::words::amount(so_far, &elg_core::words::language()))]));
+                ui.models_btn.set_label(&fill("Downloading… {amount} so far", &[("amount", &elg_core::words::amount(so_far, &elg_core::words::language()))]));
                 return glib::ControlFlow::Continue
             };
             ui.models_job.borrow_mut().take();
@@ -210,7 +215,7 @@ impl Ui {
                 // A meeting that is on has its agenda followed from here.
                 if ui.phase() == Phase::Recording && ui.checker.borrow().is_none() { ui.start_checker() }
                 ui.write_waiting();
-                if ui.welcome.borrow().is_none() { ui.toast(&t("The models are ready. From now on, Elg transcribes your meetings and writes the notes.")) }
+                if ui.welcome.borrow().is_none() { ui.toast(&t("Elg is ready.")) }
             } else if ui.welcome.borrow().is_none() { ui.toast(&t("The download didn't finish. Check the connection and try again.")) }
             ui.refresh();
             glib::ControlFlow::Break
@@ -296,12 +301,11 @@ impl Ui {
         });
     }
 
-    /// Under a saved meeting's title: where it is, or that its notes are being written.
+    /// Above a saved meeting: that its notes are being written, or why there are none.
     fn show_writing(&self) {
         let Some(path) = self.saved_path.borrow().clone() else { return };
-        let vault = self.store.borrow().as_ref().map(|s| s.vault().to_path_buf()).unwrap_or_default();
         let words = self.writing.borrow().as_ref().filter(|j| j.path == path).map(|j| j.text.split_whitespace().count());
-        self.saved_where.set_text(&match words {
+        let said = match words {
             Some(0) => t("Writing the notes: reading the meeting…"),
             Some(1) => t("Writing the notes: 1 word so far…"),
             Some(n) => fill("Writing the notes: {n} words so far…", &[("n", &n)]),
@@ -309,9 +313,11 @@ impl Ui {
             None if elg_core::welcome::waiting(&glib::user_data_dir().join("elg")).contains(&path) => elg_core::welcome::waiting_said(),
             None => match self.unwritten.borrow().as_ref().filter(|(of, _)| *of == path) {
                 Some((_, why)) => fill("No written notes yet. {why}", &[("why", why)]),
-                None => path.strip_prefix(&vault).unwrap_or(&path).display().to_string(),
+                None => String::new(),
             },
-        });
+        };
+        self.saved_where.set_visible(!said.is_empty());
+        self.saved_where.set_text(&said);
     }
 
     /// A message.  Its words are shown as they are: a name with `&` or `<` in it is a name, not markup.
@@ -498,13 +504,15 @@ impl Ui {
     /// followed and is not: the models are not there, or nothing in the notes
     /// is a checkbox.  A tip, never a complaint.
     fn say_what_is_followed(self: &Rc<Self>) {
+        // First of all, that what they say can be written down.
+        if elg_core::admin::norwegian_missing(&glib::user_data_dir().join("elg"), given_engine().is_some()) { self.tip(&elg_core::admin::no_norwegian(), None); return }
         let buffer = self.notes.buffer();
         // With what is hidden behind a drawn box, or every box would read as a plain line.
         let notes = buffer.text(&buffer.start_iter(), &buffer.end_iter(), true).to_string();
         let boxed = elg_core::checklist::as_boxes(&notes);
         if !elg_core::checklist::items(&notes).is_empty() {
             if elg_core::checker::missing(&glib::user_data_dir().join("elg").join("models")) && std::env::var_os("ELG_CHECKER").is_none() {
-                self.tip(&t("Psst: with the models from the home screen, I can keep an eye on your agenda too."), None);
+                self.tip(&t("Psst: finish setting up, and I can keep an eye on your agenda too."), None);
             }
         } else if boxed != notes {
             let notes = self.notes.clone();
@@ -831,7 +839,7 @@ impl Ui {
         use elg_core::meeting::Hears;
         let Some(hearing) = self.store.borrow().as_ref().map(|s| s.hearing()) else { return };
         let lag = self.lag.get();
-        let trouble = if self.config.borrow().engine.is_none() { t("Notes only: the speech model isn't here yet") }
+        let trouble = if self.config.borrow().engine.is_none() { t("Only what you type is saved") }
             else if lag >= 1.0 { fill("Transcript is {n} s behind", &[("n", &lag.round())]) } else { String::new() };
         let mut words = vec![];
         let mut marks = String::new();
@@ -859,8 +867,12 @@ impl Ui {
         self.title.set_editable(page == "meeting");
         self.load_btn.set_visible(page == "meeting");
         // A red dot while recording; the time is there on hover.  Only trouble takes words.
-        self.status.set_visible(in_meeting && phase == Phase::Recording);
-        self.show_status();
+        self.status.set_visible(in_meeting && matches!(phase, Phase::Ready | Phase::Recording));
+        if phase == Phase::Ready { self.status.set_tooltip_text(None); self.status.set_markup(&format!("<span alpha=\"60%\">{}</span>", glib::markup_escape_text(&t("Not listening yet")))) } else { self.show_status() }
+        self.in_room.set_visible(phase == Phase::Ready);
+        // The file on the page is named in the title bar.
+        let file = self.saved_path.borrow().as_ref().filter(|_| page == "saved").and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        self.file_name.set_text(&file);
         self.footer.set_visible_child_name(match phase { Phase::Ready => "ready", Phase::Stopped => "stopped", _ => "recording" });
         let in_room = self.store.borrow().as_ref().is_some_and(|s| s.meeting.in_room);
         if self.in_room.is_active() != in_room { self.in_room.set_active(in_room) }
@@ -870,9 +882,6 @@ impl Ui {
         } else { t("Stopped \u{00b7} not saved yet") });
         pages::fill_people(self);
         pages::fill_transcript(self);
-        let from = self.store.borrow().as_ref().map(|s| s.meeting.loaded_from.join(", ")).unwrap_or_default();
-        self.loaded_from.set_visible(!from.is_empty());
-        self.loaded_from.set_text(&fill("Started from {from} (a copy; the original is not changed)", &[("from", &from)]));
         pages::fill_sidebar(self);
     }
 
@@ -919,7 +928,7 @@ impl Ui {
         if let (true, Some(value), Some(adj)) = (again, scrolled, self.saved_text.vadjustment()) {
             glib::idle_add_local_once(move || adj.set_value(value));
         }
-        pages::fill_saved_people(self, &note, &if of.is_some() { std::fs::read_to_string(&note).unwrap_or_default() } else { text.clone() });
+        pages::fill_unnamed(self, &note);
         self.loading.set(false);
         // On the meeting itself, not on its transcript.
         questions::show_count(self, of.is_none().then_some(note.as_path()));

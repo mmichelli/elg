@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The core files whose texts the app shows, and so says through `words`.
-const CORE: &[&str] = &["words.rs", "look.rs", "keys.rs", "engine.rs", "meeting.rs", "writer.rs", "welcome.rs", "calendar.rs"];
+const CORE: &[&str] = &["words.rs", "look.rs", "keys.rs", "engine.rs", "meeting.rs", "writer.rs", "welcome.rs", "calendar.rs", "admin.rs"];
 
 /// What reads like a call that says a text: `t`, `fill`, and a refusal of the store.
 const SAY: &[&str] = &["t", "fill", "WrongPhase"];
@@ -20,7 +20,7 @@ const FROM_CORE: &[(&str, &[&str])] = &[
         "I can't hear the meeting any more. What you have is safe. Press Stop, then Resume, to try again.",
         "I stopped hearing the meeting for a moment, so I started listening again. A few seconds may be missing.",
     ]),
-    ("update.rs", &["The update couldn't be downloaded. Try again later, or get it from the website.", "The update wasn't signed by Elg, so it wasn't installed.",
+    ("update.rs", &["The update couldn't be downloaded. Try again later, or get it from the website.", "The update didn't come from Elg, so it wasn't installed.",
         "The update couldn't be installed. Get it from the website instead.", "Elg updates once no meeting is open."]),
     ("meeting.rs", &["I haven't heard anything yet. Is the right microphone chosen in Settings?",
         "I hear the call, but I haven't heard you yet. If you've said something, check the microphone in Settings.",
@@ -31,13 +31,13 @@ const FROM_CORE: &[(&str, &[&str])] = &[
         "That doesn't look like an API key", "The provider reported an error", "The provider declined to write these notes",
         "Nothing was transcribed in this meeting",
         "There's too little in this meeting to write notes from, and I won't make any up. What was said is quoted in the note.",
-        "The model that writes the notes isn't here yet. \"Get the models\" on the home screen fetches it.",
-        "This computer doesn't have enough memory to write the notes itself. A provider under Settings → AI models can write them, or your own assistant through Elg's MCP server.",
+        "Elg can't write notes yet. Press \"Finish setting up\" on the home screen.",
+        "This computer doesn't have enough memory to write notes. Choose who writes them in Settings, or ask your own assistant.",
         "The notes couldn't be started", "The notes couldn't be written",
         "The notes came back as data, not as notes to read, so I left them out. \"Write the notes again\" under Actions tries once more.",
         "The notes that came back named people and figures that weren't in the meeting, so I left them out.",
     ]),
-    ("engine.rs", &["Enter the transcription model's name in Settings", "The transcription service's address must start with https://", "Add the transcription service's API key in Settings", "Choose a folder inside the one for your notes"]),
+    ("engine.rs", &["Enter the transcription model's name in Settings", "The transcription service's address must start with https://", "Add the transcription service's API key in Settings", ]),
     ("questions.rs", &["Write the question first", "That question already has an answer"]),
     ("calendar.rs", &[
         "There's no calendar file there. Check the path.",

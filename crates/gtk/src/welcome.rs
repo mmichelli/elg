@@ -34,7 +34,8 @@ pub fn open(ui: &Rc<Ui>) {
     lead.set_margin_bottom(22);
     main.append(&title);
     main.append(&lead);
-    let items: Vec<Row> = (0..3).map(|_| Row { row: gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(16).css_classes(["first-item"]).build(), bars: vec![], meter: None, levels: Rc::default() }).collect();
+    // The folder, the languages, the download, and the microphone.
+    let items: Vec<Row> = (0..4).map(|_| Row { row: gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(16).css_classes(["first-item"]).build(), bars: vec![], meter: None, levels: Rc::default() }).collect();
     for item in &items { main.append(&item.row) }
     let foot = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(12).margin_top(16).build();
     main.append(&foot);
@@ -53,7 +54,7 @@ pub fn open(ui: &Rc<Ui>) {
     fits.add_breakpoint(narrow);
     ui.welcome_box.append(&fits);
 
-    *ui.welcome.borrow_mut() = Some(Page { about: Welcome::new(&data(), crate::given_engine()), shown: None, drawn: Drawn { title, lead, picture, items, foot } });
+    *ui.welcome.borrow_mut() = Some(Page { about: Welcome::new(&data(), crate::given_engine(), elg_core::engine::computer()), shown: None, drawn: Drawn { title, lead, picture, items, foot } });
     let (ui, which) = (ui.clone(), scrolled.downgrade());
     draw(&ui);
     glib::timeout_add_local(LOOK, move || {
@@ -196,6 +197,11 @@ fn press(ui: &Rc<Ui>, act: &str, on: &gtk::Button) {
         "choose" => ui.choose_vault(),
         "download" => ui.get_models(),
         "why" => why(ui),
+        act if act.starts_with("speak_") => {
+            let kept = ui.welcome.borrow_mut().as_mut().map_or(Ok(()), |page| page.about.speak(act));
+            if let Err(e) = kept { ui.toast(&elg_core::words::fill("The setting wasn't saved. ({e})", &[("e", &e)])) }
+            if crate::given_engine().is_none() { ui.find_engine() }
+        }
         "listen" => try_it(ui, |about| about.listen()),
         "quiet" => try_it(ui, |about| about.hush()),
         "microphone" => return microphones(ui, on),

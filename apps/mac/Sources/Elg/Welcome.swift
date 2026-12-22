@@ -116,6 +116,8 @@ struct WelcomePage: View {
         case "start": start()
         case "type": core.send("welcome_done") { _ in start() }
         case "look": core.send("welcome_done")
+        // What is spoken in meetings: the core has the answers.
+        case let act where act.hasPrefix("speak_"): core.send("welcome_" + act)
         default: break
         }
     }

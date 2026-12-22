@@ -55,7 +55,7 @@ pub fn open(ui: &Rc<Ui>) {
     });
 
     let styles = Style::ALL.map(|(_, _, name)| name);
-    let editor = adw::ComboRow::builder().title(t("Keys in the notes")).subtitle(t("The keys you're used to from another editor."))
+    let editor = adw::ComboRow::builder().title(t("Keys in the notes"))
         .model(&gtk::StringList::new(&styles)).selected(Style::ALL.iter().position(|s| s.1 == now.editor).unwrap_or(0) as u32).build();
     looks.add(&editor);
 
@@ -67,8 +67,8 @@ pub fn open(ui: &Rc<Ui>) {
     let refs: Vec<&str> = names.iter().map(String::as_str).collect();
     let picked = if now.microphone.is_empty() { 0 } else { names.iter().position(|n| n.to_lowercase().contains(&now.microphone.to_lowercase())).unwrap_or(0) };
     let microphone = adw::ComboRow::builder().title(t("Microphone")).model(&gtk::StringList::new(&refs)).selected(picked as u32).build();
-    let listen = adw::SwitchRow::builder().title(t("Transcribe the other people")).subtitle(t("Listens to what the computer plays. When it's off, only your microphone is heard.")).active(now.system_audio != "off").build();
-    let apart = adw::SwitchRow::builder().title(t("Tell the other speakers apart")).subtitle(t("Tells them apart by voice. Turn it off for one-to-one calls.")).active(now.tell_speakers_apart).build();
+    let listen = adw::SwitchRow::builder().title(t("Transcribe the other people")).subtitle(t("Listens to what the computer plays.")).active(now.system_audio != "off").build();
+    let apart = adw::SwitchRow::builder().title(t("Tell the other speakers apart")).subtitle(t("Turn it off for one-to-one calls.")).active(now.tell_speakers_apart).build();
     // Who turns speech into text: the models on this computer unless the user says otherwise.
     let by_service = adw::ComboRow::builder().title(t("Meetings are transcribed by"))
         .model(&gtk::StringList::new(&[t("This computer").as_str(), t("OpenAI, or a service like it").as_str()])).selected(if now.local() { 0 } else { 1 }).build();
@@ -85,12 +85,12 @@ pub fn open(ui: &Rc<Ui>) {
     let starting = adw::PreferencesGroup::builder().title(t("Starting a meeting")).build();
     let calendar = adw::EntryRow::builder().title(t("Calendar: an .ics file, or its private address")).text(&now.calendar).show_apply_button(true).build();
     let offer = adw::SwitchRow::builder().title(t("Offer to take notes when a call starts")).subtitle(t("When another app starts using the microphone. Nothing is recorded until you say so.")).active(now.offer_on_call).build();
-    let at_once = adw::SwitchRow::builder().title(t("Listen as soon as a meeting opens")).subtitle(t("When it's off, you have time to write the agenda and let everyone arrive, and Elg listens when you press Start.")).active(now.auto_start).build();
+    let at_once = adw::SwitchRow::builder().title(t("Listen as soon as a meeting opens")).subtitle(t("When it's off, Elg waits for you to press Start.")).active(now.auto_start).build();
     starting.add(&at_once); starting.add(&calendar); starting.add(&offer);
     starting.add(&adw::ActionRow::builder().title(t("About the calendar")).subtitle(t("A new meeting takes its title and people from the event that is on. Elg only downloads from an address; nothing about your meetings is sent.")).build());
 
     let newer = adw::PreferencesGroup::builder().title(t("Updates")).build();
-    let updates = adw::SwitchRow::builder().title(t("Ask once a day whether there's a newer version")).subtitle(t("Elg asks GitHub, and sends nothing about you or your meetings. When there is one, the home screen says so.")).active(now.ask_for_updates).build();
+    let updates = adw::SwitchRow::builder().title(t("Ask once a day whether there's a newer version")).subtitle(t("Elg asks GitHub, and sends nothing about you or your meetings.")).active(now.ask_for_updates).build();
     newer.add(&updates);
 
     let save = {
@@ -114,7 +114,7 @@ pub fn open(ui: &Rc<Ui>) {
                 model: kept.model.clone(),
                 microphone: match microphone.selected() as usize { 0 => String::new(), i => names.get(i).cloned().unwrap_or_default() },
                 system_audio: if !listen.is_active() { "off".into() } else if kept.system_audio == "off" { String::new() } else { kept.system_audio.clone() },
-                tell_speakers_apart: apart.is_active(), in_room: file.in_room, echo_cancelling: file.echo_cancelling, noise_removal: file.noise_removal, auto_start: at_once.is_active(), questions_folder: questions.text().trim().to_string(), questions_declined: kept.questions_declined,
+                tell_speakers_apart: apart.is_active(), in_room: file.in_room, echo_cancelling: file.echo_cancelling, noise_removal: file.noise_removal, auto_start: at_once.is_active(), questions_folder: questions.text().trim().to_string(),
                 colours: if colours.selected() == 1 { "computer".into() } else { String::new() },
                 editor: Style::ALL[editor.selected() as usize].1.into(),
                 calendar: calendar.text().trim().to_string(), offer_on_call: offer.is_active(), ask_for_updates: updates.is_active(),
@@ -133,6 +133,8 @@ pub fn open(ui: &Rc<Ui>) {
                 }
             }
             if let Some(why) = t.service_lacks(&data) { say_here(&elg_core::words::t(why)) }
+            // Norwegian was added, and its model was not part of the first download.
+            if t.languages != file.languages && elg_core::admin::norwegian_missing(&data, crate::given_engine().is_some()) { say_here(&elg_core::admin::no_norwegian()) }
             if std::env::var_os("ELG_ENGINE").is_none() { let engine = load_config().engine; ui.config.borrow_mut().engine = engine; }
             ui.read_calendar();
             ui.reindex();
@@ -197,7 +199,7 @@ pub fn open(ui: &Rc<Ui>) {
             command.set_visible(kind == "command");
             about.set_title(&match kind { "" => t("Nothing leaves this computer"), "command" => t("Your command receives the meeting"), _ => t("The meeting is sent to the provider") });
             about.set_subtitle(&match kind {
-                "" => t("A model on this computer writes the notes: about a minute for a short meeting, a few for a long one."),
+                "" => t("The notes are written on this computer. Nothing leaves it."),
                 "command" => t("When a meeting's notes are written, its notes and transcript are handed to the command. Where they go from there is up to the command."),
                 _ => t("When a meeting's notes are written, its notes and transcript are sent to the provider, under your own account and key. Nothing else is sent, and never audio. This needs an API key, which is separate from a chat subscription."),
             });

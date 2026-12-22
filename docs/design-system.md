@@ -90,6 +90,23 @@ The rule every background follows, so it works at any size:
 A new background is drawn to the same brief: the mascot's style, Norwegian
 nature, a plain flat sky in the band colour, scenery in the bottom fifth.
 
+## The app's pages
+
+Every page is read down one left edge. A new thing finds its place among these; if it has none,
+the page is not finished.
+
+- **A thing is said once.** A saved note opens with its own title and its own list of people, so
+  the page puts neither above it. The file's name is in the title bar.
+- **What is obvious is left unsaid.** No line explains a button that explains itself. What is
+  recorded, and what leaves the computer, is always said: nobody can see that for themselves.
+- **One kind of row.** A thing to do and a meeting are set alike: the words on the left, where and
+  when in small type on the right, no boxes around them. What can be done to a row shows when it
+  is pointed at or reached with the keyboard.
+- **One kind of heading** over the parts of a page. What narrows a list stands beside that list's heading.
+- **The bar holds buttons**, and at most the seconds left to change one's mind. What Elg is
+  doing is said at the top right; who is in the meeting, and where, is beside the names.
+- **What Elg asks or tells** stands above the page's words only while it needs an answer.
+
 ## Motion
 
 Good service is hardly noticed. Something moves only to show what just happened:

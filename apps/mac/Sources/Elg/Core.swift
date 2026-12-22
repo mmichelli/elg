@@ -31,7 +31,7 @@ struct Hearing: Decodable, Equatable { let you: String; let call: String?; let r
 struct ToDo: Decodable, Identifiable { let key: String; let who: String; let what: String; let mine: Bool; let done: Bool; let path: String; let title: String; let day: String; var id: String { key } }
 /// A voice in a saved meeting without a name, and something it said.
 struct Unnamed: Decodable, Identifiable { let label: String; let said: String; var id: String { label } }
-struct Speaking: Decodable { let name: String; let now: Bool }
+struct Speaking: Decodable { let name: String; let now: Bool; let since: Double? }
 /// What somebody is in the middle of saying: shown under the transcript until their turn is finished.
 struct Saying: Decodable { let speaker: String; let text: String }
 struct Person: Decodable, Identifiable { let name: String; let meetings: Int; var id: String { name } }
@@ -44,12 +44,13 @@ struct AppState: Decodable {
     var notes_from: Int?
     var notes_rev: Int?
     var ticks_made: Int?
-    var loaded_from: [String]?
     var elapsed: String?
     var has_engine: Bool?
     var models: String?
     var can_get_models: Bool?
     var missing_models: Bool?
+    /// What the button that fetches them says.
+    var to_fetch: String?
     var calendar: CalendarState?
     var offer_on_call: Bool?
     /// A newer version of Elg, as "0.4.0", and the page to get it from.
@@ -89,7 +90,6 @@ struct AppState: Decodable {
     /// The answers the user asked for with a key, or that Elg is listening for the question.
     var answers: Answers?
     /// Whether to offer a folder for questions and answers.
-    var offer_questions: Bool?
     /// Whose colours to wear: "" is Elg's, "computer" the Mac's.
     var colours: String?
     /// The meeting came back stopped: Elg ended while it was recording.
@@ -183,7 +183,7 @@ final class Core: ObservableObject {
         }
         let vault = UserDefaults.standard.string(forKey: "vault")
         // Asked first: whether the welcome page is the one to show.
-        send("welcome", ["data_dir": Core.data.path, "path": Core.documents.path, "engine": Core.engine, "all": vault != nil]) { [weak self] reply in self?.welcoming = reply.result?.welcome == true }
+        send("welcome", ["data_dir": Core.data.path, "path": Core.documents.path, "engine": Core.engine, "all": vault != nil, "paths": Locale.preferredLanguages + [Locale.current.identifier]]) { [weak self] reply in self?.welcoming = reply.result?.welcome == true }
         if let vault { open(vault: vault) } else { loadKeys() }
     }
 

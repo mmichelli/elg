@@ -129,6 +129,18 @@ struct MarkdownEditor: NSViewRepresentable {
             (try! NSRegularExpression(pattern: "(?<!\\w)_([^_\\s][^_]*)_(?!\\w)"), "italic", 1),
         ]
 
+        /// The lines that say when a saved meeting was and who was there: those between its title
+        /// and its first heading, when they open with a date.  None in notes of one's own.
+        static func facts(_ text: NSString) -> NSRange? {
+            guard text.hasPrefix("# ") else { return nil }
+            let from = NSMaxRange(text.lineRange(for: NSRange(location: 0, length: 0)))
+            let heading = text.range(of: "\n#", range: NSRange(location: from - 1, length: text.length - from + 1))
+            guard heading.location != NSNotFound, heading.location >= from else { return nil }
+            let lines = NSRange(location: from, length: heading.location + 1 - from)
+            let dated = text.substring(with: lines).trimmingCharacters(in: .whitespacesAndNewlines).range(of: "^\\d{4}-\\d{2}-\\d{2}", options: .regularExpression) != nil
+            return dated ? lines : nil
+        }
+
         static func style(_ view: NSTextView) {
             guard let storage = view.textStorage else { return }
             let text = storage.string as NSString
@@ -145,6 +157,13 @@ struct MarkdownEditor: NSViewRepresentable {
             }
             storage.beginEditing()
             storage.setAttributes([.font: base, .foregroundColor: NSColor.labelColor], range: NSRange(location: 0, length: text.length))
+            if let facts = facts(text) {
+                storage.addAttributes([.font: NSFont.systemFont(ofSize: 13), .foregroundColor: grey], range: facts)
+                // The empty lines between them are a little air, so that they read as one.
+                text.enumerateSubstrings(in: facts, options: [.byLines, .substringNotRequired]) { _, line, whole, _ in
+                    if line.length == 0 && NSMaxRange(whole) < NSMaxRange(facts) { storage.addAttribute(.font, value: NSFont.systemFont(ofSize: 3), range: whole) }
+                }
+            }
             text.enumerateSubstrings(in: NSRange(location: 0, length: text.length), options: [.byLines, .substringNotRequired]) { _, line, _, _ in
                 let s = text.substring(with: line)
                 var hashes = 0

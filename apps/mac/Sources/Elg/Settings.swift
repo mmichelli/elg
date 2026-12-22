@@ -46,7 +46,7 @@ struct WriterSettings: View {
 
     var about: String {
         switch by.by {
-        case "": return "A model on this Mac writes the notes. Nothing leaves the Mac."
+        case "": return "The notes are written on this Mac. Nothing leaves it."
         case "command": return "When a meeting's notes are written, its notes and transcript are handed to the command. Where they go from there is up to the command."
         default: return "When a meeting's notes are written, its notes and transcript are sent to the provider, under your own account and key. Nothing else is sent, and never audio. This needs an API key, which is separate from a chat subscription."
         }
@@ -117,12 +117,12 @@ struct SettingsView: View {
                     }
                     Toggle(isOn: Binding(get: { t.system_audio != "off" }, set: { t.system_audio = $0 ? "" : "off" })) {
                         Text("Transcribe the other people")
-                        Text("Listens to what the computer plays. When it's off, only your microphone is heard.")
+                        Text("Listens to what the computer plays.")
                     }
-                    Toggle(isOn: $t.tell_speakers_apart) { Text("Tell the other speakers apart"); Text("Tells them apart by voice. Turn it off for one-to-one calls.") }
+                    Toggle(isOn: $t.tell_speakers_apart) { Text("Tell the other speakers apart"); Text("Turn it off for one-to-one calls.") }
                 } header: { Text("Transcription") } footer: { Text("Used from the next time you press Start.").foregroundStyle(.secondary) }
                 Section {
-                    Toggle(isOn: $t.auto_start) { Text("Listen as soon as a meeting opens"); Text("When it's off, you have time to write the agenda and let everyone arrive, and Elg listens when you press Start.") }
+                    Toggle(isOn: $t.auto_start) { Text("Listen as soon as a meeting opens"); Text("When it's off, Elg waits for you to press Start.") }
                     Toggle(isOn: $systemCalendar) { Text("Use this Mac's calendar"); Text("The accounts set up in the Calendar app. The Mac asks for your permission once.") }
                         .onChange(of: systemCalendar) { _, _ in SystemCalendar.read(into: core) }
                     TextField("Another calendar", text: $t.calendar, prompt: Text("an .ics file, or its private address")).onSubmit(save)
@@ -161,7 +161,7 @@ struct SettingsView: View {
                         Text("VS Code").tag("vscode")
                         Text("Vim").tag("vim")
                         Text("Emacs").tag("emacs")
-                    } label: { Text("Keys in the notes"); Text("The keys you're used to from another editor.") }
+                    } label: { Text("Keys in the notes") }
                 }
                 Section {
                     Picker("Meetings are transcribed by", selection: $t.service) {
@@ -180,7 +180,7 @@ struct SettingsView: View {
                 }
                 if loaded { WriterSettings(by: $writer, hasKey: $hasKey) }
                 Section {
-                    Toggle(isOn: $t.ask_for_updates) { Text("Ask once a day whether there's a newer version"); Text("Elg asks GitHub, and sends nothing about you or your meetings. When there is one, the home screen says so.") }
+                    Toggle(isOn: $t.ask_for_updates) { Text("Ask once a day whether there's a newer version"); Text("Elg asks GitHub, and sends nothing about you or your meetings.") }
                 } header: { Text("Updates") }
             }.formStyle(.grouped)
         }

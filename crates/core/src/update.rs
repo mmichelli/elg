@@ -102,7 +102,7 @@ pub fn fetch(data: &Path, version: &str) -> Result<PathBuf, String> {
     Ok(file)
 }
 
-const UNSIGNED: &str = "The update wasn't signed by Elg, so it wasn't installed.";
+const UNSIGNED: &str = "The update didn't come from Elg, so it wasn't installed.";
 /// What the app says when asked to update while a meeting is open or its notes are being written.
 pub const WAITS: &str = "Elg updates once no meeting is open.";
 

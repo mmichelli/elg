@@ -111,7 +111,7 @@ fn row(ui: &Rc<Ui>, note: &Path, listed: &Listed) -> gtk::Box {
 pub fn open(ui: &Rc<Ui>, note: &Path) {
     let list = gtk::Box::new(gtk::Orientation::Vertical, 26);
     list.set_margin_top(6); list.set_margin_bottom(24); list.set_margin_start(24); list.set_margin_end(24);
-    list.append(&label(&t("Add the ones worth keeping to your questions and answers. You can change the answer first."), &["dim-label"]));
+    list.append(&label(&t("Add the ones worth keeping to your questions and answers."), &["dim-label"]));
     for l in listed(ui, note) { list.append(&row(ui, note, &l)) }
 
     let own = gtk::Box::new(gtk::Orientation::Vertical, 8);
@@ -136,53 +136,6 @@ pub fn open(ui: &Rc<Ui>, note: &Path) {
     view.add_top_bar(&adw::HeaderBar::new());
     view.set_content(Some(&gtk::ScrolledWindow::builder().child(&list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build()));
     adw::Dialog::builder().title(t("Questions from this meeting")).content_width(620).content_height(620).child(&view).build().present(Some(&ui.win));
-}
-
-/// Whether the home screen offers a folder for questions and answers.
-/// Not before the first meeting is saved: until then, the meeting is what to start with.
-pub fn offered(ui: &Ui) -> bool {
-    ui.store.borrow().as_ref().is_some_and(|s| Transcriber::load(&data_dir()).offers_questions(s.vault()) && s.has_saved())
-}
-
-/// The offer itself: make the folder, choose one, or neither.
-pub fn offer(ui: &Rc<Ui>) -> gtk::Box {
-    let row = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).css_classes(["offer"]).build();
-    row.append(&label(&t("Keep the answers you give often in a folder, and Elg finds them for you."), &[]));
-    let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    row.append(&buttons);
-    let pill = |name: &str, tip: &str| gtk::Button::builder().label(name).tooltip_text(tip).valign(gtk::Align::Center).css_classes(["flat"]).build();
-    let no = pill(&t("No thanks"), &t("You can choose a folder in Settings later"));
-    let u = ui.clone();
-    no.connect_clicked(move |_| done(&u, Transcriber::load(&data_dir()).without_questions(&data_dir())));
-    let choose = pill(&t("Choose…"), &t("Use a folder you already have among your notes"));
-    let u = ui.clone();
-    choose.connect_clicked(move |_| choose_folder(&u));
-    let make = pill(&fill("Create {folder}", &[("folder", &questions::QUESTIONS_DIR)]), &t("A new folder among your notes"));
-    make.remove_css_class("flat");
-    let u = ui.clone();
-    make.connect_clicked(move |_| use_folder(&u, None));
-    for b in [&make, &choose, &no] { buttons.append(b) }
-    row
-}
-
-fn choose_folder(ui: &Rc<Ui>) {
-    let Some(vault) = ui.store.borrow().as_ref().map(|s| s.vault().to_path_buf()) else { return };
-    let u = ui.clone();
-    gtk::FileDialog::builder().title(t("Choose the folder with your questions and answers")).initial_folder(&gtk::gio::File::for_path(vault)).build()
-        .select_folder(Some(&ui.win), gtk::gio::Cancellable::NONE, move |chosen| {
-            if let Some(folder) = chosen.ok().and_then(|f| f.path()) { use_folder(&u, Some(&folder)) }
-        });
-}
-
-fn use_folder(ui: &Rc<Ui>, folder: Option<&Path>) {
-    let Some(vault) = ui.store.borrow().as_ref().map(|s| s.vault().to_path_buf()) else { return };
-    done(ui, Transcriber::load(&data_dir()).use_questions(&data_dir(), &vault, folder));
-}
-
-fn done(ui: &Rc<Ui>, result: std::io::Result<()>) {
-    if let Err(e) = result { ui.toast(&t(&e.to_string())) }
-    ui.refresh();
-    ui.reindex();
 }
 
 /// The questions without an answer, for the home screen.

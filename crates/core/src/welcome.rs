@@ -1,5 +1,5 @@
 //! The first time Elg is opened (spec: FirstRun.tla): a folder for the
-//! notes, the models that listen and write, and a try of the microphone.
+//! notes, the languages spoken, the models that listen and write, and a try of the microphone.
 //!
 //! What the welcome page says, and what can be pressed on it, is worked out
 //! here, so the three apps only draw it.  Also here: the download the page
@@ -24,6 +24,13 @@ pub fn first_run(data: &Path, has_folder: bool) -> bool {
     !has_folder || marker(data).exists()
 }
 
+/// Elg may ask which languages are spoken: nobody has said, and nothing is being fetched for them
+/// (spec promise 27a).  Any language is an answer too, kept until the page is left.
+fn languages_known(data: &Path) -> bool {
+    !Transcriber::load(data).languages.is_empty() || wanted(data) || std::fs::read_to_string(marker(data)).is_ok_and(|said| said.trim() == ANY)
+}
+const ANY: &str = "any language";
+
 /// The user left the page: it does not come back.
 pub fn done(data: &Path) { let _ = std::fs::remove_file(marker(data)); }
 
@@ -38,7 +45,7 @@ pub fn wanted(data: &Path) -> bool { wish(data).exists() }
 /// Download the models, or go on where it stopped.  What the script says
 /// goes to a file and not to us, so the download survives the app being closed.
 pub fn download(data: &Path) -> Result<Child, String> {
-    let mut command = engine::fetch_models(&data.join("models")).ok_or_else(|| t("This copy of Elg can't download the models. Install it again from elg.michelli.no."))?;
+    let mut command = engine::fetch_models(&data.join("models")).ok_or_else(|| t("This copy of Elg is incomplete. Install it again from elg.michelli.no."))?;
     let started = std::fs::create_dir_all(data).and_then(|_| std::fs::write(wish(data), "")).and_then(|_| std::fs::File::create(log(data)))
         .and_then(|said| command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(said).spawn());
     started.map_err(|e| fill("The download didn't start. Check the connection and try again. ({e})", &[("e", &e)]))
@@ -55,9 +62,9 @@ fn why(said: &str) -> String {
     if said.contains("no space left") || said.contains("not enough space") || matches!(curl, Some(23)) { return t("The disk is full.") }
     if said.contains("wrong checksum") || said.contains("was damaged") { return t("A file arrived damaged, so I threw it away.") }
     match curl {
-        Some(22) => t("The website with the models refused the download."),
+        Some(22) => t("The website refused the download."),
         Some(_) => t("The connection was lost."),
-        None => t("The download program stopped unexpectedly."),
+        None => String::new(),
     }
 }
 
@@ -87,6 +94,12 @@ const DOWNLOADS: &[(&str, &[(&str, u64)])] = &[
 
 /// The models that are not for speech: they come after it.
 const LATER: &[&str] = &["meaning-1/heads.json", "writer-gemma4/gemma-4-E2B-it-Q4_K_M.gguf"];
+
+/// Whether a model is for speech.
+pub fn for_speech(file: &str) -> bool { !LATER.contains(&file) }
+
+/// What a model is to download, in bytes.
+pub fn size(file: &str) -> u64 { DOWNLOADS.iter().find(|(of, _)| *of == file).map_or(0, |(_, files)| files.iter().map(|(_, size)| size).sum()) }
 
 /// How far the download has come: what speech needs, and then the agenda and the notes.
 pub fn parts(data: &Path) -> (Part, Part) {
@@ -169,7 +182,7 @@ pub fn waited(data: &Path, path: &Path) {
 pub fn can_be_written(data: &Path) -> Vec<PathBuf> { if writer::able(data) { waiting(data) } else { vec![] } }
 
 /// Said under the title of a meeting whose notes wait.
-pub fn waiting_said() -> String { t("The model that writes the notes is still downloading. They're written when it's here.") }
+pub fn waiting_said() -> String { t("The notes are written when the download is finished.") }
 
 // ---- trying the microphone ----
 
@@ -256,14 +269,46 @@ pub struct Now<'a> {
 }
 
 /// The welcome page while it is open.  The microphone is closed when this is dropped.
-pub struct Welcome { data: PathBuf, engine: Option<String>, tried: Arc<Mutex<Try>>, listening: Option<Child>, pace: Pace, parts: Option<(Instant, (Part, Part))> }
+pub struct Welcome { data: PathBuf, engine: Option<String>, computer: Vec<String>, tried: Arc<Mutex<Try>>, listening: Option<Child>, pace: Pace, parts: Option<(Instant, (Part, Part))> }
 
 impl Drop for Welcome { fn drop(&mut self) { self.hush() } }
 
 impl Welcome {
-    /// `engine` is one the user configured in place of the app's own.
-    pub fn new(data: &Path, engine: Option<String>) -> Welcome {
-        Welcome { data: data.into(), engine, tried: Arc::default(), listening: None, pace: Pace::default(), parts: None }
+    /// `engine` is one the user configured in place of the app's own.  `computer` is how the
+    /// computer is set up, such as "nb-NO": from it Elg guesses what is spoken here.
+    pub fn new(data: &Path, engine: Option<String>, computer: Vec<String>) -> Welcome {
+        Welcome { data: data.into(), engine, computer, tried: Arc::default(), listening: None, pace: Pace::default(), parts: None }
+    }
+
+    /// The answers offered to what is spoken in meetings, the likeliest first.
+    fn answers(&self) -> Vec<(&'static str, Vec<String>)> {
+        let here = engine::spoken_here(&self.computer);
+        let both = ("speak_both", vec![here.unwrap_or("no").to_string(), "en".into()]);
+        let english = ("speak_english", vec!["en".to_string()]);
+        if here.is_some() { vec![both, english] } else { vec![english, both] }
+    }
+
+    /// The user said what is spoken in their meetings, with one of the buttons, or wants to say it again.
+    pub fn speak(&mut self, act: &str) -> std::io::Result<()> {
+        if act == "speak_again" && (wanted(&self.data) || !languages_known(&self.data)) { return Ok(()) }
+        let languages = self.answers().into_iter().find(|(a, _)| *a == act).map(|(_, l)| l).unwrap_or_default();
+        Transcriber { languages, ..Transcriber::load(&self.data) }.save(&self.data)?;
+        self.parts = None;
+        std::fs::write(marker(&self.data), if act == "speak_any" { ANY } else { "" })
+    }
+
+    fn languages(&self, is: Now, known: bool, settled: bool) -> Item {
+        let title = t("What do you speak in meetings?");
+        let button = |act, label, main| Button { act, label, main, on: true };
+        if known {
+            let languages = Transcriber::load(&self.data).languages;
+            let text = if languages.is_empty() { t("Any language") } else { engine::languages_said(&languages) };
+            return Item { state: "done", title, text, buttons: if settled { vec![] } else { vec![button("speak_again", t("Change"), false)] }, ..Item::default() }
+        }
+        if is.folder.is_none() { return Item { state: "later", title, ..Item::default() } }
+        let mut buttons: Vec<Button> = self.answers().into_iter().enumerate().map(|(i, (act, languages))| button(act, engine::languages_said(&languages), i == 0)).collect();
+        buttons.push(button("speak_any", t("Something else"), false));
+        Item { state: "now", title, buttons, ..Item::default() }
     }
 
     /// The sizes, looked at a few times a second at most: the page is drawn more often.
@@ -334,65 +379,70 @@ impl Welcome {
 
         let stopped = !is.downloading && wanted(&self.data) && !(can_listen && rest.here);
         let can_start = is.folder.is_some() && can_listen;
-        let items = vec![folder(is), self.models(is, can_listen, stopped, speech, rest), sound(now, is, can_listen, &tried)];
+        let known = languages_known(&self.data);
+        let settled = is.downloading || wanted(&self.data) || can_listen;
+        let items = vec![folder(is), self.languages(is, known, settled), self.models(is, known, can_listen, stopped, speech, rest), sound(now, is, can_listen, &tried)];
         let start = |on| Button { act: "start", label: t("Start a meeting"), main: true, on };
         let (title, lead, picture, picture_said) = if can_start {
-            let lead = if rest.here { t("Everything is here, and everything stays here: nothing you say leaves this computer.") }
-                else if is.downloading { t("The speech model is ready, so you can hold a meeting. The rest downloads while you talk.") }
-                else { t("The speech model is ready, so you can hold a meeting.") };
+            let all_here = self.engine.is_none() && Transcriber::load(&self.data).local() && crate::writer::By::load(&self.data).local();
+            let lead = if is.downloading { t("You can hold a meeting now. The rest downloads while you talk.") }
+                else if all_here { t("Nothing you say leaves this computer.") }
+                else { String::new() };
             (t("Ready when you are"), lead, "call", t("Elg on a video call, smiling"))
         } else if stopped {
             (t("Our first agenda"), t("One thing needs your help, and then we can go on."), "parcel", t("Elg taking in a parcel at the cabin door while a hare runs off through the snow"))
         } else if is.downloading {
-            (t("Our first agenda"), t("Have a coffee, or carry on. This goes on by itself, and picks up where it was if the connection drops."), "parcel", t("Elg taking in a parcel at the cabin door while a hare runs off through the snow"))
+            (t("Our first agenda"), t("Have a coffee, or carry on. This goes on by itself."), "parcel", t("Elg taking in a parcel at the cabin door while a hare runs off through the snow"))
         } else {
-            (t("Our first agenda"), t("I'm Elg. I listen to your meetings and write the notes, all on this computer. Three things, and we can begin."), "cabin", t("Elg, a moose with headphones, ticking off a paper agenda beside a laptop"))
+            (t("Our first agenda"), t("I'm Elg. I take notes in your meetings, and what you say stays on this computer."), "cabin", t("Elg, a moose with headphones, ticking off a paper agenda beside a laptop"))
         };
         // Without speech, only somebody whose download stopped is offered to go on without it.
         let typing = is.folder.is_some() && !can_listen && (stopped || engine::fetch_models(&self.data.join("models")).is_none());
         let (buttons, note) = if can_start { (vec![start(true), Button { act: "look", label: t("Look around first"), main: false, on: true }], String::new()) }
-            else if typing { (vec![Button { act: "type", label: t("Take notes without listening"), main: false, on: true }], t("You type, and nothing is transcribed.")) }
-            else { (vec![start(false)], t("Ready once the speech model is.")) };
+            else if typing { (vec![Button { act: "type", label: t("Take notes without listening"), main: false, on: true }], t("Only what you type is kept.")) }
+            else { (vec![start(false)], String::new()) };
         View { title, lead, picture, picture_said, items, buttons, note, details: if stopped { details(&std::fs::read_to_string(log(&self.data)).unwrap_or_default()) } else { String::new() }, can_start }
     }
 
-    fn models(&self, is: Now, can_listen: bool, stopped: bool, speech: Part, rest: Part) -> Item {
-        let title = t("Models for speech and notes");
+    /// One bar for all of the download, and the time that counts: until a meeting can start, then until the end.
+    fn progress(&self, can_listen: bool, stopped: bool, speech: Part, rest: Part) -> Bar {
         let said = |bytes| amount(bytes, &language());
-        if can_listen && rest.here { return Item { state: "done", title, text: t("Speech, agenda, and notes: all downloaded."), ..Item::default() } }
+        let (have, size) = (speech.have + rest.have, speech.size + rest.size);
+        let until = if can_listen { size - have } else { speech.size - speech.have };
+        // With all of speech here it is being unpacked, which takes a moment.
+        let time = time_left(if until == 0 { Some(1) } else { self.pace.minutes(until) });
+        let right = if stopped { t("stopped") } else if can_listen || time.is_empty() { time } else { fill("You can start in {time}", &[("time", &time)]) };
+        Bar { share: if size == 0 { 1.0 } else { have as f32 / size as f32 }, left: fill("{have} of {size}", &[("have", &said(have)), ("size", &said(size))]), right }
+    }
+
+    fn models(&self, is: Now, known: bool, can_listen: bool, stopped: bool, speech: Part, rest: Part) -> Item {
+        let title = t("One download");
+        let said = |bytes| amount(bytes, &language());
+        if can_listen && rest.here { return Item { state: "done", title, ..Item::default() } }
         if engine::fetch_models(&self.data.join("models")).is_none() {
-            if can_listen { return Item { state: "done", title, text: String::new(), ..Item::default() } }
-            return Item { state: "stopped", title, text: t("This copy of Elg can't download the models. Install it again from elg.michelli.no."), ..Item::default() }
+            if can_listen { return Item { state: "done", title, ..Item::default() } }
+            return Item { state: "stopped", title, text: t("This copy of Elg is incomplete. Install it again from elg.michelli.no."), ..Item::default() }
         }
         let download = |label| vec![Button { act: "download", label, main: true, on: true }];
         if !is.downloading && !stopped {
             let size = said(speech.size + rest.size - speech.have - rest.have);
-            let text = fill("{size}, once. The speech model comes first, so you can hold a meeting long before the rest is here.", &[("size", &size)]);
-            return Item { state: if is.folder.is_some() { "now" } else { "later" }, title, text, buttons: if is.folder.is_some() { download(fill("Download {size}", &[("size", &size)])) } else { vec![] }, ..Item::default() }
+            let text = t("You can start a meeting before it's finished.");
+            // What there is to fetch follows from what is spoken.
+            let ready = is.folder.is_some() && known;
+            return Item { state: if ready { "now" } else { "later" }, title, text, buttons: if ready { download(fill("Download {size}", &[("size", &size)])) } else { vec![] }, ..Item::default() }
         }
-        // The two parts, each with how far it is and how long it takes.
-        let share = |p: Part| if p.size == 0 { 1.0 } else { p.have as f32 / p.size as f32 };
-        let mut bars = vec![];
-        if !speech.here {
-            let right = if stopped { t("stopped") } else if speech.have == speech.size { t("unpacking") } else { time_left(self.pace.minutes(speech.size - speech.have)) };
-            bars.push(Bar { share: share(speech), left: fill("Speech: {have} of {size}", &[("have", &said(speech.have)), ("size", &said(speech.size))]), right });
-        }
-        if !rest.here && !(stopped && !speech.here) {
-            let (left, right) = if speech.here { (fill("Agenda and notes: {have} of {size}", &[("have", &said(rest.have)), ("size", &said(rest.size))]), if stopped { t("stopped") } else { time_left(self.pace.minutes(rest.size - rest.have)) }) }
-                else { (fill("Agenda and notes: {size}", &[("size", &said(rest.size))]), t("after that")) };
-            bars.push(Bar { share: share(rest), left, right });
-        }
+        let have = speech.have + rest.have;
+        let bars = vec![self.progress(can_listen, stopped, speech, rest)];
         if stopped {
             let why = why(&std::fs::read_to_string(log(&self.data)).unwrap_or_default());
-            let have = speech.have + rest.have;
-            let text = if have < 1_000_000 { fill("The download stopped. {why}", &[("why", &why)]) }
-                else { fill("The download stopped. {why} You keep the {have} you already have.", &[("why", &why), ("have", &said(have))]) };
+            let text = if have < 1_000_000 { fill("The download stopped. {why}", &[("why", &why)]).trim_end().to_string() }
+                else { fill("The download stopped. {why} You keep the {have} you already have.", &[("why", &why), ("have", &said(have))]).replace("  ", " ") };
             let mut buttons = download(t("Resume the download"));
             buttons.push(Button { act: "why", label: t("What went wrong?"), main: false, on: true });
             return Item { state: "stopped", title, text, bars, buttons, ..Item::default() }
         }
-        let text = if can_listen { t("The models for the agenda and the notes are still downloading. If you hold a meeting now, its notes are written when they arrive.") } else { t("Speech first, then the models that follow the agenda and write the notes.") };
-        Item { state: if can_listen { "done" } else { "now" }, title, text, bars, ..Item::default() }
+        let text = if can_listen { t("A meeting you hold now gets its notes when this is finished.") } else { String::new() };
+        Item { state: "now", title, text, bars, ..Item::default() }
     }
 }
 
@@ -400,7 +450,7 @@ fn folder(is: Now) -> Item {
     let title = t("A home for your notes");
     match is.folder {
         Some(folder) => Item { state: "done", title, text: short(folder, home().as_deref()), ..Item::default() },
-        None => Item { state: "now", title, text: t("Your notes are plain files in a folder of yours. If you use Obsidian, choose your vault."), buttons: vec![
+        None => Item { state: "now", title, text: t("If you use Obsidian, choose your vault."), buttons: vec![
             Button { act: "documents", label: fill("Use {folder}", &[("folder", &short(is.offered, home().as_deref()))]), main: true, on: true },
             Button { act: "choose", label: t("Choose a folder…"), main: false, on: true },
         ], ..Item::default() },
@@ -418,8 +468,8 @@ fn sound(now: Instant, is: Now, can_listen: bool, tried: &Try) -> Item {
         let text = if !tried.saying.is_empty() { format!("“{}…”", tried.saying) }
             else if silent { t("It's very quiet. Is this the right microphone?") }
             else if can_listen { t("I'm listening. Say a few words.") }
-            else if tried.spoke() { t("I can hear you. Your words show here once the speech model has arrived.") }
-            else { t("I'm listening. Say something.") };
+            else if tried.spoke() { t("I can hear you.") }
+            else { t("I'm listening. Say a few words.") };
         // The meter is always as wide, so nothing moves when it fills.
         let levels = std::iter::repeat_n(0.0, METER - tried.levels.len()).chain(tried.levels.iter().copied()).collect();
         let mut buttons = vec![Button { act: "quiet", label: t("That's enough"), main: false, on: true }];
@@ -429,10 +479,10 @@ fn sound(now: Instant, is: Now, can_listen: bool, tried: &Try) -> Item {
     if !tried.heard.is_empty() { return item("done", fill("I heard: “{words}”", &[("words", &tried.heard)]), vec![button(t("Try again"), false), another()]) }
     if tried.failed { return item("stopped", t("I can't open a microphone. Plug one in, or allow Elg to use it in the computer's privacy settings."), vec![button(t("Try again"), true), another()]) }
     // Without the models it can only be loud or quiet.
-    if tried.spoke() && !can_listen { return item("done", t("I can hear your microphone."), vec![button(t("Try again"), false)]) }
+    if tried.spoke() && !can_listen { return item("done", t("I can hear you."), vec![button(t("Try again"), false)]) }
     if tried.spoke() { return item("done", t("I can hear you. Now say a few words, and see them written down."), vec![button(t("Try it"), true)]) }
     if tried.which > 0 { return item("now", t("I didn't hear anything. Is it the right microphone?"), vec![button(t("Try again"), true), another()]) }
-    item("now", if can_listen { t("Say a few words, and see them written down.") } else { t("The microphone opens when you press the button, and closes again afterwards.") }, vec![button(t("Try the microphone"), can_listen)])
+    item("now", if can_listen { t("Say a few words, and see them written down.") } else { t("See that I can hear you.") }, vec![button(t("Try the microphone"), can_listen)])
 }
 
 fn home() -> Option<PathBuf> { std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).filter(|h| !h.is_empty()).map(PathBuf::from) }
@@ -454,8 +504,8 @@ mod tests {
         }
     }
     const SPEECH: &[(&str, usize)] = &[("silero_vad.onnx", 1), ("speaker.onnx", 1), ("lang-id/lang-id.onnx", 1),
-        ("sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/tokens.txt", 1), ("sherpa-onnx-whisper-tiny/tiny-tokens.txt", 1)];
-    fn speech_size() -> u64 { 643_854 + 29_281_675 + 86_065_823 + 488_251_891 + 116_204_861 }
+        ("sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/tokens.txt", 1), ("sherpa-onnx-whisper-tiny/tiny-tokens.txt", 1), ("nb-whisper-small/nb-whisper-small-tokens.txt", 1)];
+    fn speech_size() -> u64 { 643_854 + 29_281_675 + 86_065_823 + 488_251_891 + 116_204_861 + 375_472_212 }
     fn acts(item: &Item) -> Vec<&str> { item.buttons.iter().map(|b| b.act).collect() }
 
     #[test]
@@ -496,8 +546,8 @@ mod tests {
         assert_eq!(why("curl: (6) Could not resolve host\ncurl: (23) Failure writing output"), "The disk is full.");
         assert_eq!(why("tar: write error: No space left on device"), "The disk is full.");
         assert_eq!(why("meaning-1/talk.onnx: wrong checksum"), "A file arrived damaged, so I threw it away.");
-        assert_eq!(why("curl: (22) The requested URL returned error: 503"), "The website with the models refused the download.");
-        assert_eq!(why(""), "The download program stopped unexpectedly.");
+        assert_eq!(why("curl: (22) The requested URL returned error: 503"), "The website refused the download.");
+        assert_eq!(why(""), "", "that it stopped is said already");
         assert_eq!(details("curl: (6) No host\n\ncurl: (6) No host\nx: the download stopped\n"), "curl: (6) No host\nx: the download stopped");
     }
 
@@ -542,13 +592,13 @@ mod tests {
     #[test]
     fn a_meeting_starts_once_there_is_a_folder_and_speech() {
         let t = tempfile::tempdir().unwrap();
-        let mut w = Welcome::new(t.path(), None);
+        let mut w = Welcome::new(t.path(), None, vec![]);
         let v = page(&mut w, None, false);
         assert_eq!(v.items.iter().map(|i| i.state).collect::<Vec<_>>()[0], "now");
         assert_eq!(acts(&v.items[0]), ["documents", "choose"]);
         assert_eq!(v.items[0].buttons[0].label, "Use /docs/Elg");
         // The microphone is not offered before it is its turn.
-        assert!(acts(&v.items[2]).is_empty() && !v.can_start);
+        assert!(acts(&v.items[3]).is_empty() && !v.can_start);
         models(t.path(), SPEECH);
         assert!(!page(&mut w, None, true).can_start, "no folder yet");
         let v = page(&mut w, Some(Path::new("/v")), true);
@@ -556,17 +606,92 @@ mod tests {
         assert_eq!(v.items[0].text, "/v");
     }
 
+    fn hear(t: &tempfile::TempDir, computer: &[&str]) -> Welcome { first_run(t.path(), false); Welcome::new(t.path(), None, computer.iter().map(|c| c.to_string()).collect()) }
+    fn labels(item: &Item) -> Vec<&str> { item.buttons.iter().map(|b| b.label.as_str()).collect() }
+    fn norwegian(data: &Path) -> bool { admin::models(data).iter().any(|m| m.name == "Norwegian speech" && m.needed) }
+
+    /// A newcomer in Norway presses the first button each time, and can be heard.
+    #[test]
+    fn a_newcomer_in_norway_gets_norwegian_speech() {
+        let t = tempfile::tempdir().unwrap();
+        let mut w = hear(&t, &["en_US.UTF-8", "nb_NO.UTF-8"]);
+        assert_eq!(page(&mut w, None, false).items[1].state, "later", "the folder first");
+        let v = page(&mut w, Some(Path::new("/v")), false);
+        assert_eq!((v.items[1].state, labels(&v.items[1])), ("now", vec!["Norwegian and English", "English", "Something else"]));
+        assert!(v.items[1].buttons[0].main && !v.items[1].buttons[1].main);
+        w.speak(v.items[1].buttons[0].act).unwrap();
+        let v = page(&mut w, Some(Path::new("/v")), false);
+        assert_eq!((v.items[1].state, v.items[1].text.as_str()), ("done", "Norwegian and English"));
+        assert_eq!(Transcriber::load(t.path()).languages, ["no", "en"]);
+        assert!(norwegian(t.path()));
+        // Speech is not here before Norwegian is.
+        models(t.path(), &SPEECH[..SPEECH.len() - 1]);
+        assert!(!page(&mut w, Some(Path::new("/v")), true).can_start);
+        models(t.path(), SPEECH);
+        assert!(page(&mut w, Some(Path::new("/v")), true).can_start);
+    }
+
+    #[test]
+    fn elsewhere_english_is_the_first_answer_and_norwegian_is_not_fetched_for_it() {
+        let t = tempfile::tempdir().unwrap();
+        let mut w = hear(&t, &["en_GB.UTF-8"]);
+        assert_eq!(labels(&page(&mut w, Some(Path::new("/v")), false).items[1]), ["English", "Norwegian and English", "Something else"]);
+        w.speak("speak_english").unwrap();
+        assert!(!norwegian(t.path()));
+        // They think again, and mix them after all.
+        assert_eq!(acts(&page(&mut w, Some(Path::new("/v")), false).items[1]), ["speak_again"]);
+        w.speak("speak_again").unwrap();
+        assert_eq!(page(&mut w, Some(Path::new("/v")), false).items[1].state, "now");
+        w.speak("speak_both").unwrap();
+        assert!(norwegian(t.path()));
+        let mut w = hear(&t, &["de-DE"]);
+        assert!(w.speak("speak_again").is_ok());
+        assert_eq!(labels(&page(&mut w, Some(Path::new("/v")), false).items[1])[0], "German and English");
+    }
+
+    /// One bar for the whole download, and the wait that counts beside it.
+    #[test]
+    fn the_download_is_one_bar_that_says_when_a_meeting_can_start() {
+        let t = tempfile::tempdir().unwrap();
+        let mut w = Welcome::new(t.path(), None, vec![]);
+        let part = |have, here| Part { have, size: 1_000_000_000, here };
+        let now = Instant::now();
+        // A hundred megabytes a minute.
+        w.pace.saw(now, 0);
+        w.pace.saw(now + Duration::from_secs(12), 20_000_000);
+        let bar = w.progress(false, false, part(100_000_000, false), part(0, false));
+        assert_eq!((bar.share, bar.left.as_str(), bar.right.as_str()), (0.05, "100 MB of 2.0 GB", "You can start in about 9 min"));
+        assert_eq!(w.progress(false, false, part(1_000_000_000, false), part(0, false)).right, "You can start in about a minute", "it is being unpacked");
+        assert_eq!(w.progress(true, false, part(1_000_000_000, true), part(500_000_000, false)).right, "about 5 min");
+        assert_eq!(w.progress(false, true, part(100_000_000, false), part(0, false)).right, "stopped");
+    }
+
+    #[test]
+    fn any_language_is_an_answer_and_norwegian_is_one_of_them() {
+        let t = tempfile::tempdir().unwrap();
+        let mut w = hear(&t, &["en_GB.UTF-8"]);
+        w.speak("speak_any").unwrap();
+        // Also after Elg was closed and opened.
+        let mut w = hear(&t, &["en_GB.UTF-8"]);
+        let v = page(&mut w, Some(Path::new("/v")), false);
+        assert_eq!((v.items[1].state, v.items[1].text.as_str()), ("done", "Any language"));
+        assert!(norwegian(t.path()));
+        // Once the download is asked for there is no way back here: Settings has it.
+        std::fs::write(wish(t.path()), "").unwrap();
+        assert!(acts(&page(&mut w, Some(Path::new("/v")), true).items[1]).is_empty());
+    }
+
     #[test]
     fn an_engine_of_the_users_own_needs_no_download() {
         let t = tempfile::tempdir().unwrap();
-        assert!(page(&mut Welcome::new(t.path(), Some("engine --x".into())), Some(Path::new("/v")), false).can_start);
+        assert!(page(&mut Welcome::new(t.path(), Some("engine --x".into()), vec![]), Some(Path::new("/v")), false).can_start);
     }
 
     #[test]
     fn typing_without_listening_is_offered_only_when_there_is_no_speech_to_come() {
         // The tests' own program has no download beside it: like a copy of Elg that came without.
         let t = tempfile::tempdir().unwrap();
-        let mut w = Welcome::new(t.path(), None);
+        let mut w = Welcome::new(t.path(), None, vec![]);
         let v = page(&mut w, Some(Path::new("/v")), false);
         assert_eq!(v.buttons.iter().map(|b| b.act).collect::<Vec<_>>(), ["type"]);
         assert_eq!(page(&mut w, None, false).buttons[0].act, "start");
@@ -617,7 +742,7 @@ mod tests {
             if what(&v) { return v }
             std::thread::sleep(Duration::from_millis(25));
         }
-        panic!("it never came: {:?}", page(w, Some(Path::new("/v")), false).items[2])
+        panic!("it never came: {:?}", page(w, Some(Path::new("/v")), false).items[3])
     }
 
     #[cfg(unix)]
@@ -625,11 +750,11 @@ mod tests {
     fn the_microphone_is_closed_once_the_words_are_heard() {
         let t = tempfile::tempdir().unwrap();
         let said = serde_json::to_string(&mic("Hello there.")).unwrap();
-        let mut w = Welcome::new(t.path(), engine(&t, &format!("echo '{said}'; exec sleep 60")));
+        let mut w = Welcome::new(t.path(), engine(&t, &format!("echo '{said}'; exec sleep 60")), vec![]);
         assert!(w.listening.is_none(), "not before it is asked for");
         w.listen();
-        let v = until(&mut w, |v| v.items[2].text.contains("Hello there."));
-        assert_eq!((v.items[2].state, v.items[2].levels.is_none()), ("done", true));
+        let v = until(&mut w, |v| v.items[3].text.contains("Hello there."));
+        assert_eq!((v.items[3].state, v.items[3].levels.is_none()), ("done", true));
         assert!(w.listening.is_none(), "the program that listens has ended");
     }
 
@@ -637,10 +762,10 @@ mod tests {
     #[test]
     fn a_microphone_that_will_not_open_is_said() {
         let t = tempfile::tempdir().unwrap();
-        let mut w = Welcome::new(t.path(), engine(&t, "exit 1"));
+        let mut w = Welcome::new(t.path(), engine(&t, "exit 1"), vec![]);
         w.listen();
-        let v = until(&mut w, |v| v.items[2].state == "stopped");
-        assert!(v.items[2].text.starts_with("I can't open a microphone."));
+        let v = until(&mut w, |v| v.items[3].state == "stopped");
+        assert!(v.items[3].text.starts_with("I can't open a microphone."));
         assert!(v.can_start, "it stands in nobody's way");
     }
 
@@ -648,11 +773,11 @@ mod tests {
     #[test]
     fn a_try_ends_after_a_minute() {
         let t = tempfile::tempdir().unwrap();
-        let mut w = Welcome::new(t.path(), engine(&t, "exec sleep 60"));
+        let mut w = Welcome::new(t.path(), engine(&t, "exec sleep 60"), vec![]);
         w.listen();
         let later = Instant::now() + TRY;
         w.view(later, Now { folder: Some(Path::new("/v")), offered: Path::new(""), downloading: false });
         assert!(w.listening.is_none());
-        assert!(page(&mut w, Some(Path::new("/v")), false).items[2].text.starts_with("I didn't hear anything."));
+        assert!(page(&mut w, Some(Path::new("/v")), false).items[3].text.starts_with("I didn't hear anything."));
     }
 }

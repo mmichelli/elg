@@ -114,6 +114,16 @@ public sealed class MarkdownBox : RichEditBox
         set => Document.Selection.SetRange(value, value);
     }
 
+    /// Where the lines end that say when a saved meeting was and who was there: those between its
+    /// title and its first heading, when they open with a date.  0 in notes of one's own.
+    private static int Facts(string[] lines)
+    {
+        if (!lines[0].StartsWith("# ")) return 0;
+        var heading = Array.FindIndex(lines, 1, l => l.StartsWith('#'));
+        var first = lines.Skip(1).FirstOrDefault(l => l.Trim().Length > 0) ?? "";
+        return heading > 0 && Regex.IsMatch(first, @"^\d{4}-\d{2}-\d{2}") ? heading : 0;
+    }
+
     private void Restyle()
     {
         var text = Raw;
@@ -128,9 +138,19 @@ public sealed class MarkdownBox : RichEditBox
             cursorLine = CursorLine(text);
             var at = 0;
             var number = -1;
-            foreach (var line in text.Split('\r'))
+            var lines = text.Split('\r');
+            var facts = Facts(lines);
+            foreach (var line in lines)
             {
                 number++;
+                if (number > 0 && number < facts)
+                {
+                    // On a copy, as for the headings.  The empty lines between them are a little air.
+                    var fact = Document.GetRange(at, Math.Min(at + line.Length + 1, text.Length));
+                    var small = fact.CharacterFormat.GetClone();
+                    small.Size = line.Length > 0 || number == facts - 1 ? 9.75f : 3f; small.ForegroundColor = grey;
+                    fact.CharacterFormat = small;
+                }
                 ITextCharacterFormat Part(int from, int to) => Document.GetRange(at + from, at + to).CharacterFormat;
                 // A marker: grey on the cursor's line, hidden everywhere else.
                 void Marker(int from, int to)

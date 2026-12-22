@@ -49,7 +49,7 @@ pub const ACTIONS: &[Action] = &[
     action("keymap", "Change the shortcuts", ""),
     action("sidebar", "Show or hide the list of meetings", "f9"),
     action("vault", "Choose the folder for your notes", ""),
-    action("models", "Get the models", ""),
+    action("models", "Finish setting up", ""),
     // Ctrl+Q is how Linux desktops quit; the Mac has Cmd+Q and Windows Alt+F4 of their own.
     action("quit", "Quit Elg", if cfg!(target_os = "linux") { "mod+q" } else { "" }),
 ];
@@ -396,7 +396,7 @@ mod tests {
         assert_eq!(ids("").len(), ACTIONS.len() - 1, "everything but the palette itself");
         assert_eq!(ids("new meeting")[0], "new");
         assert_eq!(ids("tran")[0], "transcript");
-        assert_eq!(ids("sett"), ["settings"]);
+        assert_eq!(ids("sett")[0], "settings");
         assert_eq!(ids("ssf")[0], "summary", "first letters");
         assert!(ids("qqq").is_empty());
     }
@@ -406,7 +406,7 @@ mod tests {
         let said = |title: &str| match title { "Settings" => "Innstillinger".to_string(), "New meeting" => "Nytt møte".to_string(), other => other.to_string() };
         let ids = |q: &str| find_as(q, &said).iter().map(|a| a.id).collect::<Vec<_>>();
         assert_eq!(ids("innst"), ["settings"]);
-        assert_eq!(ids("sett"), ["settings"], "the English name is still known");
+        assert_eq!(ids("sett")[0], "settings", "the English name is still known");
         assert_eq!(ids("nytt møte")[0], "new");
         assert_eq!(ids("new meeting")[0], "new");
         assert_eq!(ids("").len(), ACTIONS.len() - 1);

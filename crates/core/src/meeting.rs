@@ -225,6 +225,8 @@ pub struct Store {
     cut_off: bool,
     /// Somebody on the call is talking right now: since when, and who, once the voice is recognised.
     talking: Option<(f32, String)>,
+    /// Who has just finished on the call, until what they said is written out.
+    said: Option<(f32, String)>,
     /// What somebody is in the middle of saying, on each channel where the engine reports it.
     /// Shown while they talk and never kept: the finished turn takes its place.
     saying: Vec<Saying>,
@@ -410,7 +412,7 @@ impl Store {
             let last: Option<chrono::DateTime<chrono::Local>> = fs::metadata(&current).and_then(|m| m.modified()).ok().map(Into::into);
             meeting.stopped_at = last.map_or_else(time_of_day, |t| t.format("%H:%M").to_string());
         }
-        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, cut_off, talking: None, saying: vec![], pending: None, people_cache: Default::default(), todo_cache: Default::default(), ticked: Default::default(), ears: Default::default(), hears_call: true, unheard_said: false, editing_line: None, made: 0, made_at: Default::default(), hint: None, hint_also: 0, seek: None, found: None, trace: Default::default(), unkept: Default::default(), ev: std::cell::Cell::new("unlabelled") };
+        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, cut_off, talking: None, said: None, saying: vec![], pending: None, people_cache: Default::default(), todo_cache: Default::default(), ticked: Default::default(), ears: Default::default(), hears_call: true, unheard_said: false, editing_line: None, made: 0, made_at: Default::default(), hint: None, hint_also: 0, seek: None, found: None, trace: Default::default(), unkept: Default::default(), ev: std::cell::Cell::new("unlabelled") };
         s.persist()?;
         let mut s = s;
         if let Some(path) = std::env::var_os("ELG_TRACE") { let _ = s.trace_to(Path::new(&path)); }
@@ -552,8 +554,8 @@ impl Store {
         let untouched = m.notes.trim().is_empty() || m.notes.trim() == m.carried.trim();
         if !m.notes.is_empty() && !m.notes.ends_with('\n') { m.notes.push('\n') }
         if !m.notes.is_empty() && !m.notes.ends_with("\n\n") { m.notes.push('\n') }
-        m.notes.push_str(&format!("Follows [[{stem}]]\n"));
-        if !carried.is_empty() { m.notes.push_str(&format!("\n## From {stem}\n\n{}\n", carried.join("\n"))) }
+        // The earlier meeting is named once: over what was left from it, when something was.
+        m.notes.push_str(&if carried.is_empty() { format!("Follows [[{stem}]]\n") } else { format!("## From [[{stem}]]\n\n{}\n", carried.join("\n")) });
         m.notes.push('\n');
         if untouched { m.carried = m.notes.clone() }
         for p in people_in(&text) { if !m.people.contains(&p) { m.people.push(p) } }
@@ -568,7 +570,7 @@ impl Store {
         self.meeting.elapsed = self.meeting.elapsed.max(last);
         self.meeting.phase = Phase::Stopped;
         self.meeting.stopped_at = time_of_day();
-        (self.talking, self.pending, self.hint, self.seek, self.found) = (None, None, None, None, None);
+        (self.talking, self.said, self.pending, self.hint, self.seek, self.found) = (None, None, None, None, None, None);
         self.saying.clear();
         // Speech in progress is captured audio: the engine finishes it before the meeting is saved.
         for chan in [Channel::System, Channel::Mic] {
@@ -904,6 +906,7 @@ impl Store {
                 self.meeting.elapsed = self.meeting.elapsed.max(at);
                 if (chan == Channel::System || room) && speaker != ME && !anonymous(&speaker) && !self.meeting.people.contains(&speaker) { self.meeting.people.push(speaker.clone()) }
                 self.meeting.segments.push(Segment { at, chan, speaker, fixed, text, kind, keep: true, lang });
+                if chan == Channel::System && self.said.as_ref().is_some_and(|(since, _)| at >= since - 2.0) { self.said = None }
                 // The user clicked a name while this was being said.
                 if chan == Channel::System || room {
                     if let Some((name, since)) = self.pending.take() {
@@ -934,7 +937,8 @@ impl Store {
                 if chan == Channel::System {
                     let since = self.talking.as_ref().map_or(at, |t| t.0);
                     let who = self.meeting.names.get(&speaker).cloned().unwrap_or(speaker);
-                    self.talking = on.then_some((since, who));
+                    let voice = Some((since, who));
+                    (self.talking, self.said) = if on { (voice, None) } else { (None, voice) };
                 }
                 if let Some(Seek { quiet, stage: Stage::Speaker(chans), .. }) = &mut self.seek {
                     if chans.contains(&chan) { *quiet = (!on).then(Instant::now) }
@@ -1191,21 +1195,39 @@ impl Store {
     /// The user clicked a person's name: that is who is talking.  If they are
     /// mid-sentence the name lands on that sentence when it arrives (false);
     /// otherwise it goes to whoever spoke last (true).
-    pub fn name_speaking(&mut self, name: &str) -> Result<bool> {
+    pub fn name_speaking(&mut self, name: &str) -> Result<bool> { self.name_voice(name, self.speaking_since()) }
+
+    /// The same for the voice that began at `since`: typing a name takes a while, and
+    /// somebody else may be talking by the time it is written.
+    pub fn name_voice(&mut self, name: &str, since: Option<f32>) -> Result<bool> {
         self.add_people(name)?;
-        if let (Phase::Recording, Some((since, who))) = (self.meeting.phase, self.talking.as_mut()) {
+        let since = since.ok_or(Error::WrongPhase("Nobody on the call has spoken yet"))?;
+        let still = self.meeting.phase == Phase::Recording;
+        if let Some((_, who)) = self.talking.as_mut().or(self.said.as_mut()).filter(|(began, _)| still && *began == since) {
             *who = name.trim().to_string();
-            self.pending = Some((name.trim().into(), *since));
+            self.pending = Some((name.trim().into(), since));
             return Ok(false);
         }
-        let (index, _, _) = self.last_remote().ok_or(Error::WrongPhase("Nobody on the call has spoken yet"))?;
+        let room = self.meeting.in_room;
+        let theirs = self.meeting.segments.iter().enumerate().rev()
+            .filter(|(_, s)| (s.chan == Channel::System || (room && s.speaker != ME)) && s.at >= since - 2.0 && s.at <= since + 1.0)
+            .min_by(|(_, a), (_, b)| (a.at - since).abs().total_cmp(&(b.at - since).abs())).map(|(i, _)| i);
+        let Some(index) = theirs else {
+            // Said, but not written out yet.
+            self.pending = Some((name.trim().into(), since));
+            return Ok(false);
+        };
         self.relabel(index, name, true)?;
         Ok(true)
+    }
+    /// When whoever `speaking` shows began.
+    pub fn speaking_since(&self) -> Option<f32> {
+        self.talking.as_ref().or(self.said.as_ref()).map(|(since, _)| *since).or_else(|| self.last_remote().map(|(i, _, _)| self.meeting.segments[i].at))
     }
     /// Who to show as speaking: `(name, talking right now)`.  The name is empty
     /// while a voice that has no name yet is talking.
     pub fn speaking(&self) -> Option<(String, bool)> {
-        if let Some((_, who)) = &self.talking { return Some((if anonymous(who) { String::new() } else { who.clone() }, true)) }
+        if let Some((_, who)) = self.talking.as_ref().or(self.said.as_ref()) { return Some((if anonymous(who) { String::new() } else { who.clone() }, self.talking.is_some())) }
         let (_, who, unnamed) = self.last_remote()?;
         Some((if unnamed { String::new() } else { who.to_string() }, false))
     }
@@ -2407,7 +2429,7 @@ mod tests {
         assert_eq!(saved(), 1);
         // Opened and closed again: what it holds is still in the meeting before.
         s.follow_up(std::slice::from_ref(&last), false).unwrap();
-        assert!(s.meeting.notes.contains("Follows [["));
+        assert!(s.meeting.notes.starts_with("## From [[") && s.meeting.notes.matches("Weekly").count() == 1, "{}", s.meeting.notes);
         assert_eq!(s.close().unwrap(), None);
         assert_eq!((s.meeting.phase, saved()), (Phase::Idle, 1));
         // With a line of the user's in it, it is theirs and is kept.
@@ -3053,7 +3075,7 @@ mod tests {
         // A follow-up starts with the same people and what was decided last time.
         s.follow_up(std::slice::from_ref(&path), true).unwrap();
         assert_eq!(s.meeting.people, vec!["Tomas", "Lena"]);
-        assert!(s.meeting.notes.starts_with("Follows [["));
+        assert!(s.meeting.notes.starts_with("Follows [["), "nothing was left from it, so only that it follows");
         s.engine_event(seg(Channel::Mic, "", "We decided to ship on Friday.")).unwrap();
         s.add_people("Ida").unwrap();
         s.stop().unwrap();
@@ -3062,7 +3084,7 @@ mod tests {
         // picking a saved meeting as a note to load brings its decisions and people, not its transcript.
         s.follow_up(std::slice::from_ref(&path), true).unwrap();
         let notes = s.load_note(&second).unwrap();
-        assert_eq!(notes.matches("Follows [[").count(), 2);
+        assert_eq!((notes.matches("Follows [[").count(), notes.matches("## From [[").count()), (1, 1));
         assert!(notes.contains("- Decision: We decided to ship on Friday.") && !notes.contains("## Transcript"), "{notes}");
         assert_eq!(s.meeting.people, vec!["Tomas", "Lena", "Ida"]);
         assert_eq!(s.load_note(&second).unwrap(), notes);          // twice is once
@@ -3099,6 +3121,37 @@ mod tests {
         s.engine_event(seg(Channel::System, "Speaker 1", "again")).unwrap();
         s.engine_event(seg(Channel::System, "Speaker 2", "and me")).unwrap();
         assert_eq!((s.meeting.segments[2].speaker.as_str(), s.meeting.segments[3].speaker.as_str()), ("Tomas", "Lena"));
+    }
+
+    #[test]
+    fn a_name_typed_slowly_goes_to_the_voice_it_was_asked_about() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("x").unwrap();
+        let talk = |on, at| EngineEvent::Talking { chan: Channel::System, on, at, speaker: String::new() };
+        let said = |at, who: &str| EngineEvent::Segment { at, chan: Channel::System, speaker: who.into(), text: "something".into(), lang: String::new() };
+        // Asked while the first is talking; by the time the name is typed, somebody else is.
+        s.engine_event(talk(true, 20.0)).unwrap();
+        let asked = s.speaking_since();
+        assert_eq!(asked, Some(20.0));
+        s.engine_event(talk(false, 24.0)).unwrap();
+        s.engine_event(said(20.2, "Speaker 1")).unwrap();
+        s.engine_event(talk(true, 25.0)).unwrap();
+        assert!(s.name_voice("Kari", asked).unwrap());
+        assert_eq!(s.meeting.segments[0].speaker, "Kari");
+        s.engine_event(said(25.1, "Speaker 2")).unwrap();
+        assert_eq!(s.meeting.segments[1].speaker, "Speaker 2", "nobody named this one");
+        // Finished talking, but not written out yet: the name waits for the words.
+        s.engine_event(talk(false, 26.0)).unwrap();
+        s.engine_event(talk(true, 40.0)).unwrap();
+        let asked = s.speaking_since();
+        s.engine_event(talk(false, 42.0)).unwrap();
+        assert_eq!((s.speaking(), s.speaking_since()), (Some((String::new(), false)), Some(40.0)), "still asked about until the words are here");
+        assert!(!s.name_voice("Lina", asked).unwrap());
+        assert_eq!(s.speaking(), Some(("Lina".into(), false)));
+        s.engine_event(said(39.8, "Speaker 3")).unwrap();
+        assert_eq!(s.meeting.segments[2].speaker, "Lina");
+        assert_eq!(s.meeting.people, ["Kari", "Lina"]);
     }
 
     #[test]

@@ -95,7 +95,7 @@ struct SummaryView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Summary").font(.system(size: 28, weight: .bold))
                 Text((s?.upto ?? 0) == 0 ? "Nothing has been transcribed yet."
-                     : "What was said up to \(s?.until ?? ""). Press × on a line to leave it out of the saved note.").foregroundStyle(.secondary)
+                     : "What was said up to \(s?.until ?? "").").foregroundStyle(.secondary)
                 group("Key points", s?.points ?? [])
                 group("Decisions", s?.decisions ?? [])
                 group("Action items", s?.actions ?? [])
@@ -104,7 +104,7 @@ struct SummaryView: View {
         }
         .floatBar {
             Button(action: back) { WithKey("Back to notes", "esc") }.keyboardShortcut(.cancelAction)
-            Button("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(markdown(), forType: .string) }.help("Copy the summary as Markdown")
+            Button("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(markdown(), forType: .string) }.help("Copy the summary")
             Button("Add what was said since \(s?.until ?? "")") { core.send("summarize") }.disabled(s?.more != true)
         }
     }
@@ -175,26 +175,19 @@ struct SavedView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(((path as NSString).lastPathComponent as NSString).deletingPathExtension).font(.system(size: 28, weight: .bold)).lineLimit(1)
-            // Where the file is, or that its notes are being written.
+            // A note that opens with its own title is not given the file's name above it as well.
+            if loaded && !text.hasPrefix("# ") { Text(((path as NSString).lastPathComponent as NSString).deletingPathExtension).font(.system(size: 28, weight: .bold)).lineLimit(1) }
+            // That its notes are being written, or why there are none.
             if let words = writingWords {
                 Text(words == 0 ? "Writing the notes: reading the meeting…" : "Writing the notes: \(words) words so far…").foregroundStyle(.secondary)
             } else if let waiting = core.state.waiting, waiting.paths.contains(path), !said {
                 Text(waiting.said).foregroundStyle(.secondary)
             } else if let unwritten = core.state.unwritten, unwritten.path == path, !said {
                 Text("No written notes yet. \(unwritten.why)").foregroundStyle(.secondary)
-            } else {
-                Text((said ? "Meetings/Transcripts/" : "Meetings/") + (shown as NSString).lastPathComponent).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
-            // The people in this meeting, each a way to their other meetings.
-            HStack(spacing: 6) {
-                ForEach(core.state.library?.first { $0.path == path }?.people ?? [], id: \.self) { name in
-                    Button { showPerson(name) } label: {
-                        Text(name).padding(.horizontal, 12).padding(.vertical, 5).background(Color.primary.opacity(0.07), in: Capsule())
-                    }.buttonStyle(.plain).help("Other meetings with \(name)")
-                }
-                // Notes on their way were asked for with the old labels, and would bring them back.
-                if writingWords == nil {
+            // Notes on their way were asked for with the old labels, and would bring them back.
+            if writingWords == nil && !unnamed.isEmpty {
+                HStack(spacing: 6) {
                     ForEach(unnamed) { voice in
                         WhoIs(voice: voice, names: names) { who in core.send("rename_speaker", ["path": path, "old": voice.label, "name": who]) { _ in load() } }
                     }
@@ -212,6 +205,7 @@ struct SavedView: View {
                 .onChange(of: text) { _, new in if loaded && writingWords == nil { write(new) } }
         }
         .frame(maxWidth: 720).padding(.horizontal, 24).padding(.top, 28).frame(maxWidth: .infinity)
+        .navigationTitle((shown as NSString).lastPathComponent)
         .floatBar {
             Button("All meetings") { showPerson(nil) }
             // What was said has a file of its own; the same button goes there and back.
@@ -228,6 +222,8 @@ struct SavedView: View {
                 Button("Open the note") { openNote(shown) }
                 Button("Save a copy…", action: download)
                 Button("Questions and answers") { loadQuestions { questions = true } }.disabled(asked.isEmpty)
+                let people = core.state.library?.first { $0.path == path }?.people ?? []
+                if !people.isEmpty { Menu("Other meetings with") { ForEach(people, id: \.self) { name in Button(name) { showPerson(name) } } } }
             }.menuStyle(.button).fixedSize().help("Rename a speaker, correct a word, write the notes again, open, save a copy, and more")
             Button("Follow-up", action: followUp).buttonStyle(.borderedProminent).help("Start a meeting with the same people, from what was decided here")
         }
