@@ -225,13 +225,13 @@ struct ContentView: View {
         } else if core.welcoming, phase == "none" {
             Color.clear   // the page is on its way
         } else if phase == "none" {
-            Home(person: $person, newMeeting: newFromHome, settings: { settings = true }) { screen = .saved($0) }
+            Home(person: $person, newMeeting: newFromHome, settings: { settings = true }, lookUp: { lookup = .lookup }) { screen = .saved($0) }
         } else if case .saved(let path) = screen {
             SavedView(path: path,
                       followUp: { core.send("follow_up", ["path": path]) { r in if r.ok == true { screen = .meeting } } },
                       showPerson: { person = $0; screen = .meeting }).id(path)
         } else if !open {
-            Home(person: $person, newMeeting: newFromHome, settings: { settings = true }) { screen = .saved($0) }
+            Home(person: $person, newMeeting: newFromHome, settings: { settings = true }, lookUp: { lookup = .lookup }) { screen = .saved($0) }
         } else if screen == .summary {
             SummaryView(back: { screen = .meeting })
         } else {
@@ -246,12 +246,13 @@ struct ContentView: View {
 
     var status: some View {
         Group {
+            if phase == "ready" && screen == .meeting { Text("Not listening yet").font(.caption).foregroundStyle(.secondary).padding(6) }
             // A red dot while recording; the time is there on hover.  Only trouble takes words.
             if phase == "recording" {
                 let recording = "Recording · \(core.state.elapsed ?? "")"
                 HStack(spacing: 6) {
                     if core.state.has_engine == true, let hears = core.state.hears { HearingView(hears: hears) }
-                    if core.state.has_engine != true { Text("Notes only: the speech model isn't here yet").font(.caption).foregroundStyle(.secondary) }
+                    if core.state.has_engine != true { Text("Only what you type is saved").font(.caption).foregroundStyle(.secondary) }
                     Image(systemName: "circle.fill").font(.system(size: 8)).foregroundStyle(.red).accessibilityLabel(recording)
                 }.padding(6).contentShape(Rectangle()).help(recording)
             }
@@ -279,14 +280,14 @@ struct ContentView: View {
                 .onSubmit { core.send("set_title", ["title": title]) }
             PeopleRow()
             if let from = core.state.loaded_from, !from.isEmpty {
-                Text("Started from \(from.joined(separator: ", ")) (a copy; the original is not changed)").font(.caption).foregroundStyle(.secondary)
+                Text("Started from \(from.joined(separator: ", "))").font(.caption).foregroundStyle(.secondary)
             }
             MarkdownEditor(text: $notes, onLine: { line in
                 if line != cursorLine { cursorLine = line; core.send("set_line", ["line": line.map { $0 as Any } ?? NSNull()]) }
             })
                 .overlay(alignment: .topLeading) {
                     if notes.isEmpty {
-                        Text("Type your notes, or what you want to get through.\n⌘Return turns a line into a checkbox. When it comes up, Elg adds who and when. You tick it off.")
+                        Text("Type your notes, or what you want to get through.\n⌘Return turns a line into a checkbox. When it comes up, Elg adds who and when.")
                             .font(.system(size: 15)).foregroundStyle(.secondary).padding(.horizontal, 5).padding(.top, 6).allowsHitTesting(false)
                     }
                 }
@@ -321,11 +322,8 @@ struct ContentView: View {
                 Button(action: resume) { WithKey("Resume", "⌘Z") }.keyboardShortcut("z").help("Carry on recording")
                 Button("Save now", action: save).buttonStyle(.borderedProminent)
             } else if phase == "ready" {
-                Text("Not listening yet").padding(.horizontal, 10)
                 Button { lookup = .lookup } label: { WithKey("Look up", keys.shown["lookup"]) }.help("Find something in your notes")
                 Button("Close", action: close).help("Close without recording. What you wrote is kept as a note.")
-                Toggle("Everyone is in the room", isOn: Binding(get: { core.state.in_room ?? false }, set: { core.send("set_in_room", ["on": $0]) }))
-                    .toggleStyle(.checkbox).help("Tells apart the voices around this computer, not only those on the call. Name your own voice once.")
                 Button(action: begin) { WithKey("Start", keys.shown["start-stop"]) }
                     .buttonStyle(.borderedProminent).help("Start listening")
             } else {
@@ -432,6 +430,15 @@ struct PeopleRow: View {
                             names = ""; adding = false
                         }
                 }
+                // Where they are: a call, or one room.  Chosen before the meeting listens.
+                if core.state.phase == "ready" {
+                    let here = core.state.in_room ?? false
+                    Button { core.send("set_in_room", ["on": !here]) } label: {
+                        Text("Everyone is in the room").padding(.horizontal, 12).padding(.vertical, 5).background(Color.primary.opacity(0.07), in: Capsule())
+                            .overlay(Capsule().strokeBorder(Theme.accent, lineWidth: here ? 1.5 : 0))
+                    }
+                    .buttonStyle(.plain).accessibilityAddTraits(here ? .isSelected : []).help("Tells apart the voices around this computer, not only those on the call. Name your own voice once.")
+                }
             }
         }
     }
@@ -505,21 +512,25 @@ struct Home: View {
     @Binding var person: String?
     let newMeeting: () -> Void
     let settings: () -> Void
+    let lookUp: () -> Void
     let open: (String) -> Void
     /// Earlier meetings ticked for the next one to follow.
     var body: some View {
         let hasVault = core.state.phase != "none"
         VStack(alignment: .leading, spacing: 10) {
             Text("Meetings").font(.system(size: 28, weight: .bold))
-            Text(hasVault ? (core.state.speech_leaves == true ? "Saved in your folder as plain files. What is said is sent to the transcription service you chose in Settings; no audio is kept." : core.state.notes_leave == true ? "Saved in your folder as plain files. Audio stays on this Mac; finished notes are written by the provider you chose in Settings." : "Notes and transcripts stay on this Mac, as plain files in your folder.")
-                          : "Choose the folder your notes go in: your Obsidian vault, or any other. Notes and transcripts stay on this Mac.").foregroundStyle(.secondary)
+            // That everything stays here is said until there are meetings; that something leaves, always.
+            if (core.state.library ?? []).isEmpty || core.state.speech_leaves == true || core.state.notes_leave == true {
+                Text(hasVault ? (core.state.speech_leaves == true ? "Saved in your folder as plain files. What is said is sent to the transcription service you chose in Settings; no audio is kept." : core.state.notes_leave == true ? "Saved in your folder as plain files. Audio stays on this Mac; finished notes are written by the provider you chose in Settings." : "Notes and transcripts stay on this Mac, as plain files in your folder.")
+                              : "Choose the folder your notes go in: your Obsidian vault, or any other. Notes and transcripts stay on this Mac.").foregroundStyle(.secondary)
+            }
             if let v = core.state.newer, let page = URL(string: core.state.download ?? "") {
                 if core.state.can_update == true {
                     HStack(spacing: 10) {
                         Text("Elg \(v) is out.").font(.callout)
                         Button(core.state.updating == true ? "Updating…" : "Update now") { core.send("update_now") }
                             .disabled(core.state.updating == true || core.state.update_waits == true)
-                            .help(core.state.update_waits == true ? "Elg updates once no meeting is open." : "Download it, check that it was signed by Elg, and install it. Elg restarts, and your notes and settings stay as they are.")
+                            .help(core.state.update_waits == true ? "Elg updates once no meeting is open." : "Elg restarts. Your notes and settings stay as they are.")
                         Link("What's new", destination: page).font(.callout)
                     }
                 } else {
@@ -527,52 +538,39 @@ struct Home: View {
                 }
             }
             OfferBanner(start: newMeeting)
-            // Everyone met so far: click a person to see only their meetings.
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(core.state.everyone ?? []) { p in
-                        Button { person = person == p.name ? nil : p.name } label: {
-                            Text(p.name).padding(.horizontal, 12).padding(.vertical, 5)
-                                .foregroundStyle(person == p.name ? Color.white : Color.primary)
-                                .background(person == p.name ? Theme.fill : Color.primary.opacity(0.07), in: Capsule())
-                        }.buttonStyle(.plain).help("\(p.meetings) meeting\(p.meetings == 1 ? "" : "s")")
-                    }
-                }
-            }
             if hasVault && core.state.offer_questions == true { QuestionsOffer() }
             // Questions nobody could answer, until somebody has.
             if let open = core.state.open_questions, !open.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Questions without an answer").font(.headline).foregroundStyle(.secondary)
+                    Part("Questions without an answer")
                     ForEach(open.prefix(3)) { q in
-                        Button(q.question) { openNote(q.path) }.buttonStyle(.plain).lineLimit(1).padding(.leading, 12).padding(.vertical, 3).help("Open it and write the answer")
+                        Button(q.question) { openNote(q.path) }.buttonStyle(.plain).lineLimit(1).padding(.vertical, 3).help("Open it and write the answer")
                     }
-                    if open.count > 3 { Text("and \(open.count - 3) more").font(.caption).foregroundStyle(.secondary).padding(.leading, 12) }
-                }.padding(.top, 8)
+                    if open.count > 3 { Text("and \(open.count - 3) more").font(.caption).foregroundStyle(.secondary) }
+                }
             }
             TodoList(person: person, open: open)
+            // The people narrow the list of meetings, so they stand beside its heading.
+            if !(core.state.library ?? []).isEmpty {
+                HStack(spacing: 14) {
+                    Part("Earlier meetings")
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(core.state.everyone ?? []) { p in
+                                Button { person = person == p.name ? nil : p.name } label: {
+                                    Text(p.name).padding(.horizontal, 12).padding(.vertical, 5)
+                                        .foregroundStyle(person == p.name ? Color.white : Color.primary)
+                                        .background(person == p.name ? Theme.fill : Color.primary.opacity(0.07), in: Capsule())
+                                }.buttonStyle(.plain).help("\(p.meetings) meeting\(p.meetings == 1 ? "" : "s")")
+                            }
+                        }
+                    }.padding(.top, 14)
+                }
+            }
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach((core.state.library ?? []).filter { m in person == nil || (m.people ?? []).contains(person!) }) { m in
-                        HStack(spacing: 4) {
-                            Button { open(m.path) } label: {
-                                HStack {
-                                    Text(m.title).fontWeight(.medium).lineLimit(1)
-                                    Text((m.people ?? []).joined(separator: ", ")).foregroundStyle(.secondary).lineLimit(1)
-                                    Spacer()
-                                    Text(m.day ?? m.date).foregroundStyle(.secondary).monospacedDigit()
-                                }
-                                .padding(.leading, 12).padding(.vertical, 10).contentShape(Rectangle())
-                            }.buttonStyle(.plain)
-                            // Tick earlier meetings for the next one to follow.
-                            let on = core.picked.contains(m.path)
-                            Button { if on { core.picked.removeAll { $0 == m.path } } else { core.picked.append(m.path) } } label: {
-                                Text(on ? "✓" : "+").frame(width: 26, height: 22)
-                                    .foregroundStyle(on ? Color.white : Color.primary)
-                                    .background(on ? Theme.fill : Color.primary.opacity(0.07), in: Capsule())
-                            }.buttonStyle(.plain).padding(.trailing, 12)
-                             .help(on ? "Your next meeting will follow this one up. Click to undo." : "Follow this up in your next meeting")
-                        }
+                        MeetingRow(meeting: m) { open(m.path) }
                     }
                 }.padding(.bottom, 90)
             }
@@ -582,10 +580,11 @@ struct Home: View {
         .floatBar {
             if !hasVault { Button("Choose your folder…") { core.chooseVault() }.help("Your Obsidian vault, or any folder") }
             Button(action: settings) { WithKey("Settings", keys.shown["settings"]) }.help("Folder, languages, microphone, and remembered voices")
+            if hasVault { Button(action: lookUp) { WithKey("Look up", keys.shown["lookup"]) }.help("Find something in your notes") }
             if hasVault && (core.state.missing_models == true || core.state.models == "downloading") {
                 let busy = core.state.models == "downloading"
-                Button(busy ? core.state.downloaded.map { "Downloading the models… \($0) so far" } ?? "Downloading the models…" : "Get the models") { core.send("get_models") }.disabled(busy)
-                    .help("Download the models that write the transcript, follow the agenda, and write the notes (about 5 GB, once). Without them a meeting is your typed notes only.")
+                Button(busy ? core.state.downloaded.map { "Downloading… \($0) so far" } ?? "Downloading…" : "Finish setting up") { core.send("get_models") }.disabled(busy)
+                    .help("One download, about 5 GB. Until then, a meeting is only what you type.")
             }
             if hasVault {
                 Button(action: newMeeting) {
@@ -593,6 +592,42 @@ struct Home: View {
                 }.buttonStyle(.borderedProminent)
             }
         }
+    }
+}
+
+/// The heading over a part of a page.
+struct Part: View {
+    let words: String
+    init(_ words: String) { self.words = words }
+    var body: some View { Text(words).font(.headline).foregroundStyle(.secondary).padding(.top, 14) }
+}
+
+/// A meeting in the list: what it was and who was there on the left, when on the right.
+struct MeetingRow: View {
+    @EnvironmentObject var core: Core
+    let meeting: SavedMeeting
+    let open: () -> Void
+    @State private var over = false
+    @FocusState private var reached: Bool
+    var body: some View {
+        // Tick earlier meetings for the next one to follow.
+        let on = core.picked.contains(meeting.path)
+        HStack(spacing: 12) {
+            Button(action: open) {
+                HStack(spacing: 12) {
+                    Text(meeting.title).fontWeight(.medium).foregroundStyle(over ? Theme.accent : Color.primary).lineLimit(1)
+                    Text((meeting.people ?? []).joined(separator: ", ")).foregroundStyle(.secondary).lineLimit(1)
+                    Spacer()
+                }.frame(minHeight: 32).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            Button { if on { core.picked.removeAll { $0 == meeting.path } } else { core.picked.append(meeting.path) } } label: {
+                Text(on ? "✓" : "+").frame(width: 26, height: 22)
+                    .foregroundStyle(on ? Color.white : Color.primary)
+                    .background(on ? Theme.fill : Color.primary.opacity(0.07), in: Capsule())
+            }.buttonStyle(.plain).focused($reached).opacity(over || reached || !core.picked.isEmpty ? 1 : 0)
+             .help(on ? "Your next meeting will follow this one up. Click to undo." : "Follow this up in your next meeting")
+            Text(meeting.day ?? meeting.date).font(.caption).foregroundStyle(.secondary)
+        }.onHover { over = $0 }
     }
 }
 

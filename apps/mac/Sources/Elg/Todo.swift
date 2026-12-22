@@ -18,7 +18,7 @@ struct TodoList: View {
         let shown = all || list.count == first + 1 ? list.count : first
         if !everything.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Still to do").font(.headline).foregroundStyle(.secondary)
+                Part("Still to do")
                 if list.isEmpty { Text("Nothing left. Well done.").foregroundStyle(.secondary).padding(.vertical, 3) }
                 ForEach(list.prefix(shown)) { row($0) }
                 HStack(spacing: 14) {
@@ -27,7 +27,7 @@ struct TodoList: View {
                         Button("\(everything.count - list.count) done") { withAnimation(Motion.animation) { folded = [] } }.help("Show what you've ticked off")
                     }
                 }.buttonStyle(.link).font(.caption)
-            }.padding(.top, 8)
+            }
             .onReceive(NotificationCenter.default.publisher(for: .init("ElgTickFirst"))) { _ in if let item = list.first { tick(item) } }
         }
     }
@@ -43,7 +43,7 @@ struct TodoList: View {
             Spacer(minLength: 8)
             Button("\(item.title) · \(item.day)") { open(item.path) }.buttonStyle(.plain).font(.caption).foregroundStyle(.secondary).lineLimit(1).help("Open the note")
         }
-        .padding(.vertical, 3)
+        .frame(minHeight: 32)
         // Gone before the next row has moved up over it.
         .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(Motion.moves ? .easeOut(duration: Motion.change / 3) : nil)))
     }

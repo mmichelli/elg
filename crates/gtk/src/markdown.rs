@@ -474,6 +474,12 @@ pub fn cited_at(line: &str, at: usize) -> Option<String> {
     id.starts_with("t-").then(|| id.to_string())
 }
 
+/// The note a link points to, when the byte `at` of the line is inside one: `Anna` of `[[Anna]]`.
+pub fn linked_at(line: &str, at: usize) -> Option<String> {
+    let link = patterns()[2].0.find_iter(line).find(|m| m.start() <= at && at < m.end())?;
+    link.as_str().trim_start_matches("[[").split(['|', '#', ']']).next().filter(|name| !name.is_empty()).map(str::to_string)
+}
+
 /// Bring the line of a transcript with this mark into view and light it for a moment.
 pub fn show_cited(view: &gtk::TextView, id: &str) {
     let b = view.buffer();
@@ -506,6 +512,12 @@ mod tests {
         assert_eq!(cited_at(line, inside).as_deref(), Some("t-0126"));
         assert_eq!(cited_at(line, 4), None);
         assert_eq!(cited_at(line, line.find("Other").unwrap()), None);
+        assert_eq!(linked_at(line, line.find("Other").unwrap()).as_deref(), Some("Other note"));
+        assert_eq!(linked_at(line, 4), None);
+        let people = "People: [[Anna]], [[Åse Lie|Åse]]";
+        assert_eq!(linked_at(people, people.find("Anna").unwrap()).as_deref(), Some("Anna"));
+        assert_eq!(linked_at(people, people.find("|").unwrap()).as_deref(), Some("Åse Lie"));
+        assert_eq!(linked_at(people, people.find(",").unwrap()), None);
         assert_eq!(cite_mark("**Anna** (01:26): We ship. ^t-0126"), Some("**Anna** (01:26): We ship.".len()));
         assert_eq!(cite_mark("**Anna** (01:26): to the power ^two"), None);
     }

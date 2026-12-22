@@ -38,7 +38,7 @@ pub fn wanted(data: &Path) -> bool { wish(data).exists() }
 /// Download the models, or go on where it stopped.  What the script says
 /// goes to a file and not to us, so the download survives the app being closed.
 pub fn download(data: &Path) -> Result<Child, String> {
-    let mut command = engine::fetch_models(&data.join("models")).ok_or_else(|| t("This copy of Elg can't download the models. Install it again from elg.michelli.no."))?;
+    let mut command = engine::fetch_models(&data.join("models")).ok_or_else(|| t("Elg can't finish setting up. Install it again from elg.michelli.no."))?;
     let started = std::fs::create_dir_all(data).and_then(|_| std::fs::write(wish(data), "")).and_then(|_| std::fs::File::create(log(data)))
         .and_then(|said| command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(said).spawn());
     started.map_err(|e| fill("The download didn't start. Check the connection and try again. ({e})", &[("e", &e)]))
@@ -169,7 +169,7 @@ pub fn waited(data: &Path, path: &Path) {
 pub fn can_be_written(data: &Path) -> Vec<PathBuf> { if writer::able(data) { waiting(data) } else { vec![] } }
 
 /// Said under the title of a meeting whose notes wait.
-pub fn waiting_said() -> String { t("The model that writes the notes is still downloading. They're written when it's here.") }
+pub fn waiting_said() -> String { t("The notes are written once the download is finished.") }
 
 // ---- trying the microphone ----
 
@@ -362,7 +362,7 @@ impl Welcome {
         if can_listen && rest.here { return Item { state: "done", title, text: t("Speech, agenda, and notes: all downloaded."), ..Item::default() } }
         if engine::fetch_models(&self.data.join("models")).is_none() {
             if can_listen { return Item { state: "done", title, text: String::new(), ..Item::default() } }
-            return Item { state: "stopped", title, text: t("This copy of Elg can't download the models. Install it again from elg.michelli.no."), ..Item::default() }
+            return Item { state: "stopped", title, text: t("Elg can't finish setting up. Install it again from elg.michelli.no."), ..Item::default() }
         }
         let download = |label| vec![Button { act: "download", label, main: true, on: true }];
         if !is.downloading && !stopped {

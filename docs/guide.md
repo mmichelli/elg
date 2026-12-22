@@ -32,7 +32,7 @@ says so. A download that stops keeps what it has. The page says why, and
 without listening** is offered while there is no speech model.
 
 The page is gone once you leave it. If you had a folder already, from an earlier
-version, you never see it: **Get the models** on the home screen is the same download.
+version, you never see it: **Finish setting up** on the home screen is the same download.
 
 ## Starting a meeting
 
@@ -111,7 +111,7 @@ conversations. It can be early or late, and it is poor in meetings where every
 item is about the same thing. A turn that says an item's own words is always
 noted.
 
-This and the answers below use two models that come with **Get the models**,
+This and the answers below use two models that come with **Finish setting up**,
 about 575 MB in all (279 MB each, and a vocabulary they share):
 [multilingual-e5-base](https://huggingface.co/intfloat/multilingual-e5-base)
 (MIT) and
@@ -445,7 +445,7 @@ on Mac and `%LOCALAPPDATA%\Elg\data` on Windows.
 
 ## The models
 
-The models are not bundled. The welcome page or **Get the models** on the home
+The models are not bundled. The welcome page or **Finish setting up** on the home
 screen downloads them (from GitHub, and the notes model from Hugging Face). Nothing
 about your meetings leaves the computer. The app goes online to download the models, when
 you ask it to, to read a calendar address if you gave one, and once a day to

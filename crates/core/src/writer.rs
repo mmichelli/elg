@@ -183,7 +183,7 @@ pub fn too_small(memory: Option<u64>) -> bool { memory.is_some_and(|m| m < ENOUG
 /// Why the notes are not written on this computer, when it is too small: the
 /// other writers are offered, and no weaker one stands in (spec 19).
 pub fn refusal(memory: Option<u64>) -> Option<&'static str> {
-    too_small(memory).then_some("This computer doesn't have enough memory to write the notes itself. A provider under Settings → AI models can write them, or your own assistant through Elg's MCP server.")
+    too_small(memory).then_some("This computer doesn't have enough memory to write notes. Choose who writes them in Settings, or ask your own assistant.")
 }
 
 /// How much memory this computer has, read once.
@@ -908,7 +908,7 @@ pub fn able(data: &Path) -> bool {
 }
 
 /// Why the notes are not written: the model for it has not been downloaded.
-pub const NO_MODEL: &str = "The model that writes the notes isn't here yet. \"Get the models\" on the home screen fetches it.";
+pub const NO_MODEL: &str = "Elg can't write notes yet. Press \"Finish setting up\" on the home screen.";
 
 impl Job {
     /// Start writing the notes of the saved meeting at `path`.  `tell` is

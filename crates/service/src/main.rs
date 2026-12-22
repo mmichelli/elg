@@ -1326,7 +1326,7 @@ mod tests {
         let state = app.state();
         assert_eq!((&state["waiting"]["paths"], &state["unwritten"]), (&json!([saved]), &Value::Null));
         // Asked for in the meantime, the user is told the same.
-        assert!(app.handle(req(json!({"cmd": "write_notes", "path": saved}))).unwrap_err().contains("still downloading"));
+        assert!(app.handle(req(json!({"cmd": "write_notes", "path": saved}))).unwrap_err().contains("once the download is finished"));
         // It has come (here: somebody else writes them).
         app.handle(req(json!({"cmd": "set_writer", "text": json!({"by": "command", "command": "cat >/dev/null; sleep 5"}).to_string()}))).unwrap();
         app.write_waiting();

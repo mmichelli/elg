@@ -29,7 +29,7 @@ struct QuestionsView: View {
             }.padding(20)
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
-                    Text("Add the ones worth keeping to your questions and answers. You can change the answer first.").foregroundStyle(.secondary)
+                    Text("Add the ones worth keeping to your questions and answers.").foregroundStyle(.secondary)
                     ForEach(asked) { AskedRow(path: path, asked: $0) }
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Add a question of your own").font(.headline)
