@@ -143,11 +143,11 @@ struct ContentView: View {
             GlobalHotKey.register()
         }
         .onReceive(clock) { _ in
-            // For screenshots in CI: ELG_SHOW=home|ready|meeting|transcript|summary|saved|questions|motion walks to one screen.
+            // For screenshots in CI: ELG_SHOW=home|ready|meeting|transcript|summary|saved|word|questions|motion walks to one screen.
             if phase != "none", let want = ProcessInfo.processInfo.environment["ELG_SHOW"] {
                 demo += 1
                 if demo == 1 {
-                    if want == "saved", let m = core.state.library?.first { screen = .saved(m.path) }
+                    if ["saved", "word"].contains(want), let m = core.state.library?.first { screen = .saved(m.path) }
                     if want == "questions", let m = core.state.library?.last { screen = .saved(m.path) }
                     if want == "settings" { settings = true }
                     if want == "welcome" { core.send("welcome_listen") }

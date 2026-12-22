@@ -39,6 +39,8 @@ public sealed partial class MainWindow : Window
 
     private string screen = "meeting";      // meeting | summary | saved
     private string? savedPath;
+    /// The button with what can be done to the saved note.
+    private Button? savedActions;
     // The saved file on screen is a note or its transcript: the note it belongs to, where the transcript is, and who spoke.
     private string savedNote = "", savedTranscript = "";
     private List<string> savedSpeakers = new();
@@ -237,13 +239,15 @@ public sealed partial class MainWindow : Window
 
         clock.Tick += (_, _) =>
         {
-            // For screenshots in CI: ELG_SHOW=home|ready|meeting|transcript|summary|saved|questions walks to one screen.
+            // For screenshots in CI: ELG_SHOW=home|ready|meeting|transcript|summary|saved|actions|word|questions walks to one screen.
             if (core.Phase != "none" && Environment.GetEnvironmentVariable("ELG_SHOW") is { } want)
             {
                 demo++;
-                if (demo == 1 && want == "saved" && core.State["library"]?.AsArray().FirstOrDefault() is { } m) OpenSaved(m["path"]!.GetValue<string>());
+                if (demo == 1 && want is "saved" or "actions" or "word" && core.State["library"]?.AsArray().FirstOrDefault() is { } m) OpenSaved(m["path"]!.GetValue<string>());
                 if (demo == 1 && want == "questions" && core.State["library"]?.AsArray().LastOrDefault() is { } last) OpenSaved(last["path"]!.GetValue<string>());
                 if (demo == 3 && want == "questions" && savedPath is not null) _ = Questions(savedPath);
+                if (demo == 3 && want == "actions") savedActions?.Flyout.ShowAt(savedActions);
+                if (demo == 3 && want == "word" && savedPath is not null) _ = PutWordRight(savedPath, "tiers", "plans");
                 if (demo == 1 && want == "ready") NewMeeting();
                 if (demo == 1 && want is "meeting" or "transcript" or "summary") NewMeeting(now: true);
                 if (demo == 2 && want is "meeting" or "transcript" or "summary") core.Send("add_people", new JsonObject { ["name"] = "Anna, Tomas" });
@@ -792,6 +796,7 @@ public sealed partial class MainWindow : Window
             Does("Questions and answers", savedAsked.Count > 0, () => _ = Questions(saved));
             var actions = Plain("Actions", "Rename a speaker, put a word right, write the notes again, open, save a copy, and more", () => { });
             actions.Flyout = does;
+            savedActions = actions;
             var said = Plain(onNotes ? "Transcript" : "Back to notes", onNotes ? "What was said, line by line" : "", () => OpenSaved(onNotes ? savedTranscript : saved));
             said.Visibility = savedTranscript.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             footer.Content = FloatBar(
@@ -1716,7 +1721,7 @@ public sealed partial class MainWindow : Window
     }
 
     /// Put a name or a word that was heard wrongly right, in this meeting and in later ones.
-    private async Task PutWordRight(string path)
+    private async Task PutWordRight(string path, string old = "", string better = "")
     {
         var heard = new TextBox { PlaceholderText = "What Elg heard" };
         var right = new TextBox { PlaceholderText = "What it should be" };
@@ -1728,13 +1733,13 @@ public sealed partial class MainWindow : Window
         var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Put a word right", Content = panel, PrimaryButtonText = "Put it right", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary, IsPrimaryButtonEnabled = false };
         void Count()
         {
-            var (old, now) = (heard.Text, right.Text);
+            var (was, now) = (heard.Text, right.Text);
             dialog.IsPrimaryButtonEnabled = false;
-            if (string.IsNullOrWhiteSpace(old)) { said.Text = ""; return; }
-            core.Send("word_times", new JsonObject { ["path"] = path, ["old"] = old, ["name"] = now }, r =>
+            if (string.IsNullOrWhiteSpace(was)) { said.Text = ""; return; }
+            core.Send("word_times", new JsonObject { ["path"] = path, ["old"] = was, ["name"] = now }, r =>
             {
                 // An answer to what was typed before is no answer to what is typed now.
-                if (old != heard.Text || now != right.Text) return;
+                if (was != heard.Text || now != right.Text) return;
                 var n = r["result"]?["times"]?.GetValue<int>() ?? 0;
                 said.Text = n == 0 ? "Elg didn't hear or write that in this meeting." : n == 1 ? "In one place in this meeting." : $"In {n} places in this meeting.";
                 dialog.IsPrimaryButtonEnabled = n > 0 && !string.IsNullOrWhiteSpace(now);
@@ -1742,6 +1747,7 @@ public sealed partial class MainWindow : Window
         }
         heard.TextChanged += (_, _) => Count();
         right.TextChanged += (_, _) => Count();
+        (heard.Text, right.Text) = (old, better);
         ContentDialogResult result;
         try { result = await dialog.ShowAsync(); } catch (Exception) { return; }
         if (result != ContentDialogResult.Primary) return;

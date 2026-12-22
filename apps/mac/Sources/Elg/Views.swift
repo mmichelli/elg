@@ -160,7 +160,7 @@ struct SavedView: View {
     @State private var asked: [AskedQuestion] = []
     /// Whether there is a folder of questions and answers: only then is it said how many were asked.
     @State private var keeps = false
-    @State private var correcting = false
+    @State private var correcting = PutRight.shown
     @State private var questions = ProcessInfo.processInfo.environment["ELG_SHOW"] == "questions"
     /// True while the transcript is shown in place of the notes.
     @State private var said = false
@@ -303,8 +303,10 @@ struct PutRight: View {
     @Environment(\.dismiss) private var dismiss
     let path: String
     let done: () -> Void
-    @State private var heard = ""
-    @State private var right = ""
+    /// For screenshots in CI: the box is open and filled in.
+    static let shown = ProcessInfo.processInfo.environment["ELG_SHOW"] == "word"
+    @State private var heard = PutRight.shown ? "tiers" : ""
+    @State private var right = PutRight.shown ? "plans" : ""
     @State private var later = true
     /// In how many places the word stands in this meeting.
     @State private var times = 0
@@ -330,6 +332,7 @@ struct PutRight: View {
             }
         }
         .padding(20).frame(width: 340)
+        .onAppear(perform: count)
         .onChange(of: heard) { _, _ in count() }
         .onChange(of: right) { _, _ in count() }
     }

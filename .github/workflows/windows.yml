@@ -44,7 +44,7 @@ jobs:
           $vault = "C:\vault"; $data = "$env:LOCALAPPDATA\Elg\data"
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           # The first time Elg is opened; then with a folder and speech, while the microphone is tried.
-          foreach ($screen in "first", "welcome", "home", "ready", "meeting", "transcript", "summary", "saved", "questions", "settings") {
+          foreach ($screen in "first", "welcome", "home", "ready", "meeting", "transcript", "summary", "saved", "actions", "word", "questions", "settings") {
             $env:ELG_SHOW = $screen
             if ($screen -eq "welcome") {
               if (-not (Test-Path "$data\first-run")) { throw "the welcome page was not shown" }

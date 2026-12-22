@@ -37,11 +37,13 @@ jobs:
           rm -rf "$DATA"
           scripts/ci-seed.sh "$APP/elg-service" "$APP/elg-engine-demo" "$DATA" /tmp/vault saved
           defaults write com.github.mmichelli.Elg vault /tmp/vault
-          for screen in home ready meeting transcript summary saved questions settings; do
+          for screen in home ready meeting transcript summary saved word questions settings; do
             ELG_SHOW=$screen ELG_ENGINE="$APP/elg-engine-demo"$'\t'"--fast" "$APP/Elg" &
             sleep 12
             pgrep Elg
             shot $screen
+            # The Actions menu, opened the way a person does.
+            if [ $screen = saved ]; then osascript -e 'tell application "System Events" to click at {547, 664}' & sleep 3; shot actions; fi
             pkill Elg || true
             sleep 2
             rm -f "$DATA/current.json"
@@ -49,11 +51,16 @@ jobs:
           echo "less motion on this Mac: $(defaults read com.apple.universalaccess reduceMotion 2>/dev/null || echo not set)"
           # A film of what moves: something is ticked, an item comes up, the notes are written.
           DAY=$(date +%F)
-          printf '# Stand-up\n\n%s\n\n## Notes\n\n### Action items\n\n- [ ] Me: send the offer to Kari by Friday\n- [ ] Anna: fix the login page\n' "$DAY" > "/tmp/vault/Meetings/$DAY Stand-up.md"
           printf '### Decisions\n- The annual discount stays.\n\n### Action items\n- Me: update the pricing page copy\n\n### Migration\n- Existing customers get an email.\n' > /tmp/written.md
           printf '{"by":"command","command":"cat >/dev/null; sleep 2; cat /tmp/written.md"}' > "$DATA/writer.json"
-          ELG_SHOW=motion ELG_CHECKER="$PWD/target/release/elg-checker-demo" ELG_ENGINE="$APP/elg-engine-demo" "$APP/Elg" &
-          sleep 2; screencapture -x -v -V 42 mac-motion.mov || true; pgrep Elg; pkill Elg || true
+          # The recorder of these machines fails now and then, so it gets three tries.
+          for try in 1 2 3; do
+            printf '# Stand-up\n\n%s\n\n## Notes\n\n### Action items\n\n- [ ] Me: send the offer to Kari by Friday\n- [ ] Anna: fix the login page\n' "$DAY" > "/tmp/vault/Meetings/$DAY Stand-up.md"
+            rm -f "$DATA/current.json"
+            ELG_SHOW=motion ELG_CHECKER="$PWD/target/release/elg-checker-demo" ELG_ENGINE="$APP/elg-engine-demo" "$APP/Elg" &
+            sleep 2; screencapture -x -v -V 42 mac-motion.mov || true; pgrep Elg; pkill Elg || true; sleep 2
+            if [ -s mac-motion.mov ]; then break; fi
+          done
           "$APP/elg-engine" --devices
       - uses: actions/upload-artifact@v4
         with:
