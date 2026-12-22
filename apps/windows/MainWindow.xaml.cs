@@ -1747,7 +1747,8 @@ public sealed partial class MainWindow : Window
         }
         heard.TextChanged += (_, _) => Count();
         right.TextChanged += (_, _) => Count();
-        (heard.Text, right.Text) = (old, better);
+        // Filled in once it is open, as when somebody types.
+        dialog.Opened += (_, _) => (heard.Text, right.Text) = (old, better);
         ContentDialogResult result;
         try { result = await dialog.ShowAsync(); } catch (Exception) { return; }
         if (result != ContentDialogResult.Primary) return;
