@@ -604,7 +604,7 @@ def assistant(lang):
     <div><dt>Mac</dt><dd><code>claude mcp add elg -- /Applications/Elg.app/Contents/MacOS/elg-mcp</code></dd></div>
     <div><dt>Windows</dt><dd>{t("Use the same command, with the full path to <code>elg-mcp.exe</code> in the Elg folder.", "Samme kommando, med full sti til <code>elg-mcp.exe</code> i Elg-mappen.")}</dd></div>
   </dl>
-  <p class="fine table-note">{t('Any client that supports MCP will work, including the Claude desktop app and LM Studio: give it the same program as its command. There is more in the <a href="https://github.com/mmichelli/elg/blob/main/docs/guide.md#letting-an-assistant-look-after-the-app">user guide</a>.', 'Alle klienter som snakker MCP virker, som Claude-appen eller LM Studio: gi dem det samme programmet som kommando. Mer i <a href="https://github.com/mmichelli/elg/blob/main/docs/guide.md#letting-an-assistant-look-after-the-app">brukerveiledningen</a> (på engelsk).')}</p>
+  <p class="fine table-note">{t('Any client that supports MCP will work, including the Claude desktop app and LM Studio: give it the same program as its command. There is more in the <a href="https://github.com/mmichelli/elg/blob/main/docs/assistant.md">user guide</a>.', 'Alle klienter som snakker MCP virker, som Claude-appen eller LM Studio: gi dem det samme programmet som kommando. Mer i <a href="https://github.com/mmichelli/elg/blob/main/docs/assistant.md">brukerveiledningen</a> (på engelsk).')}</p>
 </section>""" + closing(lang)
     return body
 
