@@ -47,6 +47,9 @@ public sealed partial class MainWindow : Window
     private bool allTodo;   // every item still to do is listed, not only the first few
     private readonly HashSet<string> foldedTodo = new();   // finished items that have folded away
     private bool justWritten;   // the notes read in next have just been written
+    private string? opening;   // the saved meeting that is being read in
+    private int opened;   // how many times one was: only the last reading is shown
+    private bool saving;   // a meeting is being saved, and its note is the next page
     private CheckBox? firstTodo;   // for the film of what moves
     // The questions asked in the saved meeting on screen.
     private JsonArray savedAsked = new();
@@ -60,7 +63,7 @@ public sealed partial class MainWindow : Window
     private string? onCall; private int callGone;
     private string? justRecorded;   // no new offer for the call whose meeting has just been saved
     private int seenRev;            // the core's count of note changes that were not typing, as last taken in
-    private string renderKey = "";
+    private string renderKey = "", homeKey = "";
     private readonly InfoBar ended = new() { IsOpen = false, IsClosable = true, Severity = InfoBarSeverity.Informational, IsIconVisible = false, Title = "Has the call ended?" };
     private int ticks;
     private readonly TextBlock savedWhere = new() { Opacity = 0.65, TextWrapping = TextWrapping.Wrap };
@@ -454,7 +457,7 @@ public sealed partial class MainWindow : Window
     private void NewMeeting(bool now = false)
     {
         if (core.Phase == "none") { if (core.Welcome is null) ChooseVault(); return; }
-        screen = "meeting"; savedPath = null;
+        screen = "meeting"; LeaveSaved();
         if (IsOpen) { Render(); return; }
         if (homePicked.Count > 0)
         {
@@ -484,7 +487,8 @@ public sealed partial class MainWindow : Window
     private void CloseMeeting()
     {
         PushNotes();
-        core.Send("close", null, reply => { if (reply["result"]?["saved"]?.GetValue<string>() is { } p) OpenSaved(p); });
+        saving = true;
+        core.Send("close", null, Saved);
     }
     private void Stop()
     {
@@ -498,7 +502,13 @@ public sealed partial class MainWindow : Window
         if (core.Phase != "stopped") return;
         countdown = 0;
         PushNotes();
-        core.Send("save", null, reply => { if (reply["result"]?["saved"]?.GetValue<string>() is { } p) OpenSaved(p); });
+        saving = true;
+        core.Send("save", null, Saved);
+    }
+    private void Saved(JsonNode reply)
+    {
+        if (reply["result"]?["saved"]?.GetValue<string>() is { } path) { OpenSaved(path); return; }
+        saving = false; Render();
     }
     private void ShowSummary()
     {
@@ -524,10 +534,17 @@ public sealed partial class MainWindow : Window
             }
         });
 
+    /// Another page comes up: a note that is still being read in stays away.
+    private void LeaveSaved() { savedPath = null; opened++; opening = null; saving = false; }
+
     private void OpenSaved(string path)
     {
+        var turn = ++opened;
+        opening = path;
         core.Send("read_saved", new JsonObject { ["path"] = path }, reply =>
         {
+            // Asked for another since, or for this one again because its notes have been written.
+            if (turn != opened) return;
             loading = true; savedText.Text = reply["result"]?["text"]?.GetValue<string>() ?? "";
             // Under the title: the line the cursor is on shows its Markdown.
             if (savedText.Text.IndexOf('\r') is >= 0 and var end) savedText.SelectionStart = end + 1;
@@ -540,6 +557,8 @@ public sealed partial class MainWindow : Window
             savedNames = reply["result"]?["names"]?.DeepClone().AsArray() ?? new JsonArray();
             core.Send("questions", new JsonObject { ["path"] = savedNote }, r =>
             {
+                if (turn != opened) return;
+                opening = null; saving = false;
                 savedAsked = r["result"]?["questions"]?.AsArray() ?? new JsonArray();
                 keepsAnswers = r["result"]?["keeps"]?.GetValue<bool>() == true;
                 savedPath = path; screen = "saved"; shownScreen = ""; Render();
@@ -604,9 +623,16 @@ public sealed partial class MainWindow : Window
             // Stopped from outside: saved after a few seconds, as when the button is pressed.
             if (lastPhase == "recording" && phase == "stopped" && countdown == 0) countdown = 5;
             // Started from outside while a saved meeting was on screen: show the meeting.
-            if (lastPhase == "idle" && phase == "recording" && screen == "saved") { screen = "meeting"; savedPath = null; }
+            if (lastPhase == "idle" && phase == "recording" && screen == "saved") { screen = "meeting"; LeaveSaved(); }
             lastPhase = phase;
         }
+        var writing = core.State["writing"];
+        var nowWriting = writing?["path"]?.GetValue<string>();
+        // The notes are written: show them, also when they were done before the page was up.
+        if (writingPath is { } done && nowWriting is null && done == (opening ?? (screen == "saved" ? savedPath : null))) { writingPath = null; justWritten = true; OpenSaved(done); return; }
+        writingPath = nowWriting;
+        // From the meeting straight to its note, without the home screen in between.
+        if (saving && !IsOpen) return;
         var view = core.Welcome is not null && !IsOpen && screen != "saved" ? "welcome" : phase == "none" ? "novault" : screen == "saved" && savedPath is not null ? "saved" : !IsOpen ? "home" : screen;
 
         // header
@@ -648,7 +674,7 @@ public sealed partial class MainWindow : Window
 
         // pane
         if (changed) meetings.Children.Clear();
-        if (changed && IsOpen) meetings.Children.Add(MeetingRow(core.Text("title"), phase switch { "ready" => "Not started yet", "recording" => "Recording now", _ => "Stopped, not saved yet" }, () => { screen = "meeting"; savedPath = null; Render(); }));
+        if (changed && IsOpen) meetings.Children.Add(MeetingRow(core.Text("title"), phase switch { "ready" => "Not started yet", "recording" => "Recording now", _ => "Stopped, not saved yet" }, () => { screen = "meeting"; LeaveSaved(); Render(); }));
         foreach (var m in (changed ? core.State["library"]?.AsArray() : null) ?? new JsonArray())
         {
             var path = m!["path"]!.GetValue<string>();
@@ -691,10 +717,6 @@ public sealed partial class MainWindow : Window
         loadedFrom.Visibility = from.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
 
         // The notes of a saved meeting, written by the model on this PC: say so while it writes, show them when done.
-        var writing = core.State["writing"];
-        var nowWriting = writing?["path"]?.GetValue<string>();
-        if (writingPath is not null && nowWriting is null && writingPath == savedPath && view == "saved") { writingPath = null; justWritten = true; OpenSaved(savedPath!); return; }
-        writingPath = nowWriting;
         if (view == "saved")
         {
             var words = (writing?["text"]?.GetValue<string>() ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
@@ -708,6 +730,9 @@ public sealed partial class MainWindow : Window
         mode.Text = core.State["editor"]?["mode"]?.GetValue<string>() ?? "";
         if (!changed) return;
         FillOffer();
+        // What the home screen tells of may come in after it was made.  A tick changes its own row.
+        var tells = string.Join("|", new[] { "library", "everyone", "open_questions", "offer_questions", "newer", "can_update", "updating", "update_waits", "speech_leaves", "notes_leave" }.Select(k => core.State[k]?.ToJsonString()));
+        if (view == "home" && tells != homeKey) { homeKey = tells; shownScreen = ""; }
         if (view == "summary") { body.Content = SummaryPage(); }
         else if (view != shownScreen)
         {
@@ -774,7 +799,7 @@ public sealed partial class MainWindow : Window
                 said,
                 actions,
                 Plain("Follow-up", "Start a meeting with the same people, from what was decided here", () =>
-                    core.Send("follow_up", new JsonObject { ["path"] = saved }, _ => { savedPath = null; screen = "meeting"; shownScreen = ""; Render(); }), accent: true));
+                    core.Send("follow_up", new JsonObject { ["path"] = saved }, _ => { LeaveSaved(); screen = "meeting"; shownScreen = ""; Render(); }), accent: true));
         }
         else if (view == "home" && (core.State["missing_models"]?.GetValue<bool>() == true || core.Text("models") == "downloading"))
         {
@@ -795,7 +820,7 @@ public sealed partial class MainWindow : Window
     // Show the meetings list, for one person or (null) everyone.
     private void ShowPerson(string? person)
     {
-        homePerson = person; savedPath = null; screen = "meeting"; shownScreen = ""; Render();
+        homePerson = person; LeaveSaved(); screen = "meeting"; shownScreen = ""; Render();
     }
 
     // The meetings, newest first.
@@ -1297,7 +1322,7 @@ public sealed partial class MainWindow : Window
         // One more is shown rather than hidden behind a button of its own size.
         var shown = allTodo || list.Count == first + 1 ? list.Count : first;
         foreach (var t in list.Take(shown)) page.Children.Add(TodoRow(t!));
-        var foot = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
+        var foot = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Tag = "done" };
         if (list.Count > shown) foot.Children.Add(new HyperlinkButton { Content = $"Show {list.Count - shown} more", Padding = new Thickness(0) }.OnClick(() => { allTodo = true; shownScreen = ""; renderKey = ""; Render(); }));
         if (everything.Count > list.Count)
         {
@@ -1313,7 +1338,7 @@ public sealed partial class MainWindow : Window
     private Grid TodoRow(JsonNode t)
     {
         var (key, who, what, done, path) = (t["key"]!.GetValue<string>(), t["who"]!.GetValue<string>(), t["what"]!.GetValue<string>(), t["done"]!.GetValue<bool>(), t["path"]!.GetValue<string>());
-        var row = new Grid { ColumnSpacing = 8, OpacityTransition = new ScalarTransition { Duration = Motion.Change } };
+        var row = new Grid { ColumnSpacing = 8, Tag = "todo" };
         row.ColumnDefinitions.Add(new ColumnDefinition());
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var words = new TextBlock { Text = who.Length == 0 ? what : $"{who}: {what}", TextWrapping = TextWrapping.Wrap };
@@ -1343,12 +1368,17 @@ public sealed partial class MainWindow : Window
         stays.Interval = TimeSpan.FromSeconds(4); stays.IsRepeating = false;
         stays.Tick += (_, _) =>
         {
-            if (tick.IsChecked != true || !todo.Row.IsLoaded) return;
-            if (Motion.Moves) todo.Row.Opacity = 0;
-            var gone = DispatcherQueue.CreateTimer();
-            gone.Interval = Motion.Moves ? Motion.Change : TimeSpan.Zero; gone.IsRepeating = false;
-            gone.Tick += (_, _) => { foldedTodo.Add(todo.Key); if (shownScreen == "home") { shownScreen = ""; renderKey = ""; Render(); } };
-            gone.Start();
+            if (tick.IsChecked != true) return;
+            foldedTodo.Add(todo.Key);
+            if (!todo.Row.IsLoaded || todo.Row.Parent is not StackPanel page) return;
+            // The line that says how many are done takes the place the row gives up.
+            StackPanel? foot = null;
+            if (!page.Children.OfType<StackPanel>().Any(x => x.Tag is "done"))
+            {
+                foot = new StackPanel { Children = { new HyperlinkButton { Content = "1 done", Padding = new Thickness(0) } } };
+                page.Children.Insert(page.Children.IndexOf(page.Children.OfType<Grid>().Last(x => x.Tag is "todo")) + 1, foot);
+            }
+            Motion.Fold(todo.Row, foot, page.Spacing, () => { if (shownScreen == "home") { shownScreen = ""; renderKey = ""; Render(); } });
         };
         stays.Start();
     }
