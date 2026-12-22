@@ -616,7 +616,7 @@ public sealed partial class MainWindow : Window
         foreach (var m in (changed ? core.State["library"]?.AsArray() : null) ?? new JsonArray())
         {
             var path = m!["path"]!.GetValue<string>();
-            meetings.Children.Add(MeetingRow(m["title"]!.GetValue<string>(), m["date"]!.GetValue<string>(), () => OpenSaved(path)));
+            meetings.Children.Add(MeetingRow(m["title"]!.GetValue<string>(), (m["day"] ?? m["date"])!.GetValue<string>(), () => OpenSaved(path)));
         }
         vaultLabel.Text = "Folder: " + (core.State["vault"]?.GetValue<string>() ?? "not chosen");
 
@@ -823,7 +823,7 @@ public sealed partial class MainWindow : Window
             name2.Children.Add(new TextBlock { Text = m["title"]!.GetValue<string>(), FontWeight = FontWeights.Medium, TextTrimming = TextTrimming.CharacterEllipsis });
             name2.Children.Add(new TextBlock { Text = string.Join(", ", who), Opacity = 0.65, TextTrimming = TextTrimming.CharacterEllipsis });
             row.Children.Add(name2);
-            var date = new TextBlock { Text = m["date"]!.GetValue<string>(), Opacity = 0.65, VerticalAlignment = VerticalAlignment.Center };
+            var date = new TextBlock { Text = (m["day"] ?? m["date"])!.GetValue<string>(), Opacity = 0.65, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(date, 1); row.Children.Add(date);
             // Tick earlier meetings for the next one to follow.
             var on = homePicked.Contains(path);

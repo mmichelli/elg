@@ -889,7 +889,8 @@ impl Ui {
                 at.forward_chars(column.min(end.line_offset()));
                 b.place_cursor(&at)
             }
-            None => b.place_cursor(&b.start_iter()),
+            // Under the title: the line the cursor is on shows its Markdown.
+            None => b.place_cursor(&b.iter_at_line(1).unwrap_or_else(|| b.start_iter())),
         }
         if let (true, Some(value), Some(adj)) = (again, scrolled, self.saved_text.vadjustment()) {
             glib::idle_add_local_once(move || adj.set_value(value));

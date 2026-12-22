@@ -13,7 +13,7 @@ struct SummaryState: Decodable {
     let points: [Seg]?; let decisions: [Seg]; let actions: [Seg]; let questions: [Seg]
 }
 struct SavedMeeting: Decodable, Identifiable, Hashable {
-    let path: String; let title: String; let date: String; var people: [String]?
+    let path: String; let title: String; let date: String; var day: String?; var people: [String]?
     var id: String { path }
 }
 /// The notes of a saved meeting while the model on this Mac is writing them.

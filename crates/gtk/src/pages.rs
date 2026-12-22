@@ -673,6 +673,9 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     let recent = LOOKED.get().is_some_and(|(was, at)| was == asked && at.elapsed() < std::time::Duration::from_secs(10));
     if recent && ui.phase() == Phase::Recording { return }
     LOOKED.set(Some((asked, std::time::Instant::now())));
+    let today = now.date_naive();
+    let day = |date: &str| elg_core::calendar::day_said(date, today);
+    today.hash(&mut h);
     let library = store.library();
     for m in &library { (&m.path, &m.people).hash(&mut h) }
     let shown = h.finish() | 1;
@@ -687,9 +690,9 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     }
     let (mut side_hidden, mut home_hidden) = (0, 0);
     for m in library {
-        if ALL.get() || paths.len() < SHOWN_FIRST { side_row(&m.title, &m.date); paths.push(Some(m.path.clone())) } else { side_hidden += 1 }
+        if ALL.get() || paths.len() < SHOWN_FIRST { side_row(&m.title, &day(&m.date)); paths.push(Some(m.path.clone())) } else { side_hidden += 1 }
         if person.as_ref().is_none_or(|p| m.people.contains(p)) {
-            if ALL.get() || home_paths.len() < SHOWN_FIRST { home_row(&m.title, &m.people.join(", "), &m.date, Some(&m.path)); home_paths.push(Some(m.path)) } else { home_hidden += 1 }
+            if ALL.get() || home_paths.len() < SHOWN_FIRST { home_row(&m.title, &m.people.join(", "), &day(&m.date), Some(&m.path)); home_paths.push(Some(m.path)) } else { home_hidden += 1 }
         }
     }
     if side_hidden > 0 { ui.sidebar.append(&show_all_row(side_hidden)) }

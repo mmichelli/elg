@@ -79,6 +79,10 @@ the helper says it cannot run, and a provider can write the notes instead.
   language, so a Norwegian meeting gets Norwegian notes under Norwegian
   headings, and gives it more room to write, so the decisions and action
   items always fit.
+- What was decided and who does what stand first, then what was talked about.
+  Whoever writes the notes, no item is ever ticked for you.
+- A meeting you didn't name takes the first line of your notes as its name, when
+  that line reads as one (`Pricing sync`, not a sentence or an item).
 - On a computer that cannot spare the memory, the app says so and offers the
   other ways to write the notes: a provider (below), or your own assistant
   through Elg's MCP server. No weaker model stands in. Recording, the

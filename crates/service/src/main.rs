@@ -271,7 +271,7 @@ impl App {
                         "more": m.segments.len() > self.summary_upto,
                         "points": elg_core::summarize::key_points_upto(m, self.summary_upto).into_iter().map(seg).collect::<Vec<_>>(),
                         "decisions": group(Kind::Decision), "actions": group(Kind::Action), "questions": group(Kind::Question)},
-            "library": s.library().iter().map(|l| json!({"path": l.path, "title": l.title, "date": l.date, "people": l.people})).collect::<Vec<_>>(),
+            "library": s.library().iter().map(|l| json!({"path": l.path, "title": l.title, "date": l.date, "day": elg_core::calendar::day_said(&l.date, elg_core::calendar::now().date_naive()), "people": l.people})).collect::<Vec<_>>(),
             "everyone": s.everyone().iter().map(|(name, n)| json!({"name": name, "meetings": n})).collect::<Vec<_>>(),
             "vault": s.vault(), "vault_notes": self.index.len(),
             // The questions in the folder that nobody has answered yet.

@@ -455,5 +455,16 @@
   "Try it": "Prøv",
   "I didn't hear anything. Is it the right microphone?": "Jeg hørte ingenting. Er det riktig mikrofon?",
   "The microphone opens when you press the button, and closes again afterwards.": "Mikrofonen åpnes når du trykker på knappen, og lukkes igjen etterpå.",
-  "Try the microphone": "Prøv mikrofonen"
+  "Try the microphone": "Prøv mikrofonen",
+  "Today": "I dag",
+  "Yesterday": "I går",
+  "Monday": "Mandag",
+  "Tuesday": "Tirsdag",
+  "Wednesday": "Onsdag",
+  "Thursday": "Torsdag",
+  "Friday": "Fredag",
+  "Saturday": "Lørdag",
+  "Sunday": "Søndag",
+  "{day} {month}": "{day}. {month}",
+  "{day} {month} {year}": "{day}. {month} {year}"
 }

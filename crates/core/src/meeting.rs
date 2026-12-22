@@ -196,6 +196,20 @@ type Result<T> = std::result::Result<T, Error>;
 pub struct SavedMeeting { pub path: PathBuf, pub title: String, pub date: String, /// Who was in it, besides the user.
     pub people: Vec<String> }
 
+/// Whether a meeting still has the name every new one gets.
+fn untitled(title: &str) -> bool { let title = title.trim(); title.is_empty() || title == "Untitled meeting" || title == crate::words::t("Untitled meeting") }
+
+/// The name the user's notes open with, if their first line reads as one: a few words
+/// on a line of their own, and not an item, a sentence, or only "Agenda".
+fn title_in(notes: &str) -> Option<String> {
+    let line = notes.lines().map(str::trim).find(|l| !l.is_empty())?;
+    let name = line.trim_start_matches('#').trim().trim_end_matches(':').trim().trim_matches('*').trim();
+    let item = line.starts_with(['-', '*', '+', '>', '[', '|', '`', '!']) && !line.starts_with("**");
+    let sentence = name.ends_with(['.', '?', '!', ',']) || name.split_whitespace().count() > 8 || name.chars().count() > 60;
+    let general = ["agenda", "notes", "notater", "todo", "to do", "møte", "meeting", "saksliste"].contains(&name.to_lowercase().as_str());
+    (!item && !sentence && !general && !name.contains("[[") && name.chars().filter(|c| c.is_alphabetic()).count() >= 3).then(|| name.to_string())
+}
+
 /// The words so far of a turn somebody is still in the middle of.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Saying { pub chan: Channel, pub at: f32, pub speaker: String, pub text: String }
@@ -985,6 +999,8 @@ impl Store {
         if !self.vault.is_dir() { return Err(Error::WrongPhase("The folder for your notes isn't where it was. Put it back, or choose it again in Settings, then save. Your meeting stays open here.")) }
         let dir = self.vault.join(MEETINGS_DIR);
         folder(&dir)?;
+        // Nobody gave it a name, but the notes open with one.  Not once a save has begun under another.
+        if untitled(&self.meeting.title) && self.meeting.saving_as.is_empty() { if let Some(named) = title_in(&self.meeting.notes) { self.meeting.title = named } }
         let title = if self.meeting.title.is_empty() { "Untitled meeting".to_string() } else { self.meeting.title.clone() };
         let base = format!("{} {}", self.meeting.date, file_title(&title));
         let stem_of = |path: &Path| path.file_stem().and_then(|s| s.to_str()).unwrap_or(&base).to_string();
@@ -2708,6 +2724,22 @@ mod tests {
         assert_eq!(speakers_in(&whole(&old).unwrap()), vec!["Ann"]);
         assert_eq!(s.library().len(), 2);
         assert_eq!(rename_speaker_in_file(&paths[0], "Speaker 1", "Lena").unwrap(), 2);
+    }
+
+    #[test]
+    fn a_meeting_nobody_named_takes_the_name_its_notes_open_with() {
+        assert_eq!(title_in("\nPricing sync\n- [ ] tiers"), Some("Pricing sync".into()));
+        assert_eq!(title_in("## Launch: \n"), Some("Launch".into()));
+        for not in ["", "- [ ] tiers", "Agenda\n- a", "We talked about the prices.", "[[Kari]]", "1.", "one two three four five six seven eight nine"] { assert_eq!(title_in(not), None, "{not}") }
+        let t = tempfile::tempdir().unwrap();
+        let save = |title: &str| {
+            let mut s = Store::open(&t.path().join("data"), t.path()).unwrap();
+            s.start(title).unwrap();
+            s.set_notes("Pricing sync\n- [ ] tiers").unwrap();
+            s.stop().unwrap();
+            s.save().unwrap().file_name().unwrap().to_string_lossy()[11..].to_string()
+        };
+        assert_eq!((save("Untitled meeting"), save("Board")), ("Pricing sync.md".into(), "Board.md".into()));
     }
 
     #[test]

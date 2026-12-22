@@ -340,7 +340,10 @@ struct ContentView: View {
     func newMeeting(now: Bool) {
         if open { screen = .meeting; return }
         notes = ""; sentNotes = ""; title = "Untitled meeting"
-        core.send("start", ["title": title, "now": now])
+        core.send("start", ["title": title, "now": now]) { reply in
+            // The title is the first thing to type, unless the calendar gave one.  Once the page is there to type on.
+            if reply.ok == true, reply.state?.title == "Untitled meeting" { DispatchQueue.main.async { titleFocused = true } }
+        }
         screen = .meeting
     }
 
@@ -548,7 +551,7 @@ struct Home: View {
                                     Text(m.title).fontWeight(.medium).lineLimit(1)
                                     Text((m.people ?? []).joined(separator: ", ")).foregroundStyle(.secondary).lineLimit(1)
                                     Spacer()
-                                    Text(m.date).foregroundStyle(.secondary).monospacedDigit()
+                                    Text(m.day ?? m.date).foregroundStyle(.secondary).monospacedDigit()
                                 }
                                 .padding(.leading, 12).padding(.vertical, 10).contentShape(Rectangle())
                             }.buttonStyle(.plain)
@@ -602,7 +605,7 @@ struct Sidebar: View {
                     Button { screen = .saved(m.path) } label: {
                         VStack(alignment: .leading) {
                             Text(m.title).lineLimit(1)
-                            Text(m.date).font(.caption).foregroundStyle(.secondary)
+                            Text(m.day ?? m.date).font(.caption).foregroundStyle(.secondary)
                         }
                     }.buttonStyle(.plain)
                 }
