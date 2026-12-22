@@ -72,8 +72,8 @@ Norwegian goes to NB-Whisper, the speech model from the National Library of
 Norway. English and 24 other European languages go to Parakeet, from NVIDIA.
 Notes from a Norwegian meeting are written in Norwegian.
 
-No speech model knows how your colleagues and customers spell their names. Put
-a name right once, and it is right throughout the transcript and the notes,
+No speech model knows how your colleagues and customers spell their names. Correct
+a name once, and it is right throughout the transcript and the notes,
 and in later meetings too. What you typed yourself is never touched.
 
 On Linux, Elg itself speaks Norwegian too, either because your computer
@@ -233,7 +233,7 @@ git clone https://github.com/mmichelli/elg && cd elg/packaging/arch && makepkg -
 Elg opens with its first agenda, and you tick it off together:
 
 1. **A home for your notes:** `Documents/Elg`, your Obsidian vault, or any folder.
-2. **Something to listen with:** a download of 4.4 GB, once. Speech comes first, so
+2. **Models for speech and notes:** a download of 4.4 GB, once. The speech model comes first, so
    you can hold a meeting while the rest arrives. Its notes are written when the
    model for them is here.
 3. **A quick sound check:** say a few words, and see them written down.
@@ -242,7 +242,7 @@ Then list the languages your meetings use in **Settings**, such as
 `English, Norwegian` (or `en, no`).
 
 An assistant that runs commands, such as Claude Code, can do this for you, and
-put things right later: tell it *Set up Elg on this computer, following
+fix things later: tell it *Set up Elg on this computer, following
 elg.michelli.no/llms.txt*. It uses `elg doctor`, which checks everything and
 says how to fix each problem.
 
