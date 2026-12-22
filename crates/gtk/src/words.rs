@@ -37,7 +37,7 @@ const FROM_CORE: &[(&str, &[&str])] = &[
         "The notes came back as data, not as notes to read, so I left them out. \"Write the notes again\" under Actions tries once more.",
         "The notes that came back named people and figures that weren't in the meeting, so I left them out.",
     ]),
-    ("engine.rs", &["Enter the transcription model's name in Settings", "The transcription service's address must start with https://", "Add the transcription service's API key in Settings", "Choose a folder inside the one for your notes"]),
+    ("engine.rs", &["Enter the transcription model's name in Settings", "The transcription service's address must start with https://", "Add the transcription service's API key in Settings", ]),
     ("questions.rs", &["Write the question first", "That question already has an answer"]),
     ("calendar.rs", &[
         "There's no calendar file there. Check the path.",

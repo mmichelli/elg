@@ -81,13 +81,13 @@ pub struct Ui {
     pub notes: gtk::TextView,
     /// Vim's mode, when its keys are the chosen ones.
     pub mode: gtk::Label,
-    pub loaded_from: gtk::Label,
     pub footer: gtk::Stack,
     pub stopped_text: gtk::Label,
     /// The meeting's mode, chosen before Start: everyone in the room, or a call.
     pub in_room: gtk::ToggleButton,
     pub people: gtk::Box,
     pub people_text: gtk::Label,
+    pub voice_btn: gtk::MenuButton,
     pub people_key: RefCell<String>,
     pub add_label: gtk::Label,
     pub summary_box: gtk::Box,
@@ -882,9 +882,6 @@ impl Ui {
         } else { t("Stopped \u{00b7} not saved yet") });
         pages::fill_people(self);
         pages::fill_transcript(self);
-        let from = self.store.borrow().as_ref().map(|s| s.meeting.loaded_from.join(", ")).unwrap_or_default();
-        self.loaded_from.set_visible(!from.is_empty());
-        self.loaded_from.set_text(&fill("Started from {from}", &[("from", &from)]));
         pages::fill_sidebar(self);
     }
 

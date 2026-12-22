@@ -324,15 +324,13 @@ pub struct Transcriber {
     pub colours: String,
     /// Whose keys the notepad knows: "vscode", "vim" or "emacs"; empty is the usual ones.
     pub editor: String,
-    /// The user was offered that folder and said no.
-    pub questions_declined: bool,
     /// Ask once a day whether there is a newer version of Elg (spec 2d).
     pub ask_for_updates: bool,
 }
 
 impl Default for Transcriber {
     fn default() -> Self {
-        Transcriber { languages: vec![], model: String::new(), microphone: String::new(), system_audio: String::new(), tell_speakers_apart: true, echo_cancelling: true, noise_removal: false, calendar: String::new(), service: String::new(), service_model: String::new(), service_address: String::new(), offer_on_call: true, in_room: false, auto_start: false, questions_folder: String::new(), colours: String::new(), editor: String::new(), questions_declined: false, ask_for_updates: true }
+        Transcriber { languages: vec![], model: String::new(), microphone: String::new(), system_audio: String::new(), tell_speakers_apart: true, echo_cancelling: true, noise_removal: false, calendar: String::new(), service: String::new(), service_model: String::new(), service_address: String::new(), offer_on_call: true, in_room: false, auto_start: false, questions_folder: String::new(), colours: String::new(), editor: String::new(), ask_for_updates: true }
     }
 }
 
@@ -364,24 +362,6 @@ impl Transcriber {
     /// Whether Norwegian may be spoken in a meeting transcribed here: it was named, or no language
     /// was.  It has a model of its own, and the others write nonsense for it.
     pub fn hears_norwegian(&self) -> bool { self.local() && (self.languages.is_empty() || self.languages.iter().any(|l| l == "no")) }
-    /// Whether to offer the user a folder for questions and answers.
-    pub fn offers_questions(&self, vault: &std::path::Path) -> bool { !self.questions_declined && !self.questions_dir(vault).is_dir() }
-    /// The user does not want the folder.
-    pub fn without_questions(&self, data_dir: &std::path::Path) -> std::io::Result<()> {
-        Transcriber { questions_declined: true, ..self.clone() }.save(data_dir)
-    }
-    /// Keep the questions and answers in `folder`, or in the usual one, made
-    /// now if it is not there (spec: FolderIsYours: only when the user asks).
-    pub fn use_questions(&self, data_dir: &std::path::Path, vault: &std::path::Path, folder: Option<&std::path::Path>) -> std::io::Result<()> {
-        let mut chosen = Transcriber { questions_folder: String::new(), ..self.clone() };
-        if let Some(folder) = folder {
-            let inside = folder.strip_prefix(vault).ok().filter(|f| f.components().next().is_some())
-                .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "Choose a folder inside the one for your notes"))?;
-            chosen.questions_folder = inside.to_string_lossy().into_owned();
-        }
-        std::fs::create_dir_all(chosen.questions_dir(vault))?;
-        chosen.save(data_dir)
-    }
     /// Where the questions and answers are.  Always inside the vault: a
     /// folder elsewhere, or one that climbs out of it, counts as not chosen.
     pub fn questions_dir(&self, vault: &std::path::Path) -> std::path::PathBuf {
@@ -522,27 +502,6 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         Transcriber { languages: vec!["Norwegian".into(), "English".into(), "no".into(), "Klingon".into()], ..Transcriber::default() }.save(t.path()).unwrap();
         assert_eq!(Transcriber::load(t.path()).languages, ["no", "en"]);
-    }
-
-    #[test]
-    fn a_questions_folder_is_offered_until_there_is_one_or_the_user_says_no() {
-        let t = tempfile::tempdir().unwrap();
-        let (data, vault) = (t.path().join("data"), t.path().join("vault"));
-        std::fs::create_dir_all(vault.join("FAQ")).unwrap();
-        let now = || Transcriber::load(&data);
-        assert!(now().offers_questions(&vault));
-        now().without_questions(&data).unwrap();
-        assert!(!now().offers_questions(&vault));
-        assert!(!vault.join("Q&A").exists());
-
-        now().use_questions(&data, &vault, None).unwrap();
-        assert!(vault.join("Q&A").is_dir());
-        // One of your own, which must be in the vault.
-        assert!(now().use_questions(&data, &vault, Some(t.path())).is_err());
-        assert!(now().use_questions(&data, &vault, Some(&vault)).is_err());
-        now().use_questions(&data, &vault, Some(&vault.join("FAQ"))).unwrap();
-        assert_eq!(now().questions_dir(&vault), vault.join("FAQ"));
-        assert!(!now().offers_questions(&vault));
     }
 
     #[test]

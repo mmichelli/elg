@@ -27,6 +27,7 @@ public sealed partial class MainWindow : Window
     private readonly List<string> homePicked = new();
     private string summaryMarkdown = "";
     private string peopleKey = "\u0000";
+    private bool naming;
     private readonly TextBox title = new() { BorderThickness = new Thickness(0), FontWeight = FontWeights.SemiBold, FontSize = 28, MinWidth = 240, PlaceholderText = "Meeting title",
         Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), Padding = new Thickness(0), Margin = new Thickness(0, 20, 0, 4) };
     private readonly TextBlock status = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12, Padding = new Thickness(8), Margin = new Thickness(0, 0, 150, 0) };
@@ -34,7 +35,6 @@ public sealed partial class MainWindow : Window
     private readonly ContentPresenter footer = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly MarkdownBox notes = new() { PlaceholderText = "Type your notes, or what you want to get through. Ctrl+Enter turns a line into a checkbox. When it comes up, Elg adds who and when." };
     private readonly MarkdownBox savedText = new();
-    private readonly TextBlock loadedFrom = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
     private readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) };
 
     private string screen = "meeting";      // meeting | summary | saved
@@ -455,12 +455,6 @@ public sealed partial class MainWindow : Window
         if (await PickFolder() is { } folder) OpenVault(folder);
     }
 
-    /// The user's own folder of questions and answers, which must be in the vault.
-    private async void ChooseQuestions()
-    {
-        if (await PickFolder() is { } folder) core.Send("questions_folder", new JsonObject { ["path"] = folder });
-    }
-
     /// A new meeting waits for Start, unless `now` or the user's setting says otherwise.
     private void NewMeeting(bool now = false)
     {
@@ -728,9 +722,6 @@ public sealed partial class MainWindow : Window
             }
             catch (IOException) { }
         }
-        var from = string.Join(", ", (core.State["loaded_from"]?.AsArray() ?? new JsonArray()).Select(x => x!.GetValue<string>()));
-        loadedFrom.Text = from.Length == 0 ? "" : $"Started from {from}";
-        loadedFrom.Visibility = from.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
 
         // The notes of a saved meeting, written by the model on this PC: say so while it writes, show them when done.
         if (view == "saved")
@@ -748,7 +739,7 @@ public sealed partial class MainWindow : Window
         if (!changed) return;
         FillOffer();
         // What the home screen tells of may come in after it was made.  A tick changes its own row.
-        var tells = string.Join("|", new[] { "library", "everyone", "open_questions", "offer_questions", "newer", "can_update", "updating", "update_waits", "speech_leaves", "notes_leave" }.Select(k => core.State[k]?.ToJsonString()));
+        var tells = string.Join("|", new[] { "library", "everyone", "open_questions", "newer", "can_update", "updating", "update_waits", "speech_leaves", "notes_leave" }.Select(k => core.State[k]?.ToJsonString()));
         if (view == "home" && tells != homeKey) { homeKey = tells; shownScreen = ""; }
         if (view == "summary") { body.Content = SummaryPage(); }
         else if (view != shownScreen)
@@ -882,15 +873,6 @@ public sealed partial class MainWindow : Window
         offer.CloseButtonClick += (_, _) => { notNow = caller; Render(); };
         FillOffer();
         p.Children.Add(offer);
-        if (core.State["offer_questions"]?.GetValue<bool>() == true)
-        {
-            var answers = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 12) };
-            answers.Children.Add(new Button { Content = "Create Q&A" }.OnClick(() => core.Send("questions_folder")));
-            answers.Children.Add(new Button { Content = "Choose…" }.OnClick(ChooseQuestions));
-            answers.Children.Add(new Button { Content = "No thanks" }.OnClick(() => core.Send("no_questions_folder")));
-            p.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, IsIconVisible = false, Severity = InfoBarSeverity.Informational,
-                Message = "Keep the answers you give often in a folder, and Elg finds them for you.", Content = answers });
-        }
         // Questions nobody could answer, until somebody has.
         var open = core.State["open_questions"]?.AsArray() ?? new JsonArray();
         if (open.Count > 0) p.Children.Add(Heading("Questions without an answer"));
@@ -993,7 +975,6 @@ public sealed partial class MainWindow : Window
         ToolTipService.SetToolTip(load, $"Copy one of your notes into these {KeyOf("load")}");
         Grid.SetColumn(load, 1); top.Children.Add(load);
         Grid.SetRow(top, 1); g.Children.Add(top);
-        Detach(loadedFrom); Grid.SetRow(loadedFrom, 2); g.Children.Add(loadedFrom); held[loadedFrom] = g;
         Detach(notes); Grid.SetRow(notes, 3); g.Children.Add(notes); held[notes] = g;
         // The live transcript sits beside the notes when asked for.
         var both = new Grid();
@@ -1081,7 +1062,7 @@ public sealed partial class MainWindow : Window
         // Only redraw when something changed, so an open "add people" box is not closed under the user.
         var ready = core.State["phase"]?.GetValue<string>() == "ready";
         var key = string.Join("\n", names) + $"|{speaking?.ToJsonString()}|{ready}|{core.State["in_room"]?.ToJsonString()}";
-        if (key == peopleKey) return;
+        if (key == peopleKey || naming) return;
         peopleKey = key;
         peopleScroll.Content ??= people;
         people.Children.Clear();
@@ -1100,8 +1081,26 @@ public sealed partial class MainWindow : Window
             b.ContextFlyout = new MenuFlyout { Items = { remove } };
             people.Children.Add(b);
         }
+        // A voice without a name: say whose it is.  The name goes to the voice it was asked about,
+        // whoever is talking once it is typed.
         if (speaking is not null && lit.Length == 0)
-            people.Children.Add(new TextBlock { Text = now ? "Who's this?" : "Who was that?", FontWeight = FontWeights.SemiBold, Foreground = accent, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 6, 0) });
+        {
+            var since = speaking["since"]?.DeepClone();
+            var voice = new TextBox { PlaceholderText = "Name", Width = 220 };
+            var ask = new Flyout { Content = voice };
+            voice.KeyDown += (_, e) =>
+            {
+                if (e.Key != VirtualKey.Enter || string.IsNullOrWhiteSpace(voice.Text)) return;
+                core.Send("name_speaking", new JsonObject { ["name"] = voice.Text.Trim(), ["since"] = since?.DeepClone() });
+                ask.Hide();
+            };
+            // Not redrawn while a name is being typed.
+            ask.Opened += (_, _) => naming = true;
+            ask.Closed += (_, _) => { naming = false; peopleKey = ""; FillPeople(); };
+            var who = Pill(now ? "Who's this?" : "Who was that?", () => { });
+            who.Foreground = accent; who.FontWeight = FontWeights.SemiBold; who.Flyout = ask;
+            people.Children.Add(who);
+        }
         var box = new TextBox { PlaceholderText = "Names, separated by commas", Width = 260 };
         var flyout = new Flyout { Content = box };
         box.KeyDown += (_, e) =>

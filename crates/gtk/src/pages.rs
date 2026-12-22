@@ -32,7 +32,6 @@ const CSS: &str = "
 .person { padding: 2px 12px; min-height: 26px; font-weight: 500; background: alpha(currentColor, 0.07); }
 .person.talking { background: @accent_bg_color; color: @accent_fg_color; }
 .person.last, button.person.flat:checked { box-shadow: inset 0 0 0 1.5px @accent_bg_color; }
-.voice-hint { color: @accent_color; font-weight: 600; margin: 0 6px; }
 .cited { background: alpha(@accent_bg_color, 0.16); box-shadow: 0 0 0 6px alpha(@accent_bg_color, 0.16); border-radius: 4px; transition: background 400ms, box-shadow 400ms; }
 .floatbar { background: @popover_bg_color; border-radius: 999px; padding: 5px; box-shadow: 0 6px 24px alpha(black, 0.16), 0 0 0 1px alpha(currentColor, 0.08); }
 .floatbar button { padding: 4px 16px; font-weight: 500; }
@@ -226,28 +225,27 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     // A long title is cut with an ellipsis while it is only shown: it never makes the window wider than the screen.
     if let Some(shown) = title.first_child().and_then(|stack| stack.first_child()).and_downcast::<gtk::Label>() { shown.set_ellipsize(pango::EllipsizeMode::End) }
     let people = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    let people_text = gtk::Label::new(None);
     let people_add = gtk::Entry::builder().placeholder_text(t("Names, separated by commas")).width_chars(26).build();
     let add_pop = gtk::Popover::builder().child(&people_add).build();
     let add_label = gtk::Label::new(Some(&t("+ Add people")));
     let add_btn = gtk::MenuButton::builder().child(&add_label).popover(&add_pop).tooltip_text(t("Add the people in this meeting")).css_classes(["flat", "add-person"]).build();
     let people_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     people_row.append(&people); people_row.append(&add_btn);
-    // A new voice: an icon and two words; the rest is in the tooltip.
-    let voice_hint = gtk::Box::builder().spacing(5).visible(false).css_classes(["voice-hint"]).tooltip_text(t("A new voice. Click their name while they talk, or add it.")).build();
-    voice_hint.append(&gtk::Image::builder().icon_name("avatar-default-symbolic").pixel_size(15).build());
-    voice_hint.append(&people_text);
-    people_row.append(&voice_hint);
+    // A voice without a name: say whose it is, here and now.
+    let people_text = gtk::Label::new(None);
+    let voice_name = gtk::Entry::builder().placeholder_text(t("Name")).width_chars(22).build();
+    let voice_pop = gtk::Popover::builder().child(&voice_name).build();
+    let voice_btn = gtk::MenuButton::builder().child(&people_text).popover(&voice_pop).visible(false).css_classes(["flat", "who-is"]).build();
+    people_row.append(&voice_btn);
     // Where they are: a call, or one room.  Chosen before the meeting listens.
     let in_room = gtk::ToggleButton::builder().label(t("Everyone is in the room")).css_classes(["flat", "person"])
         .tooltip_text(t("Tells apart the voices around this computer, not only those on the call. Name your own voice once.")).build();
     people_row.append(&in_room);
     let people_scroll = gtk::ScrolledWindow::builder().child(&people_row).vscrollbar_policy(gtk::PolicyType::Never).build();
     let notes = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(110).css_classes(["notepad"]).build();
-    let loaded_from = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["caption", "dim-label"]).visible(false).build();
     let pad = gtk::Box::new(gtk::Orientation::Vertical, 10);
     pad.set_margin_top(36);
-    pad.append(&title); pad.append(&people_scroll); pad.append(&loaded_from);
+    pad.append(&title); pad.append(&people_scroll);
     pad.append(&gtk::ScrolledWindow::builder().child(&notes).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     clear_of_the_bar(&notes);
 
@@ -413,7 +411,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
 
     for action in &note_actions { win.add_action(action) }
     let ui = Rc::new(Ui {
-        win, toasts, tip, tip_text, tip_act, tip_run: RefCell::new(None), tip_turn: std::cell::Cell::new(0), split, stack, title, status, sidebar, vault_label, notes, loaded_from, footer, stopped_text, in_room, people, people_text, add_label, people_key: RefCell::new(String::new()),
+        win, toasts, tip, tip_text, tip_act, tip_run: RefCell::new(None), tip_turn: std::cell::Cell::new(0), split, stack, title, status, sidebar, vault_label, notes, footer, stopped_text, in_room, people, people_text, voice_btn: voice_btn.clone(), add_label, people_key: RefCell::new(String::new()),
         mode, summary_box, summary_more, saved_text, file_name, saved_where, saved_title, home_list, home_text, home_people, home_earlier, over_link: Cell::new(false), saved_people, asked_row, asked_text, asked_open: asked_open.clone(), home_open, home_todo, newer, newer_text, newer_link, update_btn, newer_version: Default::default(), home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), to_write: Default::default(), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), asked_ended: Cell::new(false), just_recorded: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None), welcome: RefCell::new(None), welcome_box,
         store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), checking_vault: Cell::new(false), config: RefCell::new(load_config()),
         engine: RefCell::new(None), engine_in: RefCell::new(None), draining: Cell::new(None), engines: Cell::new(0),
@@ -436,6 +434,18 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         let on = b.is_active();
         if u.store.borrow().as_ref().is_some_and(|s| s.meeting.in_room != on) { u.with(|s| s.set_in_room(on)); }
     });
+    // The name goes to the voice it was asked about, whoever is talking once it is typed.
+    let asked = Rc::new(Cell::new(None));
+    let (u, since, name) = (ui.clone(), asked.clone(), voice_name.clone());
+    voice_pop.connect_show(move |_| { since.set(u.store.borrow().as_ref().and_then(|s| s.speaking_since())); name.set_text(""); name.grab_focus(); });
+    let (u, pop) = (ui.clone(), voice_pop.clone());
+    voice_name.connect_activate(move |e| {
+        let name = e.text().trim().to_string();
+        if name.is_empty() || u.with(|s| s.name_voice(&name, asked.get())).is_none() { return }
+        pop.popdown(); u.refresh(); u.notes.grab_focus();
+    });
+    let u = ui.clone();
+    voice_pop.connect_closed(move |_| { u.people_key.borrow_mut().clear(); fill_people(&u) });
     let u = ui.clone();
     people_add.connect_activate(move |e| {
         let names = e.text().to_string();
@@ -675,7 +685,6 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     ui.offer.set_visible(!text.is_empty() && ui.phase() == Phase::Idle && ui.store.borrow().is_some());
     ui.offer_text.set_text(&text);
     while let Some(old) = ui.home_open.first_child() { ui.home_open.remove(&old) }
-    if crate::questions::offered(ui) { ui.home_open.append(&crate::questions::offer(ui)) }
     let unanswered = crate::questions::unanswered(ui);
     if !unanswered.is_empty() { ui.home_open.append(&part(&t("Questions without an answer"))) }
     for entry in unanswered.iter().take(3) {
@@ -1025,7 +1034,8 @@ pub fn fill_people(ui: &Rc<Ui>) {
     // A voice without a name: say so, next to the names it could be.
     let unknown = speaking.as_ref().is_some_and(|s| s.0.is_empty());
     ui.people_text.set_text(&if now { t("Who's this?") } else { t("Who was that?") });
-    if let Some(hint) = ui.people_text.parent() { hint.set_visible(unknown) }
+    // Not taken away while a name is being typed.
+    ui.voice_btn.set_visible(unknown || ui.voice_btn.is_active());
     ui.add_label.set_text(&if people.is_empty() { t("+ Add people") } else { "+".to_string() });
 }
 

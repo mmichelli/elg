@@ -114,7 +114,7 @@ pub fn open(ui: &Rc<Ui>) {
                 model: kept.model.clone(),
                 microphone: match microphone.selected() as usize { 0 => String::new(), i => names.get(i).cloned().unwrap_or_default() },
                 system_audio: if !listen.is_active() { "off".into() } else if kept.system_audio == "off" { String::new() } else { kept.system_audio.clone() },
-                tell_speakers_apart: apart.is_active(), in_room: file.in_room, echo_cancelling: file.echo_cancelling, noise_removal: file.noise_removal, auto_start: at_once.is_active(), questions_folder: questions.text().trim().to_string(), questions_declined: kept.questions_declined,
+                tell_speakers_apart: apart.is_active(), in_room: file.in_room, echo_cancelling: file.echo_cancelling, noise_removal: file.noise_removal, auto_start: at_once.is_active(), questions_folder: questions.text().trim().to_string(),
                 colours: if colours.selected() == 1 { "computer".into() } else { String::new() },
                 editor: Style::ALL[editor.selected() as usize].1.into(),
                 calendar: calendar.text().trim().to_string(), offer_on_call: offer.is_active(), ask_for_updates: updates.is_active(),

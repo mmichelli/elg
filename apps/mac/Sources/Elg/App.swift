@@ -279,9 +279,6 @@ struct ContentView: View {
                 .focused($titleFocused)
                 .onSubmit { core.send("set_title", ["title": title]) }
             PeopleRow()
-            if let from = core.state.loaded_from, !from.isEmpty {
-                Text("Started from \(from.joined(separator: ", "))").font(.caption).foregroundStyle(.secondary)
-            }
             MarkdownEditor(text: $notes, onLine: { line in
                 if line != cursorLine { cursorLine = line; core.send("set_line", ["line": line.map { $0 as Any } ?? NSNull()]) }
             })
@@ -395,6 +392,10 @@ struct PeopleRow: View {
     @EnvironmentObject var core: Core
     @State private var adding = false
     @State private var names = ""
+    // Naming a voice: the name goes to the one it was asked about, whoever is talking once it is typed.
+    @State private var naming = false
+    @State private var voice = ""
+    @State private var since: Double?
 
     var body: some View {
         let people = core.state.people ?? []
@@ -415,8 +416,20 @@ struct PeopleRow: View {
                     .contextMenu { Button("Remove \(name)") { core.send("remove_person", ["name": name]) } }
                     .background { if i < 9 { Button("") { core.send("name_speaking", ["name": name]) }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)"))).opacity(0) } }
                 }
-                if let s = speaking, s.name.isEmpty {
-                    Label(s.now ? "Who's this?" : "Who was that?", systemImage: "person.fill.questionmark").fontWeight(.semibold).foregroundStyle(Theme.accent).padding(.horizontal, 6).help("A new voice. Click their name while they talk, or add it.")
+                if naming || speaking?.name.isEmpty == true {
+                    Button { since = speaking?.since; voice = ""; naming = true } label: {
+                        Text(speaking?.now == true ? "Who's this?" : "Who was that?").fontWeight(.semibold).foregroundStyle(Theme.accent)
+                            .padding(.horizontal, 12).padding(.vertical, 5).background(Theme.accent.opacity(0.12), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .popover(isPresented: $naming, arrowEdge: .bottom) {
+                        TextField("Name", text: $voice).textFieldStyle(.roundedBorder).frame(width: 220).padding(12)
+                            .onSubmit {
+                                let name = voice.trimmingCharacters(in: .whitespaces)
+                                if !name.isEmpty { core.send("name_speaking", ["name": name, "since": since.map { $0 as Any } ?? NSNull()]) }
+                                naming = false
+                            }
+                    }
                 }
                 Button { adding = true } label: {
                     Text(people.isEmpty ? "+ Add people" : "+").padding(.horizontal, 12).padding(.vertical, 5).background(Color.primary.opacity(0.07), in: Capsule())
@@ -538,7 +551,6 @@ struct Home: View {
                 }
             }
             OfferBanner(start: newMeeting)
-            if hasVault && core.state.offer_questions == true { QuestionsOffer() }
             // Questions nobody could answer, until somebody has.
             if let open = core.state.open_questions, !open.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {

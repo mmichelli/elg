@@ -96,30 +96,6 @@ private struct AskedRow: View {
     }
 }
 
-/// Offers a folder for questions and answers: make one, choose one, or neither.
-struct QuestionsOffer: View {
-    @EnvironmentObject var core: Core
-    var body: some View {
-        HStack(spacing: 8) {
-            Text("Keep the answers you give often in a folder, and Elg finds them for you.")
-            Spacer()
-            Button("No thanks") { core.send("no_questions_folder") }.help("You can choose a folder in Settings later")
-            Button("Choose…", action: choose).help("Use a folder you already have among your notes")
-            Button("Create Q&A") { core.send("questions_folder") }.help("A new folder among your notes")
-        }.padding(12).background(Theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
-    }
-
-    private func choose() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.prompt = "Use this folder"
-        panel.message = "Choose the folder with your questions and answers, inside the one for your notes"
-        if let vault = core.state.vault { panel.directoryURL = URL(fileURLWithPath: vault) }
-        if panel.runModal() == .OK, let folder = panel.url { core.send("questions_folder", ["path": folder.path]) }
-    }
-}
-
 /// The answers the user asked for with a key: that Elg is listening for the
 /// rest of the question, then up to three to choose from, or that there are
 /// none.  Like the line, it leaves the notes and the keyboard alone.
