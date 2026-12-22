@@ -623,8 +623,8 @@ def download(lang):
   <h2>{t("Getting started", "Kom i gang")}</h2>
   <ol>
     <li><h3>{t("Give your notes a home", "Gi notatene et hjem")}</h3><p>{t("The first time you open Elg, it offers a folder in your documents. If you keep an Obsidian vault, choose that instead.", "Første gang du åpner Elg, tilbyr den en mappe blant dokumentene dine. Har du et Obsidian-hvelv, velger du det i stedet.")}</p></li>
-    <li><h3>{t("Fetch something to listen with", "Hent noe å lytte med")}</h3><p>{t("A one-off download of 4.4 GB, best not attempted on hotel wi-fi. The first 720 MB are speech, and once they are in you can hold a meeting. Say a few words to Elg while you wait, and it will tell you whether it hears you.", "En engangsnedlasting på 4,4 GB, kanskje ikke på hotell-wifi. De første 720 MB er tale, og når de er på plass, kan du holde et møte. Si noen ord til Elg mens du venter, så sier den om den hører deg.")}</p></li>
-    <li><h3>{t("Choose your languages", "Velg språk")}</h3><p>{t("In Settings, list the languages your meetings are held in. English and Norwegian make a good start.", "I Innstillinger lister du språkene møtene dine bruker. Norsk og engelsk er en god start.")}</p></li>
+    <li><h3>{t("Say what you speak in meetings", "Si hva dere snakker i møtene")}</h3><p>{t("Norwegian and English, English, or something else. Mixing is fine.", "Norsk og engelsk, engelsk, eller noe annet. Dere kan godt blande.")}</p></li>
+    <li><h3>{t("Start the download", "Start nedlastingen")}</h3><p>{t("4.4 GB, or 4.8 GB with Norwegian, once. Best not attempted on hotel wi-fi. You can hold a meeting before it's finished.", "4,4 GB, eller 4,8 GB med norsk, én gang. Kanskje ikke på hotell-wifi. Du kan holde et møte før den er ferdig.")}</p></li>
     <li><h3>{t("Start a meeting", "Start et møte")}</h3><p>{t("Type the agenda, then talk. When Zoom, Teams or Google Meet starts, Elg offers to take notes.", "Skriv agendaen og snakk. Når Zoom, Teams eller Google Meet starter, tilbyr Elg å ta notater.")}</p></li>
   </ol>
 </section>

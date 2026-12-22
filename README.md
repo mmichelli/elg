@@ -233,13 +233,13 @@ git clone https://github.com/mmichelli/elg && cd elg/packaging/arch && makepkg -
 Elg opens with its first agenda, and you tick it off together:
 
 1. **A home for your notes:** `Documents/Elg`, your Obsidian vault, or any folder.
-2. **Models for speech and notes:** a download of 4.4 GB, once. The speech model comes first, so
-   you can hold a meeting while the rest arrives. Its notes are written when the
-   model for them is here.
-3. **A quick sound check:** say a few words, and see them written down.
+2. **What do you speak in meetings?** Norwegian and English, English, or
+   something else. Mixing is fine.
+3. **One download:** 4.4 GB, or 4.8 GB with Norwegian. You can start a meeting
+   before it's finished.
+4. **A quick sound check:** say a few words, and see them written down.
 
-Then list the languages your meetings use in **Settings**, such as
-`English, Norwegian` (or `en, no`).
+Do you speak something new later? Add it to the languages in **Settings**.
 
 An assistant that runs commands, such as Claude Code, can do this for you, and
 fix things later: tell it *Set up Elg on this computer, following

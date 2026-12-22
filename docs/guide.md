@@ -17,19 +17,21 @@ Elg opens on a welcome page, with setting up as its first agenda:
 
 1. **A home for your notes.** One click makes `Documents/Elg`, or choose a
    folder of your own, such as an Obsidian vault.
-2. **Models for speech and notes.** The page says how much there is to download
-   (4.4 GB) and waits for you to press the button. The speech model comes first
-   (720 MB): once it is here you can start a meeting. The models that follow
-   the agenda and write the notes arrive meanwhile.
-3. **A quick sound check.** Elg opens the microphone when you press the button,
-   shows how loud you are, and once the speech model has arrived, the words it heard. Then
-   it closes the microphone again, after a minute at the latest.
+2. **What do you speak in meetings?** Elg suggests an answer from how your
+   computer is set up. Choose **Something else** for any other language, or many.
+3. **One download.** 4.4 GB, or 4.8 GB with Norwegian. It starts when you press the
+   button, and the page says when you can start a meeting: after the first 720 MB,
+   or 1.1 GB with Norwegian.
+4. **A quick sound check.** The microphone opens when you press the button and
+   closes again after a minute at the latest. Nothing is kept.
 
-A meeting you hold before everything is here has its notes written when the model
-that writes them arrives, also if you closed Elg in between; the meeting's page
-says so. A download that stops keeps what it has. The page says why, and
-**Resume the download** carries on from there, as does opening Elg again. **Take notes
-without listening** is offered while there is no speech model.
+A meeting you hold before the download is finished gets its notes afterwards, also
+if you closed Elg in between. If the download stops, **Resume the download** carries
+on from where it was, as does opening Elg again. Until you can start a meeting that
+listens, you can **Take notes without listening**.
+
+To speak Norwegian later, add it to the languages in Settings, and press
+**Get Norwegian** on the home screen.
 
 The page is gone once you leave it. If you had a folder already, from an earlier
 version, you never see it: **Finish setting up** on the home screen is the same download.
