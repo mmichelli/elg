@@ -6,7 +6,9 @@ import SwiftUI
 enum Motion {
     /// How long a change takes.
     static let change = 0.22
-    static var moves: Bool { !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    // The Mac that films the motion for us may be set to show none.
+    static let filmed = ProcessInfo.processInfo.environment["ELG_SHOW"] == "motion"
+    static var moves: Bool { filmed || !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     static var animation: Animation? { moves ? .easeOut(duration: change) : nil }
 
     /// Fast at first and settling, from 0 to 1.

@@ -46,6 +46,7 @@ jobs:
             sleep 2
             rm -f "$DATA/current.json"
           done
+          echo "less motion on this Mac: $(defaults read com.apple.universalaccess reduceMotion 2>/dev/null || echo not set)"
           # A film of what moves: something is ticked, an item comes up, the notes are written.
           DAY=$(date +%F)
           printf '# Stand-up\n\n%s\n\n## Notes\n\n### Action items\n\n- [ ] Me: send the offer to Kari by Friday\n- [ ] Anna: fix the login page\n' "$DAY" > "/tmp/vault/Meetings/$DAY Stand-up.md"
