@@ -246,6 +246,22 @@ pub fn given(title: &str, start: i64, end: i64, people: &[String]) -> Option<Eve
 /// The time it is, here.
 pub fn now() -> DateTime<Local> { Local::now() }
 
+/// A saved meeting's date ("2026-12-21") as people say it: today, yesterday, the day of
+/// the week, or the date.  Anything that is no date is left as it is.
+pub fn day_said(date: &str, today: NaiveDate) -> String {
+    use crate::words::{fill, t};
+    let Ok(day) = date.parse::<NaiveDate>() else { return date.to_string() };
+    match (today - day).num_days() {
+        0 => return t("Today"),
+        1 => return t("Yesterday"),
+        2..=6 => return match day.weekday() { Weekday::Mon => t("Monday"), Weekday::Tue => t("Tuesday"), Weekday::Wed => t("Wednesday"), Weekday::Thu => t("Thursday"), Weekday::Fri => t("Friday"), Weekday::Sat => t("Saturday"), Weekday::Sun => t("Sunday") },
+        _ => {}
+    }
+    let months = [t("Jan"), t("Feb"), t("Mar"), t("Apr"), t("May"), t("Jun"), t("Jul"), t("Aug"), t("Sep"), t("Oct"), t("Nov"), t("Dec")];
+    let (d, month) = (day.day(), &months[day.month0() as usize]);
+    if day.year() == today.year() { fill("{day} {month}", &[("day", &d), ("month", month)]) } else { fill("{day} {month} {year}", &[("day", &d), ("month", month), ("year", &day.year())]) }
+}
+
 /// "14:00–14:30", for showing an event.
 pub fn times(e: &Event) -> String { format!("{}–{}", e.start.format("%H:%M"), e.end.format("%H:%M")) }
 
@@ -331,6 +347,15 @@ mod tests {
         assert!(checked(file.to_str().unwrap(), t.path()).is_ok());
         // An address that does not answer, with no copy kept from before.
         assert_eq!(fetched("http://127.0.0.1:9/cal.ics", t.path()), Err(Unread::NoConnection));
+    }
+
+    #[test]
+    fn a_date_is_said_as_people_say_it() {
+        let today = "2026-12-22".parse().unwrap();
+        let said = |d: &str| day_said(d, today);
+        assert_eq!([said("2026-12-22"), said("2026-12-21"), said("2026-12-18"), said("2026-12-16"), said("2026-12-15"), said("2025-01-08")], ["Today", "Yesterday", "Friday", "Wednesday", "15 Dec", "8 Jan 2025"]);
+        // One from tomorrow, or no date at all, is not made into something else.
+        assert_eq!([said("2026-12-23"), said("")], ["23 Dec", ""]);
     }
 
     #[test]

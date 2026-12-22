@@ -42,8 +42,16 @@ public sealed partial class MainWindow : Window
     // The saved file on screen is a note or its transcript: the note it belongs to, where the transcript is, and who spoke.
     private string savedNote = "", savedTranscript = "";
     private List<string> savedSpeakers = new();
+    // The voices in it nobody has named, each with something it said, and names they may have.
+    private JsonArray savedUnnamed = new(), savedNames = new();
+    private bool allTodo;   // every item still to do is listed, not only the first few
+    private readonly HashSet<string> foldedTodo = new();   // finished items that have folded away
+    private bool justWritten;   // the notes read in next have just been written
+    private CheckBox? firstTodo;   // for the film of what moves
     // The questions asked in the saved meeting on screen.
     private JsonArray savedAsked = new();
+    // Whether there is a folder of questions and answers: only then is it said how many were asked.
+    private bool keepsAnswers;
     private string? writingPath;   // the meeting whose notes are being written, as last seen
     // The offer on the home screen: a call that has started, or the calendar's meeting.
     private InfoBar offer = new();
@@ -132,7 +140,7 @@ public sealed partial class MainWindow : Window
         Grid.SetRow(scroll, 1); pane.Children.Add(scroll);
         var paneFoot = new StackPanel { Spacing = 4 };
         paneFoot.Children.Add(vaultLabel);
-        paneFoot.Children.Add(new HyperlinkButton { Content = "Change vault…", Padding = new Thickness(0) }.OnClick(ChooseVault));
+        paneFoot.Children.Add(new HyperlinkButton { Content = "Change folder…", Padding = new Thickness(0) }.OnClick(ChooseVault));
         Grid.SetRow(paneFoot, 2); pane.Children.Add(paneFoot);
         split.Pane = pane;
 
@@ -239,6 +247,14 @@ public sealed partial class MainWindow : Window
                 if (demo == 1) AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(0, 0, 1024, 740));
                 if (demo == 5 && want == "summary") { screen = "summary"; core.Send("summarize"); }
                 if (demo == 5 && want == "transcript") ToggleTranscript();
+                // For a film of what moves: something is ticked, an item comes up, the notes are written.
+                if (want == "motion")
+                {
+                    if (demo == 3 && firstTodo is { } box) { box.IsChecked = true; TickTodo(box); }
+                    if (demo == 10) NewMeeting(now: true);
+                    if (demo == 11) { notes.Text = "What we need to get through:\r- [ ] annual discount\r- [ ] migration email"; PushNotes(); }
+                    if (demo == 28) Stop();
+                }
                 if (demo == 2 && want == "settings") Settings();
                 if (want == "welcome" && !welcomeTried) { welcomeTried = true; core.Send("welcome_listen"); }
             }
@@ -261,7 +277,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception) { /* no notifications on this system; the offer still shows in the window */ }
 
-        if (!core.Running) Root.Loaded += (_, _) => _ = Tell("The app's core (elg-service.exe) could not be started.");
+        if (!core.Running) Root.Loaded += (_, _) => _ = Tell("Elg couldn't start: elg-service.exe is missing or was blocked. Installing it again may help.");
         var vault = Environment.GetEnvironmentVariable("ELG_VAULT") ?? ReadConfig("vault");
         // Asked first: whether the welcome page is the one to show.
         core.Send("welcome", new JsonObject { ["data_dir"] = DataDir, ["path"] = Documents, ["engine"] = Engine, ["all"] = !string.IsNullOrEmpty(vault) });
@@ -310,7 +326,7 @@ public sealed partial class MainWindow : Window
         {
             askedEnded = true;
             // Never stop by itself: a call app can let go of the microphone for a moment.
-            ended.Message = $"{onCall} has left the microphone. The notes are still recording.";
+            ended.Message = $"{onCall} has left the microphone. Elg is still recording.";
             ended.ActionButton = new Button { Content = "Stop and save", Style = (Style)Application.Current.Resources["AccentButtonStyle"] }.OnClick(Stop);
             ended.IsOpen = true;
             onCall = null;
@@ -319,7 +335,7 @@ public sealed partial class MainWindow : Window
                 try
                 {
                     Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Show(
-                        new Microsoft.Windows.AppNotifications.Builder.AppNotificationBuilder().AddText("Has the call ended?").AddText("The notes are still recording.").BuildNotification());
+                        new Microsoft.Windows.AppNotifications.Builder.AppNotificationBuilder().AddText("Has the call ended?").AddText("Elg is still recording.").BuildNotification());
                 }
                 catch (Exception) { canNotify = false; }
             }
@@ -512,15 +528,22 @@ public sealed partial class MainWindow : Window
     {
         core.Send("read_saved", new JsonObject { ["path"] = path }, reply =>
         {
-            loading = true; savedText.Text = reply["result"]?["text"]?.GetValue<string>() ?? ""; loading = false;
+            loading = true; savedText.Text = reply["result"]?["text"]?.GetValue<string>() ?? "";
+            // Under the title: the line the cursor is on shows its Markdown.
+            if (savedText.Text.IndexOf('\r') is >= 0 and var end) savedText.SelectionStart = end + 1;
+            loading = false;
             var note = reply["result"]?["note"]?.GetValue<string>() ?? "";
             savedNote = note.Length > 0 ? note : path;
             savedTranscript = reply["result"]?["transcript"]?.GetValue<string>() ?? "";
             savedSpeakers = (reply["result"]?["speakers"]?.AsArray() ?? new JsonArray()).Select(x => x!.GetValue<string>()).ToList();
+            savedUnnamed = reply["result"]?["unnamed"]?.DeepClone().AsArray() ?? new JsonArray();
+            savedNames = reply["result"]?["names"]?.DeepClone().AsArray() ?? new JsonArray();
             core.Send("questions", new JsonObject { ["path"] = savedNote }, r =>
             {
                 savedAsked = r["result"]?["questions"]?.AsArray() ?? new JsonArray();
+                keepsAnswers = r["result"]?["keeps"]?.GetValue<bool>() == true;
                 savedPath = path; screen = "saved"; shownScreen = ""; Render();
+                if (justWritten) { justWritten = false; Motion.Written(savedText); }
             });
         });
     }
@@ -548,7 +571,7 @@ public sealed partial class MainWindow : Window
 
     private async Task AskBeforeClosing()
     {
-        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Elg is recording", Content = "Close now and the meeting is stopped and saved to your vault first.",
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Elg is recording", Content = "Close now and the meeting is stopped and saved first.",
             PrimaryButtonText = "Stop, save, and close", CloseButtonText = "Keep recording", DefaultButton = ContentDialogButton.Close };
         ContentDialogResult answer;
         try { answer = await dialog.ShowAsync(); } catch (Exception) { return; }   // another dialog is already open
@@ -595,8 +618,21 @@ public sealed partial class MainWindow : Window
         status.Visibility = view is "meeting" or "summary" && phase == "recording" ? Visibility.Visible : Visibility.Collapsed;
         var recording = $"Recording · {core.Text("elapsed")}";
         status.Inlines.Clear();
+        // Which side Elg hears: told by the ring as well as by how strong the word is, not by colour alone.
+        void Side(string name, string how)
+        {
+            var (ring, said) = how switch { "now" => ("●", "speaking now"), "before" => ("○", "heard"), _ => ("◌", "not heard yet") };
+            status.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = $"{ring} {name}   ", FontWeight = how == "now" ? FontWeights.Bold : FontWeights.Normal,
+                Foreground = (Brush)Application.Current.Resources[how switch { "now" => "TextFillColorPrimaryBrush", "before" => "TextFillColorSecondaryBrush", _ => "TextFillColorTertiaryBrush" }] });
+            recording += $"\n{name}: {said}";
+        }
+        if (core.State["has_engine"]?.GetValue<bool>() == true && core.State["hears"] is JsonObject hears)
+        {
+            Side(hears["room"]?.GetValue<bool>() == true ? "Room" : "You", hears["you"]?.GetValue<string>() ?? "");
+            if (hears["call"]?.GetValue<string>() is { } call) Side("Call", call);
+        }
         if (core.State["has_engine"]?.GetValue<bool>() != true)
-            status.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "Notes only: no speech models yet   ", Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
+            status.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "Notes only: speech isn't here yet   ", Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
         status.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "●", Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"] });
         ToolTipService.SetToolTip(status, recording);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(status, recording);
@@ -604,7 +640,7 @@ public sealed partial class MainWindow : Window
         // Most of what follows is rebuilt, and a rebuilt button loses a click that is under way: so only
         // when something other than the clock, the notes or the words being written has changed.
         var seen = core.State.DeepClone() as JsonObject ?? new JsonObject();
-        foreach (var fast in new[] { "elapsed", "notes", "notes_from" }) seen.Remove(fast);
+        foreach (var fast in new[] { "elapsed", "notes", "notes_from", "hears" }) seen.Remove(fast);
         if (seen["writing"] is JsonObject w) w.Remove("text");
         var key = seen.ToJsonString() + $"|{view}|{shownScreen}|{countdown}|{string.Join(",", homePicked)}|{homePerson}|{caller}|{notNow}|{savedPath}";
         var changed = key != renderKey;
@@ -616,9 +652,9 @@ public sealed partial class MainWindow : Window
         foreach (var m in (changed ? core.State["library"]?.AsArray() : null) ?? new JsonArray())
         {
             var path = m!["path"]!.GetValue<string>();
-            meetings.Children.Add(MeetingRow(m["title"]!.GetValue<string>(), m["date"]!.GetValue<string>(), () => OpenSaved(path)));
+            meetings.Children.Add(MeetingRow(m["title"]!.GetValue<string>(), (m["day"] ?? m["date"])!.GetValue<string>(), () => OpenSaved(path)));
         }
-        vaultLabel.Text = "Vault: " + (core.State["vault"]?.GetValue<string>() ?? "not chosen");
+        vaultLabel.Text = "Folder: " + (core.State["vault"]?.GetValue<string>() ?? "not chosen");
 
         // notes arriving from the core (a loaded note, or a restart)
         var coreNotes = core.Text("notes").Replace("\r\n", "\n").Replace("\n", "\r");
@@ -634,7 +670,9 @@ public sealed partial class MainWindow : Window
             {
                 // The cursor keeps its line and column: a tick on another line must not move it.
                 var (line, column) = LineAndColumn(notes.Text, notes.SelectionStart);
+                var before = notes.Text;
                 loading = true; notes.Text = coreNotes; notes.SelectionStart = OffsetOf(coreNotes, line, column); loading = false;
+                Motion.Arrives(notes, before, coreNotes);
             }
             // What was typed after the core stopped last time belongs to the meeting it left open.
             try
@@ -655,7 +693,7 @@ public sealed partial class MainWindow : Window
         // The notes of a saved meeting, written by the model on this PC: say so while it writes, show them when done.
         var writing = core.State["writing"];
         var nowWriting = writing?["path"]?.GetValue<string>();
-        if (writingPath is not null && nowWriting is null && writingPath == savedPath && view == "saved") { writingPath = null; OpenSaved(savedPath!); return; }
+        if (writingPath is not null && nowWriting is null && writingPath == savedPath && view == "saved") { writingPath = null; justWritten = true; OpenSaved(savedPath!); return; }
         writingPath = nowWriting;
         if (view == "saved")
         {
@@ -676,7 +714,7 @@ public sealed partial class MainWindow : Window
             body.Content = view switch
             {
                 "novault" => HomePage("Choose the folder your notes go in: your Obsidian vault, or any other. Notes and transcripts stay on this PC."),
-                "home" => HomePage(core.State["speech_leaves"]?.GetValue<bool>() == true ? "Saved to your vault as Markdown. What is said is sent to the transcription service you chose in Settings; no audio is kept." : core.State["notes_leave"]?.GetValue<bool>() == true ? "Saved to your vault as Markdown. Audio stays on this PC; finished notes are written by the provider you chose in Settings." : "Notes and transcripts stay on this PC, saved to your vault as Markdown."),
+                "home" => HomePage(core.State["speech_leaves"]?.GetValue<bool>() == true ? "Saved in your folder as plain files. What is said is sent to the transcription service you chose in Settings; no audio is kept." : core.State["notes_leave"]?.GetValue<bool>() == true ? "Saved in your folder as plain files. Audio stays on this PC; finished notes are written by the provider you chose in Settings." : "Notes and transcripts stay on this PC, as plain files in your folder."),
                 "saved" => SavedPage(),
                 "welcome" => welcome.Element,
                 _ => MeetingPage(),
@@ -709,22 +747,32 @@ public sealed partial class MainWindow : Window
             // The buttons act on the meeting, whichever of its two files is on screen.
             var saved = savedNote;
             var onNotes = shown == saved;
-            var write = Plain("Write notes", "Have the notes written again from your notes and the transcript", () =>
+            // What is done to the note is in one menu, so that the bar holds only where to go from it.
+            var does = new MenuFlyout();
+            void Does(string name, bool can, Action act)
+            {
+                var item = new MenuFlyoutItem { Text = name, IsEnabled = can };
+                item.Click += (_, _) => act();
+                does.Items.Add(item);
+            }
+            if (core.State["can_write"]?.GetValue<bool>() == true) Does("Write the notes again", nowWriting is null, () =>
             {
                 if (!onNotes) OpenSaved(saved);
                 core.Send("write_notes", new JsonObject { ["path"] = saved });
             });
+            Does("Rename a speaker", savedSpeakers.Count > 0, () => _ = RenameSpeaker(shown));
+            Does("Put a word right", nowWriting is null, () => _ = PutWordRight(shown));
+            Does("Open the note", true, () => _ = OpenNote(shown));
+            Does("Save a copy…", true, () => _ = Download(shown));
+            Does("Questions and answers", savedAsked.Count > 0, () => _ = Questions(saved));
+            var actions = Plain("Actions", "Rename a speaker, put a word right, write the notes again, open, save a copy, and more", () => { });
+            actions.Flyout = does;
             var said = Plain(onNotes ? "Transcript" : "Back to notes", onNotes ? "What was said, line by line" : "", () => OpenSaved(onNotes ? savedTranscript : saved));
             said.Visibility = savedTranscript.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            write.IsEnabled = nowWriting is null;
-            write.Visibility = core.State["can_write"]?.GetValue<bool>() == true ? Visibility.Visible : Visibility.Collapsed;
             footer.Content = FloatBar(
                 Plain("All meetings", "", () => ShowPerson(null)),
                 said,
-                Plain("Rename speaker", "Give a speaker their name everywhere in this meeting", () => _ = RenameSpeaker(shown)),
-                write,
-                Plain("Open", "In the app your computer opens Markdown files with", () => _ = OpenNote(shown)),
-                Plain("Download", "Save a copy as a .md file", () => _ = Download(shown)),
+                actions,
                 Plain("Follow-up", "Start a meeting with the same people, from what was decided here", () =>
                     core.Send("follow_up", new JsonObject { ["path"] = saved }, _ => { savedPath = null; screen = "meeting"; shownScreen = ""; Render(); }), accent: true));
         }
@@ -734,9 +782,9 @@ public sealed partial class MainWindow : Window
             var downloaded = core.Text("downloaded");
             var get = Plain(!busy ? "Get the models" : downloaded == "" ? "Downloading the models…" : $"Downloading the models… {downloaded} so far", "Download the models that write the transcript, follow the agenda, and write the notes (about 5 GB, once). Without them a meeting is your typed notes only.", () => core.Send("get_models"));
             get.IsEnabled = !busy;
-            footer.Content = FloatBar(Plain("Settings", "Vault, languages, microphone, and remembered voices", () => Settings(), key: KeyOf("settings")), get, Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "", () => NewMeeting(), accent: true, key: KeyOf("new")));
+            footer.Content = FloatBar(Plain("Settings", "Folder, languages, microphone, and remembered voices", () => Settings(), key: KeyOf("settings")), get, Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "", () => NewMeeting(), accent: true, key: KeyOf("new")));
         }
-        else if (view == "home") footer.Content = FloatBar(Plain("Settings", "Vault, languages, microphone, and remembered voices", () => Settings(), key: KeyOf("settings")), Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "", () => NewMeeting(), accent: true, key: KeyOf("new")));
+        else if (view == "home") footer.Content = FloatBar(Plain("Settings", "Folder, languages, microphone, and remembered voices", () => Settings(), key: KeyOf("settings")), Plain(homePicked.Count == 0 ? "New meeting" : $"New meeting · follows {homePicked.Count}", "", () => NewMeeting(), accent: true, key: KeyOf("new")));
         else if (view == "welcome") footer.Content = null;
         else footer.Content = FloatBar(Plain("Choose folder…", "", ChooseVault, accent: true));
     }
@@ -810,6 +858,7 @@ public sealed partial class MainWindow : Window
             p.Children.Add(b);
         }
         if (open.Count > 3) p.Children.Add(Quiet($"and {open.Count - 3} more"));
+        AddTodo(p);
         foreach (var m in core.State["library"]?.AsArray() ?? new JsonArray())
         {
             var path = m!["path"]!.GetValue<string>();
@@ -823,7 +872,7 @@ public sealed partial class MainWindow : Window
             name2.Children.Add(new TextBlock { Text = m["title"]!.GetValue<string>(), FontWeight = FontWeights.Medium, TextTrimming = TextTrimming.CharacterEllipsis });
             name2.Children.Add(new TextBlock { Text = string.Join(", ", who), Opacity = 0.65, TextTrimming = TextTrimming.CharacterEllipsis });
             row.Children.Add(name2);
-            var date = new TextBlock { Text = m["date"]!.GetValue<string>(), Opacity = 0.65, VerticalAlignment = VerticalAlignment.Center };
+            var date = new TextBlock { Text = (m["day"] ?? m["date"])!.GetValue<string>(), Opacity = 0.65, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(date, 1); row.Children.Add(date);
             // Tick earlier meetings for the next one to follow.
             var on = homePicked.Contains(path);
@@ -864,7 +913,7 @@ public sealed partial class MainWindow : Window
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Detach(peopleScroll); top.Children.Add(peopleScroll); held[peopleScroll] = top;
         var load = Pill("Start from a note", () => _ = Lookup(load: true));
-        ToolTipService.SetToolTip(load, $"Copy a note from your vault into these notes {KeyOf("load")}");
+        ToolTipService.SetToolTip(load, $"Copy one of your notes into these {KeyOf("load")}");
         Grid.SetColumn(load, 1); top.Children.Add(load);
         Grid.SetRow(top, 1); g.Children.Add(top);
         Detach(loadedFrom); Grid.SetRow(loadedFrom, 2); g.Children.Add(loadedFrom); held[loadedFrom] = g;
@@ -1007,9 +1056,9 @@ public sealed partial class MainWindow : Window
 
     private static readonly (string, string)[] Glyphs =
     {
-        ("Settings", "\uE713"), ("New meeting", "\uE710"), ("Get speech", "\uE896"), ("Downloading", "\uE896"), ("Download", "\uE896"), ("Choose vault", "\uE8B7"),
+        ("Settings", "\uE713"), ("New meeting", "\uE710"), ("Get speech", "\uE896"), ("Downloading", "\uE896"), ("Download", "\uE896"), ("Choose folder", "\uE8B7"),
         ("Look up", "\uE721"), ("Transcript", "\uE8BD"), ("Summary", "\uE8FD"), ("Stop", "\uE71A"), ("Resume", "\uE768"), ("Save now", "\uE74E"),
-        ("Back to notes", "\uE72B"), ("Copy", "\uE8C8"), ("Add what", "\uE72C"), ("All meetings", "\uE72B"), ("Rename", "\uE8AC"), ("Open", "\uE8A7"), ("Follow-up", "\uE72A"), ("Write notes", "\uE70F"), ("Get the", "\uE896"),
+        ("Back to notes", "\uE72B"), ("Copy", "\uE8C8"), ("Add what", "\uE72C"), ("All meetings", "\uE72B"), ("Rename", "\uE8AC"), ("Open", "\uE8A7"), ("Follow-up", "\uE72A"), ("Write the notes", "\uE70F"), ("Get the", "\uE896"),
     };
 
     /// <summary>Open a note in the app this computer opens Markdown files with: Obsidian, if that is the one.</summary>
@@ -1103,7 +1152,7 @@ public sealed partial class MainWindow : Window
         var stop = Plain("Stop", "Stop recording", Stop, key: KeyOf("start-stop"));
         stop.Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
         return FloatBar(
-            Plain("Look up", "Find something in your vault", () => _ = Lookup(load: false), key: KeyOf("lookup")),
+            Plain("Look up", "Find something in your notes", () => _ = Lookup(load: false), key: KeyOf("lookup")),
             Plain("Transcript", "Show or hide what is being said", ToggleTranscript, key: KeyOf("transcript")),
             Plain("Summary", "Summary so far", ShowSummary, key: KeyOf("summary")),
             stop);
@@ -1111,7 +1160,7 @@ public sealed partial class MainWindow : Window
 
     private FrameworkElement ReadyBar() => FloatBar(
         new TextBlock { Text = "Not listening yet", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, Margin = new Thickness(14, 0, 8, 0) },
-        Plain("Look up", "Find something in your vault", () => _ = Lookup(load: false), key: KeyOf("lookup")),
+        Plain("Look up", "Find something in your notes", () => _ = Lookup(load: false), key: KeyOf("lookup")),
         Plain("Close", "Close without recording. What you wrote is kept as a note.", CloseMeeting),
         InRoom(),
         Plain("Start", "Start listening", Begin, accent: true, key: KeyOf("start-stop")));
@@ -1191,8 +1240,10 @@ public sealed partial class MainWindow : Window
             ToolTipService.SetToolTip(b, $"Other meetings with {name}");
             pills.Children.Add(b);
         }
+        // Notes on their way were asked for with the old labels, and would bring them back.
+        if (core.State["writing"]?["path"]?.GetValue<string>() != savedNote) foreach (var voice in savedUnnamed) pills.Children.Add(WhoIs(path, voice!));
         where.Children.Add(pills);
-        if (path == savedNote && savedAsked.Count > 0)
+        if (path == savedNote && keepsAnswers && savedAsked.Count > 0)
         {
             var look = new Button { Content = "Questions and answers" }.OnClick(() => _ = Questions(path));
             ToolTipService.SetToolTip(look, "See what was asked, and keep the answers");
@@ -1202,6 +1253,104 @@ public sealed partial class MainWindow : Window
         Grid.SetRow(where, 1); g.Children.Add(where);
         Detach(savedText); Grid.SetRow(savedText, 2); g.Children.Add(savedText); held[savedText] = g;
         return Column(g, 760);
+    }
+
+    /// A voice in a saved meeting that nobody has named: something it said, and who it may be.
+    private Button WhoIs(string path, JsonNode voice)
+    {
+        var label = voice["label"]!.GetValue<string>();
+        var ask = new Button { Content = $"Who is {label}?", Padding = new Thickness(11, 5, 11, 6), Foreground = (Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"] };
+        var panel = new StackPanel { Spacing = 8, Width = 260 };
+        var fly = new Flyout { Content = panel };
+        void Name(string who)
+        {
+            who = who.Trim();
+            if (who.Length == 0) return;
+            fly.Hide();
+            core.Send("rename_speaker", new JsonObject { ["path"] = path, ["old"] = label, ["name"] = who }, _ => OpenSaved(path));
+        }
+        panel.Children.Add(new TextBlock { Text = $"“{voice["said"]!.GetValue<string>()}”", FontStyle = FontStyle.Italic, Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
+        foreach (var x in savedNames)
+        {
+            var who = x!.GetValue<string>();
+            panel.Children.Add(new Button { Content = who, HorizontalAlignment = HorizontalAlignment.Stretch }.OnClick(() => Name(who)));
+        }
+        var box = new TextBox { PlaceholderText = "Their name" };
+        box.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; Name(box.Text); } };
+        panel.Children.Add(box);
+        ask.Flyout = fly;
+        return ask;
+    }
+
+    /// What is still to do from the last meetings: yours first, or one person's when the list is
+    /// theirs.  A tick here is a tick in the note.
+    private void AddTodo(StackPanel page)
+    {
+        const int first = 4;
+        var everything = (core.State["todo"]?.AsArray() ?? new JsonArray()).Where(t => homePerson is null || t!["who"]!.GetValue<string>() == homePerson).ToList();
+        firstTodo = null;
+        if (everything.Count == 0) return;
+        foldedTodo.RemoveWhere(key => !everything.Any(t => t!["key"]!.GetValue<string>() == key && t["done"]!.GetValue<bool>()));
+        var list = everything.Where(t => !foldedTodo.Contains(t!["key"]!.GetValue<string>())).ToList();
+        page.Children.Add(Heading("Still to do"));
+        if (list.Count == 0) page.Children.Add(Quiet("Nothing left. Well done."));
+        // One more is shown rather than hidden behind a button of its own size.
+        var shown = allTodo || list.Count == first + 1 ? list.Count : first;
+        foreach (var t in list.Take(shown)) page.Children.Add(TodoRow(t!));
+        var foot = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
+        if (list.Count > shown) foot.Children.Add(new HyperlinkButton { Content = $"Show {list.Count - shown} more", Padding = new Thickness(0) }.OnClick(() => { allTodo = true; shownScreen = ""; renderKey = ""; Render(); }));
+        if (everything.Count > list.Count)
+        {
+            var back = new HyperlinkButton { Content = $"{everything.Count - list.Count} done", Padding = new Thickness(0) }.OnClick(() => { foldedTodo.Clear(); shownScreen = ""; renderKey = ""; Render(); });
+            ToolTipService.SetToolTip(back, "Show what you ticked off, to take a tick back");
+            foot.Children.Add(back);
+        }
+        if (foot.Children.Count > 0) page.Children.Add(foot);
+    }
+
+    private sealed record Todo(string Key, Grid Row, TextBlock Words);
+
+    private Grid TodoRow(JsonNode t)
+    {
+        var (key, who, what, done, path) = (t["key"]!.GetValue<string>(), t["who"]!.GetValue<string>(), t["what"]!.GetValue<string>(), t["done"]!.GetValue<bool>(), t["path"]!.GetValue<string>());
+        var row = new Grid { ColumnSpacing = 8, OpacityTransition = new ScalarTransition { Duration = Motion.Change } };
+        row.ColumnDefinitions.Add(new ColumnDefinition());
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var words = new TextBlock { Text = who.Length == 0 ? what : $"{who}: {what}", TextWrapping = TextWrapping.Wrap };
+        if (done) Motion.Strike(words, atOnce: true);
+        var tick = new CheckBox { IsChecked = done, Content = words, Tag = new Todo(key, row, words) };
+        ToolTipService.SetToolTip(tick, done ? "Take the tick back" : "Tick it off, here and in the note");
+        // Not on Checked: that is also raised when the page is made.
+        tick.Click += (_, _) => TickTodo(tick);
+        firstTodo ??= tick;
+        row.Children.Add(tick);
+        var from = new HyperlinkButton { Content = new TextBlock { Text = $"{t["title"]!.GetValue<string>()} · {t["day"]!.GetValue<string>()}", FontSize = 12, Opacity = 0.7 }, Padding = new Thickness(4, 0, 4, 0) }.OnClick(() => OpenSaved(path));
+        ToolTipService.SetToolTip(from, "Open the note");
+        Grid.SetColumn(from, 1); row.Children.Add(from);
+        return row;
+    }
+
+    /// The user ticked an item, or took that back.  This row shows it at once; the page is not made again under the click.
+    private void TickTodo(CheckBox tick)
+    {
+        if (tick.Tag is not Todo todo) return;
+        core.Send("tick_todo", new JsonObject { ["name"] = todo.Key });
+        ToolTipService.SetToolTip(tick, tick.IsChecked == true ? "Take the tick back" : "Tick it off, here and in the note");
+        if (tick.IsChecked != true) { Motion.Unstrike(todo.Words); return; }
+        Motion.Strike(todo.Words);
+        // A few seconds to change one's mind; then the row folds away.
+        var stays = DispatcherQueue.CreateTimer();
+        stays.Interval = TimeSpan.FromSeconds(4); stays.IsRepeating = false;
+        stays.Tick += (_, _) =>
+        {
+            if (tick.IsChecked != true || !todo.Row.IsLoaded) return;
+            if (Motion.Moves) todo.Row.Opacity = 0;
+            var gone = DispatcherQueue.CreateTimer();
+            gone.Interval = Motion.Moves ? Motion.Change : TimeSpan.Zero; gone.IsRepeating = false;
+            gone.Tick += (_, _) => { foldedTodo.Add(todo.Key); if (shownScreen == "home") { shownScreen = ""; renderKey = ""; Render(); } };
+            gone.Start();
+        };
+        stays.Start();
     }
 
     // Settings: where the vault is, how meetings are transcribed, and the voices the app remembers.
@@ -1225,27 +1374,8 @@ public sealed partial class MainWindow : Window
             return sw;
         }
 
-        panel.Children.Add(Head("Vault"));
-        panel.Children.Add(Small(core.Text("vault")));
-        var change = false;
-        var changeBtn = new Button { Content = "Change…" };
-        panel.Children.Add(changeBtn);
-
-        panel.Children.Add(Head("Appearance"));
-        var colours = new ComboBox { Header = "Colours", HorizontalAlignment = HorizontalAlignment.Stretch,
-            ItemsSource = new List<string> { "Elg", "This PC" }, SelectedIndex = Str("colours") == "computer" ? 1 : 0 };
-        panel.Children.Add(colours);
-        panel.Children.Add(Small("Light or dark follows the PC. A change is shown the next time Elg starts."));
-
-        panel.Children.Add(Head("Writing"));
-        var editors = new[] { "", "vscode", "vim", "emacs" };
-        var editor = new ComboBox { Header = "Keys in the notes", HorizontalAlignment = HorizontalAlignment.Stretch,
-            ItemsSource = new List<string> { "Standard", "VS Code", "Vim", "Emacs" }, SelectedIndex = Math.Max(0, Array.IndexOf(editors, Str("editor"))) };
-        panel.Children.Add(editor);
-        panel.Children.Add(Small("The keys your hands know from another editor."));
-
         panel.Children.Add(Head("Transcription"));
-        panel.Children.Add(Small("Used from the next time a recording starts."));
+        panel.Children.Add(Small("Used from the next time you press Start."));
         var languages = new TextBox { Header = "Languages spoken", PlaceholderText = "e.g. English, Norwegian (any if left empty)",
             Text = string.Join(", ", (t?["languages"]?.AsArray() ?? new JsonArray()).Select(x => x!.GetValue<string>())) };
         panel.Children.Add(languages);
@@ -1257,8 +1387,53 @@ public sealed partial class MainWindow : Window
         panel.Children.Add(microphone);
         var listen = Switch("Transcribe the other people", "Listens to what the computer plays", Str("system_audio") != "off");
         var apart = Switch("Tell the other speakers apart", "By voice; turn off for one-to-one calls", Flag("tell_speakers_apart", true));
-        var echo = Switch("Cancel echo", "Keeps the others' voices out of your own lines on loudspeakers", Flag("echo_cancelling", true));
-        var noise = Switch("Remove background noise", "Rarely needed", Flag("noise_removal", false));
+
+        panel.Children.Add(Head("Starting a meeting"));
+        var calendar = new TextBox { Header = "Calendar", PlaceholderText = "an .ics file, or its private address", Text = Str("calendar") };
+        panel.Children.Add(calendar);
+        panel.Children.Add(Small("A new meeting takes its title and people from the calendar event that is on. Elg only downloads from an address; nothing about your meetings is sent."));
+        var atOnce = Switch("Listen as soon as a meeting opens", "Off: you get time to write the agenda and let everyone arrive, and Elg listens when you press Start", Flag("auto_start", false));
+        var offerOn = Switch("Offer to take notes when a call starts", "When another app starts using the microphone", Flag("offer_on_call", true));
+
+        panel.Children.Add(Head("Your notes"));
+        panel.Children.Add(Small(core.Text("vault")));
+        var change = false;
+        var changeBtn = new Button { Content = "Change…" };
+        panel.Children.Add(changeBtn);
+        var questions = new TextBox { Header = "Questions and answers: a folder inside it", PlaceholderText = "Q&A", Text = Str("questions_folder") };
+        panel.Children.Add(questions);
+
+        panel.Children.Add(Head("What Elg remembers"));
+        panel.Children.Add(Small("People you have named are recognised in later meetings. What is kept is a list of numbers describing the voice, not audio."));
+        void Remembered(string title, string command, string name)
+        {
+            var row = new Grid();
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
+            var forget = new Button { Content = "Forget" };
+            forget.Click += (_, _) => { core.Send(command, new JsonObject { ["name"] = name }); panel.Children.Remove(row); };
+            Grid.SetColumn(forget, 1); row.Children.Add(forget);
+            panel.Children.Add(row);
+        }
+        var known = (core.State["known_voices"]?.AsArray() ?? new JsonArray()).Select(x => x!.GetValue<string>()).ToList();
+        var words = (core.State["words"]?.AsArray() ?? new JsonArray()).Select(x => (heard: x!["heard"]!.GetValue<string>(), right: x["right"]!.GetValue<string>())).ToList();
+        if (known.Count + words.Count == 0) panel.Children.Add(Small("Nothing yet. Name a speaker, or put a word right in a meeting, and it is remembered."));
+        foreach (var name in known) Remembered(name, "forget_voice", name);
+        foreach (var word in words) Remembered($"{word.right} (heard as {word.heard})", "forget_word", word.heard);
+
+        panel.Children.Add(Head("Appearance"));
+        var colours = new ComboBox { Header = "Colours", HorizontalAlignment = HorizontalAlignment.Stretch,
+            ItemsSource = new List<string> { "Elg", "This PC" }, SelectedIndex = Str("colours") == "computer" ? 1 : 0 };
+        panel.Children.Add(colours);
+        panel.Children.Add(Small("Light or dark follows the PC. A change is shown the next time Elg starts."));
+        var editors = new[] { "", "vscode", "vim", "emacs" };
+        var editor = new ComboBox { Header = "Keys in the notes", HorizontalAlignment = HorizontalAlignment.Stretch,
+            ItemsSource = new List<string> { "Standard", "VS Code", "Vim", "Emacs" }, SelectedIndex = Math.Max(0, Array.IndexOf(editors, Str("editor"))) };
+        panel.Children.Add(editor);
+        panel.Children.Add(Small("The keys you're used to from another editor."));
+
+        panel.Children.Add(Head("Who does the work"));
         // Who turns speech into text: the models on this PC unless the user says otherwise.
         var byService = new ComboBox { Header = "Speech is turned into text by", HorizontalAlignment = HorizontalAlignment.Stretch,
             ItemsSource = new List<string> { "This PC", "OpenAI, or a service like it" }, SelectedIndex = Str("service") == "openai" ? 1 : 0 };
@@ -1275,22 +1450,7 @@ public sealed partial class MainWindow : Window
         byService.SelectionChanged += (_, _) => ShowService();
         ShowService();
 
-        panel.Children.Add(Head("Questions and answers"));
-        var questions = new TextBox { Header = "A folder in your vault", PlaceholderText = "Q&A", Text = Str("questions_folder") };
-        panel.Children.Add(questions);
-
-        panel.Children.Add(Head("Starting a meeting"));
-        var calendar = new TextBox { Header = "Calendar", PlaceholderText = "an .ics file, or its private address", Text = Str("calendar") };
-        panel.Children.Add(calendar);
-        panel.Children.Add(Small("A new meeting takes its title and people from the calendar event that is on. Elg only downloads from an address; nothing about your meetings is sent."));
-        var atOnce = Switch("Listen as soon as a meeting opens", "Off: you get time to write the agenda and let everyone arrive, and Elg listens when you press Start", Flag("auto_start", false));
-        var offerOn = Switch("Offer to take notes when a call starts", "When another app starts using the microphone", Flag("offer_on_call", true));
-
-        panel.Children.Add(Head("Updates"));
-        var updatesOn = Switch("Ask once a day whether there's a newer version", "Elg asks GitHub, and the question carries nothing of yours. When there is one, the home screen says so.", Flag("ask_for_updates", true));
-
         // Who writes the notes: the model on this PC unless the user says otherwise.
-        panel.Children.Add(Head("Written notes"));
         var w = got?["writer"];
         var kinds = new[] { "", "anthropic", "openai", "command" };
         var hasKey = got?["has_key"]?.GetValue<bool>() == true;
@@ -1321,21 +1481,8 @@ public sealed partial class MainWindow : Window
         who.SelectionChanged += (_, _) => ShowWriter();
         ShowWriter();
 
-        panel.Children.Add(Head("Voices Elg remembers"));
-        panel.Children.Add(Small("People you have named are recognised in later meetings. What is kept is a list of numbers describing the voice, not audio."));
-        var known = (core.State["known_voices"]?.AsArray() ?? new JsonArray()).Select(x => x!.GetValue<string>()).ToList();
-        if (known.Count == 0) panel.Children.Add(Small("Nobody yet. Name a speaker in a meeting and their voice is remembered."));
-        foreach (var name in known)
-        {
-            var row = new Grid();
-            row.ColumnDefinitions.Add(new ColumnDefinition());
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.Children.Add(new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center });
-            var forget = new Button { Content = "Forget" };
-            forget.Click += (_, _) => { core.Send("forget_voice", new JsonObject { ["name"] = name }); panel.Children.Remove(row); };
-            Grid.SetColumn(forget, 1); row.Children.Add(forget);
-            panel.Children.Add(row);
-        }
+        panel.Children.Add(Head("Updates"));
+        var updatesOn = Switch("Ask once a day whether there's a newer version", "Elg asks GitHub, and the question carries nothing of yours. When there is one, the home screen says so.", Flag("ask_for_updates", true));
 
         var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Settings", Content = new ScrollViewer { Content = panel, MaxHeight = 520, Padding = new Thickness(0, 0, 16, 0) },
             PrimaryButtonText = "Done", DefaultButton = ContentDialogButton.Primary };
@@ -1349,7 +1496,7 @@ public sealed partial class MainWindow : Window
             ["languages"] = langs, ["model"] = Str("model"),
             ["microphone"] = microphone.SelectedIndex <= 0 ? "" : names[microphone.SelectedIndex],
             ["system_audio"] = listen.IsOn ? keptSystem : "off",
-            ["tell_speakers_apart"] = apart.IsOn, ["echo_cancelling"] = echo.IsOn, ["noise_removal"] = noise.IsOn,
+            ["tell_speakers_apart"] = apart.IsOn, ["echo_cancelling"] = Flag("echo_cancelling", true), ["noise_removal"] = Flag("noise_removal", false),
             ["calendar"] = calendar.Text.Trim(), ["offer_on_call"] = offerOn.IsOn, ["ask_for_updates"] = updatesOn.IsOn, ["auto_start"] = atOnce.IsOn, ["questions_folder"] = questions.Text.Trim(),
             ["colours"] = colours.SelectedIndex == 1 ? "computer" : "", ["editor"] = editors[Math.Max(0, editor.SelectedIndex)],
             ["service"] = byService.SelectedIndex == 1 ? "openai" : "", ["service_model"] = serviceModel.Text.Trim(), ["service_address"] = serviceAddress.Text.Trim(),
@@ -1387,7 +1534,7 @@ public sealed partial class MainWindow : Window
         if (load && !IsOpen) { await Tell("Start a meeting first."); return; }
         // Only while the meeting's notes are on screen is there somewhere to put a line.
         var typing = IsOpen && screen == "meeting";
-        var box = new TextBox { PlaceholderText = load ? "Find a note to load" : "Search your vault" };
+        var box = new TextBox { PlaceholderText = load ? "Find a note to load" : "Search your notes" };
         var list = new ListView { Height = 300, SelectionMode = ListViewSelectionMode.Single };
         var count = new TextBlock { FontSize = 12, Opacity = 0.7 };
         var hits = new List<JsonNode>();
@@ -1421,7 +1568,7 @@ public sealed partial class MainWindow : Window
             : typing ? "↑ ↓ move    Enter insert the line at your cursor    Esc close" : "↑ ↓ move    Enter open the note    Esc close" });
         var dialog = new ContentDialog
         {
-            XamlRoot = Root.XamlRoot, Title = load ? "Load a note from your vault" : "Look up in your vault", Content = panel,
+            XamlRoot = Root.XamlRoot, Title = load ? "Start from one of your notes" : "Look up in your notes", Content = panel,
             PrimaryButtonText = load ? "Load" : typing ? "Insert" : "Open", SecondaryButtonText = typing && !load ? "Open" : "", CloseButtonText = "Close", DefaultButton = ContentDialogButton.Primary,
         };
         box.KeyDown += (_, e) =>
@@ -1536,6 +1683,39 @@ public sealed partial class MainWindow : Window
         try { result = await dialog.ShowAsync(); } catch (Exception) { return; }
         if (result != ContentDialogResult.Primary || string.IsNullOrWhiteSpace(name.Text)) return;
         core.Send("rename_speaker", new JsonObject { ["path"] = path, ["old"] = names[who.SelectedIndex], ["name"] = name.Text.Trim() }, _ => OpenSaved(path));
+    }
+
+    /// Put a name or a word that was heard wrongly right, in this meeting and in later ones.
+    private async Task PutWordRight(string path)
+    {
+        var heard = new TextBox { PlaceholderText = "What Elg heard" };
+        var right = new TextBox { PlaceholderText = "What it should be" };
+        var said = new TextBlock { FontSize = 12, Opacity = 0.65, TextWrapping = TextWrapping.Wrap };
+        var later = new CheckBox { Content = "Do this in later meetings too", IsChecked = true };
+        var panel = new StackPanel { Spacing = 8, Width = 320 };
+        panel.Children.Add(new TextBlock { Text = "For a name or a word Elg heard wrongly. It is changed in the transcript and in what Elg wrote, never in what you typed.", TextWrapping = TextWrapping.Wrap, FontSize = 12 });
+        foreach (var c in new FrameworkElement[] { heard, right, said, later }) panel.Children.Add(c);
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Put a word right", Content = panel, PrimaryButtonText = "Put it right", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary, IsPrimaryButtonEnabled = false };
+        void Count()
+        {
+            var (old, now) = (heard.Text, right.Text);
+            dialog.IsPrimaryButtonEnabled = false;
+            if (string.IsNullOrWhiteSpace(old)) { said.Text = ""; return; }
+            core.Send("word_times", new JsonObject { ["path"] = path, ["old"] = old, ["name"] = now }, r =>
+            {
+                // An answer to what was typed before is no answer to what is typed now.
+                if (old != heard.Text || now != right.Text) return;
+                var n = r["result"]?["times"]?.GetValue<int>() ?? 0;
+                said.Text = n == 0 ? "Elg didn't hear or write that in this meeting." : n == 1 ? "In one place in this meeting." : $"In {n} places in this meeting.";
+                dialog.IsPrimaryButtonEnabled = n > 0 && !string.IsNullOrWhiteSpace(now);
+            });
+        }
+        heard.TextChanged += (_, _) => Count();
+        right.TextChanged += (_, _) => Count();
+        ContentDialogResult result;
+        try { result = await dialog.ShowAsync(); } catch (Exception) { return; }
+        if (result != ContentDialogResult.Primary) return;
+        core.Send("put_right", new JsonObject { ["path"] = path, ["old"] = heard.Text, ["name"] = right.Text, ["all"] = later.IsChecked == true }, _ => OpenSaved(path));
     }
 
     private async Task Download(string path)

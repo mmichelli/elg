@@ -30,7 +30,7 @@ pub const ACTIONS: &[Action] = &[
     action("resume", "Resume the meeting", ""),
     action("save", "Save the meeting now", ""),
     action("close-meeting", "Close the meeting", ""),
-    action("lookup", "Look up in your vault", "mod+shift+space"),
+    action("lookup", "Look up in your notes", "mod+shift+space"),
     action("load", "Start from a note", "mod+l"),
     action("summary", "Summary so far", "mod+m"),
     action("transcript", "Show or hide the transcript", "mod+t"),
@@ -40,14 +40,15 @@ pub const ACTIONS: &[Action] = &[
     action("write", "Write the notes again", ""),
     action("note-transcript", "Read the transcript, or go back to the note", ""),
     action("note-rename", "Rename a speaker", ""),
+    action("note-word", "Put a word right", ""),
     action("note-open", "Open the note", ""),
     action("note-download", "Save a copy…", ""),
     action("note-questions", "Questions and answers", ""),
     action("note-follow-up", "Start a follow-up meeting", ""),
     action("settings", "Settings", "mod+,"),
-    action("keymap", "Change the keys", ""),
+    action("keymap", "Change the shortcuts", ""),
     action("sidebar", "Show or hide the list of meetings", "f9"),
-    action("vault", "Choose your vault folder", ""),
+    action("vault", "Choose the folder for your notes", ""),
     action("models", "Get the models", ""),
     // Ctrl+Q is how Linux desktops quit; the Mac has Cmd+Q and Windows Alt+F4 of their own.
     action("quit", "Quit Elg", if cfg!(target_os = "linux") { "mod+q" } else { "" }),
@@ -153,7 +154,7 @@ impl Keymap {
         let mut wrong = vec![];
         let plain = without_comments(text);
         if plain.trim().is_empty() { return (map, wrong) }
-        let lines: Vec<Line> = match serde_json::from_str(&plain) { Ok(l) => l, Err(e) => return (map, vec![fill("The file with your keys has a mistake in it, so Elg's own keys are used. ({e})", &[("e", &e)])]) };
+        let lines: Vec<Line> = match serde_json::from_str(&plain) { Ok(l) => l, Err(e) => return (map, vec![fill("The file with your shortcuts has a mistake in it, so Elg's own are used. ({e})", &[("e", &e)])]) };
         for line in lines {
             if let Err(why) = map.add(&line) { wrong.push(why) }
         }
@@ -422,7 +423,7 @@ mod tests {
         assert_eq!(ids("open the note")[0], "note-open");
         // They are the note's own, and so is writing its notes again; the rest is for everywhere.
         let note: Vec<&str> = ACTIONS.iter().map(|a| a.id).filter(|id| of_the_note(id)).collect();
-        assert_eq!(note, ["write", "note-transcript", "note-rename", "note-open", "note-download", "note-questions", "note-follow-up"]);
+        assert_eq!(note, ["write", "note-transcript", "note-rename", "note-word", "note-open", "note-download", "note-questions", "note-follow-up"]);
         assert!(!of_the_note("transcript") && !of_the_note("new"));
         // With a meeting open there is no saved note on screen.
         for id in note { assert!(!can(id, Phase::Recording, false), "{id}"); assert!(can(id, Phase::Idle, false), "{id}") }

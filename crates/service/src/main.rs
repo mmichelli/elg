@@ -129,6 +129,13 @@ fn question(l: &elg_core::questions::Listed) -> Value {
            "have": have, "entry": l.entry.as_ref().map(|e| &e.path)})
 }
 
+/// What is still to do, as the home screen lists it.
+fn todo(s: &Store) -> Value {
+    let today = elg_core::calendar::now().date_naive();
+    json!(s.todo(today).into_iter().map(|t| json!({"key": t.key, "who": t.who, "what": t.what, "mine": t.mine, "done": t.done, "path": t.path, "title": t.title,
+        "day": elg_core::calendar::day_said(&t.date, today)})).collect::<Vec<_>>())
+}
+
 fn event(e: &elg_core::calendar::Event) -> Value {
     json!({"title": e.title, "time": elg_core::calendar::times(e), "people": e.people})
 }
@@ -262,6 +269,12 @@ impl App {
                     || (elg_core::writer::By::load(&self.data_dir).local() && elg_core::writer::missing(&self.data_dir.join("models")))),
             "last_remote": s.last_remote().map(|(index, speaker, unnamed)| json!({"index": index, "speaker": speaker, "unnamed": unnamed, "text": s.meeting.segments[index].text})),
             "known_voices": s.known_voices(),
+            // The words the user has put right, each as it was heard and as it should be.
+            "words": s.words_put_right(),
+            // Which side the engine hears: "now", "before" or "not_yet".  Without "call" the call is not listened to.
+            "hears": (m.phase == Phase::Recording).then(|| s.hearing()),
+            // What is still to do from the last month's meetings, yours first; only for the home screen.
+            "todo": if m.phase == Phase::Idle { todo(s) } else { json!([]) },
             "people": s.meeting.people,
             "speaking": s.speaking().map(|(name, now)| json!({"name": name, "now": now})),
             "segments": (0..m.segments.len()).map(seg).collect::<Vec<_>>(),
@@ -271,7 +284,7 @@ impl App {
                         "more": m.segments.len() > self.summary_upto,
                         "points": elg_core::summarize::key_points_upto(m, self.summary_upto).into_iter().map(seg).collect::<Vec<_>>(),
                         "decisions": group(Kind::Decision), "actions": group(Kind::Action), "questions": group(Kind::Question)},
-            "library": s.library().iter().map(|l| json!({"path": l.path, "title": l.title, "date": l.date, "people": l.people})).collect::<Vec<_>>(),
+            "library": s.library().iter().map(|l| json!({"path": l.path, "title": l.title, "date": l.date, "day": elg_core::calendar::day_said(&l.date, elg_core::calendar::now().date_naive()), "people": l.people})).collect::<Vec<_>>(),
             "everyone": s.everyone().iter().map(|(name, n)| json!({"name": name, "meetings": n})).collect::<Vec<_>>(),
             "vault": s.vault(), "vault_notes": self.index.len(),
             // The questions in the folder that nobody has answered yet.
@@ -487,6 +500,8 @@ impl App {
         self.start_checker();
         let done = self.store.as_ref().map_or(0, |s| s.meeting.segments.len());
         let Some(mut command) = elg_core::engine::command(&self.engine_cmd, done, self.elapsed()) else { return };
+        let call = elg_core::Transcriber::load(&self.data_dir).system_audio != "off";
+        if let Some(s) = self.store.as_mut() { s.listens(call) }
         if self.watching { command.arg(elg_core::engine::WATCHED); }
         if self.store.as_ref().is_some_and(|s| s.meeting.in_room) { command.arg(elg_core::engine::IN_ROOM); }
         let mut child = match command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
@@ -514,7 +529,7 @@ impl App {
 
     /// The folder with questions and answers.
     fn questions_dir(&self) -> Result<PathBuf, String> {
-        let s = self.store.as_ref().ok_or("Choose your vault folder first")?;
+        let s = self.store.as_ref().ok_or("Choose a folder for your notes first")?;
         Ok(elg_core::Transcriber::load(&self.data_dir).questions_dir(s.vault()))
     }
 
@@ -525,7 +540,7 @@ impl App {
             // An open meeting would be read in again as if after a crash, stopped, with its
             // engine still listening: it is finished in the vault it began in.
             if self.store.as_ref().is_some_and(|s| s.meeting.phase != elg_core::Phase::Idle) {
-                return Err("Finish the meeting first, then change the vault.".into())
+                return Err("Finish the meeting first, then change the folder.".into())
             }
             let store = Store::open(&PathBuf::from(&r.data_dir), &PathBuf::from(&r.vault)).map_err(e)?;
             self.base = store.meeting.elapsed;
@@ -589,11 +604,12 @@ impl App {
         }
         if r.cmd == "questions" {
             let listed = elg_core::questions::of_meeting(&PathBuf::from(&r.path), &self.questions_dir()?).map_err(io)?;
-            return Ok(json!({"questions": listed.iter().map(question).collect::<Vec<_>>()}));
+            // Whether there is a folder of them: only then does the page say how many there were.
+            return Ok(json!({"questions": listed.iter().map(question).collect::<Vec<_>>(), "keeps": self.questions_dir()?.is_dir()}));
         }
         if r.cmd == "questions_folder" {
             // No path is the usual folder.
-            let vault = self.store.as_ref().ok_or("Choose your vault folder first")?.vault();
+            let vault = self.store.as_ref().ok_or("Choose a folder for your notes first")?.vault();
             let folder = (!r.path.is_empty()).then(|| PathBuf::from(&r.path));
             elg_core::Transcriber::load(&self.data_dir).use_questions(&self.data_dir, vault, folder.as_deref()).map_err(io)?;
             self.reindex();
@@ -624,7 +640,7 @@ impl App {
             return Ok(json!({"commands": found.map(|a| json!({"id": a.id, "title": a.title, "key": map.shown(a.id)})).collect::<Vec<_>>()}));
         }
         if r.cmd == "keymap_file" {
-            if self.store.is_none() { return Err("Choose your vault folder first".into()) }
+            if self.store.is_none() { return Err("Choose a folder for your notes first".into()) }
             let path = self.data_dir.join(keys::FILE);
             keys::make_file(&path).map_err(io)?;
             return Ok(json!({"path": path}));
@@ -684,7 +700,7 @@ impl App {
         }
         let elapsed = self.elapsed();
         let now = r.now || elg_core::Transcriber::load(&self.data_dir).auto_start;
-        let s = self.store.as_mut().ok_or("Choose your vault folder first")?;
+        let s = self.store.as_mut().ok_or("Choose a folder for your notes first")?;
         let (mut extra, mut write) = (Value::Null, None);
         let before = s.meeting.notes.clone();
         // Text from Windows comes with its own line ends; a meeting file has "\n" only.
@@ -719,7 +735,7 @@ impl App {
             "toggle_line" => {
                 // Ctrl/Cmd+Enter: the core ticks or unticks that line as the user's own; the app takes the notes back.
                 let lines: Vec<&str> = s.meeting.notes.split('\n').collect();
-                let Some(old) = lines.get(r.index) else { return Err("That line does not exist".into()) };
+                let Some(old) = lines.get(r.index) else { return Err("That line isn't there any more".into()) };
                 let new = elg_core::checklist::toggle_line(old.trim_end_matches('\r'));
                 let text = lines.iter().enumerate().map(|(i, l)| if i == r.index { new.as_str() } else { l }).collect::<Vec<_>>().join("\n");
                 s.set_notes(&text).map_err(e)?;
@@ -743,6 +759,9 @@ impl App {
             "remove_person" => s.remove_person(&r.name).map_err(e)?,
             "name_speaking" => { s.name_speaking(&r.name).map_err(e)?; }
             "forget_voice" => { s.forget_voice(&r.name).map_err(e)?; }
+            "forget_word" => { s.forget_word(&r.name).map_err(e)?; }
+            // An item on the home screen's list is ticked, or that is taken back; "name" is its key.
+            "tick_todo" => s.tick(&r.name, elg_core::calendar::now().date_naive()).map_err(e)?,
             "toggle_keep" => { s.toggle_keep(r.index).map_err(e)?; }
             "relabel" => { s.relabel(r.index, &r.name, r.all).map_err(e)?; }
             "summarize" => self.summary_upto = s.meeting.segments.len(),
@@ -762,6 +781,8 @@ impl App {
                 extra = json!({
                     "text": text,
                     "speakers": elg_core::meeting::speakers_in(&whole),
+                    // The voices nobody has named, each with something it said, and names they may have.
+                    "unnamed": elg_core::meeting::unnamed(&whole), "names": s.names_for(&note),
                     "note": of.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
                     "transcript": if transcript.exists() { transcript.to_string_lossy().into_owned() } else { String::new() },
                 })
@@ -787,6 +808,15 @@ impl App {
                 }
             }
             "rename_speaker" => extra = json!({"renamed": s.rename_saved_speaker(&PathBuf::from(&r.path), &r.old, &r.name).map_err(e)?}),
+            // "old" is what was heard and "name" what it should be; with "all", in later meetings too.
+            "word_times" => extra = json!({"times": elg_core::heard::times(&PathBuf::from(&r.path), &r.old, &r.name)}),
+            "put_right" => {
+                // Notes on their way were asked for with the old word, and would bring it back.
+                let path = PathBuf::from(&r.path);
+                let note = elg_core::meeting::note_of(&path).unwrap_or_else(|| path.clone());
+                if self.writing.as_ref().is_some_and(|job| job.path == note) { return Err(elg_core::heard::WAIT.into()) }
+                extra = json!({"times": s.put_right(&path, &r.old, &r.name, r.all).map_err(e)?});
+            }
             other => return Err(format!("Unknown command: {other}")),
         }
         // A saved meeting gets its notes written, unless its language is one the notes model does not write.
@@ -905,6 +935,7 @@ fn main() {
                 if app.store.is_some() && app.events_age >= 120 { app.read_calendar(); app.ask_for_update() }
                 let e = app.elapsed();
                 if let Some(s) = app.store.as_mut() { if s.meeting.phase == Phase::Recording { s.set_elapsed(e) } }
+                if let Some(text) = app.store.as_mut().and_then(Store::unheard_side) { send(json!({"event": "said", "text": text})) }
                 app.look_at_vault();
                 if app.answers_moved() {
                     told.due = true;
@@ -964,7 +995,7 @@ mod tests {
         std::fs::create_dir_all(&other).unwrap();
         let data = t.path().join("data");
         let refused = app.handle(req(json!({"id": 3, "cmd": "open", "data_dir": data, "vault": other})));
-        assert_eq!(refused.unwrap_err(), "Finish the meeting first, then change the vault.");
+        assert_eq!(refused.unwrap_err(), "Finish the meeting first, then change the folder.");
         assert_eq!(app.state()["phase"], "recording");
     }
 
@@ -1262,6 +1293,25 @@ mod tests {
     }
 
     #[test]
+    fn the_apps_list_what_is_to_do_and_tick_it_and_show_who_is_heard() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        let dir = t.path().join("vault").join("Meetings");
+        std::fs::create_dir_all(&dir).unwrap();
+        let note = dir.join(format!("{} Sync.md", elg_core::calendar::now().format("%Y-%m-%d")));
+        std::fs::write(&note, "# Sync\n\n## Notes\n\n### Action items\n- [ ] Me: send the offer\n").unwrap();
+        let todo = app.state()["todo"].clone();
+        assert_eq!((&todo[0]["what"], &todo[0]["day"], &todo[0]["mine"]), (&json!("Send the offer"), &json!("Today"), &json!(true)));
+        app.handle(req(json!({"cmd": "tick_todo", "name": todo[0]["key"]}))).unwrap();
+        assert!(std::fs::read_to_string(&note).unwrap().contains("- [x] Me: send the offer"));
+        assert_eq!(app.state()["todo"][0]["done"], true);
+        app.handle(req(json!({"cmd": "start", "title": "Next", "now": true}))).unwrap();
+        app.on_engine(&json!({"event": "talking", "chan": "mic", "on": true, "at": 1.0}).to_string());
+        let state = app.state();
+        assert_eq!((&state["hears"]["you"], &state["hears"]["call"], &state["todo"]), (&json!("now"), &json!("not_yet"), &json!([])));
+    }
+
+    #[test]
     fn a_meeting_saved_before_the_model_came_waits_for_it() {
         let t = tempfile::tempdir().unwrap();
         let mut app = opened(&t);
@@ -1341,6 +1391,28 @@ mod tests {
         app.handle(req(json!({"cmd": "questions_folder"}))).unwrap();
         assert!(t.path().join("vault/Q&A").is_dir());
         assert!(app.handle(req(json!({"cmd": "questions_folder", "path": t.path()}))).is_err());
+    }
+
+    #[test]
+    fn a_word_is_counted_put_right_and_forgotten_from_the_app() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        app.handle(req(json!({"cmd": "start", "title": "Sync", "now": true}))).unwrap();
+        app.on_engine(&json!({"event": "segment", "at": 1.0, "chan": "system", "speaker": "", "text": "We decided to call Helgerod."}).to_string());
+        app.handle(req(json!({"cmd": "stop"}))).unwrap();
+        let note = app.handle(req(json!({"cmd": "save"}))).unwrap()["saved"].as_str().unwrap().to_string();
+        app.writing = None;
+        let ask = |app: &mut App, cmd: &str| app.handle(req(json!({"cmd": cmd, "path": note, "old": "helgerod", "name": "Helgevold", "all": true})));
+        let n = ask(&mut app, "word_times").unwrap()["times"].as_u64().unwrap();
+        assert!(n >= 2, "in the transcript and in the note: {n}");
+        assert_eq!(app.state()["words"], json!([]));
+        assert_eq!(ask(&mut app, "put_right").unwrap()["times"], n);
+        assert_eq!(ask(&mut app, "word_times").unwrap()["times"], 0);
+        assert_eq!(app.state()["words"], json!([{"heard": "helgerod", "right": "Helgevold"}]));
+        assert!(app.handle(req(json!({"cmd": "put_right", "path": note, "old": "a|b", "name": "c"}))).is_err());
+        app.handle(req(json!({"cmd": "forget_word", "name": "Helgerod"}))).unwrap();
+        assert_eq!(app.state()["words"], json!([]));
+        assert_eq!(app.handle(req(json!({"cmd": "questions", "path": note}))).unwrap()["keeps"], false);
     }
 
     #[test]

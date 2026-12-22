@@ -437,8 +437,45 @@ fn heading(bare: &str) -> Option<&str> {
 /// Whether a heading with this name is where decisions or action items are read from.
 fn holds_outcomes(name: &str) -> bool { let n = name.to_lowercase(); ["decision", "action item", "beslutning", "oppgave", "vedtak"].iter().any(|w| n.starts_with(w)) }
 
+/// A point without a box in front of it, ticked or not.
+fn unboxed(point: &str) -> &str { ["[ ]", "[x]", "[X]"].iter().find_map(|b| point.strip_prefix(b)).unwrap_or(point).trim_start() }
+
+/// An action item with who does it first: "Me will send it" is "Me: send it".
+fn task(point: &str) -> String {
+    let point = unboxed(point);
+    ["Me will ", "Me to ", "**Me** will ", "**Me** to "].iter().find_map(|w| point.strip_prefix(w)).map_or_else(|| point.to_string(), |what| format!("Me: {what}"))
+}
+
+/// What was decided and who does what first: that is what somebody comes back for.
+/// A part that only says there was nothing is left out.
+fn outcomes_first(tidied: &str) -> String {
+    let mut parts: Vec<Vec<&str>> = vec![vec![]];
+    for line in tidied.lines() { if line.starts_with("### ") { parts.push(vec![]) } parts.last_mut().expect("one part").push(line) }
+    let place = |part: &[&str]| part.first().and_then(|l| l.strip_prefix("### ")).map_or(0, |name| {
+        let name = name.to_lowercase();
+        if !holds_outcomes(&name) { 3 } else if name.starts_with("action") || name.starts_with("oppgave") { 2 } else { 1 }
+    });
+    // "No decisions were stated", but not "No discount this year".
+    let nothing = |only: &str| { let only = only.to_lowercase(); only.len() < 90 && ["none", "no decision", "no action", "nothing was", "ingen beslutning", "ingen oppgave", "ingen vedtak"].iter().any(|w| only.starts_with(w)) };
+    parts.retain(|part| !matches!(place(part), 1 | 2) || !(part.len() == 1 || said_of(part).is_some_and(nothing)));
+    // Points the model put under no heading get one, or they would stand under the last action item.
+    let decided = parts.iter().filter_map(|p| p.first()).find(|l| l.strip_prefix("### ").is_some_and(holds_outcomes)).copied();
+    if let Some(decided) = decided.filter(|_| parts[0].iter().any(|l| l.starts_with("- "))) {
+        let norwegian = ["beslutning", "oppgave", "vedtak"].iter().any(|w| decided[4..].to_lowercase().starts_with(w));
+        parts[0].insert(0, if norwegian { "### Gjennomgått" } else { "### Discussed" });
+    }
+    parts.sort_by_key(|part| place(part));
+    parts.into_iter().map(|part| part.join("\n").trim().to_string()).filter(|p| !p.is_empty()).collect::<Vec<_>>().join("\n\n")
+}
+/// The one thing a part says, when it says only one.
+fn said_of<'a>(part: &[&'a str]) -> Option<&'a str> {
+    let mut said = part[1..].iter().map(|l| unboxed(l.trim_start().trim_start_matches('-').trim_start())).filter(|l| !l.is_empty());
+    said.next().filter(|_| said.next().is_none())
+}
+
 /// The model's text as it goes into the file: its headings one level under
 /// "Notes", plain "-" bullets, and action items as tasks Obsidian can tick.
+/// The model ticks nothing (spec promise 14), whatever it wrote.
 fn tidy(written: &str, title: &str) -> String {
     let (mut out, mut tasks, mut first, mut top) = (String::new(), false, true, true);
     for line in without_marks(written.trim()).lines() {
@@ -460,14 +497,14 @@ fn tidy(written: &str, title: &str) -> String {
         // "1. " and "2) " in front of an action item say no more than a bullet does.
         let numbered = || body.split_once(['.', ')']).filter(|(n, rest)| !n.is_empty() && n.len() <= 2 && n.chars().all(|c| c.is_ascii_digit()) && rest.starts_with(' ')).map(|(_, rest)| rest.trim_start());
         match body.strip_prefix("* ").or_else(|| body.strip_prefix("- ")) {
-            Some(point) if tasks && indent.is_empty() && !point.starts_with("[ ]") && !point.starts_with("[x]") => out.push_str(&format!("- [ ] {point}\n")),
-            Some(point) => out.push_str(&format!("{indent}- {point}\n")),
+            Some(point) if tasks && indent.is_empty() => out.push_str(&format!("- [ ] {}\n", task(point.trim_start()))),
+            Some(point) => out.push_str(&format!("{indent}- {}\n", unboxed(point.trim_start()))),
             // Under "Action items" every line is one, with a bullet in front of it or not.
-            None if tasks && indent.is_empty() && !body.is_empty() => out.push_str(&format!("- [ ] {}\n", numbered().unwrap_or(body))),
+            None if tasks && indent.is_empty() && !body.is_empty() => out.push_str(&format!("- [ ] {}\n", task(numbered().unwrap_or(body)))),
             None => { out.push_str(line); out.push('\n') }
         }
     }
-    out.trim().to_string()
+    outcomes_first(out.trim())
 }
 
 /// The saved meeting with the written notes in it.  The user's own notes
@@ -937,9 +974,9 @@ impl Job {
     /// so edits made while the model was writing are kept.
     pub fn finish(mut self) -> std::io::Result<()> {
         let why = self.trouble.lock().unwrap().clone();
-        if !why.is_empty() { return Err(std::io::Error::other(crate::words::fill("The notes could not be written: {why}", &[("why", &crate::words::t(&why))]))) }
+        if !why.is_empty() { return Err(std::io::Error::other(crate::words::fill("The notes couldn't be written: {why}", &[("why", &crate::words::t(&why))]))) }
         let ok = self.child.wait().is_ok_and(|s| s.success());
-        if !ok || self.text.trim().is_empty() { return Err(std::io::Error::other("The notes could not be written")) }
+        if !ok || self.text.trim().is_empty() { return Err(std::io::Error::other("The notes couldn't be written")) }
         if !reads_as_notes(&self.text) { return Err(std::io::Error::other("The notes came back as data, not as notes to read, so I left them out. \"Write the notes again\" under Actions tries once more.")) }
         let (saved, lang) = crate::notelang::english(&std::fs::read_to_string(&self.path)?);
         // Whoever wrote them, the notes keep only what the meeting bears out, and say so.
@@ -1210,7 +1247,7 @@ mod tests {
         assert!(!english("Vi må bli ferdige med prismodellen i dag, og salg ønsker den fra første januar"));
         assert!(!english("Wir müssen heute mit dem Preismodell fertig werden und das ist wichtig"));
         let t = tidy("**Date:** 2026-12-15\n**Participants:** Me\n\n- punkt\n\n**Action items**\n- Tomas: plan til fredag\n", "Prismøte");
-        assert_eq!(t, "- punkt\n\n### Action items\n- [ ] Tomas: plan til fredag");
+        assert_eq!(t, "### Action items\n- [ ] Tomas: plan til fredag\n\n### Discussed\n- punkt");
     }
 
     #[test]
@@ -1235,9 +1272,22 @@ mod tests {
     }
 
     #[test]
+    fn what_was_decided_stands_first_and_the_model_ticks_nothing() {
+        // As the model wrote it on 22 December 2026, to an agenda nobody had ticked.
+        let written = "### Pricing\n-   [x] pricing tiers\n-   [x] migration email\n    -   Live before the holidays.\n\n### Decisions\n-   The new tiers go live.\n\n### Action items\n- [ ]   Speaker 2 will draft the email.\n- [x]   Me will update the page.";
+        assert_eq!(tidy(written, "Sync"), "### Decisions\n- The new tiers go live.\n\n### Action items\n- [ ] Speaker 2 will draft the email.\n- [ ] Me: update the page.\n\n### Pricing\n- pricing tiers\n- migration email\n    - Live before the holidays.");
+        // Nothing decided is not said at the top, and words before the first heading stay there.
+        assert_eq!(tidy("A short one.\n\n### Prices\n- Up.\n\n### Decisions\n- No decisions were explicitly stated in the transcript.", "Sync"), "A short one.\n\n### Prices\n- Up.");
+        // Points under no heading get one of their own.
+        assert_eq!(tidy("- Prices go up.\n\n### Decisions\n- Ship it.", "Sync"), "### Decisions\n- Ship it.\n\n### Discussed\n- Prices go up.");
+        assert_eq!(tidy("- Prisene går opp.\n\n### Beslutninger\n- Vi sender den.", "Sync"), "### Beslutninger\n- Vi sender den.\n\n### Gjennomgått\n- Prisene går opp.");
+        assert_eq!(tidy("### Decisions\n- No discount this year.\n- Ship it.", "Sync"), "### Decisions\n- No discount this year.\n- Ship it.");
+    }
+
+    #[test]
     fn norwegian_headings_for_decisions_and_action_items_are_read_as_such() {
         let written = "## Prismodell\n- Tre nivåer.\n\n## Beslutninger\n- To måneder gratis.\n\n## Oppgaver\n- Kari: sende e-posten\n";
-        assert_eq!(tidy(written, "Prising"), "### Prismodell\n- Tre nivåer.\n\n### Beslutninger\n- To måneder gratis.\n\n### Oppgaver\n- [ ] Kari: sende e-posten");
+        assert_eq!(tidy(written, "Prising"), "### Beslutninger\n- To måneder gratis.\n\n### Oppgaver\n- [ ] Kari: sende e-posten\n\n### Prismodell\n- Tre nivåer.");
         let saved = place_by("# Prising\n\n## Notes\n\n_No notes typed._\n", written, "_Written on this computer from your notes and the transcript._");
         assert_eq!(outcomes(&saved).len(), 2, "{saved}");
     }
@@ -1304,7 +1354,7 @@ mod tests {
     fn written_notes_go_in_and_nothing_the_user_typed_or_said_is_lost() {
         let placed = place(SAVED, WRITTEN);
         assert!(placed.starts_with("# Pricing sync\n\n2026-12-15 · 3 min\n\nPeople: [[Anna]], [[Tomas]]\n\n## Notes\n\n_Written"));
-        assert!(placed.contains("### Pricing\n- Tiers go live on 21 December.\n\n### Decisions\n- Two months free.\n\n### Action Items\n- [ ] **Tomas:** Draft the email by Friday.\n"));
+        assert!(placed.contains("### Decisions\n- Two months free.\n\n### Action Items\n- [ ] **Tomas:** Draft the email by Friday.\n\n### Pricing\n- Tiers go live on 21 December.\n"));
         assert!(!placed.contains("Meeting Notes"));
         assert!(placed.contains("\n## My notes\n\n## Pricing\n- tiers before holidays\n"));
         assert!(placed.ends_with("## Transcript\n\n**Me** (00:08): Thanks for joining.\n\n**Anna** (00:29): We want the tiers live.\n"));

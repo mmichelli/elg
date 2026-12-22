@@ -46,6 +46,8 @@ pub fn wear(view: &gtk::TextView, look: &elg_core::look::Look) {
     glib::timeout_add_local_once(std::time::Duration::from_millis(150), move || if tags.lookup("h1").is_some() { restyle(&view) });
 }
 
+/// The colour of who and when beside an item.
+pub const MOMENT: gtk::gdk::RGBA = gtk::gdk::RGBA::new(0.42, 0.47, 0.56, 1.0);
 /// The colour of a link, in Elg's own look.
 const LINK: gtk::gdk::RGBA = gtk::gdk::RGBA::new(0.18, 0.37, 0.68, 1.0);
 
@@ -69,7 +71,7 @@ pub fn attach(view: &gtk::TextView, toggle: impl Fn(i32) + 'static) {
     b.create_tag(Some("mark"), &[("foreground-rgba", &grey)]);
     b.create_tag(Some("hide"), &[("invisible", &true)]);
     // When an item came up: a quiet aside after the words, its digits all one width.
-    b.create_tag(Some("moment"), &[("foreground-rgba", &gtk::gdk::RGBA::new(0.42, 0.47, 0.56, 1.0)), ("scale", &0.833), ("weight", &500), ("font-features", &"tnum"), ("letter-spacing", &(gtk::pango::SCALE / 5))]);
+    b.create_tag(Some("moment"), &[("foreground-rgba", &MOMENT), ("scale", &0.833), ("weight", &500), ("font-features", &"tnum"), ("letter-spacing", &(gtk::pango::SCALE / 5))]);
     b.create_tag(Some("moment-room"), &[("letter-spacing", &(ICON_ROOM * gtk::pango::SCALE))]);
     let line = Rc::new(Cell::new(-1));
     let boxes = attach_boxes(view, Rc::new(toggle));
@@ -225,6 +227,8 @@ fn attach_boxes(view: &gtk::TextView, toggle: Rc<dyn Fn(i32)>) -> Rc<Boxes> {
         bar.connect_value_changed(move |_| x.place_soon());
     }
     boxes.place_soon();
+    let x = boxes.clone();
+    crate::motion::follow(view, move || x.place());
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     let b = view.buffer();
@@ -268,6 +272,7 @@ impl Boxes {
             line.set(*n);
             let size = check.measure(gtk::Orientation::Vertical, -1).1;
             self.view.move_overlay(check, self.view.left_margin() + indent(words), place.y() + (place.height() - size) / 2);
+            check.set_opacity(crate::motion::there(&self.view, *n));
         }
         self.placing.set(false);
         self.place_bullets(&text);
@@ -292,7 +297,9 @@ impl Boxes {
             let Some(mark) = b.iter_at_line_index(*n, *at as i32) else { continue };
             let place = self.view.cursor_locations(Some(&mark)).0;
             icon.set_visible(true);
-            self.view.move_overlay(icon, place.x() - ICON_ROOM + 3, place.y() + (place.height() - 15) / 2 + 1);
+            let (there, short) = crate::motion::arriving(&self.view, *n);
+            icon.set_opacity(there.min(crate::motion::there(&self.view, *n)));
+            self.view.move_overlay(icon, place.x() - ICON_ROOM + 3 - short, place.y() + (place.height() - 15) / 2 + 1);
         }
     }
 
@@ -315,6 +322,7 @@ impl Boxes {
             bullet.set_visible(true);
             let size = bullet.measure(gtk::Orientation::Vertical, -1).1;
             self.view.move_overlay(bullet, self.view.left_margin() + indent(line), place.y() + (place.height() - size) / 2);
+            bullet.set_opacity(crate::motion::there(&self.view, *n));
         }
     }
 
@@ -323,9 +331,10 @@ impl Boxes {
         let check = gtk::CheckButton::builder().focusable(false).focus_on_click(false).cursor(&gtk::gdk::Cursor::from_name("pointer", None).unwrap()).build();
         let line = Rc::new(Cell::new(0));
         let (x, n) = (Rc::downgrade(self), line.clone());
-        check.connect_toggled(move |_| {
+        check.connect_toggled(move |check| {
             let Some(x) = x.upgrade() else { return };
             if x.placing.get() { return }
+            if check.is_active() { crate::motion::tick(check) }
             if line_text(&x.view.buffer(), n.get()).is_some_and(|l| box_mark(&l).is_some()) { (x.toggle)(n.get()) }
             x.place_soon();
         });

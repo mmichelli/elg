@@ -109,29 +109,6 @@ struct SettingsView: View {
                 Button("Done") { save(); dismiss() }.keyboardShortcut(.defaultAction)
             }.padding(20)
             Form {
-                Section("Vault") {
-                    LabeledContent("Obsidian vault folder") {
-                        HStack {
-                            Text(core.state.vault ?? "Not chosen yet").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                            Button("Change…") { dismiss(); core.chooseVault() }
-                        }
-                    }
-                    TextField("Questions and answers", text: $t.questions_folder, prompt: Text("a folder in the vault (Q&A if left empty)")).onSubmit(save)
-                }
-                Section("Appearance") {
-                    Picker(selection: $t.colours) {
-                        Text("Elg").tag("")
-                        Text("This Mac").tag("computer")
-                    } label: { Text("Colours"); Text("Light or dark follows the Mac.") }
-                }
-                Section("Writing") {
-                    Picker(selection: $t.editor) {
-                        Text("Standard").tag("")
-                        Text("VS Code").tag("vscode")
-                        Text("Vim").tag("vim")
-                        Text("Emacs").tag("emacs")
-                    } label: { Text("Keys in the notes"); Text("The keys your hands know from another editor.") }
-                }
                 Section {
                     TextField("Languages spoken", text: $languages, prompt: Text("e.g. English, Norwegian (any if left empty)")).onSubmit(save)
                     Picker("Microphone", selection: $t.microphone) {
@@ -143,22 +120,7 @@ struct SettingsView: View {
                         Text("Listens to what the computer plays. When it's off, only your microphone is heard.")
                     }
                     Toggle(isOn: $t.tell_speakers_apart) { Text("Tell the other speakers apart"); Text("Tells them apart by voice. Turn it off for one-to-one calls.") }
-                    Toggle(isOn: $t.echo_cancelling) { Text("Cancel echo"); Text("On loudspeakers, keeps the others' voices out of your own lines. Does nothing with headphones.") }
-                    Toggle(isOn: $t.noise_removal) { Text("Remove background noise"); Text("Rarely needed: the speech model copes with noise by itself.") }
-                    Picker("Speech is turned into text by", selection: $t.service) {
-                        Text("This Mac").tag("")
-                        Text("OpenAI, or a service like it").tag("openai")
-                    }
-                    if t.service == "openai" {
-                        SecureField("API key", text: $speechKey, prompt: Text(hasSpeechKey ? "One is kept; type to replace it" : "")).onSubmit(save)
-                        TextField("Model", text: $t.service_model, prompt: Text("e.g. gpt-4o-transcribe")).onSubmit(save)
-                        TextField("Address", text: $t.service_address, prompt: Text("if not OpenAI itself")).onSubmit(save)
-                    }
-                } header: { Text("Transcription") } footer: {
-                    Text(t.service == "openai"
-                         ? "Each piece of speech, yours and the others', is sent to the service as it is said, under your own account and key. Nothing is kept as audio. Voices are still told apart on this Mac. Used from the next time a recording starts."
-                         : "Used from the next time a recording starts.").foregroundStyle(.secondary)
-                }
+                } header: { Text("Transcription") } footer: { Text("Used from the next time you press Start.").foregroundStyle(.secondary) }
                 Section {
                     Toggle(isOn: $t.auto_start) { Text("Listen as soon as a meeting opens"); Text("When it's off, you have time to write the agenda and let everyone arrive, and Elg listens when you press Start.") }
                     Toggle(isOn: $systemCalendar) { Text("Use this Mac's calendar"); Text("The accounts set up in the Calendar app. The Mac asks for your permission once.") }
@@ -168,19 +130,58 @@ struct SettingsView: View {
                 } header: { Text("Starting a meeting") } footer: {
                     Text("A new meeting takes its title and people from the calendar event that is on. The calendar is only read; nothing about your meetings is sent.").foregroundStyle(.secondary)
                 }
+                Section("Your notes") {
+                    LabeledContent("Folder") {
+                        HStack {
+                            Text(core.state.vault ?? "Not chosen yet").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                            Button("Change…") { dismiss(); core.chooseVault() }
+                        }
+                    }
+                    TextField("Questions and answers", text: $t.questions_folder, prompt: Text("a folder inside it (Q&A if left empty)")).onSubmit(save)
+                }
                 Section {
-                    Toggle(isOn: $t.ask_for_updates) { Text("Ask once a day whether there's a newer version"); Text("Elg asks GitHub, and the question carries nothing of yours. When there is one, the home screen says so.") }
-                } header: { Text("Updates") }
-                if loaded { WriterSettings(by: $writer, hasKey: $hasKey) }
-                Section {
-                    let known = core.state.known_voices ?? []
-                    if known.isEmpty { Text("Nobody yet. Name a speaker in a meeting and their voice is remembered.").foregroundStyle(.secondary) }
+                    let known = core.state.known_voices ?? [], words = core.state.words ?? []
+                    if known.isEmpty && words.isEmpty { Text("Nothing yet. Name a speaker, or put a word right in a meeting, and it is remembered.").foregroundStyle(.secondary) }
                     ForEach(known, id: \.self) { name in
                         LabeledContent(name) { Button("Forget") { core.send("forget_voice", ["name": name]) } }
                     }
-                } header: { Text("Voices Elg remembers") } footer: {
+                    ForEach(words) { word in
+                        LabeledContent { Button("Forget") { core.send("forget_word", ["name": word.heard]) } } label: { Text(word.right); Text("Heard as \(word.heard)") }
+                    }
+                } header: { Text("What Elg remembers") } footer: {
                     Text("People you have named are recognised in later meetings. What is kept is a list of numbers describing the voice, not audio.").foregroundStyle(.secondary)
                 }
+                Section("Appearance") {
+                    Picker(selection: $t.colours) {
+                        Text("Elg").tag("")
+                        Text("This Mac").tag("computer")
+                    } label: { Text("Colours"); Text("Light or dark follows the Mac.") }
+                    Picker(selection: $t.editor) {
+                        Text("Standard").tag("")
+                        Text("VS Code").tag("vscode")
+                        Text("Vim").tag("vim")
+                        Text("Emacs").tag("emacs")
+                    } label: { Text("Keys in the notes"); Text("The keys you're used to from another editor.") }
+                }
+                Section {
+                    Picker("Speech is turned into text by", selection: $t.service) {
+                        Text("This Mac").tag("")
+                        Text("OpenAI, or a service like it").tag("openai")
+                    }
+                    if t.service == "openai" {
+                        SecureField("API key", text: $speechKey, prompt: Text(hasSpeechKey ? "One is kept; type to replace it" : "")).onSubmit(save)
+                        TextField("Model", text: $t.service_model, prompt: Text("e.g. gpt-4o-transcribe")).onSubmit(save)
+                        TextField("Address", text: $t.service_address, prompt: Text("if not OpenAI itself")).onSubmit(save)
+                    }
+                } header: { Text("Who does the work") } footer: {
+                    if t.service == "openai" {
+                        Text("Each piece of speech, yours and the others', is sent to the service as it is said, under your own account and key. Nothing is kept as audio. Voices are still told apart on this Mac. Used from the next time a recording starts.").foregroundStyle(.secondary)
+                    }
+                }
+                if loaded { WriterSettings(by: $writer, hasKey: $hasKey) }
+                Section {
+                    Toggle(isOn: $t.ask_for_updates) { Text("Ask once a day whether there's a newer version"); Text("Elg asks GitHub, and the question carries nothing of yours. When there is one, the home screen says so.") }
+                } header: { Text("Updates") }
             }.formStyle(.grouped)
         }
         .frame(width: 560, height: 620)
@@ -200,8 +201,6 @@ struct SettingsView: View {
         .onChange(of: t.microphone) { _, _ in save() }
         .onChange(of: t.system_audio) { _, _ in save() }
         .onChange(of: t.tell_speakers_apart) { _, _ in save() }
-        .onChange(of: t.echo_cancelling) { _, _ in save() }
-        .onChange(of: t.noise_removal) { _, _ in save() }
         .onChange(of: t.ask_for_updates) { _, _ in save() }
         .onChange(of: t.offer_on_call) { _, _ in save() }
         .onChange(of: t.auto_start) { _, _ in save() }

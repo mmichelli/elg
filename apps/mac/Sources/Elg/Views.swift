@@ -21,7 +21,7 @@ struct LookupView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField(mode == .lookup ? "Search your vault" : "Find a note to load", text: $query)
+                TextField(mode == .lookup ? "Search your notes" : "Find a note to load", text: $query)
                     .textFieldStyle(.plain).font(.title3).focused($focused)
                     .onSubmit(pick)
                 Button("Esc") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -151,9 +151,16 @@ struct SavedView: View {
 
     /// Who spoke, from the transcript, and where the transcript is (empty when there is none).
     @State private var speakers: [String] = []
+    /// The voices nobody has named, and names they may have.
+    @State private var unnamed: [Unnamed] = []
+    @State private var names: [String] = []
+    @State private var justWritten = false
     @State private var transcript = ""
     /// The questions that were asked, and whether the list of them is open.
     @State private var asked: [AskedQuestion] = []
+    /// Whether there is a folder of questions and answers: only then is it said how many were asked.
+    @State private var keeps = false
+    @State private var correcting = false
     @State private var questions = ProcessInfo.processInfo.environment["ELG_SHOW"] == "questions"
     /// True while the transcript is shown in place of the notes.
     @State private var said = false
@@ -186,8 +193,14 @@ struct SavedView: View {
                         Text(name).padding(.horizontal, 12).padding(.vertical, 5).background(Color.primary.opacity(0.07), in: Capsule())
                     }.buttonStyle(.plain).help("Other meetings with \(name)")
                 }
+                // Notes on their way were asked for with the old labels, and would bring them back.
+                if writingWords == nil {
+                    ForEach(unnamed) { voice in
+                        WhoIs(voice: voice, names: names) { who in core.send("rename_speaker", ["path": path, "old": voice.label, "name": who]) { _ in load() } }
+                    }
+                }
             }
-            if !said && !asked.isEmpty {
+            if !said && keeps && !asked.isEmpty {
                 HStack {
                     Text(asked.count == 1 ? "One question was asked in this meeting." : "\(asked.count) questions were asked in this meeting.")
                     Spacer()
@@ -195,7 +208,7 @@ struct SavedView: View {
                 }.padding(12).background(Theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
             }
             // While the notes are being written the file is the model's to finish.
-            MarkdownEditor(text: $text, editable: writingWords == nil)
+            MarkdownEditor(text: $text, editable: writingWords == nil, justWritten: justWritten)
                 .onChange(of: text) { _, new in if loaded && writingWords == nil { write(new) } }
         }
         .frame(maxWidth: 720).padding(.horizontal, 24).padding(.top, 28).frame(maxWidth: .infinity)
@@ -205,18 +218,28 @@ struct SavedView: View {
             if !transcript.isEmpty {
                 Button(said ? "Notes" : "Transcript") { said.toggle(); load() }.help(said ? "Back to the notes" : "What was said, line by line")
             }
-            Button("Rename speaker") { oldName = speakers.first ?? ""; newName = ""; renaming = true }.disabled(speakers.isEmpty)
-            if core.state.can_write == true {
-                Button("Write notes") { if said { said = false; load() }; core.send("write_notes", ["path": path]) }.disabled(writingWords != nil)
-                    .help("Have the notes written again from your notes and the transcript")
-            }
-            Button("Open") { openNote(shown) }.help("In the app your computer opens Markdown files with")
-            Button("Download", action: download).help("Save a copy as a .md file")
+            // What is done to the note is in one menu, so that the bar holds only where to go from it.
+            Menu("Actions") {
+                if core.state.can_write == true {
+                    Button("Write the notes again") { if said { said = false; load() }; core.send("write_notes", ["path": path]) }.disabled(writingWords != nil)
+                }
+                Button("Rename a speaker") { oldName = speakers.first ?? ""; newName = ""; renaming = true }.disabled(speakers.isEmpty)
+                Button("Put a word right") { correcting = true }.disabled(writingWords != nil)
+                Button("Open the note") { openNote(shown) }
+                Button("Save a copy…", action: download)
+                Button("Questions and answers") { loadQuestions { questions = true } }.disabled(asked.isEmpty)
+            }.menuStyle(.button).fixedSize().help("Rename a speaker, put a word right, write the notes again, open, save a copy, and more")
             Button("Follow-up", action: followUp).buttonStyle(.borderedProminent).help("Start a meeting with the same people, from what was decided here")
         }
         .onAppear(perform: load)
         // When the notes are written, show the file as it now is.
-        .onChange(of: writingWords == nil) { _, done in if done { load() } }
+        .onChange(of: writingWords == nil) { _, done in
+            guard done else { return }
+            justWritten = true
+            load()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { justWritten = false }
+        }
+        .sheet(isPresented: $correcting) { PutRight(path: path, done: load).environmentObject(core) }
         .sheet(isPresented: $questions) { QuestionsView(path: path, asked: asked).environmentObject(core) }
         .sheet(isPresented: $renaming) {
             VStack(alignment: .leading, spacing: 12) {
@@ -257,17 +280,66 @@ struct SavedView: View {
         core.send("read_saved", ["path": shown]) { reply in
             text = reply.result?.text ?? ""
             speakers = reply.result?.speakers ?? []
+            unnamed = reply.result?.unnamed ?? []
+            names = reply.result?.names ?? []
             transcript = reply.result?.transcript ?? ""
             DispatchQueue.main.async { loaded = true }
         }
         loadQuestions()
     }
     func loadQuestions(then: @escaping () -> Void = {}) {
-        core.send("questions", ["path": path]) { reply in asked = reply.result?.questions ?? []; then() }
+        core.send("questions", ["path": path]) { reply in asked = reply.result?.questions ?? []; keeps = reply.result?.keeps ?? false; then() }
     }
     func download() {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = (shown as NSString).lastPathComponent
         if panel.runModal() == .OK, let to = panel.url { try? text.write(to: to, atomically: true, encoding: .utf8) }
+    }
+}
+
+/// Put a name or a word that was heard wrongly right, in this meeting and in later ones.
+struct PutRight: View {
+    @EnvironmentObject var core: Core
+    @Environment(\.dismiss) private var dismiss
+    let path: String
+    let done: () -> Void
+    @State private var heard = ""
+    @State private var right = ""
+    @State private var later = true
+    /// In how many places the word stands in this meeting.
+    @State private var times = 0
+
+    private func blank(_ text: String) -> Bool { text.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Put a word right").font(.headline)
+            Text("For a name or a word Elg heard wrongly. It is changed in the transcript and in what Elg wrote, never in what you typed.").font(.caption).fixedSize(horizontal: false, vertical: true)
+            TextField("What Elg heard", text: $heard)
+            TextField("What it should be", text: $right)
+            Text(blank(heard) ? " " : times == 0 ? "Elg didn't hear or write that in this meeting." : times == 1 ? "In one place in this meeting." : "In \(times) places in this meeting.")
+                .font(.caption).foregroundStyle(.secondary)
+            Toggle("Do this in later meetings too", isOn: $later)
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Put it right") {
+                    core.send("put_right", ["path": path, "old": heard, "name": right, "all": later]) { _ in done() }
+                    dismiss()
+                }.keyboardShortcut(.defaultAction).disabled(times == 0 || blank(right))
+            }
+        }
+        .padding(20).frame(width: 340)
+        .onChange(of: heard) { _, _ in count() }
+        .onChange(of: right) { _, _ in count() }
+    }
+
+    private func count() {
+        let (asked, with) = (heard, right)
+        guard !blank(asked) else { times = 0; return }
+        core.send("word_times", ["path": path, "old": asked, "name": with]) { reply in
+            // An answer to what was typed before is no answer to what is typed now.
+            if asked == heard && with == right { times = reply.result?.times ?? 0 }
+        }
     }
 }

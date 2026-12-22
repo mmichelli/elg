@@ -99,7 +99,7 @@ enum Calls {
             guard granted else { return }
             let content = UNMutableNotificationContent()
             content.title = "Has the call ended?"
-            content.body = "The notes are still recording."
+            content.body = "Elg is still recording."
             center.add(UNNotificationRequest(identifier: "ended", content: content, trigger: nil))
         }
     }

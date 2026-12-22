@@ -23,7 +23,10 @@ pub fn listed(ui: &Ui, note: &Path) -> Vec<Listed> {
 /// Says on the saved meeting's page how many questions were asked in it.
 pub fn show_count(ui: &Ui, note: Option<&Path>) {
     let n = note.map_or(0, |note| listed(ui, note).len());
-    ui.asked_row.set_visible(n > 0);
+    // The outcomes come first on the page. The count is for somebody who keeps a folder of
+    // answers; for everyone else the questions are in the list of actions.
+    ui.asked_row.set_visible(n > 0 && folder(ui).is_some_and(|dir| dir.is_dir()));
+    ui.asked_open.set_sensitive(n > 0);
     ui.asked_text.set_text(&if n == 1 { t("One question was asked in this meeting.") } else { fill("{n} questions were asked in this meeting.", &[("n", &n)]) });
 }
 
@@ -151,10 +154,10 @@ pub fn offer(ui: &Rc<Ui>) -> gtk::Box {
     let no = pill(&t("No thanks"), &t("You can choose a folder in Settings later"));
     let u = ui.clone();
     no.connect_clicked(move |_| done(&u, Transcriber::load(&data_dir()).without_questions(&data_dir())));
-    let choose = pill(&t("Choose…"), &t("Use a folder you already have in your vault"));
+    let choose = pill(&t("Choose…"), &t("Use a folder you already have among your notes"));
     let u = ui.clone();
     choose.connect_clicked(move |_| choose_folder(&u));
-    let make = pill(&fill("Create {folder}", &[("folder", &questions::QUESTIONS_DIR)]), &t("A new folder in your vault"));
+    let make = pill(&fill("Create {folder}", &[("folder", &questions::QUESTIONS_DIR)]), &t("A new folder among your notes"));
     make.remove_css_class("flat");
     let u = ui.clone();
     make.connect_clicked(move |_| use_folder(&u, None));

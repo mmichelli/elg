@@ -4,6 +4,7 @@ mod colours;
 mod commands;
 mod editing;
 mod markdown;
+mod motion;
 mod answer;
 mod look;
 mod lookup;
@@ -99,7 +100,9 @@ pub struct Ui {
     pub home_people: gtk::Box,
     pub saved_people: gtk::Box,
     /// How many questions the saved meeting on screen had, and the ones in the vault without an answer.
-    pub asked_row: gtk::Box, pub asked_text: gtk::Label, pub home_open: gtk::Box,
+    pub asked_row: gtk::Box, pub asked_text: gtk::Label, pub asked_open: gtk::Button, pub home_open: gtk::Box,
+    /// What is still to do from the last month's meetings (spec promise 13c).
+    pub home_todo: gtk::Box,
     /// "Elg 0.4.0 is out", when there is a newer version (spec 2d): with
     /// "Update now" when it is signed and this copy can be replaced, else a link.
     pub newer: gtk::Box, pub newer_text: gtk::Label, pub newer_link: gtk::LinkButton, pub update_btn: gtk::Button,
@@ -207,7 +210,7 @@ impl Ui {
                 // A meeting that is on has its agenda followed from here.
                 if ui.phase() == Phase::Recording && ui.checker.borrow().is_none() { ui.start_checker() }
                 ui.write_waiting();
-                if ui.welcome.borrow().is_none() { ui.toast(&t("Models installed. Meetings are transcribed and their notes written from now on.")) }
+                if ui.welcome.borrow().is_none() { ui.toast(&t("Everything is here. Meetings are transcribed and their notes written from now on.")) }
             } else if ui.welcome.borrow().is_none() { ui.toast(&t("The download didn't finish. Check the connection and try again.")) }
             ui.refresh();
             glib::ControlFlow::Break
@@ -279,7 +282,7 @@ impl Ui {
             let done = job.finish();
             elg_core::welcome::waited(&glib::user_data_dir().join("elg"), &path);
             ui.reindex();
-            if ui.saved_path.borrow().as_deref() == Some(path.as_path()) && ui.stack.visible_child_name().as_deref() == Some("saved") { ui.open_saved(path.clone()) }
+            if ui.saved_path.borrow().as_deref() == Some(path.as_path()) && ui.stack.visible_child_name().as_deref() == Some("saved") { ui.open_saved(path.clone()); if done.is_ok() { motion::written_notes(&ui.saved_text) } }
             match done {
                 Ok(()) => ui.toast(&t("The notes are written")),
                 // Why not stands under the title too: a message is gone in a few seconds.
@@ -302,7 +305,7 @@ impl Ui {
             Some(0) => t("Writing the notes: reading the meeting…"),
             Some(1) => t("Writing the notes: 1 word so far…"),
             Some(n) => fill("Writing the notes: {n} words so far…", &[("n", &n)]),
-            None if self.to_write.borrow().contains(&path) => t("The notes are written when another meeting's are done."),
+            None if self.to_write.borrow().contains(&path) => t("These notes are next, as soon as another meeting's are done."),
             None if elg_core::welcome::waiting(&glib::user_data_dir().join("elg")).contains(&path) => elg_core::welcome::waiting_said(),
             None => match self.unwritten.borrow().as_ref().filter(|(of, _)| *of == path) {
                 Some((_, why)) => fill("No written notes yet. {why}", &[("why", why)]),
@@ -344,7 +347,7 @@ impl Ui {
     /// Run `f` on the store and show any refusal to the user.
     pub fn with<T>(&self, f: impl FnOnce(&mut Store) -> Result<T, elg_core::Error>) -> Option<T> {
         let mut guard = self.store.borrow_mut();
-        let Some(store) = guard.as_mut() else { drop(guard); self.toast(&t("Choose your vault folder first")); return None };
+        let Some(store) = guard.as_mut() else { drop(guard); self.toast(&t("Choose a folder for your notes first")); return None };
         match f(store) { Ok(v) => Some(v), Err(e) => { drop(guard); self.toast(&e.to_string()); None } }
     }
 
@@ -363,6 +366,8 @@ impl Ui {
         let Some(cmd) = self.config.borrow().engine.clone() else { return };
         let done = self.store.borrow().as_ref().map_or(0, |s| s.meeting.segments.len());
         let Some(mut command) = elg_core::engine::command(&cmd, done, self.elapsed()) else { return };
+        let call = elg_core::Transcriber::load(&glib::user_data_dir().join("elg")).system_audio != "off";
+        if let Some(s) = self.store.borrow_mut().as_mut() { s.listens(call) }
         if self.transcript_rev.reveals_child() { command.arg(elg_core::engine::WATCHED); }
         if self.store.borrow().as_ref().is_some_and(|s| s.meeting.in_room) { command.arg(elg_core::engine::IN_ROOM); }
         match command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
@@ -523,7 +528,7 @@ impl Ui {
         if self.phase() != Phase::Ready { return }
         self.flush_notes();
         match self.with(|s| s.close()) {
-            Some(Some(path)) => { self.reindex(); self.open_saved(path); self.toast(&t("Saved to your vault")) }
+            Some(Some(path)) => { self.reindex(); self.open_saved(path); self.toast(&t("Saved in your folder")) }
             Some(None) => self.show_meeting(),
             None => {}
         }
@@ -672,7 +677,7 @@ impl Ui {
     }
     /// Closing in the middle of a recording is asked about: the meeting would end with it.
     fn ask_before_closing(self: &Rc<Self>) {
-        let d = adw::AlertDialog::new(Some(&t("Elg is recording")), Some(&t("Close now and the meeting is stopped and saved to your vault first.")));
+        let d = adw::AlertDialog::new(Some(&t("Elg is recording")), Some(&t("Close now and the meeting is stopped and saved first.")));
         d.add_responses(&[("keep", t("Keep recording").as_str()), ("close", t("Stop, save, and close").as_str())]);
         d.set_response_appearance("close", adw::ResponseAppearance::Suggested);
         d.set_default_response(Some("keep"));
@@ -714,7 +719,7 @@ impl Ui {
         if let Some(path) = self.with(|s| s.save()) {
             self.reindex();
             self.open_saved(path.clone());
-            self.toast(&t("Saved to your vault"));
+            self.toast(&t("Saved in your folder"));
             self.write_notes(&path, false);
         } else if self.phase() == Phase::Stopped {
             // It could not be saved (the user has been told why): try again in a while, and Save now still works.
@@ -743,6 +748,7 @@ impl Ui {
                 None => { b.delete(&mut start, &mut end); b.insert(&mut start, &t.text) }
             }
             if let Some(at) = rests { b.place_cursor(&b.iter_at_offset(at)) }
+            motion::arrives(&self.notes, t.line as i32);
         }
         b.end_irreversible_action();
         self.loading.set(false);
@@ -820,6 +826,30 @@ impl Ui {
     /// The page to be on with no meeting open: the meetings, or the welcome page until it is left.
     pub fn first_page(&self) -> &'static str { if self.welcome.borrow().is_some() { "welcome" } else { "home" } }
 
+    /// Beside the red dot: which side is heard (spec promise 13a), or trouble.  The time is there on hover.
+    fn show_status(&self) {
+        use elg_core::meeting::Hears;
+        let Some(hearing) = self.store.borrow().as_ref().map(|s| s.hearing()) else { return };
+        let lag = self.lag.get();
+        let trouble = if self.config.borrow().engine.is_none() { t("Notes only: speech isn't here yet") }
+            else if lag >= 1.0 { fill("Transcript is {n} s behind", &[("n", &lag.round())]) } else { String::new() };
+        let mut words = vec![];
+        let mut marks = String::new();
+        if trouble.is_empty() {
+            let you = if hearing.room { t("Room") } else { t("You") };
+            for (name, hears) in std::iter::once((you, hearing.you)).chain(hearing.call.map(|c| (t("Call"), c))) {
+                // Told by the ring as well as by how strong the word is, not by colour alone.
+                let (ring, alpha, weight) = match hears { Hears::Now => ("●", 100, 700), Hears::Before => ("○", 65, 400), Hears::NotYet => ("◌", 45, 400) };
+                marks += &format!("<span alpha=\"{alpha}%\" weight=\"{weight}\">{ring} {}</span>   ", glib::markup_escape_text(&name));
+                words.push(match hears { Hears::Now => fill("{side}: speaking now", &[("side", &name)]), Hears::Before => fill("{side}: heard", &[("side", &name)]), Hears::NotYet => fill("{side}: not heard yet", &[("side", &name)]) });
+            }
+        } else { marks = format!("<span alpha=\"60%\">{}</span>  ", glib::markup_escape_text(&trouble)); words.push(trouble) }
+        self.status.set_markup(&format!("{marks}<span foreground=\"#e01b24\">●</span>"));
+        let said = format!("{}\n{}", fill("Recording \u{00b7} {time}", &[("time", &clock(self.elapsed()))]), words.join("\n"));
+        self.status.set_tooltip_text(Some(&said));
+        self.status.update_property(&[gtk::accessible::Property::Label(&said)]);
+    }
+
     /// Bring every label in line with the state.
     pub fn refresh(self: &Rc<Self>) {
         let page = self.stack.visible_child_name().unwrap_or_default();
@@ -830,13 +860,7 @@ impl Ui {
         self.load_btn.set_visible(page == "meeting");
         // A red dot while recording; the time is there on hover.  Only trouble takes words.
         self.status.set_visible(in_meeting && phase == Phase::Recording);
-        let lag = self.lag.get();
-        let trouble = if self.config.borrow().engine.is_none() { t("Notes only: no speech models yet") }
-            else if lag >= 1.0 { fill("Transcript is {n} s behind", &[("n", &lag.round())]) } else { String::new() };
-        self.status.set_markup(&format!("<span alpha=\"60%\">{}</span>  <span foreground=\"#e01b24\">●</span>", glib::markup_escape_text(&trouble)));
-        let recording = fill("Recording \u{00b7} {time}", &[("time", &clock(self.elapsed()))]);
-        self.status.set_tooltip_text(Some(&recording));
-        self.status.update_property(&[gtk::accessible::Property::Label(&format!("{recording}. {trouble}"))]);
+        self.show_status();
         self.footer.set_visible_child_name(match phase { Phase::Ready => "ready", Phase::Stopped => "stopped", _ => "recording" });
         let in_room = self.store.borrow().as_ref().is_some_and(|s| s.meeting.in_room);
         if self.in_room.is_active() != in_room { self.in_room.set_active(in_room) }
@@ -889,12 +913,13 @@ impl Ui {
                 at.forward_chars(column.min(end.line_offset()));
                 b.place_cursor(&at)
             }
-            None => b.place_cursor(&b.start_iter()),
+            // Under the title: the line the cursor is on shows its Markdown.
+            None => b.place_cursor(&b.iter_at_line(1).unwrap_or_else(|| b.start_iter())),
         }
         if let (true, Some(value), Some(adj)) = (again, scrolled, self.saved_text.vadjustment()) {
             glib::idle_add_local_once(move || adj.set_value(value));
         }
-        pages::fill_saved_people(self, &if of.is_some() { std::fs::read_to_string(&note).unwrap_or_default() } else { text.clone() });
+        pages::fill_saved_people(self, &note, &if of.is_some() { std::fs::read_to_string(&note).unwrap_or_default() } else { text.clone() });
         self.loading.set(false);
         // On the meeting itself, not on its transcript.
         questions::show_count(self, of.is_none().then_some(note.as_path()));
@@ -927,11 +952,11 @@ impl Ui {
     pub fn set_vault(self: &Rc<Self>, vault: PathBuf) {
         // An open meeting would be read in again as if after a crash, stopped,
         // with its engine still listening: it is finished in the vault it began in.
-        if self.phase() != Phase::Idle { self.toast(&t("Finish the meeting first, then change the vault.")); return }
+        if self.phase() != Phase::Idle { self.toast(&t("Finish the meeting first, then change the folder.")); return }
         let data = glib::user_data_dir().join("elg");
         match Store::open(&data, &vault) {
             Ok(s) => {
-                self.vault_label.set_text(&fill("Vault: {path}", &[("path", &vault.display())]));
+                self.vault_label.set_text(&fill("Folder: {path}", &[("path", &vault.display())]));
                 self.base_elapsed.set(s.meeting.elapsed);
                 if let Some(aside) = s.set_aside() { self.toast(&fill("The meeting that was open couldn't be read back. I kept the file for you: {path}", &[("path", &aside.display())])) }
                 *self.store.borrow_mut() = Some(s);
@@ -950,7 +975,7 @@ impl Ui {
     }
 
     pub fn choose_vault(self: &Rc<Self>) {
-        if self.phase() != Phase::Idle { self.toast(&t("Finish the meeting first, then change the vault.")); return }
+        if self.phase() != Phase::Idle { self.toast(&t("Finish the meeting first, then change the folder.")); return }
         let ui = self.clone();
         gtk::FileDialog::builder().title(t("Choose the folder your notes go in")).build()
             .select_folder(Some(&self.win), gio::Cancellable::NONE, move |res| {
@@ -967,7 +992,7 @@ async fn global_key(ui: Rc<Ui>) -> ashpd::Result<()> {
     use futures_util::StreamExt;
     let portal = GlobalShortcuts::new().await?;
     let session = portal.create_session().await?;
-    let key = NewShortcut::new("lookup", t("Look up in your vault")).preferred_trigger(Some("CTRL+SHIFT+space"));
+    let key = NewShortcut::new("lookup", t("Look up in your notes")).preferred_trigger(Some("CTRL+SHIFT+space"));
     portal.bind_shortcuts(&session, &[key], &ashpd::WindowIdentifier::default()).await?.response()?;
     let mut pressed = portal.receive_activated().await?;
     while pressed.next().await.is_some() {
@@ -1100,7 +1125,7 @@ fn main() -> glib::ExitCode {
                     }
                     // Answers the user asked for wait for this: the speaker to finish, the talk to be written out.
                     answer::show(&u);
-                    if show { pages::fill_people(&u); pages::fill_transcript(&u) }
+                    if show { u.show_status(); pages::fill_people(&u); pages::fill_transcript(&u) }
                 }
             }
         });
@@ -1130,6 +1155,8 @@ fn main() -> glib::ExitCode {
             // The disk stopped taking the open meeting: said once, as long as it lasts.
             let unkept = u.store.borrow().as_ref().and_then(Store::unkept);
             if !u.told_unkept.replace(unkept.is_some()) { if let Some(why) = unkept { u.toast(&why) } }
+            let unheard = u.store.borrow_mut().as_mut().and_then(Store::unheard_side);
+            if let Some(said) = unheard { u.tip(&t(said), None) }
             u.asked_from_outside();
             ticks.set(ticks.get() + 1);
             if ticks.get().is_multiple_of(3) { u.watch_for_calls(&app2) }

@@ -94,7 +94,7 @@ public sealed class Core
     {
         if (Stopped || closing) return;
         Stopped = true;
-        Failed?.Invoke("The app's core has stopped, so the recording has too. Restart Elg to carry on with this meeting.");
+        Failed?.Invoke("Part of Elg has stopped, and the recording with it. Restart Elg to carry on with this meeting.");
     }
 
     public void Close()

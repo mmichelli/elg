@@ -13,7 +13,7 @@ struct SummaryState: Decodable {
     let points: [Seg]?; let decisions: [Seg]; let actions: [Seg]; let questions: [Seg]
 }
 struct SavedMeeting: Decodable, Identifiable, Hashable {
-    let path: String; let title: String; let date: String; var people: [String]?
+    let path: String; let title: String; let date: String; var day: String?; var people: [String]?
     var id: String { path }
 }
 /// The notes of a saved meeting while the model on this Mac is writing them.
@@ -25,6 +25,12 @@ struct Waiting: Decodable { let paths: [String]; let said: String }
 /// A meeting from the calendar, and what the calendar says is on now and next.
 struct CalendarEvent: Decodable, Equatable { let title: String; let time: String; let people: [String] }
 struct CalendarState: Decodable { var now: CalendarEvent?; var next: CalendarEvent? }
+/// Which side is heard: "now", "before" or "not_yet"; no call when it is not listened to.
+struct Hearing: Decodable, Equatable { let you: String; let call: String?; let room: Bool }
+/// An action item nobody has ticked, from the newest note that has it.
+struct ToDo: Decodable, Identifiable { let key: String; let who: String; let what: String; let mine: Bool; let done: Bool; let path: String; let title: String; let day: String; var id: String { key } }
+/// A voice in a saved meeting without a name, and something it said.
+struct Unnamed: Decodable, Identifiable { let label: String; let said: String; var id: String { label } }
 struct Speaking: Decodable { let name: String; let now: Bool }
 /// What somebody is in the middle of saying: shown under the transcript until their turn is finished.
 struct Saying: Decodable { let speaker: String; let text: String }
@@ -63,6 +69,12 @@ struct AppState: Decodable {
     var everyone: [Person]?
     var speaking: Speaking?
     var known_voices: [String]?
+    /// The words the user has put right: as each was heard, and as it should be.
+    var words: [HeardWord]?
+    /// Which side the engine hears, while recording.
+    var hears: Hearing?
+    /// What is still to do from the last month's meetings, yours first.
+    var todo: [ToDo]?
     var segments: [Seg]?
     var saying: [Saying]?
     var summary: SummaryState?
@@ -102,7 +114,8 @@ struct Hit: Decodable, Identifiable {
     /// One file may answer several questions, each with a link of its own.
     var id: String { path + link }
 }
-struct ReplyResult: Decodable { var welcome: Bool?; var reread: Bool?; var gone: Bool?; var hits: [Hit]?; var questions: [AskedQuestion]?; var text: String?; var saved: String?; var renamed: Int?; var writer: WrittenBy?; var has_key: Bool?; var has_speech_key: Bool?; var speakers: [String]?; var transcript: String?; var transcriber: Transcriber?; var inputs: [String]?; var keys: [KeyBinding]?; var shown: [String: String]?; var wrong: [String]?; var commands: [Command]?; var path: String?; var edit: KeyEdit? }
+struct HeardWord: Decodable, Identifiable { let heard: String; let right: String; var id: String { heard } }
+struct ReplyResult: Decodable { var times: Int?; var keeps: Bool?; var unnamed: [Unnamed]?; var names: [String]?; var welcome: Bool?; var reread: Bool?; var gone: Bool?; var hits: [Hit]?; var questions: [AskedQuestion]?; var text: String?; var saved: String?; var renamed: Int?; var writer: WrittenBy?; var has_key: Bool?; var has_speech_key: Bool?; var speakers: [String]?; var transcript: String?; var transcriber: Transcriber?; var inputs: [String]?; var keys: [KeyBinding]?; var shown: [String: String]?; var wrong: [String]?; var commands: [Command]?; var path: String?; var edit: KeyEdit? }
 struct Reply: Decodable {
     var id: Int?; var ok: Bool?; var error: String?; var event: String?; var state: AppState?; var result: ReplyResult?
     /// With the event "welcome": the welcome page as it is now, or nothing once it has been left.
@@ -158,7 +171,7 @@ final class Core: ObservableObject {
             DispatchQueue.main.async {
                 guard let self, !self.quitting else { return }
                 self.stopped = true
-                self.message = "The app's core has stopped, so the recording has too. What you type is kept in \(Core.rescue.path). Restart Elg to carry on with this meeting."
+                self.message = "Part of Elg has stopped, and the recording with it. What you type is kept in \(Core.rescue.path). Restart Elg to carry on with this meeting."
             }
         }
         do {
@@ -166,7 +179,7 @@ final class Core: ObservableObject {
             process = p
             input = stdin.fileHandleForWriting
         } catch {
-            message = "The app's core could not be started: \(error.localizedDescription)"
+            message = "Elg couldn't start. Installing it again may help. (\(error.localizedDescription))"
         }
         let vault = UserDefaults.standard.string(forKey: "vault")
         // Asked first: whether the welcome page is the one to show.
@@ -264,7 +277,7 @@ final class Core: ObservableObject {
         send("keymap") { [weak self] reply in
             guard let self, let result = reply.result else { return }
             self.keys.take(result)
-            if let first = result.wrong?.first, first != self.wrongKey { self.message = "Keys: \(first)" }
+            if let first = result.wrong?.first, first != self.wrongKey { self.message = "Shortcuts: \(first)" }
             self.wrongKey = result.wrong?.first
         }
     }
