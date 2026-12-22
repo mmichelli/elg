@@ -44,7 +44,8 @@ struct TodoList: View {
             Button("\(item.title) · \(item.day)") { open(item.path) }.buttonStyle(.plain).font(.caption).foregroundStyle(.secondary).lineLimit(1).help("Open the note")
         }
         .padding(.vertical, 3)
-        .transition(.opacity)
+        // Gone before the next row has moved up over it.
+        .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(Motion.moves ? .easeOut(duration: Motion.change / 3) : nil)))
     }
 
     private func tick(_ item: ToDo) {
