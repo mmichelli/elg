@@ -165,11 +165,9 @@ impl VaultIndex {
         hits
     }
 
-    /// The same for somebody who looks something up: a meeting is there once, with the line that
-    /// fits best, whether it stands in the note or was only said.
+    /// The same for somebody who looks something up: a meeting is there once, by its note, or by
+    /// its transcript when it was only said.
     pub fn look_up(&self, query: &str, limit: usize) -> Vec<Hit> {
-        let q: Vec<String> = tokens(query).collect();
-        let fits = |h: &Hit| (matches(&q, &h.excerpt), h.note.is_none());
         let mut found: Vec<Hit> = vec![];
         // Where in the list each meeting is.
         let mut meetings: HashMap<PathBuf, usize> = HashMap::new();
@@ -182,7 +180,7 @@ impl VaultIndex {
             if hit.folder == MEETINGS_DIR {
                 let meeting = hit.note.as_ref().unwrap_or(&hit.path).clone();
                 if let Some(at) = meetings.get(&meeting) {
-                    if fits(&hit) > fits(&found[*at]) { found[*at] = hit }
+                    if hit.note.is_none() { found[*at] = hit }
                     continue
                 }
                 meetings.insert(meeting, found.len());
@@ -285,7 +283,7 @@ mod tests {
     }
 
     #[test]
-    fn a_meeting_is_found_once_with_the_line_that_fits_best() {
+    fn a_meeting_is_found_once() {
         let t = tempfile::tempdir().unwrap();
         let ix = meetings(&t, &[("2026-12-16 Pricing", "- The annual discount stays.", "**Anna** (00:12): The annual discount stays at two months, says Helge.")]);
         let one = |query: &str| { let hits = ix.look_up(query, 10); assert_eq!(hits.len(), 1, "{query}: {hits:?}"); hits[0].clone() };
@@ -304,6 +302,14 @@ mod tests {
         assert_eq!(ix.notes("pricing", 10).len(), 1);
         // The assistant is told of each file.
         assert_eq!(ix.search("annual discount", 10).len(), 2);
+    }
+
+    #[test]
+    fn a_name_finds_the_meetings_with_that_person() {
+        let t = tempfile::tempdir().unwrap();
+        let ix = meetings(&t, &[("2026-12-02 Sync", "People: [[Kari]], [[Per]]\n\n- Launch in May.", "**Kari** (00:12): Launch in May."), ("2026-12-16 Budget", "- Approved.", "**Kari** (00:03): Approved, then."), ("2026-12-18 Hiring", "People: [[Per]]", "**Per** (00:03): Hello.")]);
+        let seen: Vec<_> = ix.look_up("kari", 10).into_iter().map(|h| (h.title, h.excerpt, h.note.is_some())).collect();
+        assert_eq!(seen, [("2026-12-16 Budget".into(), "**Kari** (00:03): Approved, then.".into(), true), ("2026-12-02 Sync".into(), "- Launch in May.".to_string(), false)]);
     }
 
     #[test]
