@@ -36,11 +36,11 @@ pub const ACTIONS: &[Action] = &[
     action("transcript", "Show or hide the transcript", "mod+t"),
     action("answer-open", "Open the answer that came up", "mod+shift+o"),
     action("answer-link", "Link the answer in your notes", "mod+shift+l"),
-    action("answer-find", "Find the answer to that", "mod+shift+a"),
+    action("answer-find", "Find the answer to what was just asked", "mod+shift+a"),
     action("write", "Write the notes again", ""),
     action("note-transcript", "Read the transcript, or go back to the note", ""),
     action("note-rename", "Rename a speaker", ""),
-    action("note-word", "Put a word right", ""),
+    action("note-word", "Correct a word", ""),
     action("note-open", "Open the note", ""),
     action("note-download", "Save a copy…", ""),
     action("note-questions", "Questions and answers", ""),
@@ -168,7 +168,7 @@ impl Keymap {
         let (gone, id) = match line.command.strip_prefix('-') { Some(id) => (true, id), None => (false, line.command.as_str()) };
         let Some(action) = ACTIONS.iter().find(|a| a.id == id) else { return Err(fill("There is no command \"{id}\"", &[("id", &id)])) };
         if gone { self.bindings.retain(|b| b.keys != keys || b.id != action.id); return Ok(()) }
-        let Some(first) = keys.first().filter(|_| keys.len() <= 2) else { return Err(fill("\"{key}\" is not one key, or two after each other", &[("key", &line.key)])) };
+        let Some(first) = keys.first().filter(|_| keys.len() <= 2) else { return Err(fill("\"{key}\" has to be one key, or two in a row", &[("key", &line.key)])) };
         if first.types() { return Err(fill("\"{first}\" alone is for typing: hold Ctrl, Alt, or Cmd with it", &[("first", first)])) }
         // A key has one meaning: a first key of two is not also a key of its own.
         self.bindings.retain(|b| !b.keys.starts_with(&keys) && !keys.starts_with(&b.keys));

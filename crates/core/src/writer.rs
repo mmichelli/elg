@@ -63,11 +63,11 @@ impl By {
         let own = crate::own_network(&a);
         match self.by.as_str() {
             "anthropic" if key(data).is_empty() => Some("Add your Anthropic API key in Settings"),
-            "openai" if self.model.trim().is_empty() => Some("Name the model in Settings"),
+            "openai" if self.model.trim().is_empty() => Some("Enter the model's name in Settings"),
             // A key is only ever sent encrypted, or to the user's own computers.
             "openai" if !a.starts_with("https://") && !own => Some("The provider's address must start with https://"),
             "openai" if key(data).is_empty() && !own => Some("Add the provider's API key in Settings"),
-            "command" if self.command.trim().is_empty() => Some("Give the command in Settings"),
+            "command" if self.command.trim().is_empty() => Some("Enter the command in Settings"),
             _ => None,
         }
     }
@@ -183,7 +183,7 @@ pub fn too_small(memory: Option<u64>) -> bool { memory.is_some_and(|m| m < ENOUG
 /// Why the notes are not written on this computer, when it is too small: the
 /// other writers are offered, and no weaker one stands in (spec 19).
 pub fn refusal(memory: Option<u64>) -> Option<&'static str> {
-    too_small(memory).then_some("This computer hasn't the memory to spare for writing the notes itself. A provider under Settings → Written notes can write them, or your own assistant through Elg's MCP server.")
+    too_small(memory).then_some("This computer doesn't have enough memory to write the notes itself. A provider under Settings → AI models can write them, or your own assistant through Elg's MCP server.")
 }
 
 /// How much memory this computer has, read once.

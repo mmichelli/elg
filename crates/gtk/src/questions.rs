@@ -80,7 +80,7 @@ fn row(ui: &Rc<Ui>, note: &Path, listed: &Listed) -> gtk::Box {
     let waiting = listed.entry.is_some();
     let about = match (&listed.asked.said, waiting) {
         (Some(said), _) => fill("{by}. {who} answered:", &[("by", &by), ("who", &said.by)]),
-        (None, true) => fill("{by}. Nobody answered, so it waits in your folder for one.", &[("by", &by)]),
+        (None, true) => fill("{by}. Nobody answered, so it's in your folder, waiting for an answer.", &[("by", &by)]),
         (None, false) => fill("{by}. Nobody answered.", &[("by", &by)]),
     };
     row.append(&label(&about, &["caption", "dim-label"]));

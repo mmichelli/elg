@@ -251,7 +251,7 @@ struct ContentView: View {
                 let recording = "Recording · \(core.state.elapsed ?? "")"
                 HStack(spacing: 6) {
                     if core.state.has_engine == true, let hears = core.state.hears { HearingView(hears: hears) }
-                    if core.state.has_engine != true { Text("Notes only: speech isn't here yet").font(.caption).foregroundStyle(.secondary) }
+                    if core.state.has_engine != true { Text("Notes only: the speech model isn't here yet").font(.caption).foregroundStyle(.secondary) }
                     Image(systemName: "circle.fill").font(.system(size: 8)).foregroundStyle(.red).accessibilityLabel(recording)
                 }.padding(6).contentShape(Rectangle()).help(recording)
             }
@@ -286,7 +286,7 @@ struct ContentView: View {
             })
                 .overlay(alignment: .topLeading) {
                     if notes.isEmpty {
-                        Text("Type your notes, or what you want to get through.\n⌘Return turns a line into a checkbox. When it comes up, Elg adds who and when. Ticking it off is yours.")
+                        Text("Type your notes, or what you want to get through.\n⌘Return turns a line into a checkbox. When it comes up, Elg adds who and when. You tick it off.")
                             .font(.system(size: 15)).foregroundStyle(.secondary).padding(.horizontal, 5).padding(.top, 6).allowsHitTesting(false)
                     }
                 }
@@ -519,7 +519,7 @@ struct Home: View {
                         Text("Elg \(v) is out.").font(.callout)
                         Button(core.state.updating == true ? "Updating…" : "Update now") { core.send("update_now") }
                             .disabled(core.state.updating == true || core.state.update_waits == true)
-                            .help(core.state.update_waits == true ? "Elg updates once no meeting is open." : "Download it, check that it was signed by Elg, and install it. Elg starts again; nothing of yours changes.")
+                            .help(core.state.update_waits == true ? "Elg updates once no meeting is open." : "Download it, check that it was signed by Elg, and install it. Elg restarts, and your notes and settings stay as they are.")
                         Link("What's new", destination: page).font(.callout)
                     }
                 } else {
@@ -571,7 +571,7 @@ struct Home: View {
                                     .foregroundStyle(on ? Color.white : Color.primary)
                                     .background(on ? Theme.fill : Color.primary.opacity(0.07), in: Capsule())
                             }.buttonStyle(.plain).padding(.trailing, 12)
-                             .help(on ? "The next meeting follows this one. Click to undo." : "Have the next meeting follow this one")
+                             .help(on ? "Your next meeting will follow this one up. Click to undo." : "Follow this up in your next meeting")
                         }
                     }
                 }.padding(.bottom, 90)
@@ -589,7 +589,7 @@ struct Home: View {
             }
             if hasVault {
                 Button(action: newMeeting) {
-                    WithKey(core.picked.isEmpty ? "New meeting" : "New meeting · follows \(core.picked.count)", keys.shown["new"])
+                    WithKey(core.picked.isEmpty ? "New meeting" : "Follow up \(core.picked.count) meeting\(core.picked.count == 1 ? "" : "s")", keys.shown["new"])
                 }.buttonStyle(.borderedProminent)
             }
         }

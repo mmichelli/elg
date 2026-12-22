@@ -41,7 +41,7 @@ pub fn line() -> Line {
     commands::show_key("answer-link", &link, None);
     let next = button(gtk::Button::with_label(&t("Next")), &t("Go to the next answer"), "win.answer-find");
     commands::show_key("answer-find", &next, None);
-    let away = button(gtk::Button::from_icon_name("window-close-symbolic"), &t("Put it away"), "win.answer-away");
+    let away = button(gtk::Button::from_icon_name("window-close-symbolic"), &t("Hide this answer"), "win.answer-away");
     let row = gtk::Box::builder().spacing(4).css_classes(["floatbar", "answer"]).halign(gtk::Align::Center).width_request(460).build();
     row.append(&said); row.append(&next); row.append(&open); row.append(&link); row.append(&away);
     Line { all: gtk::Revealer::builder().child(&row).transition_type(gtk::RevealerTransitionType::Crossfade).can_target(false).build(), status, rows, buttons: [open, link], next }
@@ -59,7 +59,7 @@ pub fn show(ui: &Ui) {
     let shown: Vec<&Entry> = match list { Some(found) => found.iter().take(ROWS).collect(), None => s.hint().into_iter().collect() };
     let status = match list {
         _ if s.looking() => t("Listening\u{2026}"),
-        Some([]) => t("Nothing in your Q&A for that"),
+        Some([]) => t("Nothing about that in your questions and answers"),
         // The line shown is not the only answer the folder has: say so, lightly.
         None if s.hint_also() == 1 => t("Another note answers this too"),
         None if s.hint_also() > 1 => fill("{n} more notes answer this too", &[("n", &s.hint_also())]),

@@ -183,7 +183,7 @@ impl fmt::Display for Error {
                 std::io::ErrorKind::PermissionDenied => write!(f, "{}", crate::words::fill("I'm not allowed to write to that folder. Your meeting stays open here until I can. ({e})", &[("e", e)])),
                 std::io::ErrorKind::StorageFull => write!(f, "{}", crate::words::fill("The disk is full. Your meeting stays open here; make some room and save again. ({e})", &[("e", e)])),
                 std::io::ErrorKind::NotFound => write!(f, "{}", crate::words::fill("A file or folder I needed is gone. ({e})", &[("e", e)])),
-                _ => write!(f, "{}", crate::words::fill("The disk said no. Your meeting stays open here. ({e})", &[("e", e)])),
+                _ => write!(f, "{}", crate::words::fill("The disk couldn't save it. Your meeting stays open here. ({e})", &[("e", e)])),
             },
         }
     }
@@ -380,7 +380,7 @@ pub fn listed_title(named: &str, note: &str) -> String {
 fn folder(dir: &Path) -> Result<()> {
     if dir.exists() && !dir.is_dir() {
         let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or(MEETINGS_DIR);
-        return Err(Error::Said(crate::words::fill("There's a file called {name} in your folder, just where Elg keeps a folder of its own. Rename the file, then save again.", &[("name", &name)])));
+        return Err(Error::Said(crate::words::fill("There's a file called {name} in your folder, and Elg needs a folder with that name. Rename the file, then save again.", &[("name", &name)])));
     }
     Ok(fs::create_dir_all(dir)?)
 }
@@ -1232,8 +1232,8 @@ impl Store {
         let Hearing { you, call, .. } = self.hearing();
         let said = match (you, call) {
             (Hears::NotYet, None | Some(Hears::NotYet)) => "I haven't heard anything yet. Is the right microphone chosen in Settings?",
-            (Hears::NotYet, _) if self.ears[1].turns >= TALKS => "I hear the call, but I haven't heard you yet. If you've said something, look at the microphone in Settings.",
-            (_, Some(Hears::NotYet)) if self.ears[0].turns >= TALKS => "I hear you, but nothing from the call yet. If others are talking, see that their sound plays on this computer.",
+            (Hears::NotYet, _) if self.ears[1].turns >= TALKS => "I hear the call, but I haven't heard you yet. If you've said something, check the microphone in Settings.",
+            (_, Some(Hears::NotYet)) if self.ears[0].turns >= TALKS => "I hear you, but nothing from the call yet. If others are talking, check that you can hear them on this computer.",
             _ => return None,
         };
         self.unheard_said = true;
@@ -2683,7 +2683,7 @@ mod tests {
         s.engine_event(seg(Channel::System, "Speaker 1", "We decided to ship.")).unwrap();
         s.stop().unwrap();
         let said = s.save().unwrap_err().to_string();
-        assert_eq!(said, "There's a file called Meetings in your folder, just where Elg keeps a folder of its own. Rename the file, then save again.");
+        assert_eq!(said, "There's a file called Meetings in your folder, and Elg needs a folder with that name. Rename the file, then save again.");
         // Nothing is lost: the meeting is still there to save.
         assert_eq!(s.meeting.phase, Phase::Stopped);
     }

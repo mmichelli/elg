@@ -217,7 +217,7 @@ final class Core: ObservableObject {
             if reply.event == "update_installing" { NSApplication.shared.terminate(nil) }
             if state.cut_off == true && !cutOffSaid {
                 cutOffSaid = true
-                message = "Elg closed while recording, so the meeting stopped there. Resume carries on."
+                message = "Elg closed while recording, so the meeting stopped there. Press Resume to carry on."
             }
             if quitWhenWritten && state.writing == nil { quitWhenWritten = false; NSApplication.shared.reply(toApplicationShouldTerminate: true) }
             if let id = reply.id, let done = waiting.removeValue(forKey: id) { done(reply) }
