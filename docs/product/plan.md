@@ -53,14 +53,14 @@ inside Elg, when an assistant does that better. Phones, teams, sharing, or accou
 | The box about questions above the notes, for those without a folder of answers | It pushed the decisions down the page | Nobody; it is under Actions |
 | "Cancel echo" and "Remove background noise" in Settings | Two questions nobody can answer. By our own tests, the second helps nobody | A tinkerer; both are still in `elg config` |
 | Settings: nine groups are seven, and languages come first | The setting that matters most was half hidden | Nobody |
-| Mac and Windows: five buttons in the bar are one, Actions, as on Linux | A row of seven buttons to read each time | Somebody used to Download being there |
+| Mac and Windows: four buttons in the bar are one, Actions, as on Linux | A row of seven buttons to read each time | Somebody used to Download being there |
 | The guide: 7,500 words are 4,500, and a meeting comes first | Nobody reads four tables of Emacs keys to find Start | Nobody; three pages of their own |
 
 **Proposed**, and yours to decide:
 
 | Cut | What it costs to keep | Who would miss it |
 |---|---|---|
-| **Vim and Emacs keys in the notes** (keep Standard and VS Code) | Over 900 lines in the core, and three apps to try each change in, for a page where people jot | A few Linux people, and maybe you. Ask the ten first |
+| **Vim and Emacs keys in the notes** (keep Standard and VS Code) | A good part of a 926-line file, and three apps to try each change in, for a page where people jot | A few Linux people, and maybe you. Ask the ten first |
 | **The look by numbers** (line height, scale, column): keep text size, typeface, and colour | A promise to bring all nine to Mac and Windows | Very few |
 | **The + on each meeting at home**: Follow-up on the meeting does it | A button that has to be explained, on every row | Whoever follows two meetings at once |
 | **Noise removal, all of it** | Code that our tests say makes nothing better | Nobody we know of |
