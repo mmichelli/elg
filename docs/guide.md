@@ -3,11 +3,34 @@
 The detailed guide: everything the app does and every setting. For what Elg
 is and how to install it, see the [README](../README.md).
 
+## The first time
+
+Elg opens on a welcome page, with setting up as its first agenda:
+
+1. **A home for your notes.** One click makes `Documents/Elg`, or choose a
+   folder of your own, such as an Obsidian vault.
+2. **Something to listen with.** The page says how much there is to download
+   (4.4 GB) and waits for you to press the button. Speech comes first
+   (720 MB): once it is here you can start a meeting. The models that follow
+   the agenda and write the notes arrive meanwhile.
+3. **A quick sound check.** Elg opens the microphone when you press the button,
+   shows how loud you are, and once speech has arrived, the words it heard. Then
+   it closes the microphone again, after a minute at the latest.
+
+A meeting you hold before everything is here has its notes written when the model
+that writes them arrives, also if you closed Elg in between; the meeting's page
+says so. A download that stops keeps what it has. The page says why, and
+**Go on with it** carries on from there, as does opening Elg again. **Take notes
+without listening** is offered while there is no speech.
+
+The page is gone once you leave it. If you had a folder already, from an earlier
+version, you never see it: **Get the models** on the home screen is the same download.
+
 ## Transcription
 
-The models are not bundled. **Get the models** on the home screen downloads
-them (from GitHub, and the notes model from Hugging Face). Nothing about your
-meetings leaves the computer. The app goes online to download the models, when
+The models are not bundled. The welcome page or **Get the models** on the home
+screen downloads them (from GitHub, and the notes model from Hugging Face). Nothing
+about your meetings leaves the computer. The app goes online to download the models, when
 you ask it to, to read a calendar address if you gave one, and once a day to
 ask GitHub whether there's a newer version (Settings turns that off). **Update now**
 on the home screen installs it, once no meeting is open, and only if it was signed
