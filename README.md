@@ -71,6 +71,11 @@ that is kept.
 Norwegian goes to NB-Whisper, the speech model from the National Library of
 Norway. English and 24 other European languages go to Parakeet, from NVIDIA.
 Notes from a Norwegian meeting are written in Norwegian.
+
+No speech model knows how your colleagues and customers spell their names. Put
+a name right once, and it is right throughout the transcript and the notes,
+and in later meetings too. What you typed yourself is never touched.
+
 On Linux, Elg itself speaks Norwegian too, either because your computer
 does or because you chose it in Settings, under Language of the interface.
 
