@@ -3,6 +3,7 @@
 use crate::Ui;
 use adw::prelude::*;
 use gtk::{gdk, gio, glib, pango};
+use elg_core::meeting::MEETINGS_DIR;
 use elg_core::words::{fill, t};
 use elg_core::{Hit, Phase};
 use std::{cell::RefCell, path::Path, rc::Rc};
@@ -62,7 +63,7 @@ pub fn open(ui: &Rc<Ui>, mode: Mode) {
             // One more than is shown is asked for, to know whether there were more.
             let shown = if mode == Mode::Lookup { 20 } else { 50 };
             let mut found = match ui.index.read() {
-                Ok(ix) => if mode == Mode::Lookup { ix.search(q, shown + 1) } else { ix.notes(q, shown + 1) },
+                Ok(ix) => if mode == Mode::Lookup { ix.look_up(q, shown + 1) } else { ix.notes(q, shown + 1) },
                 Err(_) => vec![],
             };
             let more = found.len() > shown;
@@ -71,7 +72,9 @@ pub fn open(ui: &Rc<Ui>, mode: Mode) {
             let months = [t("Jan"), t("Feb"), t("Mar"), t("Apr"), t("May"), t("Jun"), t("Jul"), t("Aug"), t("Sep"), t("Oct"), t("Nov"), t("Dec")];
             for h in &found {
                 let when: chrono::DateTime<chrono::Local> = h.modified.into();
-                let meta = [h.folder.as_str(), &fill("edited {day} {month}", &[("day", &chrono::Datelike::day(&when)), ("month", &months[chrono::Datelike::month0(&when) as usize])])].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" · ");
+                // A meeting has its day in its name.
+                let edited = if h.folder == MEETINGS_DIR { String::new() } else { fill("edited {day} {month}", &[("day", &chrono::Datelike::day(&when)), ("month", &months[chrono::Datelike::month0(&when) as usize])]) };
+                let meta = [h.folder.as_str(), &edited].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" · ");
                 let head = gtk::Box::new(gtk::Orientation::Horizontal, 10);
                 head.append(&gtk::Label::builder().label(&h.title).css_classes(["heading"]).xalign(0.0).build());
                 head.append(&gtk::Label::builder().label(meta).css_classes(["caption", "dim-label"]).xalign(0.0).ellipsize(pango::EllipsizeMode::End).build());
@@ -101,7 +104,7 @@ pub fn open(ui: &Rc<Ui>, mode: Mode) {
                     ui.notes.buffer().insert_at_cursor(&format!("{} ([[{}]])", elg_core::shown::words(&hit.excerpt), hit.link));
                 }
                 // A meeting opens here; any other note where notes are edited.
-                Mode::Lookup if hit.folder == elg_core::meeting::MEETINGS_DIR => ui.open_saved(hit.path.clone()),
+                Mode::Lookup if hit.folder == MEETINGS_DIR => ui.open_saved(hit.path.clone()),
                 Mode::Lookup => open_note(&ui, &hit.path),
                 Mode::Load => {
                     ui.flush_notes();

@@ -77,7 +77,11 @@ struct LookupView: View {
         if mode == .load { core.send("load_note", ["path": h.path]) }
         else if typing { insert("\(h.words) ([[\(h.link)]])") }
         // A meeting opens here; any other note where notes are edited.
-        else if h.folder == "Meetings" { show(h.path) } else { openNote(h.path) }
+        else if h.folder == "Meetings" {
+            // What was only said is found in the transcript, so the meeting opens on that.
+            SavedView.opensOn = h.note == nil ? "" : h.path
+            show(h.note ?? h.path)
+        } else { openNote(h.path) }
         dismiss()
     }
 }
@@ -164,6 +168,8 @@ struct SavedView: View {
     @State private var questions = ProcessInfo.processInfo.environment["ELG_SHOW"] == "questions"
     /// True while the transcript is shown in place of the notes.
     @State private var said = false
+    /// The transcript the next meeting opens on; empty when it opens on its note.
+    static var opensOn = ""
     /// The file on screen: the note, or its transcript.
     var shown: String { said && !transcript.isEmpty ? transcript : path }
 
@@ -227,7 +233,10 @@ struct SavedView: View {
             }.menuStyle(.button).fixedSize().help("Rename a speaker, correct a word, write the notes again, open, save a copy, and more")
             Button("Follow-up", action: followUp).buttonStyle(.borderedProminent).help("Start a meeting with the same people, from what was decided here")
         }
-        .onAppear(perform: load)
+        .onAppear {
+            if !SavedView.opensOn.isEmpty { transcript = SavedView.opensOn; said = true; SavedView.opensOn = "" }
+            load()
+        }
         // When the notes are written, show the file as it now is.
         .onChange(of: writingWords == nil) { _, done in
             guard done else { return }

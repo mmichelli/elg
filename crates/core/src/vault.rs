@@ -1,6 +1,7 @@
 //! A local index of the Obsidian vault.  Lookups read only this index, so a
 //! key press waits for nothing (promise 4).  The vault itself is never
 //! written to here (promise 3).
+use crate::meeting::{note_of, MEETINGS_DIR};
 use crate::questions::{self, Entry};
 use std::{collections::{HashMap, HashSet}, fs, path::{Path, PathBuf}, time::SystemTime};
 
@@ -33,6 +34,14 @@ pub struct Hit {
     pub excerpt: String,
     /// What to write between `[[` and `]]` to link to it.
     pub link: String,
+    /// When `path` is what was said in a meeting: the note of that meeting.
+    pub note: Option<PathBuf>,
+}
+
+/// When a note is from: the day in a meeting's name, or when the file was last changed.
+fn when(doc: &Doc) -> SystemTime {
+    let day = doc.title.get(..10).filter(|_| doc.folder.starts_with(MEETINGS_DIR)).and_then(|d| d.parse::<chrono::NaiveDate>().ok());
+    day.and_then(|d| d.and_hms_opt(12, 0, 0)?.and_utc().timestamp().try_into().ok()).map_or(doc.modified, |s| SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(s))
 }
 
 fn tokens(s: &str) -> impl Iterator<Item = String> + '_ {
@@ -56,6 +65,9 @@ fn folder_of(path: &Path, root: &Path) -> String {
     path.parent().and_then(|p| p.strip_prefix(root).ok())
         .map(|p| p.components().map(|c| c.as_os_str().to_string_lossy().to_string()).collect::<Vec<_>>().join(" / ")).unwrap_or_default()
 }
+
+/// Whether a line says nothing but where something else is: "Transcript: [[Pricing transcript]]".
+fn only_a_link(line: &str) -> bool { line.ends_with("]]") && line.split_once("[[").is_some_and(|(before, _)| before.split_whitespace().count() <= 1) }
 
 /// How many of the words are in `text`; the last may be unfinished.
 fn matches(words: &[String], text: &str) -> usize {
@@ -114,7 +126,7 @@ impl VaultIndex {
         found.into_iter().take(MOST_QUESTIONS).map(|(_, e)| Hit {
             path: e.path.clone(), title: e.questions[0].clone(), folder: folder_of(&e.path, &self.root), modified: e.modified,
             excerpt: e.answer.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("No answer yet").to_string(),
-            link: e.link.clone(),
+            link: e.link.clone(), note: None,
         }).collect()
     }
 
@@ -140,26 +152,54 @@ impl VaultIndex {
             let bonus = q.iter().filter(|w| t.contains(w.as_str())).count() as f32;
             (s + 2.0 * bonus, id)
         }).collect();
-        ranked.sort_by(|a, b| b.0.total_cmp(&a.0).then(self.docs[b.1].modified.cmp(&self.docs[a.1].modified)));
+        ranked.sort_by(|a, b| b.0.total_cmp(&a.0).then(when(&self.docs[b.1]).cmp(&when(&self.docs[a.1]))));
         hits.extend(ranked.into_iter().map(|(_, id)| {
             let d = &self.docs[id];
-            let best = d.lines.iter().filter(|l| !l.starts_with('#')).max_by_key(|l| {
+            let best = d.lines.iter().filter(|l| !l.starts_with('#') && !only_a_link(l)).max_by_key(|l| {
                 let low = l.to_lowercase();
                 (q.iter().filter(|w| low.contains(w.as_str())).count(), std::cmp::Reverse(l.len()))
             }).or(d.lines.first()).cloned().unwrap_or_default();
-            Hit { path: d.path.clone(), title: d.title.clone(), folder: d.folder.clone(), modified: d.modified, excerpt: best, link: d.title.clone() }
+            Hit { path: d.path.clone(), title: d.title.clone(), folder: d.folder.clone(), modified: d.modified, excerpt: best, link: d.title.clone(), note: None }
         }));
         hits.truncate(limit);
         hits
     }
 
-    /// Every note, most recently changed first; `filter` narrows by title.
+    /// The same for somebody who looks something up: a meeting is there once, with the line that
+    /// fits best, whether it stands in the note or was only said.
+    pub fn look_up(&self, query: &str, limit: usize) -> Vec<Hit> {
+        let q: Vec<String> = tokens(query).collect();
+        let fits = |h: &Hit| (matches(&q, &h.excerpt), h.note.is_none());
+        let mut found: Vec<Hit> = vec![];
+        // Where in the list each meeting is.
+        let mut meetings: HashMap<PathBuf, usize> = HashMap::new();
+        for mut hit in self.search(query, usize::MAX) {
+            if let Some(note) = note_of(&hit.path).filter(|note| note.exists()) {
+                hit.title = note.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+                hit.folder = MEETINGS_DIR.into();
+                hit.note = Some(note);
+            }
+            if hit.folder == MEETINGS_DIR {
+                let meeting = hit.note.as_ref().unwrap_or(&hit.path).clone();
+                if let Some(at) = meetings.get(&meeting) {
+                    if fits(&hit) > fits(&found[*at]) { found[*at] = hit }
+                    continue
+                }
+                meetings.insert(meeting, found.len());
+            }
+            found.push(hit);
+        }
+        found.truncate(limit);
+        found
+    }
+
+    /// Every note, most recently changed first; `filter` narrows by title.  What was said is no note.
     pub fn notes(&self, filter: &str, limit: usize) -> Vec<Hit> {
         let f = filter.to_lowercase();
-        let mut v: Vec<&Doc> = self.docs.iter().filter(|d| d.title.to_lowercase().contains(&f)).collect();
+        let mut v: Vec<&Doc> = self.docs.iter().filter(|d| note_of(&d.path).is_none() && d.title.to_lowercase().contains(&f)).collect();
         v.sort_by_key(|d| std::cmp::Reverse(d.modified));
         v.into_iter().take(limit).map(|d| Hit { path: d.path.clone(), title: d.title.clone(), folder: d.folder.clone(),
-            modified: d.modified, excerpt: d.lines.first().cloned().unwrap_or_default(), link: d.title.clone() }).collect()
+            modified: d.modified, excerpt: d.lines.first().cloned().unwrap_or_default(), link: d.title.clone(), note: None }).collect()
     }
 }
 
@@ -230,5 +270,48 @@ mod tests {
         // The answer's own words find it too, and a note loaded whole is still a note.
         assert_eq!(ix.search("team plan", 10)[0].title, "Can we run it ourselves?");
         assert_eq!(ix.notes("", 10).len(), 3);
+    }
+
+    /// A vault with one meeting of each day, its note and its transcript.
+    fn meetings(t: &tempfile::TempDir, all: &[(&str, &str, &str)]) -> VaultIndex {
+        let dir = t.path().join("Meetings");
+        fs::create_dir_all(dir.join("Transcripts")).unwrap();
+        for (name, note, said) in all {
+            let note_file = dir.join(format!("{name}.md"));
+            fs::write(crate::meeting::transcript_path(&note_file), format!("# {name} – transcript\n\n{said}\n")).unwrap();
+            fs::write(&note_file, format!("# {name}\n\nTranscript: [[{name} transcript]]\n\n{note}\n")).unwrap();
+        }
+        VaultIndex::build(t.path(), &t.path().join("Q&A"))
+    }
+
+    #[test]
+    fn a_meeting_is_found_once_with_the_line_that_fits_best() {
+        let t = tempfile::tempdir().unwrap();
+        let ix = meetings(&t, &[("2026-12-16 Pricing", "- The annual discount stays.", "**Anna** (00:12): The annual discount stays at two months, says Helge.")]);
+        let one = |query: &str| { let hits = ix.look_up(query, 10); assert_eq!(hits.len(), 1, "{query}: {hits:?}"); hits[0].clone() };
+        // In both: the note's line is the one to read.
+        let hit = one("annual discount");
+        assert_eq!((hit.title.as_str(), hit.folder.as_str(), hit.excerpt.as_str(), hit.note), ("2026-12-16 Pricing", "Meetings", "- The annual discount stays.", None));
+        // Only said: the meeting again, open where it was said.
+        let hit = one("Helge");
+        assert_eq!((hit.title.as_str(), hit.folder.as_str()), ("2026-12-16 Pricing", "Meetings"));
+        assert!(hit.excerpt.contains("says Helge") && hit.path.ends_with("Meetings/Transcripts/2026-12-16 Pricing transcript.md"));
+        assert!(hit.note.unwrap().ends_with("Meetings/2026-12-16 Pricing.md"));
+        assert_eq!(hit.link, "2026-12-16 Pricing transcript", "a line that is quoted links to where it stands");
+        // By its name: not the line that only points to the transcript.
+        assert_eq!(one("pricing").excerpt, "- The annual discount stays.");
+        // To start from a note is to start from notes.
+        assert_eq!(ix.notes("pricing", 10).len(), 1);
+        // The assistant is told of each file.
+        assert_eq!(ix.search("annual discount", 10).len(), 2);
+    }
+
+    #[test]
+    fn the_newest_meeting_comes_first_whichever_file_was_changed_last() {
+        let t = tempfile::tempdir().unwrap();
+        // The older ones are written after it.
+        let ix = meetings(&t, &[("2026-12-16 Sync", "- The launch party.", "-"), ("2026-12-02 Sync", "- The launch party.", "-"), ("2026-12-09 Sync", "- The launch party.", "-")]);
+        assert_eq!(ix.look_up("launch party", 10).iter().map(|h| h.title.as_str()).collect::<Vec<_>>(), ["2026-12-16 Sync", "2026-12-09 Sync", "2026-12-02 Sync"]);
+        assert_eq!(ix.look_up("launch party", 2).len(), 2);
     }
 }
