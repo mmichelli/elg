@@ -88,6 +88,18 @@ public sealed partial class MarkdownBox : RichEditBox
         return true;
     }
 
+    /// Backspace right after a box takes the whole box away and leaves the words.  False when the cursor is anywhere else.
+    public bool RemoveBox()
+    {
+        var at = Document.Selection.StartPosition;
+        if (Document.Selection.EndPosition != at) return false;
+        var (start, end) = LineAt(at);
+        var m = Marked.Match(Text[start..end]);
+        if (!m.Groups[3].Success || at != start + m.Length) return false;
+        Document.GetRange(start + m.Groups[2].Index, at).SetText(TextSetOptions.None, "");
+        return true;
+    }
+
     private int cursorLine = -1;
     private int CursorLine(string text)
     {
@@ -146,6 +158,15 @@ public sealed partial class MarkdownBox : RichEditBox
     {
         var page = c.R < 128 ? 255 : 32;
         byte On(byte part) => (byte)((part * c.A + page * (255 - c.A)) / 255);
+        return Windows.UI.Color.FromArgb(255, On(c.R), On(c.G), On(c.B));
+    }
+
+    /// The colour the text is written on: what does not show against it is not seen.
+    private static Windows.UI.Color Page(bool dark)
+    {
+        var c = ((SolidColorBrush)Application.Current.Resources["LayerFillColorDefaultBrush"]).Color;
+        var under = dark ? 32 : 255;
+        byte On(byte part) => (byte)((part * c.A + under * (255 - c.A)) / 255);
         return Windows.UI.Color.FromArgb(255, On(c.R), On(c.G), On(c.B));
     }
 
@@ -209,9 +230,14 @@ public sealed partial class MarkdownBox : RichEditBox
                     if (m.Success)
                     {
                         var (from, to) = (m.Groups[2].Index, m.Groups[2].Index + m.Groups[2].Length);
-                        Marker(from, to);
-                        if (number != cursorLine) Mark(at, line, m);
-                        if (m.Groups[3].Success && Moment.Match(line) is { Success: true } noted) Noted(at, noted, grey, number != cursorLine);
+                        var isBox = m.Groups[3].Success;
+                        if (isBox && number == cursorLine) MarkHere(at, line, m, Part(from, to), Page(dark: primary.R > 128));
+                        else
+                        {
+                            Marker(from, to);
+                            if (number != cursorLine) Mark(at, line, m);
+                        }
+                        if (isBox && Moment.Match(line) is { Success: true } noted) Noted(at, noted, grey);
                     }
                 }
                 var taken = new List<(int, int)>();

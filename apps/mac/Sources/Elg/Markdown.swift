@@ -72,6 +72,7 @@ struct MarkdownEditor: NSViewRepresentable {
         // Enter at the end of a list line starts the next one, or ends the list if this one is empty
         // (the core's `next_line`, for an editor that has to answer at once).
         func textView(_ view: NSTextView, doCommandBy selector: Selector) -> Bool {
+            if selector == #selector(NSResponder.deleteBackward(_:)) { return Coordinator.removeBox(view) }
             guard selector == #selector(NSResponder.insertNewline(_:)), view.selectedRange().length == 0 else { return false }
             let text = view.string as NSString
             let at = view.selectedRange().location
@@ -91,6 +92,20 @@ struct MarkdownEditor: NSViewRepresentable {
             return true
         }
         static let listLine = try! NSRegularExpression(pattern: "^(\\s*)([-*+]|\\d{1,3}\\.) (\\[[ xX]\\] )?(.*)$")
+
+        /// Backspace right after a box takes the whole box away and leaves the words.  False when the cursor is anywhere else.
+        private static func removeBox(_ view: NSTextView) -> Bool {
+            let text = view.string as NSString, cursor = view.selectedRange()
+            guard cursor.length == 0 else { return false }
+            var start = 0, end = 0
+            text.getLineStart(&start, end: nil, contentsEnd: &end, for: cursor)
+            let line = text.substring(with: NSRange(location: start, length: end - start))
+            guard let m = listLine.firstMatch(in: line, range: NSRange(location: 0, length: end - start)), m.range(at: 3).location != NSNotFound,
+                  cursor.location == start + NSMaxRange(m.range(at: 3)) else { return false }
+            let from = start + m.range(at: 2).location
+            view.insertText("", replacementRange: NSRange(location: from, length: cursor.location - from))
+            return true
+        }
 
         // Leaving the editor: no line is being typed on, so what was held back for one lands.
         func textDidEndEditing(_ notification: Notification) { parent.onLine?(nil) }

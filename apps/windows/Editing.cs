@@ -97,16 +97,18 @@ public sealed partial class MainWindow
         {
             case "enter": if (!box.GoOnWithTheList()) selection.TypeText("\r"); break;
             case "tab": selection.TypeText("\t"); break;
-            case "backspace": if (selection.StartPosition == selection.EndPosition) selection.MoveStart(TextRangeUnit.Character, -1); selection.Delete(TextRangeUnit.Character, 0); break;
+            case "backspace": if (box.RemoveBox()) break; if (selection.StartPosition == selection.EndPosition) selection.MoveStart(TextRangeUnit.Character, -1); selection.Delete(TextRangeUnit.Character, 0); break;
             default: if (typed is not null && Chord(key, typed).Length == 0) selection.TypeText(typed); break;
         }
     }
 
-    /// Enter goes on with a list.  Ctrl+Enter ticks or unticks the cursor's line.
-    private static void EnterKeys(MarkdownBox box, Func<bool> writable, Action tick) => box.PreviewKeyDown += (_, e) =>
+    /// Enter goes on with a list.  Ctrl+Enter ticks or unticks the cursor's line.  Backspace takes a box away.
+    private static void ListKeys(MarkdownBox box, Func<bool> writable, Action tick) => box.PreviewKeyDown += (_, e) =>
     {
         static bool Held(VirtualKey key) => Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
-        if (e.Key != VirtualKey.Enter || !writable()) return;
+        if (!writable()) return;
+        if (e.Key == VirtualKey.Back && !Held(VirtualKey.Control) && !Held(VirtualKey.Shift) && !Held(VirtualKey.Menu)) e.Handled = box.RemoveBox();
+        if (e.Key != VirtualKey.Enter) return;
         if (!Held(VirtualKey.Control)) { e.Handled = !Held(VirtualKey.Shift) && box.GoOnWithTheList(); return; }
         e.Handled = true;
         tick();

@@ -92,6 +92,11 @@ jobs:
               [System.Windows.Forms.SendKeys]::SendWait("{END}{ENTER}legal"); Start-Sleep -Seconds 4
               if ([IO.File]::ReadAllText($note) -match "- \[ \] annual discount\r?\n- \[ \] legal") { "ticked by key"; New-Item keyed.txt | Out-Null }
               Shot "keyed"
+              # Enter once more, and Backspace takes the new box away whole.
+              [System.Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep -Seconds 1
+              [System.Windows.Forms.SendKeys]::SendWait("{BACKSPACE}"); Start-Sleep -Seconds 1
+              [System.Windows.Forms.SendKeys]::SendWait("plain"); Start-Sleep -Seconds 4
+              if ([IO.File]::ReadAllText($note) -match "legal\r?\nplain\r?\n") { "box taken away"; New-Item taken.txt | Out-Null }
             }
             Stop-Process -Id $p.Id
             if ($screen -eq "saved") { Start-Sleep -Seconds 1; [IO.File]::WriteAllBytes($note, $untouched) }
@@ -128,9 +133,9 @@ jobs:
             win-*.jpg
             film/*.jpg
             win-trace.jsonl
-      - name: A click on a box ticked it, and so did the key
+      - name: A click on a box ticked it, and so did the key, and Backspace takes one away
         shell: pwsh
-        run: foreach ($did in "ticked.txt", "keyed.txt") { if (-not (Test-Path $did)) { throw "no $did" } }
+        run: foreach ($did in "ticked.txt", "keyed.txt", "taken.txt") { if (-not (Test-Path $did)) { throw "no $did" } }
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2

@@ -56,6 +56,9 @@ jobs:
               osascript -l JavaScript scripts/ci-click.js 230 $y || true; sleep 1
               osascript -e 'tell application "System Events"' -e 'key code 36 using command down' -e 'delay 2' -e 'key code 124 using command down' -e 'key code 36' -e 'keystroke "legal"' -e 'end tell' || true; sleep 3
               if grep -A1 -- '- \[ \] annual discount' /tmp/vault/Meetings/*"Pricing sync.md" | grep -q -- '- \[ \] legal'; then echo "ticked by key"; touch /tmp/keyed; fi
+              # Enter once more, and Backspace takes the new box away whole.
+              osascript -e 'tell application "System Events"' -e 'key code 36' -e 'delay 1' -e 'key code 51' -e 'delay 1' -e 'keystroke "plain"' -e 'end tell' || true; sleep 3
+              if grep -qx 'plain' /tmp/vault/Meetings/*"Pricing sync.md"; then echo "box taken away"; touch /tmp/taken; fi
               shot keyed
             fi
             # The Actions menu, opened the way a person does.
@@ -87,8 +90,8 @@ jobs:
             mac-*.png
             mac-motion.mov
             mac-trace.jsonl
-      - name: A click on a box ticked it, and so did the key
-        run: test -f /tmp/ticked && test -f /tmp/keyed
+      - name: A click on a box ticked it, and so did the key, and Backspace takes one away
+        run: test -f /tmp/ticked && test -f /tmp/keyed && test -f /tmp/taken
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2

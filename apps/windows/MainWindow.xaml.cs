@@ -209,13 +209,13 @@ public sealed partial class MainWindow : Window
             core.Send("set_line", new JsonObject { ["line"] = null });
         };
         // In a meeting a tick is the user's own, and the core remembers it as that.
-        EnterKeys(notes, () => IsOpen, () =>
+        ListKeys(notes, () => IsOpen, () =>
         {
             var (line, _) = LineAndColumn(notes.Text, notes.SelectionStart);
             PushNotes();
             core.Send("toggle_line", new JsonObject { ["index"] = line });
         });
-        EnterKeys(savedText, () => !savedText.IsReadOnly, () =>
+        ListKeys(savedText, () => !savedText.IsReadOnly, () =>
         {
             var (start, end) = savedText.LineAt(savedText.SelectionStart);
             Tick(savedText, start, end);

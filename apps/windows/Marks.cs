@@ -41,15 +41,26 @@ public sealed partial class MarkdownBox
         marks.Add(new NoteMark(at, at + line.Length, at + m.Length, !box ? Kind.Bullet : m.Groups[3].Value == " " ? Kind.Open : Kind.Done));
     }
 
-    /// Who and when are set apart from the words; off the cursor's line the speech bubble gives way to an icon.
-    private void Noted(int at, Match m, Windows.UI.Color grey, bool icon)
+    /// The box on the cursor's line: its characters stay, unseen under it, so that the cursor and the words keep their places.
+    private void MarkHere(int at, string line, Match m, ITextCharacterFormat characters, Windows.UI.Color page)
+    {
+        characters.ForegroundColor = page;
+        // An x is wider than a space.
+        if (m.Groups[3].Value != " ") characters.Spacing = -2.8f / m.Groups[2].Length * Points;
+        Mark(at, line, m);
+        var format = Document.GetRange(at, at + line.Length).ParagraphFormat;
+        format.SetIndents(-format.LeftIndent, format.LeftIndent, 0);
+    }
+
+    /// Who and when are set apart from the words, and the speech bubble gives way to an icon.
+    private void Noted(int at, Match m, Windows.UI.Color grey)
     {
         var whole = Document.GetRange(at + m.Index, at + m.Index + m.Length);
         var quiet = whole.CharacterFormat.GetClone();
         quiet.Size = 9.75f; quiet.ForegroundColor = grey;
         whole.CharacterFormat = quiet;
         var bubble = m.Groups[1];
-        if (!icon || bubble.Value == "\u2713") return;
+        if (bubble.Value == "\u2713") return;
         var words = at + bubble.Index + bubble.Length + 1;
         Document.GetRange(at + bubble.Index, words).CharacterFormat.Hidden = FormatEffect.On;
         Document.GetRange(at + m.Index, at + m.Index + 1).CharacterFormat.Spacing = BubbleRoom * Points;
