@@ -34,6 +34,7 @@ public sealed partial class MarkdownBox : RichEditBox
         // It is the page, not a field on it: nothing changes under the mouse, or when it is written on.
         foreach (var state in new[] { "", "PointerOver", "Focused", "Disabled" })
             Resources["TextControlBackground" + state] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(0);
         // The words start at the same left edge as the title above them.
         Padding = new Thickness(0, 5, 6, 6);
         VerticalAlignment = VerticalAlignment.Stretch;
