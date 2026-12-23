@@ -147,6 +147,22 @@ mod tests {
         assert!(Disk::with(dir.path().into(), 200, 100, u64::MAX / 2).write(vec![1; 10]).is_none(), "the disk is nearly full");
     }
 
+    /// Elg opened a second time clears what was left, while the first is still transcribing.
+    #[test]
+    fn clearing_what_was_left_does_not_touch_what_still_waits() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(".tmpLeft"), "from before a power cut").unwrap();
+        let mut disk = Disk::with(dir.path().into(), 1000, 100, 0);
+        let (part, at) = disk.write(vec![7; 60]).unwrap();
+        elg_core::engine::clear_waiting(dir.path());
+        assert!(!dir.path().join(".tmpLeft").exists());
+        assert_eq!(part.read(at, 60).unwrap(), vec![7; 60]);
+        assert!(disk.write(vec![8; 40]).is_some());
+        drop(part);
+        disk.rest();
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0, "listened to, so its file is gone");
+    }
+
     /// On Windows the files have a name for as long as they are open.
     #[test]
     #[cfg(unix)]
