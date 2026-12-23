@@ -179,6 +179,20 @@ pub fn command(configured: &str, done: usize, at: f32) -> Option<std::process::C
     Some(c)
 }
 
+/// The minutes of a meeting still to be transcribed, when it is worth a word: none for the last seconds.
+pub fn minutes_left(lag: f32) -> Option<u32> { (lag >= 60.0).then(|| (lag / 60.0).ceil() as u32) }
+
+/// Where the engine keeps sound that waits, encrypted, when the computer is far behind.
+pub fn waiting_dir(data: &std::path::Path) -> std::path::PathBuf { data.join("waiting") }
+
+/// Take away what a power cut may have left there; nobody could read it any more.
+/// Files that another engine still has open stay: they have no name, or Windows holds on to them.
+pub fn clear_waiting(dir: &std::path::Path) {
+    for left in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if left.file_type().is_ok_and(|t| t.is_file()) { let _ = std::fs::remove_file(left.path()); }
+    }
+}
+
 /// Given to the engine when the meeting is held with everyone in the room: it
 /// tells the microphone's voices apart too, instead of writing them all as you.
 pub const IN_ROOM: &str = "--in-room";
@@ -444,6 +458,24 @@ pub fn ended_by_itself(failed: bool, restarts: &mut u8) -> (bool, &'static str) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_minutes_are_worth_a_word() {
+        assert_eq!([0.0, 59.0, 60.0, 61.0, 7200.0].map(minutes_left), [None, None, Some(1), Some(2), Some(120)]);
+    }
+
+    #[test]
+    fn what_a_power_cut_left_of_waiting_sound_is_taken_away() {
+        let data = tempfile::tempdir().unwrap();
+        let dir = waiting_dir(data.path());
+        clear_waiting(&dir); // Nothing there yet.
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(".tmpAbc123"), "left").unwrap();
+        std::fs::write(data.path().join("current.json"), "the meeting").unwrap();
+        clear_waiting(&dir);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        assert!(data.path().join("current.json").exists());
+    }
+
     #[test]
     fn the_engine_gives_memory_back_during_a_long_meeting() {
         let c = command("elg-engine --models x", 0, 0.0).unwrap();

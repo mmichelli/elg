@@ -580,6 +580,8 @@ public sealed partial class MainWindow : Window
         // A core that has stopped can save nothing and would never answer; the meeting is on disk.
         if (mayClose || core.Stopped) return true;
         if (core.Phase == "recording") { _ = AskBeforeClosing(); return false; }
+        // The end of the meeting is still being transcribed, and would be lost.
+        if (core.Phase == "stopped" && core.State["left"] is not null) { _ = CloseOnceTranscribed(); return false; }
         if (core.State["writing"] is not null) { CloseOnceWritten(); return false; }
         return true;
     }
@@ -594,6 +596,24 @@ public sealed partial class MainWindow : Window
         PushNotes();
         core.Send("stop");
         // The core saves once the last words are in; then the notes are written.
+        core.Send("save", null, _ => CloseOnceWritten());
+    }
+
+    /// How many minutes of a stopped meeting are still to be transcribed; 0 for the last seconds, or none.
+    private int Left => core.State["left"]?.GetValue<int>() ?? 0;
+
+    /// Save the stopped meeting once all of it is transcribed, then close; asked about when that takes minutes.
+    private async Task CloseOnceTranscribed()
+    {
+        if (Left > 0)
+        {
+            var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Elg is still transcribing", Content = $"The last {Left} min aren't written down yet. Elg saves the meeting and closes when they are.",
+                PrimaryButtonText = "Close when done", CloseButtonText = "Stay open", DefaultButton = ContentDialogButton.Primary };
+            ContentDialogResult answer;
+            try { answer = await dialog.Raised().ShowAsync(); } catch (Exception) { return; }   // another dialog is already open
+            if (answer != ContentDialogResult.Primary) return;
+        }
+        PushNotes();
         core.Send("save", null, _ => CloseOnceWritten());
     }
 
@@ -1283,7 +1303,7 @@ public sealed partial class MainWindow : Window
     }
 
     private FrameworkElement StoppedBar() => FloatBar(
-        new TextBlock { Text = countdown > 0 ? $"Stopped · saving in {countdown} s" : "Stopped · not saved yet", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, Margin = new Thickness(14, 0, 8, 0) },
+        new TextBlock { Text = Left > 0 ? $"Stopped · still writing down the last {Left} min" : countdown > 0 ? $"Stopped · saving in {countdown} s" : "Stopped · not saved yet", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, Margin = new Thickness(14, 0, 8, 0) },
         Plain("Resume", "Carry on recording", Resume, key: "Ctrl Z"),
         Plain("Save now", "", Save, accent: true));
 

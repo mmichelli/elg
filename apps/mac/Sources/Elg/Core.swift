@@ -64,6 +64,8 @@ struct AppState: Decodable {
     var notes_leave: Bool?
     var speech_leaves: Bool?
     var writing: Writing?
+    /// Once stopped: the minutes still to be transcribed, 0 for the last seconds.
+    var left: Int?
     var unwritten: Unwritten?
     var waiting: Waiting?
     var people: [String]?

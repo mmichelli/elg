@@ -19,6 +19,19 @@ final class Quitting: NSObject, NSApplicationDelegate {
             core.send("save") { _ in core.quitOnceWritten() }
             return .terminateLater
         }
+        // The end of the meeting is still being transcribed, and would be lost.
+        if core.state.phase == "stopped", let left = core.state.left {
+            if left > 0 {
+                let alert = NSAlert()
+                alert.messageText = "Elg is still transcribing"
+                alert.informativeText = "The last \(left) min aren't written down yet. Elg saves the meeting and quits when they are."
+                alert.addButton(withTitle: "Quit when done")
+                alert.addButton(withTitle: "Stay open")
+                guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+            }
+            core.send("save") { _ in core.quitOnceWritten() }
+            return .terminateLater
+        }
         if core.state.writing != nil { core.quitOnceWritten(); return .terminateLater }
         return .terminateNow
     }
@@ -313,7 +326,7 @@ struct ContentView: View {
         }
         .floatBar {
             if phase == "stopped" {
-                Text(countdown > 0 ? "Stopped · saving in \(countdown) s" : "Stopped · not saved yet").padding(.horizontal, 10)
+                Text((core.state.left ?? 0) > 0 ? "Stopped · still writing down the last \(core.state.left ?? 0) min" : countdown > 0 ? "Stopped · saving in \(countdown) s" : "Stopped · not saved yet").padding(.horizontal, 10)
                 Button(action: resume) { WithKey("Resume", "⌘Z") }.keyboardShortcut("z").help("Carry on recording")
                 Button("Save now", action: save).mainButton()
             } else if phase == "ready" {

@@ -105,7 +105,9 @@ struct App {
     newer: Option<elg_core::update::Newer>, updating: bool,
     /// The engine was asked to stop and is finishing what it heard: when it last said something, and the
     /// requests that wait for it (save, resume, start).  `engines` tells one engine's end from the next.
-    draining: Option<Instant>, waiting: Vec<Req>, engine_in: Option<std::process::ChildStdin>, engines: u32,
+    draining: Option<Instant>,
+    /// How many seconds of the meeting it had not transcribed when it last said so.
+    lag: f32, waiting: Vec<Req>, engine_in: Option<std::process::ChildStdin>, engines: u32,
     /// The transcript is open in the app: the engine reports words while they are being said.
     watching: bool,
 }
@@ -148,7 +150,7 @@ impl App {
         App { reading: 0, looking: false, store: None, index: Arc::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0,
               data_dir: PathBuf::new(), engine_given: false, models: "missing", writing: None, to_write: Default::default(), unwritten: None, known: Default::default(), welcome: None, offered: PathBuf::new(), welcome_told: Value::Null, restarts: 0, job: 0, notes_from: 0, notes_rev: 0,
               editing: Editing::default(), events: vec![], events_age: 0, from_file: vec![], from_system: vec![], checker: None, answers_told: Value::Null, newer: None, updating: false,
-              draining: None, waiting: vec![], engine_in: None, engines: 0, watching: false }
+              draining: None, lag: 0.0, waiting: vec![], engine_in: None, engines: 0, watching: false }
     }
 
     /// A line from the transcription engine.  A finished turn goes to the
@@ -161,8 +163,12 @@ impl App {
         // After the stop the engine is still finishing what it heard: that is part of the meeting.
         if s.meeting.phase == Phase::Idle { return false }
         let (turn, lang) = match &ev { EngineEvent::Segment { text, lang, .. } => (Some(text.clone()), lang.clone()), _ => (None, String::new()) };
-        // How far behind the engine is changes nothing the app shows: no state is sent for it.
-        if matches!(ev, EngineEvent::Lag { .. }) { return false }
+        // How far behind the engine is shows only once the meeting is stopped, in minutes.
+        if let EngineEvent::Lag { seconds } = ev {
+            let shown = self.left();
+            self.lag = seconds;
+            return self.left() != shown
+        }
         if let EngineEvent::FellBack { why } = &ev { let _ = self.tx.send(Msg::Said(elg_core::engine::fell_back(why))); return false }
         let _ = s.engine_event(ev);
         if let (Some(turn), Some(c)) = (turn, self.checker.as_mut()) {
@@ -323,6 +329,8 @@ impl App {
             "unwritten": self.unwritten.as_ref().map(|(path, why)| json!({"path": path, "why": why})),
             // Saved meetings whose notes are written when the model for it has arrived, and what to say of them.
             "waiting": {"paths": elg_core::welcome::waiting(&self.data_dir), "said": elg_core::welcome::waiting_said()},
+            // The end of a stopped meeting is still being transcribed: closing now would lose it.
+            "left": self.left(),
             "writing": self.writing.as_ref().map(|j| json!({"path": j.path, "text": j.text})),
         })
     }
@@ -478,6 +486,9 @@ impl App {
     fn make_way(&mut self, short: bool) {
         if let Some(job) = self.writing.take_if(|_| short) { self.to_write.push_front(job.path.clone()) }
     }
+    /// Once stopped: the minutes of the meeting still to be transcribed, 0 for the last seconds.  None when all is.
+    fn left(&self) -> Option<u32> { self.draining.map(|_| elg_core::engine::minutes_left(self.lag).unwrap_or(0)) }
+
     /// Whether notes wait for the meeting that is on.
     fn held(&self) -> bool { self.engine.is_some() && elg_core::writer::makes_way(&self.data_dir) }
 
@@ -502,7 +513,7 @@ impl App {
     fn engine_ended(&mut self) -> Option<&'static str> {
         let failed = self.engine.take().and_then(|mut c| c.wait().ok()).is_some_and(|status| !status.success());
         self.engine_in = None;
-        self.draining = None;
+        (self.draining, self.lag) = (None, 0.0);
         self.checker = None;
         let s = self.store.as_mut()?;
         let _ = s.engine_gone();
@@ -569,6 +580,7 @@ impl App {
             self.store = Some(store);
             self.notes_rev += 1;   // a meeting found again shows its notes
             self.data_dir = PathBuf::from(&r.data_dir);
+            elg_core::engine::clear_waiting(&elg_core::engine::waiting_dir(&self.data_dir));
             self.follow_style();
             self.index = Arc::default();
             self.read_vault(true);
@@ -586,6 +598,7 @@ impl App {
         // was chosen earlier.  "path" is the folder to offer, "paths" how the computer is set up ("nb-NO").  From then on the page comes as "welcome" events.
         if r.cmd == "welcome" {
             self.data_dir = PathBuf::from(&r.data_dir);
+            elg_core::engine::clear_waiting(&elg_core::engine::waiting_dir(&self.data_dir));
             self.offered = PathBuf::from(&r.path);
             if !elg_core::welcome::first_run(&self.data_dir, r.all) { return Ok(json!({"welcome": false})) }
             let open = Arc::new(());
@@ -1215,6 +1228,13 @@ mod tests {
         app.draining = Some(long_ago);
         app.on_engine(r#"{"event":"lag","seconds":90}"#);
         assert!(app.draining.unwrap() > long_ago);
+        // The app is told how much is left, and again when that is another minute.
+        assert_eq!(app.state()["left"], 2);
+        assert!(!app.on_engine(r#"{"event":"lag","seconds":80}"#));
+        assert!(app.on_engine(r#"{"event":"lag","seconds":30}"#));
+        assert_eq!(app.state()["left"], 0);
+        app.draining = None;
+        assert_eq!(app.state()["left"], json!(null));
     }
 
     #[test]

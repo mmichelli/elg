@@ -41,6 +41,8 @@ mod later;
 mod level;
 mod live;
 mod playback;
+mod disk;
+mod keeper;
 mod sound;
 mod speech;
 
@@ -137,6 +139,9 @@ fn emit(ev: &EngineEvent) {
         std::process::exit(0); // the app has gone away
     }
 }
+
+/// How often the app is told how much is left once the listening has stopped.
+const STILL_THERE: Duration = Duration::from_secs(5);
 
 /// Sound from a side that has been away this long: it was silent.  A device
 /// that is changed gives none for a moment, and Windows gives none at all while nothing plays.
@@ -330,7 +335,8 @@ impl Engine {
         };
         let end = (start + samples.len()) as f32 / RATE as f32;
         emit(&EngineEvent::Segment { at, chan, speaker, text, lang });
-        let behind = if self.live { self.started.elapsed().as_secs_f32() - missed - end } else { fed as f32 / RATE as f32 - end };
+        let until = keeper::STOPPED.get().copied().unwrap_or_else(Instant::now);
+        let behind = if self.live { until.saturating_duration_since(self.started).as_secs_f32() - missed - end } else { fed as f32 / RATE as f32 - end };
         emit(&EngineEvent::Lag { seconds: behind.max(0.0) });
     }
 
@@ -591,6 +597,9 @@ fn run() -> Result<(), String> {
     }
     let models = arg("--models").or_else(|| std::env::var("ELG_MODELS").ok()).ok_or("say where the models are with --models DIR")?;
     let models = Path::new(&models);
+    let waiting = elg_core::engine::waiting_dir(&elg_core::admin::data_dir());
+    elg_core::engine::clear_waiting(&waiting);
+    let heard = keeper::keep(rx, disk::Disk::at(waiting), &sound::WAITING, sound::SOON);
     let tx = if given(elg_core::engine::LEVELS) { level::tap(tx) } else { tx };
     let files = (arg("--mic-wav"), arg("--system-wav"));
     let live = files.0.is_none() && files.1.is_none();
@@ -697,7 +706,8 @@ fn run() -> Result<(), String> {
         if let Some(c) = cleaner { if !count.is_zero() { c.missed(chan, count) } }
     };
     let mut told_lost = None;
-    for input in rx {
+    let mut told_left = Instant::now();
+    for input in heard {
         let (chan, sound, heard) = match input {
             Input::Heard { chan, sound, at } => (chan, sound, at),
             Input::Live(on) => { engine.watched = on; continue }
@@ -710,9 +720,18 @@ fn run() -> Result<(), String> {
             // A turn on the other side that is not going on any more has ended, though no silence came to say so.
             if other.talking { missing(other, elsewhere, heard, &mut cleaner, &mut engine) }
         }
+        // After the stop the app waits for as long as the engine answers, and it says nothing
+        // while it goes through silence: how much is left is told now and then.
+        if let Some(stopped) = keeper::STOPPED.get().filter(|_| live && told_left.elapsed() > STILL_THERE) {
+            told_left = Instant::now();
+            emit(&EngineEvent::Lag { seconds: stopped.saturating_duration_since(heard).as_secs_f32() });
+        }
+        let samples = sound.heard();
         // Before what follows a gap, the transcript says that there is one.
-        if sound.lost() { lane.lost += sound.len() } else { lane.tell_lost(chan, engine.offset, &mut told_lost) }
-        hear(lane, chan, &cleaned(&mut cleaner, chan, sound.samples()), heard, &mut engine);
+        if samples.is_none() { lane.lost += sound.len() } else { lane.tell_lost(chan, engine.offset, &mut told_lost) }
+        // Silence in place of what is lost, so that time goes on.
+        let samples = samples.unwrap_or_else(|| vec![0.0; sound.len()]);
+        hear(lane, chan, &cleaned(&mut cleaner, chan, samples), heard, &mut engine);
     }
     // Asked to stop, or the files ran out: stop listening, and finish what is still in
     // the detectors - the sentence somebody was in the middle of is part of the meeting.

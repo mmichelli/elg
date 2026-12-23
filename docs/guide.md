@@ -121,6 +121,26 @@ and Elg fits a few weights on top.
 [The release that holds them](https://github.com/mmichelli/elg/releases/tag/meaning-1)
 says how well they do.
 
+## When the computer falls behind
+
+A slow or busy computer may not transcribe as fast as people talk. Nothing is
+missed: the sound waits its turn, and Elg carries on after you press **Stop**
+until it has caught up. The bar says how many minutes are left. If you close Elg
+before then, it saves the meeting first and closes when it's done.
+
+The first minutes wait in memory, and the rest on your disk, in a folder of
+Elg's own. It isn't a recording you can open: it's encrypted with a key that
+exists only in memory, and each piece is deleted as soon as it's transcribed.
+It takes about 230 MB for each hour that waits when both sides are talking.
+
+- **It never fills your disk.** Elg uses 4 GB at most, enough for 17 hours of
+  talk, and always leaves 2 GB free. When there's no room, sound waits in
+  memory, for about two hours more. Only after that does Elg skip a stretch, and
+  the transcript says how long it was and where.
+- **After a crash or a power cut,** nobody can read what was waiting, Elg
+  included, so that part of the meeting is lost. What was already transcribed is
+  safe. Elg deletes any leftovers the next time it opens.
+
 ## While you type
 
 During a meeting the notes keep the keyboard and stay where they are:
@@ -464,7 +484,7 @@ the notes go to that service. The same script can be run by hand:
 When the models are present and `elg-engine` sits next to the app, the
 app uses it automatically. The engine listens to the microphone ("Me") and to
 what the computer plays (the other people, told apart by voice). Audio is held
-in memory only until it is transcribed. `elg-engine --devices` lists the
+only until it is transcribed. `elg-engine --devices` lists the
 audio sources it can see; `--mic NAME` / `--system NAME` choose others.
 
 When something isn't heard, listen to what comes in: `elg hear` (on a Mac or

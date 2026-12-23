@@ -19,8 +19,9 @@ transcribe for a small laptop. Any other address must start with `https://`.
 What is sent, and when: while a meeting is being recorded, each piece of
 speech (a sentence or so, yours and the other people's) is sent to the
 service when it has been said, and the text comes back into the transcript.
-The sound goes straight from memory to the service; it is still never written
-to disk, here. What the service keeps is up to the service. If you list one
+No recording is kept here: if the service or your computer falls behind, sound
+that waits is [encrypted on your disk](guide.md#when-the-computer-falls-behind)
+until it has been sent. What the service keeps is up to the service. If you list one
 language in *Languages spoken*, the service is told it.
 
 What stays on your computer: finding where speech is, cancelling echo, and

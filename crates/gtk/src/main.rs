@@ -441,6 +441,7 @@ impl Ui {
     }
     /// The engine ended: whatever it never answered is lost.  Then what waited for it.
     fn engine_ended(self: &Rc<Self>) {
+        self.lag.set(0.0);
         let failed = self.engine.borrow_mut().take().and_then(|mut c| c.wait().ok()).is_some_and(|status| !status.success());
         self.draining.set(None);
         self.with(|s| s.engine_gone());
@@ -714,6 +715,20 @@ impl Ui {
         d.present(Some(&self.win));
     }
 
+    /// Closing while the end of the meeting is still being transcribed: it would be lost.  It is
+    /// saved first; asked about when that takes minutes.
+    fn close_when_transcribed(self: &Rc<Self>) {
+        let Some(n) = elg_core::engine::minutes_left(self.lag.get()) else { return self.stop_and_close() };
+        let d = adw::AlertDialog::new(Some(&t("Elg is still transcribing")), Some(&fill("The last {n} min aren't written down yet. Elg saves the meeting and closes when they are.", &[("n", &n)])));
+        d.add_responses(&[("keep", t("Stay open").as_str()), ("close", t("Close when done").as_str())]);
+        d.set_response_appearance("close", adw::ResponseAppearance::Suggested);
+        d.set_default_response(Some("close"));
+        d.set_close_response("keep");
+        let u = self.clone();
+        d.connect_response(None, move |_, answer| if answer == "close" { u.stop_and_close() });
+        d.present(Some(&self.win));
+    }
+
     /// Stop and Save, as the user would, then close: once the last words are in.
     fn stop_and_close(self: &Rc<Self>) {
         self.stop();
@@ -859,6 +874,7 @@ impl Ui {
         let Some(hearing) = self.store.borrow().as_ref().map(|s| s.hearing()) else { return };
         let lag = self.lag.get();
         let trouble = if self.config.borrow().engine.is_none() { t("Only what you type is saved") }
+            else if lag >= 120.0 { fill("Transcript is {n} min behind", &[("n", &(lag / 60.0).round())]) }
             else if lag >= 1.0 { fill("Transcript is {n} s behind", &[("n", &lag.round())]) } else { String::new() };
         let mut words = vec![];
         let mut marks = String::new();
@@ -895,13 +911,21 @@ impl Ui {
         self.footer.set_visible_child_name(match phase { Phase::Ready => "ready", Phase::Stopped => "stopped", _ => "recording" });
         let in_room = self.store.borrow().as_ref().is_some_and(|s| s.meeting.in_room);
         if self.in_room.is_active() != in_room { self.in_room.set_active(in_room) }
-        let n = self.countdown.get();
-        self.stopped_text.set_text(&if self.countdown_timer.borrow().is_some() {
-            fill("Stopped \u{00b7} saving in {n} s", &[("n", &n)])
-        } else { t("Stopped \u{00b7} not saved yet") });
+        self.show_stopped();
         pages::fill_people(self);
         pages::fill_transcript(self);
         pages::fill_sidebar(self);
+    }
+
+    /// In the bar once a meeting is stopped: what is left to transcribe, or when it is saved.
+    fn show_stopped(&self) {
+        let n = self.countdown.get();
+        let left = elg_core::engine::minutes_left(self.lag.get()).filter(|_| self.draining.get().is_some());
+        self.stopped_text.set_text(&if let Some(n) = left {
+            fill("Stopped \u{00b7} still writing down the last {n} min", &[("n", &n)])
+        } else if self.countdown_timer.borrow().is_some() {
+            fill("Stopped \u{00b7} saving in {n} s", &[("n", &n)])
+        } else { t("Stopped \u{00b7} not saved yet") });
     }
 
     /// The note of the saved meeting on screen, whether its notes or its transcript is shown.
@@ -1138,7 +1162,7 @@ fn main() -> glib::ExitCode {
                 // Asked to stop, and still answering: it is behind, and is waited for.
                 if u.draining.get().is_some() { u.draining.set(Some(Instant::now())) }
                 if let EngineEvent::FellBack { why } = &ev { u.toast(&elg_core::engine::fell_back(why)); continue }
-                if let EngineEvent::Lag { seconds } = ev { u.lag.set(seconds) }
+                if let EngineEvent::Lag { seconds } = ev { u.lag.set(seconds); if u.phase() == Phase::Stopped { u.show_stopped() } }
                 // After the stop the engine is still finishing what it heard: that is part of the meeting.
                 if u.phase() != Phase::Idle {
                     let show = matches!(ev, EngineEvent::Talking { .. } | EngineEvent::Segment { .. } | EngineEvent::Saying { .. } | EngineEvent::Nothing { .. });
@@ -1209,6 +1233,7 @@ fn main() -> glib::ExitCode {
         let u = ui.clone();
         ui.win.connect_close_request(move |_| {
             if u.phase() == Phase::Recording { u.ask_before_closing(); return glib::Propagation::Stop }
+            if u.phase() == Phase::Stopped && u.draining.get().is_some() { u.close_when_transcribed(); return glib::Propagation::Stop }
             u.flush_notes();
             u.stop_engine();
             u.write_next();
@@ -1226,6 +1251,7 @@ fn main() -> glib::ExitCode {
 
         let vault = ui.config.borrow().vault.clone();
         let data = glib::user_data_dir().join("elg");
+        elg_core::engine::clear_waiting(&elg_core::engine::waiting_dir(&data));
         if elg_core::welcome::first_run(&data, vault.is_some()) { welcome::open(&ui) }
         match vault { Some(v) if v.is_dir() => ui.set_vault(v), _ => ui.show_meeting() }
         // A download that was asked for goes on, and notes that waited for it are written.
