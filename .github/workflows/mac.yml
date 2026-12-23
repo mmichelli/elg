@@ -42,6 +42,16 @@ jobs:
             sleep 12
             pgrep Elg
             shot $screen
+            # A click on the first box ticks it, and the note on disk says so.  The first click wakes
+            # the window; the next ones go down the column of boxes until one is ticked.
+            if [ $screen = saved ]; then
+              osascript -l JavaScript scripts/ci-click.js 700 160 || true; sleep 1
+              for y in $(seq 384 6 462); do
+                osascript -l JavaScript scripts/ci-click.js 160 $y || true; sleep 2
+                if grep -q -- '- \[x\] annual discount' /tmp/vault/Meetings/*"Pricing sync.md"; then echo "ticked at $y"; touch /tmp/ticked; break; fi
+              done
+              shot ticked
+            fi
             # The Actions menu, opened the way a person does.
             if [ $screen = saved ]; then osascript -e 'tell application "System Events" to click at {547, 664}' & sleep 3; shot actions; fi
             pkill Elg || true
@@ -70,6 +80,8 @@ jobs:
             mac-*.png
             mac-motion.mov
             mac-trace.jsonl
+      - name: A click on a box ticked it
+        run: test -f /tmp/ticked
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2

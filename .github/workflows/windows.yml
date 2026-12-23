@@ -43,6 +43,19 @@ jobs:
         run: |
           $vault = "C:\vault"; $data = "$env:LOCALAPPDATA\Elg\data"
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type -Namespace Win -Name Mouse -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint what, uint x, uint y, uint data, UIntPtr extra);'
+          function Shot($name) {
+            try {
+              $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+              $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+              [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+              $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq "image/jpeg" }
+              $q = New-Object System.Drawing.Imaging.EncoderParameters 1
+              $q.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality, [long]45)
+              $bmp.Save("$PWD\win-$name.jpg", $codec, $q)
+              Write-Output "SHOT-BEGIN win-$name"; [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\win-$name.jpg"), "InsertLineBreaks"); Write-Output "SHOT-END"
+            } catch { Write-Output "no screenshot: $_" }
+          }
           # The first time Elg is opened; then with a folder and speech, while the microphone is tried.
           foreach ($screen in "first", "welcome", "home", "ready", "meeting", "transcript", "summary", "saved", "actions", "word", "questions", "settings") {
             $env:ELG_SHOW = $screen
@@ -61,16 +74,15 @@ jobs:
             Start-Sleep -Seconds 14
             if ($p.HasExited) { Get-Content "$env:LOCALAPPDATA\Elg\crash.txt" -ErrorAction SilentlyContinue; Get-WinEvent -FilterHashtable @{LogName="Application"; Level=2} -MaxEvents 3 -ErrorAction SilentlyContinue | Format-List TimeCreated, Message; throw "Elg exited with code $($p.ExitCode)" }
             if (Test-Path "$env:LOCALAPPDATA\Elg\crash.txt") { Get-Content "$env:LOCALAPPDATA\Elg\crash.txt"; throw "Elg reported an error on $screen" }
-            try {
-              $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-              $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-              [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-              $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq "image/jpeg" }
-              $q = New-Object System.Drawing.Imaging.EncoderParameters 1
-              $q.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality, [long]45)
-              $bmp.Save("$PWD\win-$screen.jpg", $codec, $q)
-              Write-Output "SHOT-BEGIN win-$screen"; [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\win-$screen.jpg"), "InsertLineBreaks"); Write-Output "SHOT-END"
-            } catch { Write-Output "no screenshot: $_" }
+            Shot $screen
+            # A click on the first box ticks it, and the note on disk says so.
+            if ($screen -eq "saved") {
+              [Win.Mouse]::SetCursorPos(162, 510) | Out-Null; Start-Sleep -Milliseconds 300
+              [Win.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [Win.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+              Start-Sleep -Seconds 5
+              if (Select-String -Path "$vault\Meetings\*Pricing sync.md" -Pattern "- [x] annual discount" -SimpleMatch -Quiet) { "ticked"; New-Item ticked.txt | Out-Null }
+              Shot "ticked"
+            }
             Stop-Process -Id $p.Id
             Start-Sleep -Seconds 2
             Remove-Item "$data\current.json" -ErrorAction SilentlyContinue
@@ -105,6 +117,9 @@ jobs:
             win-*.jpg
             film/*.jpg
             win-trace.jsonl
+      - name: A click on a box ticked it
+        shell: pwsh
+        run: if (-not (Test-Path ticked.txt)) { throw "a click on a box did not tick it" }
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
