@@ -67,8 +67,7 @@ said something when nobody by that name was mentioned. The note then ends with
 how many lines were left out. This catches what was plainly never in the
 meeting; it does not prove the rest, so the transcript is still the record.
 A meeting with fewer than forty words said and typed gets no written notes:
-there is too little to write from, and what was said is quoted in the note
-anyway.
+there is too little to write from, and what was said is in the transcript.
 
 What is sent, and when: only when a meeting's notes are written (after it is
 saved, and when you choose **Write the notes again**), the provider gets that meeting's

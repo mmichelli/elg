@@ -113,7 +113,7 @@ struct App {
 fn hit(h: &Hit) -> Value {
     let line = elg_core::shown::shown(&h.excerpt);
     let shown: Vec<Value> = line.runs.iter().map(|r| json!({"text": r.text, "bold": r.bold})).collect();
-    json!({"path": h.path, "title": h.title, "link": h.link, "folder": h.folder, "excerpt": h.excerpt, "words": elg_core::shown::words(&h.excerpt), "shown": shown, "done": line.done,
+    json!({"path": h.path, "note": h.note, "title": h.title, "link": h.link, "folder": h.folder, "excerpt": h.excerpt, "words": elg_core::shown::words(&h.excerpt), "shown": shown, "done": line.done,
            "modified": h.modified.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())})
 }
 
@@ -763,7 +763,7 @@ impl App {
             "toggle_keep" => { s.toggle_keep(r.index).map_err(e)?; }
             "relabel" => { s.relabel(r.index, &r.name, r.all).map_err(e)?; }
             "summarize" => self.summary_upto = s.meeting.segments.len(),
-            "search" => extra = json!({"hits": self.index.search(&r.query, 20).iter().map(hit).collect::<Vec<_>>()}),
+            "search" => extra = json!({"hits": self.index.look_up(&r.query, 20).iter().map(hit).collect::<Vec<_>>()}),
             "notes" => extra = json!({"hits": self.index.notes(&r.query, 50).iter().map(hit).collect::<Vec<_>>()}),
             "read_saved" => {
                 // The note is what is shown and edited; who spoke comes from the transcript beside it.
@@ -1106,7 +1106,7 @@ mod tests {
         app.handle(req(json!({"cmd": "start", "title": "Sync", "now": true}))).unwrap();
         app.handle(req(json!({"cmd": "stop"}))).unwrap();
         let saved = app.handle(req(json!({"cmd": "save"}))).unwrap();
-        assert_eq!(app.state()["unwritten"], json!({"path": saved["saved"], "why": "Nothing was transcribed in this meeting"}));
+        assert_eq!(app.state()["unwritten"], json!({"path": saved["saved"], "why": "I didn't hear anything in this meeting. Is the right microphone chosen in Settings?"}));
     }
 
     #[cfg(unix)]

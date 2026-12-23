@@ -917,8 +917,8 @@ impl Job {
     pub fn start(data: &Path, path: &Path, tell: impl Fn(Progress) + Send + 'static) -> Result<Job, String> {
         // The note and, from its own file, what was said.
         let saved = crate::meeting::whole(path).map_err(|e| e.to_string())?;
-        let request = request(&saved).ok_or("Nothing was transcribed in this meeting")?;
-        if too_thin(&saved) { return Err("There's too little in this meeting to write notes from, and I won't make any up. What was said is quoted in the note.".into()) }
+        let request = request(&saved).ok_or("I didn't hear anything in this meeting. Is the right microphone chosen in Settings?")?;
+        if too_thin(&saved) { return Err("Too little was said to write notes from. All of it is in the transcript.".into()) }
         let by = By::load(data);
         if let Some(why) = by.lacks(data) { return Err(why.into()) }
         let (mut command, given) = match by.by.as_str() {

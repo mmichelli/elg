@@ -105,7 +105,7 @@ pub struct Ui {
     /// Whether the pointer is over a link in the saved note.
     pub over_link: Cell<bool>,
     /// How many questions the saved meeting on screen had, and the ones in the vault without an answer.
-    pub asked_row: gtk::Box, pub asked_text: gtk::Label, pub asked_open: gtk::Button, pub home_open: gtk::Box,
+    pub asked_open: gtk::Button, pub home_open: gtk::Box,
     /// What is still to do from the last month's meetings (spec promise 13c).
     pub home_todo: gtk::Box,
     /// "Elg 0.4.0 is out", when there is a newer version (spec 2d): with
@@ -312,7 +312,7 @@ impl Ui {
             None if self.to_write.borrow().contains(&path) => t("These notes are next, as soon as another meeting's are done."),
             None if elg_core::welcome::waiting(&glib::user_data_dir().join("elg")).contains(&path) => elg_core::welcome::waiting_said(),
             None => match self.unwritten.borrow().as_ref().filter(|(of, _)| *of == path) {
-                Some((_, why)) => fill("No written notes yet. {why}", &[("why", why)]),
+                Some((_, why)) => fill("No written notes. {why}", &[("why", why)]),
                 None => String::new(),
             },
         };

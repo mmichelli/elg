@@ -92,6 +92,8 @@ pub fn follow(ui: &Rc<Ui>) {
     glib::timeout_add_seconds_local(1, move || {
         let at = changed();
         if at != seen { seen = at; read(&ui) }
+        // The colours may have changed: evening came, or another theme was chosen.
+        for view in [&ui.notes, &ui.saved_text] { crate::markdown::colour_links(view, &now()) }
         glib::ControlFlow::Continue
     });
 }

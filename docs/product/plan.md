@@ -1,6 +1,6 @@
 # The plan
 
-22 December 2026. Why: [what people say](research.md), and [the jobs](jobs.md).
+22 December 2026, changed on 23 December. Why: [what people say](research.md), and [the jobs](jobs.md).
 
 **For** people who lead or sit in small meetings, often in Norwegian and English at once,
 who keep their own notes as files and will not have a bot in the call.
@@ -20,24 +20,35 @@ no issues, a handful of downloads. The scarce thing is no longer features. It is
 - *Smallest version:* correct a word once. It is right in that meeting and in later ones.
 - *It worked if* people have a few words under "What Elg remembers", and stop writing about names.
 
-**2. Ten people who aren't you.** (January, before any new feature)
+**2. Then do this.** (next, before the ten: decided by the owner on 23 December 2026)
+- *The job:* when a meeting's notes are ready, do what I always do with them, so I don't have to.
+- *Why:* eleven people elsewhere ask for it, and one who has it says "Saying that I use it
+  constantly would be an understatement". Nearly all are developers.
+- *What it must get right:* it runs when the notes are finished, not when the call ends. It
+  says when it last ran and how it went: a rival's hook failed in silence for weeks. It is off
+  until you write it, and an assistant can never set it.
+- *It worked if* somebody shows us a script we hadn't thought of.
+- It is being designed apart from this plan.
+
+**3. Ten people who aren't you.** (January, after that and before anything else)
 - *Why now:* the agenda is our own idea. Nobody asked for it, so only use can show whether
   it is a good one. Every further feature is a guess until then.
-- *Smallest version:* release 0.5 with what waits on main. Ask ten people, five of them
+- *Smallest version:* release what waits on main. Ask ten people, five of them
   Norwegian, to hold three meetings with it. Sit beside two of them. Fix what stops them.
 - *It worked if* five hold a third meeting without being reminded. Ask them; Elg counts nothing.
 
-**3. Then do this.** (after the ten, if two of them want it)
-- *Why:* six people elsewhere ask for a script that runs when the notes are ready. All are
-  developers, and half of them only want the notes in a folder, which Elg does.
-- *Smallest version:* one command of your own, run when a meeting's notes are ready, with
-  the note's path. Off until you write it. Settings shows when it last ran and how it went:
-  a rival's hook failed in silence for weeks. An assistant can never set it.
-- *It worked if* somebody shows us a script we hadn't thought of.
-- **The small model that proposes actions: not yet.** Nobody asked for it, and it would
-  guess at what the first scripts will tell us. "Still to do" already lists what was agreed,
-  and an assistant connected to Elg can already propose. Look again when three people have
-  scripts that do the same thing.
+## This round: from the website to a third meeting
+
+| What | The job | Somebody would notice |
+|---|---|---|
+| Elg asks what you speak before the download | Be heard in my own language | The first Norwegian meeting reads as Norwegian |
+| A meeting is found once, and opens in Elg | Find what we decided | A word or a name is enough |
+| A meeting that failed says what to check | Not lose the next one too | They change the microphone, not the app |
+
+**Decided against, this round:** a list of all languages on the first page (three buttons do);
+starting to listen by itself; a warning sooner than two minutes, since people are often quiet
+while they wait for each other; search by meaning; answers from all meetings at once, which an
+assistant connected to Elg does already.
 
 ## What we will not do
 
@@ -69,8 +80,6 @@ inside Elg, when an assistant does that better. Phones, teams, sharing, or accou
 
 ## Yours to decide
 
-1. **Stop building in January and find the ten?** I say yes. It is the hardest advice here,
-   and the most important.
-2. **May a command of the user's own run after a meeting?** It adds an exception to promise
-   2, since a script can send things. I say yes, after the ten, and never set by an assistant.
-3. **Do Vim and Emacs keys go?** I say yes, unless you use them yourself.
+1. **Once "Then do this" is out, stop building and find the ten?** I say yes. It is the hardest
+   advice here, and the most important.
+2. **Do Vim and Emacs keys go?** I say yes, unless you use them yourself.

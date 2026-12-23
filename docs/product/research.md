@@ -1,6 +1,6 @@
 # What people say about meeting-notes apps
 
-Gathered on 22 December 2026. Quotes are copied as they were written, with a
+Gathered on 22 December 2026, and more on 23 December. Quotes are copied as they were written, with a
 link and a date. "People" counts different names, not messages.
 
 ## How far to trust this
@@ -14,7 +14,7 @@ link and a date. "People" counts different names, not messages.
   say why people leave, not how many. Apple gave no reviews for Krisp or MacWhisper.
 - **Reddit: I could not get in.** It turns automated readers away, and a public archive
   was down. Nothing here is from Reddit, and that is a real gap.
-- **Norwegian: thin.** I found one user with Norwegian meetings, one review in the
+- **Norwegian: thin.** I found two people with Norwegian meetings, one review in the
   Norwegian App Store, and pages by companies that sell something. I found no guidance from
   Datatilsynet on this exact subject, and no independent test.
 - The people on Hacker News and GitHub are mostly developers. They ask for scripts and
@@ -116,7 +116,29 @@ three.
 
 Elg offers to take notes when a call starts, and does not start by itself.
 
-## 4. Languages other than English, and two at once: ten people
+## 4. Languages other than English, and two at once: fifteen people
+
+**The app doesn't say that it can't.** This is the worst of it, because the text looks right.
+
+- Somebody with Turkish meetings: "If you pick a model that doesn't support your language, or a language
+  code it doesn't know, nothing tells you. You just get plausible-looking text in the
+  wrong language." Their transcript said "You are a symbol season."
+  [Muesli #733](https://github.com/Muesli-HQ/muesli/issues/733), 6 November 2026
+- "When the first words are short or carry English jargon, it can lock onto the wrong
+  language." Most of this person's meetings are in Spanish. Two more agree, one of them:
+  "even now while i'm speaking spanish, it transcribe for english and spanish at the same
+  time". [Yogurt #69](https://github.com/FrigadeHQ/yogurt/issues/69), 16 November 2026
+- Somebody who volunteers and runs meetings: "rather tricky to get good meeting notes (in
+  Norwegian) from the audio using only local LLMs - and avoiding the data touching the
+  cloud at any point."
+  [Hacker News](https://news.ycombinator.com/item?id=50419617), 9 November 2026
+
+**Elg did the same, until this branch.** A newcomer was never asked what they speak, and
+did not get Norwegian. I ran six recorded Norwegian sentences (public test recordings)
+through what a newcomer had. "En løveflokk oppfører seg mye på samme måte" came out as "En
+løverflak oppførte kjermir på samme matte". With Norwegian downloaded it was nearly right.
+
+**Earlier finds:**
 
 - "I want to be able to get my meeting summaries in the language spoken in the
   meeting." Sixteen thumbs and six voices.
@@ -145,13 +167,46 @@ Elg offers to take notes when a call starts, and does not start by itself.
 - "Getting data in has consistently been the point of failure."
   [Hacker News](https://news.ycombinator.com/item?id=44728215), 29 July 2025
 
+**Kept is not the same as found.** "The real issue isn't where you store notes — it's
+whether you find them when you actually need them… I diligently save everything, then never
+look at it again". [Hacker News](https://news.ycombinator.com/item?id=47137429),
+24 February 2026. One person, but it is the whole point of keeping notes.
+
 ## 6. Linux: the most wanted thing in two projects
 
 [Anarlog #67](https://github.com/fastrepl/anarlog/issues/67) has 94 thumbs, and
 [Meetily #32](https://github.com/Zackriya-Solutions/meetily/issues/32) has 49. In both,
 it is the issue with the most. Yogurt has since come to Linux, so the field is not empty.
 
-## 7. Run something when the notes are ready: six people
+## 7. Run something when the notes are ready: eleven people
+
+What they do with it, in their words:
+
+- "Pipe the transcript into a local LLM pipeline", "Push notes into Obsidian, Apple Notes,
+  Notion, Linear, etc.", "Kick off a Claude Code / Codex agent run with the meeting as
+  context", "Sync transcripts to a NAS".
+  [Muesli #53](https://github.com/Muesli-HQ/muesli/issues/53), 17 April 2026
+- The same person, four months after they got it: "Saying that I use it constantly would be
+  an understatement". It did not run for recordings they brought in from their phone. They may
+  be the one who praises it further down, so I count them once.
+  [Muesli #399](https://github.com/Muesli-HQ/muesli/issues/399), 12 August 2026
+- "The data is all there. What's missing is the trigger." Asking every few minutes works,
+  "but it's wasteful, it adds a delay, and the last step is guesswork: there's no reliable
+  way to tell 'call ended' apart from 'transcript is final'."
+  [Yogurt #144](https://github.com/FrigadeHQ/yogurt/issues/144), 23 November 2026
+- Two more under it. One files decisions with an assistant, and gets half-written summaries
+  if they ask too early. One wants to draft a note for their customer system: "a local
+  notification with just the meeting ID would be enough."
+- Starting and stopping from a Stream Deck key, Shortcuts, or a script:
+  [Meetily #988](https://github.com/Zackriya-Solutions/meetily/issues/988), 12 December 2026
+- What breaks trust in it: "Granola notes silently stopped working when they decided to
+  encrypt the DB". [Hacker News](https://news.ycombinator.com/item?id=48824567), 7 July 2026
+
+**What that says about ours** (inferred): run it when the notes are *finished*, not when the
+call ends, also when they are written later. Hand over where the note is, not the text. Say
+when it last ran and whether it worked. Never change the arrangement without a word.
+
+**Earlier finds:**
 
 - "You can set it to trigger a custom script when it completes a meeting transcription,
   which I use to move the transcript to my obsidian vault and trigger some more work."
@@ -187,3 +242,6 @@ which; ten people using it can.
 3. Not losing a meeting matters more than any feature. Elg is strong here, and says so
    only in passing.
 4. A script that runs afterwards is a real wish of a few. A model on top of it is ours.
+5. (23 December) I had put languages down as something Elg does well. It does, once it is
+   set up right, and a newcomer was not told. What an app fails to say costs more than what
+   it cannot do.

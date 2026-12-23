@@ -1,6 +1,6 @@
 # The jobs people hire Elg for
 
-From the [research](research.md) of 22 December 2026, and from doing the jobs myself in
+From the [research](research.md) of 22 and 23 December 2026, and from doing the jobs myself in
 the Linux app with the scripted demo meeting. The people below are sketches, put
 together from what several people wrote. They are **hypotheses**: nobody like them has
 been asked about Elg.
@@ -30,6 +30,8 @@ what their users write, so they are looser.
 
 | Step | What people want | Elg | Granola | Others that run locally |
 |---|---|:-:|:-:|:-:|
+| **The first time** | Be heard in my own language without looking for a setting | 1, now 4 | 2 | 2 |
+| | Know when I can start | 3, now 4 | 4 | 2 |
 | **Before** | Remember what was left from last time | 4 | 4 | 2 |
 | | Write what we have to get through | 4 | 3 | 1 |
 | **Start** | Not forget to start it | 3 | 4 | 3 |
@@ -43,9 +45,9 @@ what their users write, so they are looser.
 | | Know who said it | 4 | 2 | 3 |
 | | Have it in my own folder | 5 | 2 | 3 |
 | **Weeks later** | Do what I said I would | 3 | 3 | 1 |
-| | Find what we decided | 3 | 5 | 2 |
+| | Find what we decided | 3, now 4 | 5 | 2 |
 
-"Now" is with the changes on this branch.
+"Now" is with the changes of these two rounds.
 
 ## What pushes, pulls, and holds back
 
@@ -72,8 +74,9 @@ The score is importance, plus what is lacking (importance less satisfaction).
 | I can trust the notes without checking it all | 9 | 5 | 13 | Eight people; Elg checks figures and names |
 | I never lose a meeting | 10 | 8 | 12 | Six people; well tested here, unproven elsewhere |
 | I never forget to start | 7 | 5 | 9 | Four people; Elg offers, if the call app is noticed |
-| My languages work, also mixed | 8 | 7 | 9 | Ten people; I did not test real speech in this round |
-| What happens next happens by itself | 5 | 2 | 8 | Six people, all developers |
+| My languages work, also mixed | 9 | 3, now 7 | **15**, now 11 | Fifteen people; a newcomer got nonsense in Norwegian |
+| I find what we decided, weeks later | 7 | 5, now 7 | 9, now 7 | Few say it; I had trouble with it myself |
+| What happens next happens by itself | 6 | 2 | 10 | Eleven people, nearly all developers; those who have it use it all the time |
 | It is in my own folder | 7 | 9 | 7 | Six people; done |
 | I see what we haven't got to | 6 | 6 | 6 | Elg's own idea; nobody asked for it |
 
@@ -94,9 +97,33 @@ too well to be a true beginner, and the demo speaks English only.
 | Sam: find the note in the vault | Yes | A plain file, people as links, transcript beside it. | – |
 | Sam: understand the **+** on each meeting | Partly | It means "have the next meeting follow this one". Nothing says so until the pointer rests on it. | Moderate |
 
-Not tried, so not known: a real call, real Norwegian speech, the Mac and Windows apps on a
-screen, and the first install on a computer without the models.
+Not tried, so not known: a real call, real Norwegian speech in a room, and the Mac and
+Windows apps on a screen.
 
 One thing to look into: in a test, an item was marked at 02:35 although its exact words
 were said at 01:53. The words had a hyphen in them, and the cursor stood on the line. I
 did not find out which of the two it was.
+
+## From the website to a third meeting
+
+The second walk, 23 December 2026: Elg as somebody has it who has just installed it, with a
+stand-in for the download and scripted meetings.
+
+| The moment | What happened | Now |
+|---|---|---|
+| Jonas opens Elg for the first time | Nobody asked what he speaks. The page said everything was ready, and his first Norwegian meeting would have been nonsense | **Fixed:** asked before the download, with a guess |
+| He finds the languages in Settings afterwards | Nothing said that Norwegian was missing | **Fixed:** said at once, and on the home screen |
+| Ingrid waits for the download | Three parts, two bars, and talk of models | **Fixed:** one download, and when she can start |
+| Sam looks for a decision a week later | Each meeting twice, and one of the two opened in another program | **Fixed:** once, and it opens in Elg |
+| The microphone was the wrong one | Elg says so after two minutes. The saved note only said that nothing was transcribed | **Fixed:** it says what to check |
+| A meeting of one minute | "What was said is quoted in the note." It was not | **Fixed:** it is in the transcript, and the text says so |
+| Listening breaks off in the middle | It starts again by itself, and says that a few seconds may be missing | Good as it was |
+
+### Three jobs, and how somebody would know they are done
+
+1. *When I set Elg up, I want it to understand how we talk, so my first meeting is worth
+   keeping.* Done when the first Norwegian meeting reads as Norwegian, and nobody opened Settings.
+2. *When somebody asks what we agreed, I want to find that meeting while they wait.* Done when
+   one word or a name brings up the meeting, once, and Enter shows it.
+3. *When something went wrong, I want to know what to do about it, so the next meeting is not
+   lost too.* Done when the page itself says what to check.

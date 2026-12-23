@@ -10,7 +10,8 @@ struct LookupView: View {
     let mode: LookupMode
     /// The meeting's notes are on screen: only then is there somewhere to put a line.
     let typing: Bool
-    let show: (String) -> Void
+    /// A meeting to open, and its transcript when it is to open on that.
+    let show: (String, String) -> Void
     let insert: (String) -> Void
     @State private var query = ""
     @State private var hits: [Hit] = []
@@ -77,7 +78,10 @@ struct LookupView: View {
         if mode == .load { core.send("load_note", ["path": h.path]) }
         else if typing { insert("\(h.words) ([[\(h.link)]])") }
         // A meeting opens here; any other note where notes are edited.
-        else if h.folder == "Meetings" { show(h.path) } else { openNote(h.path) }
+        else if h.folder == "Meetings" {
+            // What was only said is found in the transcript, so the meeting opens on that.
+            show(h.note ?? h.path, h.note == nil ? "" : h.path)
+        } else { openNote(h.path) }
         dismiss()
     }
 }
@@ -141,6 +145,8 @@ struct SummaryView: View {
 struct SavedView: View {
     @EnvironmentObject var core: Core
     let path: String
+    /// The transcript the meeting opens on; empty when it opens on its note.
+    let opensOn: String
     let followUp: () -> Void
     let showPerson: (String?) -> Void
     @State private var text = ""
@@ -183,22 +189,22 @@ struct SavedView: View {
             } else if let waiting = core.state.waiting, waiting.paths.contains(path), !said {
                 Text(waiting.said).foregroundStyle(.secondary)
             } else if let unwritten = core.state.unwritten, unwritten.path == path, !said {
-                Text("No written notes yet. \(unwritten.why)").foregroundStyle(.secondary)
+                Text("No written notes. \(unwritten.why)").foregroundStyle(.secondary)
             }
             // Notes on their way were asked for with the old labels, and would bring them back.
-            if writingWords == nil && !unnamed.isEmpty {
+            let voices = writingWords == nil ? unnamed : []
+            let count = !said && keeps ? asked.count : 0
+            if !voices.isEmpty || count > 0 {
                 HStack(spacing: 6) {
-                    ForEach(unnamed) { voice in
+                    ForEach(voices) { voice in
                         WhoIs(voice: voice, names: names) { who in core.send("rename_speaker", ["path": path, "old": voice.label, "name": who]) { _ in load() } }
                     }
+                    if count > 0 {
+                        Button { loadQuestions { questions = true } } label: {
+                            Text(count == 1 ? "One question asked" : "\(count) questions asked").padding(.horizontal, 12).padding(.vertical, 5).background(Color.primary.opacity(0.07), in: Capsule())
+                        }.buttonStyle(.plain).help("See what was asked, and keep the answers")
+                    }
                 }
-            }
-            if !said && keeps && !asked.isEmpty {
-                HStack {
-                    Text(asked.count == 1 ? "One question was asked in this meeting." : "\(asked.count) questions were asked in this meeting.")
-                    Spacer()
-                    Button("Questions and answers") { loadQuestions { questions = true } }.help("See what was asked, and keep the answers")
-                }.padding(12).background(Theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
             }
             // While the notes are being written the file is the model's to finish.
             MarkdownEditor(text: $text, editable: writingWords == nil, justWritten: justWritten)
@@ -227,7 +233,10 @@ struct SavedView: View {
             }.menuStyle(.button).fixedSize().help("Rename a speaker, correct a word, write the notes again, open, save a copy, and more")
             Button("Follow-up", action: followUp).buttonStyle(.borderedProminent).help("Start a meeting with the same people, from what was decided here")
         }
-        .onAppear(perform: load)
+        .onAppear {
+            transcript = opensOn; said = !opensOn.isEmpty
+            load()
+        }
         // When the notes are written, show the file as it now is.
         .onChange(of: writingWords == nil) { _, done in
             guard done else { return }

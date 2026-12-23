@@ -111,6 +111,8 @@ struct Answers: Decodable {
 struct Run: Decodable { let text: String; let bold: Bool }
 struct Hit: Decodable, Identifiable {
     let path: String; let title: String; let link: String; let folder: String; let words: String; let shown: [Run]; let done: Bool?; let modified: Double
+    /// When the line was only said: the note of that meeting.  `path` is then its transcript.
+    let note: String?
     /// One file may answer several questions, each with a link of its own.
     var id: String { path + link }
 }

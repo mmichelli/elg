@@ -31,6 +31,8 @@ public sealed class MarkdownBox : RichEditBox
     {
         TextWrapping = TextWrapping.Wrap;
         BorderThickness = new Thickness(0);
+        // The words start at the same left edge as the title above them.
+        Padding = new Thickness(0, 5, 6, 6);
         VerticalAlignment = VerticalAlignment.Stretch;
         IsSpellCheckEnabled = false;
         FontSize = 15;

@@ -729,7 +729,7 @@ public sealed partial class MainWindow : Window
             var words = (writing?["text"]?.GetValue<string>() ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
             var unwritten = core.State["unwritten"];
             var waits = (core.State["waiting"]?["paths"]?.AsArray() ?? new JsonArray()).Any(x => x!.GetValue<string>() == savedPath);
-            savedWhere.Text = waits && nowWriting != savedPath ? core.State["waiting"]!["said"]!.GetValue<string>() : nowWriting != savedPath && unwritten?["path"]?.GetValue<string>() == savedPath ? $"No written notes yet. {unwritten!["why"]!.GetValue<string>()}"
+            savedWhere.Text = waits && nowWriting != savedPath ? core.State["waiting"]!["said"]!.GetValue<string>() : nowWriting != savedPath && unwritten?["path"]?.GetValue<string>() == savedPath ? $"No written notes. {unwritten!["why"]!.GetValue<string>()}"
                 : nowWriting != savedPath ? "" : words == 0 ? "Writing the notes: reading the meeting…" : $"Writing the notes: {words} words so far…";
             savedWhere.Visibility = savedWhere.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -967,14 +967,7 @@ public sealed partial class MainWindow : Window
         Detach(bars); Grid.SetRow(bars, 4); g.Children.Add(bars); held[bars] = g;
         Detach(answer); Grid.SetRow(answer, 3); Canvas.SetZIndex(answer, 1); g.Children.Add(answer); held[answer] = g;
         Detach(title); g.Children.Add(title); held[title] = g;
-        var top = new Grid();
-        top.ColumnDefinitions.Add(new ColumnDefinition());
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Detach(peopleScroll); top.Children.Add(peopleScroll); held[peopleScroll] = top;
-        var load = Pill("Start from a note", () => _ = Lookup(load: true));
-        ToolTipService.SetToolTip(load, $"Copy one of your notes into these {KeyOf("load")}");
-        Grid.SetColumn(load, 1); top.Children.Add(load);
-        Grid.SetRow(top, 1); g.Children.Add(top);
+        Detach(peopleScroll); Grid.SetRow(peopleScroll, 1); g.Children.Add(peopleScroll); held[peopleScroll] = g;
         Detach(notes); Grid.SetRow(notes, 3); g.Children.Add(notes); held[notes] = g;
         // The live transcript sits beside the notes when asked for.
         var both = new Grid();
@@ -1237,6 +1230,7 @@ public sealed partial class MainWindow : Window
     }
 
     private FrameworkElement ReadyBar() => FloatBar(
+        Plain("Start from a note", "Copy one of your notes into these", () => _ = Lookup(load: true), key: KeyOf("load")),
         Plain("Look up", "Find something in your notes", () => _ = Lookup(load: false), key: KeyOf("lookup")),
         Plain("Close", "Close without recording. What you wrote is kept as a note.", CloseMeeting),
         Plain("Start", "Start listening", Begin, accent: true, key: KeyOf("start-stop")));
@@ -1312,14 +1306,13 @@ public sealed partial class MainWindow : Window
         var pills = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         // Notes on their way were asked for with the old labels, and would bring them back.
         if (core.State["writing"]?["path"]?.GetValue<string>() != savedNote) foreach (var voice in savedUnnamed) pills.Children.Add(WhoIs(path, voice!));
-        if (pills.Children.Count > 0) where.Children.Add(pills);
         if (path == savedNote && keepsAnswers && savedAsked.Count > 0)
         {
-            var look = new Button { Content = "Questions and answers" }.OnClick(() => _ = Questions(path));
+            var look = Pill(savedAsked.Count == 1 ? "One question asked" : $"{savedAsked.Count} questions asked", () => _ = Questions(path));
             ToolTipService.SetToolTip(look, "See what was asked, and keep the answers");
-            where.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, IsIconVisible = false, Severity = InfoBarSeverity.Informational, ActionButton = look,
-                Message = savedAsked.Count == 1 ? "One question was asked in this meeting." : $"{savedAsked.Count} questions were asked in this meeting." });
+            pills.Children.Add(look);
         }
+        if (pills.Children.Count > 0) where.Children.Add(pills);
         Grid.SetRow(where, 1); g.Children.Add(where);
         Detach(savedText); Grid.SetRow(savedText, 2); g.Children.Add(savedText); held[savedText] = g;
         return Column(g, 760);
