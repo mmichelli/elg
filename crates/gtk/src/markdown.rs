@@ -38,17 +38,25 @@ pub fn wear(view: &gtk::TextView, look: &elg_core::look::Look) {
     for (name, scale) in ["h3", "h2", "h1"].into_iter().zip(look.headings()) {
         if let Some(tag) = tags.lookup(name) { tag.set_scale(scale) }
     }
-    let link = gtk::gdk::RGBA::parse(&look.accent).unwrap_or(LINK);
-    if let Some(tag) = tags.lookup("link") { tag.set_foreground_rgba(Some(&link)) }
+    colour_links(view, look);
     // Bullets and hanging lines are placed by the width of the letters, which has just changed:
     // once the new size is in the view, they are placed again.
     let view = view.clone();
     glib::timeout_add_local_once(std::time::Duration::from_millis(150), move || if tags.lookup("h1").is_some() { restyle(&view) });
 }
 
+/// Give links the look's colour, or else the accent of the colours the app wears now: by day, by
+/// night, and in the computer's own theme.
+#[allow(deprecated)] // GTK has no other way to ask what a named colour is.
+pub fn colour_links(view: &gtk::TextView, look: &elg_core::look::Look) {
+    let accent = || view.style_context().lookup_color("accent_color").unwrap_or(LINK);
+    let link = gtk::gdk::RGBA::parse(&look.accent).unwrap_or_else(|_| accent());
+    if let Some(tag) = view.buffer().tag_table().lookup("link").filter(|tag| tag.foreground_rgba() != Some(link)) { tag.set_foreground_rgba(Some(&link)) }
+}
+
 /// The colour of who and when beside an item.
 pub const MOMENT: gtk::gdk::RGBA = gtk::gdk::RGBA::new(0.42, 0.47, 0.56, 1.0);
-/// The colour of a link, in Elg's own look.
+/// The colour of a link when no accent is known.
 const LINK: gtk::gdk::RGBA = gtk::gdk::RGBA::new(0.18, 0.37, 0.68, 1.0);
 
 /// Show a text view's Markdown formatted.  `toggle` is told the line when the
