@@ -91,7 +91,7 @@ pub struct Ui {
     pub people_key: RefCell<String>,
     pub add_label: gtk::Label,
     pub summary_box: gtk::Box,
-    pub summary_more: gtk::Button,
+    pub summary_more: gtk::Button, pub summary_copy: gtk::Button,
     pub saved_text: gtk::TextView,
     pub saved_where: gtk::Label,
     pub file_name: gtk::Label,

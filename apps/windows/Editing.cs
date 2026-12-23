@@ -102,6 +102,18 @@ public sealed partial class MainWindow
         }
     }
 
+    /// A box in a note was clicked: the core says what its line becomes.
+    private void Tick(MarkdownBox box, int start, int end)
+    {
+        var was = box.Text;
+        if (end > was.Length) return;
+        core.Send("tick_line", new JsonObject { ["text"] = was[start..end] }, reply =>
+        {
+            // Not when the text has moved on meanwhile.
+            if (box.Text == was && reply["result"]?["text"]?.GetValue<string>() is { } now) box.Replace(start, end, now);
+        });
+    }
+
     private void PutEdit(MarkdownBox box, JsonNode edit)
     {
         if (edit["from"] is { } from && edit["to"] is { } to && edit["with"] is { } with)

@@ -14,9 +14,9 @@ use gtk::{glib, prelude::*};
 use regex::Regex;
 use std::{cell::{Cell, RefCell}, rc::Rc, sync::OnceLock};
 
-/// Room for a checkbox to the left of its words, and for each step of indent.
+/// Room for a checkbox to the left of its words, and for each space a line is indented by.
 const BOX_ROOM: i32 = 30;
-const STEP: i32 = 12;
+const STEP: i32 = 7;
 /// What the floating bar covers at the bottom of the page.
 const BAR: i32 = 90;
 
@@ -362,7 +362,7 @@ impl Boxes {
 
 /// How far in a line starts, from the spaces and tabs before it.
 fn indent(line: &str) -> i32 {
-    line.chars().take_while(|c| c.is_whitespace()).map(|c| if c == '\t' { 2 * STEP } else { STEP }).sum()
+    line.chars().take_while(|c| c.is_whitespace()).map(|c| if c == '\t' { 4 * STEP } else { STEP }).sum()
 }
 
 /// The margin and indent of a list line whose dash should stand at `at`, with
@@ -400,13 +400,15 @@ fn restyle_soon(view: &gtk::TextView, due: &Rc<Cell<bool>>) {
 }
 
 /// The lines that say when a saved meeting was and who was there: those between its title and
-/// its first heading, when they open with a date.  None in notes of one's own.
+/// its first heading, when they open with a date or, in a transcript, with where the notes are.
+/// None in notes of one's own.
 fn facts(text: &str) -> std::ops::Range<usize> {
     let mut lines = text.lines();
     if !lines.next().is_some_and(|title| title.starts_with("# ")) { return 0..0 }
-    let dated = |line: &str| line.len() >= 10 && line.bytes().take(10).enumerate().all(|(i, c)| if i == 4 || i == 7 { c == b'-' } else { c.is_ascii_digit() });
+    static OPENS: OnceLock<Regex> = OnceLock::new();
+    let opens = |line: &str| OPENS.get_or_init(|| Regex::new(r"^(\d{4}-\d{2}-\d{2}|\w+: \[\[)").unwrap()).is_match(line);
     let Some(heading) = lines.clone().position(|line| line.starts_with('#')) else { return 0..0 };
-    if lines.find(|line| !line.trim().is_empty()).is_some_and(dated) { 1..heading + 1 } else { 0..0 }
+    if lines.find(|line| !line.trim().is_empty()).is_some_and(opens) { 1..heading + 1 } else { 0..0 }
 }
 
 fn restyle(view: &gtk::TextView) {
@@ -527,6 +529,7 @@ mod tests {
     fn the_facts_of_a_saved_meeting_are_known_from_notes_of_ones_own() {
         let saved = "# Weekly\n\n2026-12-22 \u{00b7} 24 min\n\nPeople: [[Kari]]\n\nTranscript: [[x]]\n\n## Notes\n\n2026-12-01 was late";
         assert_eq!(facts(saved), 1..8);
+        assert_eq!(facts("# Weekly \u{2013} transcript\n\nNotes: [[2026-12-22 Weekly]]\n\n## Transcript"), 1..4);
         for own in ["# Plan\n\nAsk about the price\n\n## Next", "2026-12-22 is the day\n\n## Next", "# Plan\n\n2026-12-22 is the day", ""] { assert!(facts(own).is_empty(), "{own}") }
     }
 
@@ -552,6 +555,12 @@ mod tests {
         assert_eq!(linked_at(people, people.find(",").unwrap()), None);
         assert_eq!(cite_mark("**Anna** (01:26): We ship. ^t-0126"), Some("**Anna** (01:26): We ship.".len()));
         assert_eq!(cite_mark("**Anna** (01:26): to the power ^two"), None);
+    }
+
+    #[test]
+    fn a_level_is_one_step_in_whether_made_with_a_tab_or_four_spaces() {
+        assert_eq!(indent("    - Live before the holidays."), indent("\t- Live before the holidays."));
+        assert!(indent("  - two") < indent("    - four") && indent("    - four") <= BOX_ROOM);
     }
 
     #[test]

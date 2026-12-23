@@ -465,7 +465,12 @@ fn outcomes_first(tidied: &str) -> String {
         parts[0].insert(0, if norwegian { "### Gjennomgått" } else { "### Discussed" });
     }
     parts.sort_by_key(|part| place(part));
-    parts.into_iter().map(|part| part.join("\n").trim().to_string()).filter(|p| !p.is_empty()).collect::<Vec<_>>().join("\n\n")
+    // One empty line under every heading, as in the rest of the note.
+    let spaced = |part: Vec<&str>| match part.split_first() {
+        Some((name, under)) if name.starts_with("### ") => format!("{name}\n\n{}", under.join("\n").trim_matches('\n')),
+        _ => part.join("\n"),
+    };
+    parts.into_iter().map(|part| spaced(part).trim().to_string()).filter(|p| !p.is_empty()).collect::<Vec<_>>().join("\n\n")
 }
 /// The one thing a part says, when it says only one.
 fn said_of<'a>(part: &[&'a str]) -> Option<&'a str> {
@@ -491,7 +496,9 @@ fn tidy(written: &str, title: &str) -> String {
             out.push_str(&format!("### {name}\n"));
             continue;
         }
-        if !line.trim().is_empty() { first = false; top = false }
+        // Some headings come with an empty line under them and some without: `outcomes_first` gives each one.
+        if bare.is_empty() && out.lines().last().is_some_and(|l| l.starts_with("### ")) { continue }
+        if !bare.is_empty() { first = false; top = false }
         let indent = &line[..line.len() - line.trim_start().len()];
         let body = line.trim_start();
         // "1. " and "2) " in front of an action item say no more than a bullet does.
@@ -1004,7 +1011,7 @@ mod tests {
     fn action_items_are_tasks_however_the_model_set_them_out() {
         let written = "## Action Items\n**Tomas Berg:** Draft the migration email.\n1. **Me:** Update the pricing page.\n- Lena: book the room\n\n## Other\nPlain words stay plain.";
         let tidied = tidy(written, "Pricing");
-        assert_eq!(tidied, "### Action Items\n- [ ] **Tomas Berg:** Draft the migration email.\n- [ ] **Me:** Update the pricing page.\n- [ ] Lena: book the room\n\n### Other\nPlain words stay plain.");
+        assert_eq!(tidied, "### Action Items\n\n- [ ] **Tomas Berg:** Draft the migration email.\n- [ ] **Me:** Update the pricing page.\n- [ ] Lena: book the room\n\n### Other\n\nPlain words stay plain.");
         // So the next meeting is handed every one of them.
         let saved = place_by("# Pricing\n\n## Notes\n\n_No notes typed._\n", written, "_Written on this computer from your notes and the transcript._");
         assert_eq!(outcomes(&saved).len(), 3, "{saved}");
@@ -1247,7 +1254,7 @@ mod tests {
         assert!(!english("Vi må bli ferdige med prismodellen i dag, og salg ønsker den fra første januar"));
         assert!(!english("Wir müssen heute mit dem Preismodell fertig werden und das ist wichtig"));
         let t = tidy("**Date:** 2026-12-15\n**Participants:** Me\n\n- punkt\n\n**Action items**\n- Tomas: plan til fredag\n", "Prismøte");
-        assert_eq!(t, "### Action items\n- [ ] Tomas: plan til fredag\n\n### Discussed\n- punkt");
+        assert_eq!(t, "### Action items\n\n- [ ] Tomas: plan til fredag\n\n### Discussed\n\n- punkt");
     }
 
     #[test]
@@ -1275,19 +1282,26 @@ mod tests {
     fn what_was_decided_stands_first_and_the_model_ticks_nothing() {
         // As the model wrote it on 22 December 2026, to an agenda nobody had ticked.
         let written = "### Pricing\n-   [x] pricing tiers\n-   [x] migration email\n    -   Live before the holidays.\n\n### Decisions\n-   The new tiers go live.\n\n### Action items\n- [ ]   Speaker 2 will draft the email.\n- [x]   Me will update the page.";
-        assert_eq!(tidy(written, "Sync"), "### Decisions\n- The new tiers go live.\n\n### Action items\n- [ ] Speaker 2 will draft the email.\n- [ ] Me: update the page.\n\n### Pricing\n- pricing tiers\n- migration email\n    - Live before the holidays.");
+        assert_eq!(tidy(written, "Sync"), "### Decisions\n\n- The new tiers go live.\n\n### Action items\n\n- [ ] Speaker 2 will draft the email.\n- [ ] Me: update the page.\n\n### Pricing\n\n- pricing tiers\n- migration email\n    - Live before the holidays.");
         // Nothing decided is not said at the top, and words before the first heading stay there.
-        assert_eq!(tidy("A short one.\n\n### Prices\n- Up.\n\n### Decisions\n- No decisions were explicitly stated in the transcript.", "Sync"), "A short one.\n\n### Prices\n- Up.");
+        assert_eq!(tidy("A short one.\n\n### Prices\n- Up.\n\n### Decisions\n- No decisions were explicitly stated in the transcript.", "Sync"), "A short one.\n\n### Prices\n\n- Up.");
         // Points under no heading get one of their own.
-        assert_eq!(tidy("- Prices go up.\n\n### Decisions\n- Ship it.", "Sync"), "### Decisions\n- Ship it.\n\n### Discussed\n- Prices go up.");
-        assert_eq!(tidy("- Prisene går opp.\n\n### Beslutninger\n- Vi sender den.", "Sync"), "### Beslutninger\n- Vi sender den.\n\n### Gjennomgått\n- Prisene går opp.");
-        assert_eq!(tidy("### Decisions\n- No discount this year.\n- Ship it.", "Sync"), "### Decisions\n- No discount this year.\n- Ship it.");
+        assert_eq!(tidy("- Prices go up.\n\n### Decisions\n- Ship it.", "Sync"), "### Decisions\n\n- Ship it.\n\n### Discussed\n\n- Prices go up.");
+        assert_eq!(tidy("- Prisene går opp.\n\n### Beslutninger\n- Vi sender den.", "Sync"), "### Beslutninger\n\n- Vi sender den.\n\n### Gjennomgått\n\n- Prisene går opp.");
+        assert_eq!(tidy("### Decisions\n- No discount this year.\n- Ship it.", "Sync"), "### Decisions\n\n- No discount this year.\n- Ship it.");
+    }
+
+    #[test]
+    fn every_heading_stands_as_close_to_what_is_under_it() {
+        // The model leaves a line empty under some headings and not under others.
+        let written = "### Decisions\n\n- Ship it.\n\n### Discussed\n- Prices\n\n\n### Support\n\n\nNobody yet.\n\nMore on Monday.";
+        assert_eq!(tidy(written, "Sync"), "### Decisions\n\n- Ship it.\n\n### Discussed\n\n- Prices\n\n### Support\n\nNobody yet.\n\nMore on Monday.");
     }
 
     #[test]
     fn norwegian_headings_for_decisions_and_action_items_are_read_as_such() {
         let written = "## Prismodell\n- Tre nivåer.\n\n## Beslutninger\n- To måneder gratis.\n\n## Oppgaver\n- Kari: sende e-posten\n";
-        assert_eq!(tidy(written, "Prising"), "### Beslutninger\n- To måneder gratis.\n\n### Oppgaver\n- [ ] Kari: sende e-posten\n\n### Prismodell\n- Tre nivåer.");
+        assert_eq!(tidy(written, "Prising"), "### Beslutninger\n\n- To måneder gratis.\n\n### Oppgaver\n\n- [ ] Kari: sende e-posten\n\n### Prismodell\n\n- Tre nivåer.");
         let saved = place_by("# Prising\n\n## Notes\n\n_No notes typed._\n", written, "_Written on this computer from your notes and the transcript._");
         assert_eq!(outcomes(&saved).len(), 2, "{saved}");
     }
@@ -1354,7 +1368,7 @@ mod tests {
     fn written_notes_go_in_and_nothing_the_user_typed_or_said_is_lost() {
         let placed = place(SAVED, WRITTEN);
         assert!(placed.starts_with("# Pricing sync\n\n2026-12-15 · 3 min\n\nPeople: [[Anna]], [[Tomas]]\n\n## Notes\n\n_Written"));
-        assert!(placed.contains("### Decisions\n- Two months free.\n\n### Action Items\n- [ ] **Tomas:** Draft the email by Friday.\n\n### Pricing\n- Tiers go live on 21 December.\n"));
+        assert!(placed.contains("### Decisions\n\n- Two months free.\n\n### Action Items\n\n- [ ] **Tomas:** Draft the email by Friday.\n\n### Pricing\n\n- Tiers go live on 21 December.\n"));
         assert!(!placed.contains("Meeting Notes"));
         assert!(placed.contains("\n## My notes\n\n## Pricing\n- tiers before holidays\n"));
         assert!(placed.ends_with("## Transcript\n\n**Me** (00:08): Thanks for joining.\n\n**Anna** (00:29): We want the tiers live.\n"));

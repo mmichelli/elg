@@ -70,7 +70,7 @@ struct WriterSettings: View {
             if by.by == "command" {
                 TextField("Command", text: $by.command, prompt: Text("reads the request, prints the notes, e.g. claude -p")).onSubmit(save)
             }
-        } footer: { Text(about).foregroundStyle(.secondary) }
+        } footer: { Text(about).explains() }
         .onChange(of: by.by) { _, _ in save() }
         .onDisappear(perform: save)
     }
@@ -120,7 +120,7 @@ struct SettingsView: View {
                         Text("Listens to what the computer plays.")
                     }
                     Toggle(isOn: $t.tell_speakers_apart) { Text("Tell the other speakers apart"); Text("Turn it off for one-to-one calls.") }
-                } header: { Text("Transcription") } footer: { Text("Used from the next time you press Start.").foregroundStyle(.secondary) }
+                } header: { Text("Transcription") } footer: { Text("Used from the next time you press Start.").explains() }
                 Section {
                     Toggle(isOn: $t.auto_start) { Text("Listen as soon as a meeting opens"); Text("When it's off, Elg waits for you to press Start.") }
                     Toggle(isOn: $systemCalendar) { Text("Use this Mac's calendar"); Text("The accounts set up in the Calendar app. The Mac asks for your permission once.") }
@@ -128,7 +128,7 @@ struct SettingsView: View {
                     TextField("Another calendar", text: $t.calendar, prompt: Text("an .ics file, or its private address")).onSubmit(save)
                     Toggle(isOn: $t.offer_on_call) { Text("Offer to take notes when a call starts"); Text("When another app starts using the microphone. Nothing is recorded until you say so.") }
                 } header: { Text("Starting a meeting") } footer: {
-                    Text("A new meeting takes its title and people from the calendar event that is on. The calendar is only read; nothing about your meetings is sent.").foregroundStyle(.secondary)
+                    Text("A new meeting takes its title and people from the calendar event that is on. The calendar is only read; nothing about your meetings is sent.").explains()
                 }
                 Section("Your notes") {
                     LabeledContent("Folder") {
@@ -149,7 +149,7 @@ struct SettingsView: View {
                         LabeledContent { Button("Forget") { core.send("forget_word", ["name": word.heard]) } } label: { Text(word.right); Text("Heard as \(word.heard)") }
                     }
                 } header: { Text("What Elg remembers") } footer: {
-                    Text("People you have named are recognised in later meetings. What is kept is a list of numbers describing the voice, not audio.").foregroundStyle(.secondary)
+                    Text("People you have named are recognised in later meetings. What is kept is a list of numbers describing the voice, not audio.").explains()
                 }
                 Section("Appearance") {
                     Picker(selection: $t.colours) {
@@ -175,7 +175,7 @@ struct SettingsView: View {
                     }
                 } header: { Text("AI models") } footer: {
                     if t.service == "openai" {
-                        Text("Each piece of speech, yours and the others', is sent to the service as it is said, under your own account and key. Nothing is kept as audio. Voices are still told apart on this Mac. Used from the next time a recording starts.").foregroundStyle(.secondary)
+                        Text("Each piece of speech, yours and the others', is sent to the service as it is said, under your own account and key. Nothing is kept as audio. Voices are still told apart on this Mac. Used from the next time a recording starts.").explains()
                     }
                 }
                 if loaded { WriterSettings(by: $writer, hasKey: $hasKey) }
@@ -216,4 +216,9 @@ struct SettingsView: View {
         if !speechKey.isEmpty { with["key"] = speechKey; speechKey = ""; hasSpeechKey = true }
         core.send("set_settings", with)
     }
+}
+
+private extension View {
+    /// The words under a group of settings, from its left edge.
+    func explains() -> some View { foregroundStyle(.secondary).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 10) }
 }

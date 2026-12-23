@@ -1,6 +1,6 @@
 // Markdown shown formatted while you type.  The text stays plain Markdown;
 // this only changes how it looks.  Markers (##, **) are hidden except on the
-// line the cursor is on.
+// line the cursor is on.  Bullets and boxes are drawn (NoteMark.swift).
 import SwiftUI
 import AppKit
 
@@ -15,13 +15,13 @@ struct MarkdownEditor: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView()
+        let scroll = NoteView.scrolling(context.coordinator)
         scroll.drawsBackground = false
         scroll.hasHorizontalScroller = false
         // The older style's track is a white strip on Elg's ground.
         scroll.scrollerStyle = .overlay
         scroll.autohidesScrollers = true
-        guard let view = scroll.documentView as? NSTextView else { return scroll }
+        guard let view = scroll.documentView as? NoteView else { return scroll }
         view.delegate = context.coordinator
         view.drawsBackground = false
         view.isRichText = false
@@ -29,6 +29,8 @@ struct MarkdownEditor: NSViewRepresentable {
         view.isAutomaticQuoteSubstitutionEnabled = false
         view.isAutomaticDashSubstitutionEnabled = false
         view.textContainerInset = NSSize(width: 0, height: 6)
+        // The words start at the same left edge as the title above them.
+        view.textContainer?.lineFragmentPadding = 0
         view.string = text
         Coordinator.style(view)
         return scroll
@@ -56,6 +58,8 @@ struct MarkdownEditor: NSViewRepresentable {
         var parent: MarkdownEditor
         /// True while the text is being put in from outside: that is no move of the user's.
         var updating = false
+        /// The view does not keep its own text.
+        var storage: NSTextStorage?
         init(_ parent: MarkdownEditor) { self.parent = parent }
 
         func textDidChange(_ notification: Notification) {
@@ -130,14 +134,14 @@ struct MarkdownEditor: NSViewRepresentable {
         ]
 
         /// The lines that say when a saved meeting was and who was there: those between its title
-        /// and its first heading, when they open with a date.  None in notes of one's own.
+        /// and its first heading, when they open with a date or, in a transcript, with where the notes are.  None in notes of one's own.
         static func facts(_ text: NSString) -> NSRange? {
             guard text.hasPrefix("# ") else { return nil }
             let from = NSMaxRange(text.lineRange(for: NSRange(location: 0, length: 0)))
             let heading = text.range(of: "\n#", range: NSRange(location: from - 1, length: text.length - from + 1))
             guard heading.location != NSNotFound, heading.location >= from else { return nil }
             let lines = NSRange(location: from, length: heading.location + 1 - from)
-            let dated = text.substring(with: lines).trimmingCharacters(in: .whitespacesAndNewlines).range(of: "^\\d{4}-\\d{2}-\\d{2}", options: .regularExpression) != nil
+            let dated = text.substring(with: lines).trimmingCharacters(in: .whitespacesAndNewlines).range(of: "^(\\d{4}-\\d{2}-\\d{2}|\\w+: \\[\\[)", options: .regularExpression) != nil
             return dated ? lines : nil
         }
 
@@ -177,10 +181,8 @@ struct MarkdownEditor: NSViewRepresentable {
                     storage.addAttribute(.foregroundColor, value: grey, range: line)
                     marker(NSRange(location: line.location, length: 2), in: line)
                 } else {
-                    let trimmed = s.drop { $0 == " " || $0 == "\t" }
-                    if trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") {
-                        storage.addAttribute(.foregroundColor, value: grey, range: NSRange(location: line.location + (s.count - trimmed.count), length: 1))
-                    }
+                    let here = NSIntersectionRange(line, cursor).length > 0 || line.location == cursor.location
+                    NoteMark.style(storage, line, s, base: base, grey: grey, here: here)
                 }
                 var taken: [NSRange] = []
                 for (re, kind, width) in inline {

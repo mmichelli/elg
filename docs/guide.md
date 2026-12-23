@@ -141,9 +141,9 @@ During a meeting the notes keep the keyboard and stay where they are:
 - A line that starts with `- [ ]` is a checklist item. **Ctrl+Enter** (⌘Return
   on a Mac) ticks or unticks the line you are on, and turns a plain line into
   an item. On a checkbox with nothing written in it yet, the same key takes
-  the box away again. On Linux the line shows a real checkbox, in the notes and in a
-  saved meeting: click it to tick or untick, and press Backspace right after
-  it to take it away. The note itself stays plain Markdown.
+  the box away again. The line shows a real checkbox, in the notes and in a
+  saved meeting: click it to tick or untick. On Linux, Backspace right after
+  it takes it away; on Windows, the line you are typing on shows `- [ ]`. The note itself stays plain Markdown.
 - Enter after an item starts the next one; Enter on an empty item ends the list.
 - On Mac and Windows, if the app's core stops, the window says so and keeps
   what you type in `unsaved-notes.md` in the app's data folder.

@@ -647,6 +647,8 @@ impl App {
             let edit = did.map(|d| json!({"from": d.change.as_ref().map(|c| c.0), "to": d.change.as_ref().map(|c| c.1), "with": d.change.as_ref().map(|c| &c.2), "anchor": d.anchor, "at": d.at, "then": d.then}));
             return Ok(json!({"edit": edit}));
         }
+        // A box in a note was clicked: the line as it is once ticked, or unticked.
+        if r.cmd == "tick_line" { return Ok(json!({"text": elg_core::checklist::toggle_line(&r.text)})) }
         if r.cmd == "stop_writing" { self.writing = None; self.write_next(); return Ok(Value::Null) }
         // The app opened or closed the transcript: only while it is open does the
         // engine report words as they are said.  An engine that has gone is noticed where its output ends.
@@ -1495,6 +1497,15 @@ mod tests {
         // Ctrl/Cmd+Enter on it ticks it, and the moment stays.
         app.handle(req(json!({"id": 6, "cmd": "toggle_line", "index": 0}))).unwrap();
         assert_eq!(app.state()["notes"], "- [x] pricing ✓ 00:01\nnext\n");
+    }
+
+    #[test]
+    fn a_click_on_a_box_asks_what_the_line_becomes_in_any_note() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        let mut ticked = |line: &str| app.handle(req(json!({"cmd": "tick_line", "text": line}))).unwrap()["text"].clone();
+        assert_eq!(ticked("  - [ ] pricing 💬 Lina 12:40"), "  - [x] pricing ✓ Lina 12:40");
+        assert_eq!(ticked("- [x] pricing ✓ Lina 12:40"), "- [ ] pricing");
     }
 
     #[test]

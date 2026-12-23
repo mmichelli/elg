@@ -938,7 +938,8 @@ impl Store {
                 ear.on = on;
                 if on && self.meeting.phase == Phase::Recording && !self.meeting.unheard.contains(&chan) { self.meeting.unheard.push(chan) }
                 self.record(None);
-                if chan == Channel::System {
+                // After a stop the engine finishes what it was hearing: nobody is speaking to Elg any more.
+                if chan == Channel::System && self.meeting.phase == Phase::Recording {
                     let since = self.talking.as_ref().map_or(at, |t| t.0);
                     let who = self.meeting.names.get(&speaker).cloned().unwrap_or(speaker);
                     let voice = Some((since, who));
@@ -3107,6 +3108,17 @@ mod tests {
         s.save().unwrap();
         assert!(s.forget_voice("Lena").unwrap());
         assert_eq!(s.known_voices(), vec!["Tomas"]);
+    }
+
+    #[test]
+    fn nobody_is_speaking_in_a_meeting_that_has_stopped() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Sync").unwrap();
+        s.stop().unwrap();
+        // The engine was in the middle of a voice, and says so before it has finished.
+        s.engine_event(talking(Channel::System, true)).unwrap();
+        assert!(!s.speaking().is_some_and(|(_, now)| now));
     }
 
     #[test]

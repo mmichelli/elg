@@ -98,7 +98,8 @@ struct SummaryView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Summary").font(.system(size: 28, weight: .bold))
-                Text((s?.upto ?? 0) == 0 ? "Nothing has been transcribed yet."
+                Text((s?.upto ?? 0) == 0 ? "Nothing has been said yet."
+                     : markdown(all: true).isEmpty ? "No decisions, action items, or questions up to \(s?.until ?? "")."
                      : "What was said up to \(s?.until ?? "").").foregroundStyle(.secondary)
                 group("Key points", s?.points ?? [])
                 group("Decisions", s?.decisions ?? [])
@@ -108,8 +109,8 @@ struct SummaryView: View {
         }
         .floatBar {
             Button(action: back) { WithKey("Back to notes", "esc") }.keyboardShortcut(.cancelAction)
-            Button("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(markdown(), forType: .string) }.help("Copy the summary")
-            Button("Add what was said since \(s?.until ?? "")") { core.send("summarize") }.disabled(s?.more != true)
+            if !markdown().isEmpty { Button("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(markdown(), forType: .string) }.help("Copy the summary") }
+            if s?.more == true { Button("Add what was said since \(s?.until ?? "")") { core.send("summarize") } }
         }
     }
 
@@ -129,11 +130,12 @@ struct SummaryView: View {
         }
     }
 
-    func markdown() -> String {
+    /// The summary as text, without the lines left out unless `all` are wanted.
+    func markdown(all: Bool = false) -> String {
         guard let s = core.state.summary else { return "" }
         var out = ""
         for (name, lines) in [("Key points", s.points ?? []), ("Decisions", s.decisions), ("Action items", s.actions), ("Open questions", s.questions)] {
-            let kept = lines.filter(\.keep)
+            let kept = lines.filter { all || $0.keep }
             if kept.isEmpty { continue }
             out += "## \(name)\n\n" + kept.map { "- \($0.text) (\($0.speaker), \($0.at))" }.joined(separator: "\n") + "\n\n"
         }

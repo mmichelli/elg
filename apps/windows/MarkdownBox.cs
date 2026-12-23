@@ -1,6 +1,6 @@
 // An editor that shows Markdown formatted while you type.  The text stays
 // plain Markdown; this only changes how it looks.  Markers (##, **) are hidden
-// except on the line the cursor is on.
+// except on the line the cursor is on.  Bullets and boxes are laid over (Marks.cs).
 using System.Text.RegularExpressions;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -9,7 +9,7 @@ using Microsoft.UI.Xaml.Media;
 
 namespace Elg;
 
-public sealed class MarkdownBox : RichEditBox
+public sealed partial class MarkdownBox : RichEditBox
 {
     /// Raised when the words change (not when only the formatting does).
     public event Action? Edited;
@@ -48,6 +48,7 @@ public sealed class MarkdownBox : RichEditBox
             Edited?.Invoke();
         };
         ActualThemeChanged += (_, _) => Restyle();
+        SizeChanged += (_, _) => PlaceMarks();
         // Sizes set before the box is on screen are lost when its template is applied, so style again once it is.
         Loaded += (_, _) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Restyle);
         // Moving to another line shows that line's markers and hides the old line's.
@@ -117,13 +118,22 @@ public sealed class MarkdownBox : RichEditBox
     }
 
     /// Where the lines end that say when a saved meeting was and who was there: those between its
-    /// title and its first heading, when they open with a date.  0 in notes of one's own.
+    /// title and its first heading, when they open with a date or, in a transcript, with where the notes are.  0 in notes of one's own.
     private static int Facts(string[] lines)
     {
         if (!lines[0].StartsWith("# ")) return 0;
         var heading = Array.FindIndex(lines, 1, l => l.StartsWith('#'));
         var first = lines.Skip(1).FirstOrDefault(l => l.Trim().Length > 0) ?? "";
-        return heading > 0 && Regex.IsMatch(first, @"^\d{4}-\d{2}-\d{2}") ? heading : 0;
+        return heading > 0 && Regex.IsMatch(first, @"^(\d{4}-\d{2}-\d{2}|\w+: \[\[)") ? heading : 0;
+    }
+
+    /// A see-through colour as it looks on the page.  The box draws text without transparency, so
+    /// Windows' grey, a see-through black, came out black.
+    private static Windows.UI.Color Solid(Windows.UI.Color c)
+    {
+        var page = c.R < 128 ? 255 : 32;
+        byte On(byte part) => (byte)((part * c.A + page * (255 - c.A)) / 255);
+        return Windows.UI.Color.FromArgb(255, On(c.R), On(c.G), On(c.B));
     }
 
     private void Restyle()
@@ -133,10 +143,12 @@ public sealed class MarkdownBox : RichEditBox
         try
         {
             var primary = ((SolidColorBrush)Application.Current.Resources["TextFillColorPrimaryBrush"]).Color;
-            var grey = ((SolidColorBrush)Application.Current.Resources["TextFillColorSecondaryBrush"]).Color;
+            var grey = Solid(((SolidColorBrush)Application.Current.Resources["TextFillColorSecondaryBrush"]).Color);
             var accent = ((SolidColorBrush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"]).Color;
             var all = Document.GetRange(0, text.Length).CharacterFormat;
             all.Bold = FormatEffect.Off; all.Italic = FormatEffect.Off; all.Hidden = FormatEffect.Off; all.Size = Body; all.ForegroundColor = primary; all.Name = "Segoe UI";
+            Document.GetRange(0, text.Length).ParagraphFormat.SetIndents(0, 0, 0);
+            marks.Clear();
             cursorLine = CursorLine(text);
             var at = 0;
             var number = -1;
@@ -178,9 +190,13 @@ public sealed class MarkdownBox : RichEditBox
                 }
                 else
                 {
-                    var indent = line.Length - line.TrimStart().Length;
-                    var rest = line.Substring(indent);
-                    if (rest.StartsWith("- ") || rest.StartsWith("* ")) Part(indent, indent + 1).ForegroundColor = grey;
+                    var m = Marked.Match(line);
+                    if (m.Success)
+                    {
+                        var (from, to) = (m.Groups[2].Index, m.Groups[2].Index + m.Groups[2].Length);
+                        Marker(from, to);
+                        if (number != cursorLine) Mark(at, line, m);
+                    }
                 }
                 var taken = new List<(int, int)>();
                 foreach (var (re, kind, width) in Inline)
@@ -209,5 +225,6 @@ public sealed class MarkdownBox : RichEditBox
         }
         catch (Exception) { /* formatting is cosmetic: never let it break typing */ }
         finally { styling = false; }
+        PlaceMarks();
     }
 }
