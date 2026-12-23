@@ -8,6 +8,8 @@ enum NoteMark: String {
     static let key = NSAttributedString.Key("elg.mark")
     /// Room for a box before its words, and for each space a line is indented by, as on Linux.
     static let room: CGFloat = 26, step: CGFloat = 7
+    /// Between one line and the next.
+    static let air: CGFloat = 5
     static let list = try! NSRegularExpression(pattern: "^([ \\t]*)((?:[-*+]|\\d{1,3}\\.) \\[([ xX])\\] |[-*+] )")
 
     /// Style the start of a line, if it is a point or an item: `here` when the cursor is on it.
@@ -36,6 +38,7 @@ enum NoteMark: String {
         }
         // Lines that go on start below the words, not below the mark.
         let hanging = NSMutableParagraphStyle()
+        hanging.lineSpacing = air
         hanging.headIndent = from + (isBox ? room : wide)
         storage.addAttribute(.paragraphStyle, value: hanging, range: line)
     }
@@ -85,7 +88,13 @@ private final class MarkLayout: NSLayoutManager {
         guard let storage = textStorage, let container = textContainers.first else { return nil }
         var whole = NSRange()
         guard storage.attribute(NoteMark.key, at: at, longestEffectiveRange: &whole, in: NSRange(location: 0, length: storage.length)) != nil else { return nil }
-        return boundingRect(forGlyphRange: glyphRange(forCharacterRange: whole, actualCharacterRange: nil), in: container)
+        let glyphs = glyphRange(forCharacterRange: whole, actualCharacterRange: nil)
+        var place = boundingRect(forGlyphRange: glyphs, in: container)
+        // In the middle of the capitals, whatever air there is below the line.
+        let capitals = (storage.attribute(.font, at: whole.location, effectiveRange: nil) as? NSFont)?.capHeight ?? 10
+        let baseline = lineFragmentRect(forGlyphAt: glyphs.location, effectiveRange: nil).minY + location(forGlyphAt: glyphs.location).y
+        place.origin.y = baseline - capitals / 2 - place.height / 2
+        return place
     }
 }
 

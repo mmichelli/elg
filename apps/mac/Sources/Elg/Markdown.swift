@@ -145,6 +145,12 @@ struct MarkdownEditor: NSViewRepresentable {
             return dated ? lines : nil
         }
 
+        private static func lines(apart air: CGFloat) -> NSParagraphStyle {
+            let style = NSMutableParagraphStyle()
+            style.lineSpacing = air
+            return style
+        }
+
         static func style(_ view: NSTextView) {
             guard let storage = view.textStorage else { return }
             let text = storage.string as NSString
@@ -160,9 +166,9 @@ struct MarkdownEditor: NSViewRepresentable {
                 }
             }
             storage.beginEditing()
-            storage.setAttributes([.font: base, .foregroundColor: NSColor.labelColor], range: NSRange(location: 0, length: text.length))
+            storage.setAttributes([.font: base, .foregroundColor: NSColor.labelColor, .paragraphStyle: lines(apart: NoteMark.air)], range: NSRange(location: 0, length: text.length))
             if let facts = facts(text) {
-                storage.addAttributes([.font: NSFont.systemFont(ofSize: 13), .foregroundColor: grey], range: facts)
+                storage.addAttributes([.font: NSFont.systemFont(ofSize: 13), .foregroundColor: grey, .paragraphStyle: lines(apart: 2)], range: facts)
                 // The empty lines between them are a little air, so that they read as one.
                 text.enumerateSubstrings(in: facts, options: [.byLines, .substringNotRequired]) { _, line, whole, _ in
                     if line.length == 0 && NSMaxRange(whole) < NSMaxRange(facts) { storage.addAttribute(.font, value: NSFont.systemFont(ofSize: 3), range: whole) }

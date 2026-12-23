@@ -17,7 +17,7 @@ public sealed partial class MarkdownBox
 
     private static readonly Regex Marked = new(@"^([ \t]*)((?:[-*+]|\d{1,3}\.) \[([ xX])\] |[-*+] )");
     /// As wide as the characters are, so that the words don't move when the cursor comes to the line.
-    private const float BoxRoom = 27, BulletRoom = 11, Space = 4.1f, Points = 0.75f;
+    private const float BoxRoom = 27, BulletRoom = 11, Space = 4.1f, Capitals = 10.5f, Points = 0.75f;
 
     private sealed record NoteMark(int Start, int End, int Words, bool Box, bool Done);
     private readonly List<NoteMark> marks = new();
@@ -59,9 +59,10 @@ public sealed partial class MarkdownBox
             over.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, ActualWidth, ActualHeight) };
             foreach (var mark in marks)
             {
-                Document.GetRange(mark.Words, mark.Words + 1).GetRect(PointOptions.ClientCoordinates, out var place, out _);
-                var y = Padding.Top + place.Y + place.Height / 2;
-                if (place.Height <= 0 || y < -20 || y > ActualHeight + 20) continue;
+                Document.GetRange(mark.Words, mark.Words).GetPoint(HorizontalCharacterAlignment.Left, VerticalCharacterAlignment.Baseline, PointOptions.ClientCoordinates | PointOptions.AllowOffClient, out var place);
+                // In the middle of the capitals, whatever air there is around the line.
+                var y = Padding.Top + place.Y - Capitals / 2;
+                if (y < -20 || y > ActualHeight + 20) continue;
                 var x = Padding.Left + place.X - (mark.Box ? BoxRoom : BulletRoom);
                 var shown = mark.Box ? Box(mark) : Bullet();
                 Canvas.SetLeft(shown, x + 1); Canvas.SetTop(shown, y - shown.Height / 2);

@@ -147,7 +147,9 @@ public sealed partial class MarkdownBox : RichEditBox
             var accent = ((SolidColorBrush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"]).Color;
             var all = Document.GetRange(0, text.Length).CharacterFormat;
             all.Bold = FormatEffect.Off; all.Italic = FormatEffect.Off; all.Hidden = FormatEffect.Off; all.Size = Body; all.ForegroundColor = primary; all.Name = "Segoe UI";
-            Document.GetRange(0, text.Length).ParagraphFormat.SetIndents(0, 0, 0);
+            var paragraphs = Document.GetRange(0, text.Length).ParagraphFormat;
+            paragraphs.SetIndents(0, 0, 0);
+            paragraphs.SetLineSpacing(LineSpacingRule.Multiple, 1.25f);
             marks.Clear();
             cursorLine = CursorLine(text);
             var at = 0;
