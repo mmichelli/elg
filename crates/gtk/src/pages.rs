@@ -93,10 +93,12 @@ fn key_beside(b: &gtk::Button) -> gtk::Label {
     let name = b.label().unwrap_or_default();
     let both = gtk::Box::new(gtk::Orientation::Horizontal, 7);
     let key = gtk::Label::builder().css_classes(["key"]).build();
-    both.append(&gtk::Label::new(Some(&name)));
+    let words = gtk::Label::new(Some(&name));
+    both.append(&words);
     both.append(&key);
     b.set_child(Some(&both));
-    b.update_property(&[gtk::accessible::Property::Label(&name)]);
+    // The button was named after the label it had, which is gone: a screen reader would say nothing.
+    b.update_relation(&[gtk::accessible::Relation::LabelledBy(&[words.upcast_ref()])]);
     key
 }
 /// A button with a key that is always the same.
@@ -110,10 +112,14 @@ fn with_key_of(b: gtk::Button, action: &'static str) -> gtk::Button {
     commands::show_key(action, &b, Some(key_beside(&b)));
     b
 }
+/// What a screen reader calls something whose own text does not say it.
+fn say(widget: &impl IsA<gtk::Accessible>, name: &str) {
+    widget.reset_relation(gtk::AccessibleRelation::LabelledBy);
+    widget.update_property(&[gtk::accessible::Property::Label(name)]);
+}
 /// Change the name of a button made by [`with_key`].
 fn rename_button(b: &gtk::Button, name: &str) {
     if let Some(l) = b.child().and_then(|c| c.first_child()).and_downcast::<gtk::Label>() { l.set_label(name) }
-    b.update_property(&[gtk::accessible::Property::Label(name)]);
 }
 /// A page with one small floating bar of controls over its lower edge.
 fn floating(page: &impl IsA<gtk::Widget>, controls: &[&dyn AsRef<gtk::Widget>]) -> gtk::Overlay {
@@ -249,6 +255,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     people_row.append(&in_room);
     let people_scroll = gtk::ScrolledWindow::builder().child(&people_row).vscrollbar_policy(gtk::PolicyType::Never).build();
     let notes = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(110).css_classes(["notepad"]).build();
+    say(&notes, &t("Your notes"));
     let pad = gtk::Box::new(gtk::Orientation::Vertical, 10);
     pad.set_margin_top(36);
     pad.append(&title); pad.append(&people_scroll);
@@ -320,6 +327,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
 
     // --- saved meeting: the file itself, editable ---
     let saved_text = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(110).css_classes(["notepad"]).build();
+    say(&saved_text, &t("Notes"));
     let saved_title = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::End).css_classes(["doc-title"]).build();
     let saved_where = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).wrap(true).lines(2).css_classes(["dim-label"]).build();
     let new_btn = pill(&t("Follow-up"), &t("Start a meeting with the same people, from what was decided here")); new_btn.remove_css_class("flat"); new_btn.add_css_class("suggested-action");
@@ -646,6 +654,14 @@ fn show_all(ui: &Rc<Ui>) {
     glib::idle_add_local_once(move || for (value, adjustment) in scrolled.into_iter().flatten() { adjustment.set_value(value) });
 }
 
+/// A row of a list, and what a screen reader says of it: the texts in it, but for the empty ones.
+fn said_row(child: &gtk::Box, said: &[&str]) -> gtk::ListBoxRow {
+    let row = gtk::ListBoxRow::builder().child(child).build();
+    let said: Vec<&str> = said.iter().copied().filter(|s| !s.is_empty()).collect();
+    row.update_property(&[gtk::accessible::Property::Label(&said.join(", "))]);
+    row
+}
+
 pub fn fill_sidebar(ui: &Rc<Ui>) {
     thread_local! { static LISTED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
     let mut paths = vec![];
@@ -656,7 +672,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
         b.set_margin_top(6); b.set_margin_bottom(6);
         b.append(&gtk::Label::builder().label(title).xalign(0.0).ellipsize(pango::EllipsizeMode::End).build());
         b.append(&gtk::Label::builder().label(sub).xalign(0.0).css_classes(["caption", "dim-label"]).build());
-        ui.sidebar.append(&b);
+        ui.sidebar.append(&said_row(&b, &[title, sub]));
     };
     let home_row = |title: &str, people: &str, sub: &str, path: Option<&PathBuf>| {
         let h = gtk::Box::new(gtk::Orientation::Horizontal, 12);
@@ -665,8 +681,9 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
         // Tick earlier meetings for the next one to follow.
         if let Some(path) = path {
             let on = ui.home_picked.borrow().contains(path);
-            let t = gtk::Button::builder().label(if on { "✓" } else { "+" }).css_classes(["flat", "person", "follow"]).valign(gtk::Align::Center)
-                .tooltip_text(if on { t("Your next meeting will follow this one up. Click to undo.") } else { t("Follow this up in your next meeting") }).build();
+            let tip = if on { t("Your next meeting will follow this one up. Click to undo.") } else { t("Follow this up in your next meeting") };
+            let t = gtk::Button::builder().label(if on { "✓" } else { "+" }).css_classes(["flat", "person", "follow"]).valign(gtk::Align::Center).tooltip_text(&tip).build();
+            say(&t, &tip);
             if on { t.add_css_class("talking") }
             let (u, path) = (ui.clone(), path.clone());
             t.connect_clicked(move |_| {
@@ -677,7 +694,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
         }
         // Not in figures of one width: in this face they come with hyphens as wide as a figure, and a date falls apart.
         h.append(&gtk::Label::builder().label(sub).css_classes(["caption", "dim-label"]).build());
-        ui.home_list.append(&h);
+        ui.home_list.append(&said_row(&h, &[title, people, sub]));
     };
     ui.home_text.set_text(&if ui.store.borrow().is_none() { t("Choose the folder your notes go in: your Obsidian vault, or any other. Notes and transcripts stay on this computer.") }
         else if !elg_core::Transcriber::load(&glib::user_data_dir().join("elg")).local() { t("Saved in your folder as plain files. What is said is sent to the transcription service you chose in Settings; no audio is kept.") }
