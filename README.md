@@ -40,7 +40,7 @@ reached it: who was speaking, and when.
 
 You can see what's left while there's still time to deal with it.
 
-<p align="center"><img src="site/img/guide/ticked.webp" width="640" alt="A meeting in Elg: three agenda items marked with who spoke and when, and the answer to a question that was just asked"></p>
+<p align="center"><img src="site/img/guide/during.webp" width="640" alt="A meeting in Elg: two agenda items marked with who brought them up and when, and the one being talked about lit"></p>
 
 <p align="center"><sub>The pictures are from the Linux app. On Mac and Windows a box is shown as <code>- [ ]</code>.</sub></p>
 
@@ -88,7 +88,7 @@ your agenda as you left it, the people as links, and the decisions and action
 items. The transcript is in a file beside it, and the time beside an agenda
 item links to that moment in it.
 
-<p align="center"><img src="site/img/guide/saved.webp" width="640" alt="A saved meeting in Elg, with the written notes and the people who were there"></p>
+<p align="center"><img src="site/img/guide/after.webp" width="640" alt="The notes from the meeting in Elg: decisions, and action items for Lina and Me"></p>
 
 What nobody has ticked off yet is gathered on the home screen, your own action
 items first. Tick one there and it is ticked in the note.

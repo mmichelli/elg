@@ -1029,76 +1029,48 @@ def summaries(lang):
 def guide(lang):
     t = (lambda en, no: en if lang == "en" else no)
 
-    def step(n, name, title, text, shot, alt):
-        paragraphs = "".join(f"<p>{x}</p>" for x in text)
-        return (f'<li id="{name}"><div class="guide-text"><h2><span>{n}</span>{title}</h2>{paragraphs}</div>'
-                f'<figure class="shot"><a href="/img/guide/{shot}.webp?v=5"><img src="/img/guide/{shot}.webp?v=5" alt="{alt}" width="1470" height="1020" loading="lazy"></a></figure></li>')
+    def part(name, title, shot, alt, items):
+        does = "".join(f"<div><h3>{h}</h3><p>{p}</p></div>" for h, p in items)
+        return (f'<li id="{name}"><h2>{title}</h2>'
+                f'<div class="guide-does">{does}</div>'
+                f'<figure class="shot"><a href="/img/guide/{shot}.webp"><img src="/img/guide/{shot}.webp" alt="{alt}" width="1620" height="1140" loading="lazy"></a></figure></li>')
 
-    steps = [
-        (t("set-up", "oppsett"), t("Set it up once", "Sett den opp én gang"), [
-            t("Elg opens with a first agenda of three items: a folder for your notes, a download of 4.4 GB, and a quick sound check. You can hold a meeting as soon as the speech model has arrived, which is the first 720 MB. Its notes are written when the rest arrives.", "Elg åpner med en første agenda på tre punkter: en mappe til notatene, en nedlasting på 4,4 GB og en rask lydprøve. Du kan holde et møte så snart talemodellen er lastet ned, og det er de første 720 MB. Notatene blir skrevet når resten er her."),
-            t("In <b>Settings</b>, enter the languages your meetings are held in: <code>en, no</code>. If you are meeting around one table, turn on <b>Everyone is in the room</b> for that meeting before you press Start. The next meeting will start the same way.", "I <b>Settings</b> skriver du språkene møtene dine bruker: <code>en, no</code>. Sitter dere rundt samme bord? Slå på <b>Everyone is in the room</b> på møtet før du trykker Start. Neste møte starter likt."),
-        ], "settings", t("Elg's settings: languages, microphone and switches", "Innstillingene i Elg: språk, mikrofon og brytere")),
-        (t("start", "start"), t("Start a meeting", "Start et møte"), [
-            t("Press <b>New meeting</b>. When Zoom, Teams or Google Meet takes the microphone, Elg asks whether you want notes.", "Trykk <b>New meeting</b>. Når Zoom, Teams eller Google Meet tar mikrofonen, spør Elg om du vil ha notater."),
-            t("If you are carrying on from last time, press <b>+</b> on the earlier meetings first, and their decisions and action items come with you.", "Fortsetter dere fra sist? Trykk <b>+</b> på de tidligere møtene først. Beslutningene og oppgavene derfra blir med."),
-            t("Nothing is recorded yet. Elg waits until you press <b>Start</b>.", "Ingenting tas opp ennå. Elg venter til du trykker <b>Start</b>."),
-        ], "home", t("The home screen with earlier meetings and the people in them", "Startsiden med tidligere møter og personene i dem")),
-        (t("agenda", "agenda"), t("Write what you need to get through", "Skriv det dere skal gjennom"), [
-            t("Start each line with <code>- [ ]</code>, or write the line and press <kbd>Ctrl</kbd> <kbd>Enter</kbd>.", "Start hver linje med <code>- [ ]</code>, eller skriv linjen og trykk <kbd>Ctrl</kbd> <kbd>Enter</kbd>."),
-            t("Add people with <b>+</b>, several at once if you separate them with commas. Your own microphone is always Me.", "Legg til personene med <b>+</b>, gjerne flere med komma mellom. Din egen mikrofon er alltid Me."),
-            t("When everyone has arrived, tell them you're taking notes and press <b>Start</b>.", "Når alle er på plass, sier du fra at du tar notater og trykker <b>Start</b>."),
-        ], "agenda", t("A meeting with Tomas and Anna and four agenda items, waiting for Start", "Et møte med Tomas og Anna og fire punkter på agendaen, som venter på Start")),
-        (t("notes", "notater"), t("Keep your own notes", "Ta dine egne notater"), [
-            t("It's a notepad, so type whatever you'd write down anyway: a line under an item, a heading, a to-do of your own.", "Det er en notatblokk, så skriv det du ellers ville notert: en linje under et punkt, en overskrift, en egen oppgave."),
-            t("<code>##</code> makes a heading, <code>-</code> a bullet and <code>**</code> bold text. The symbols disappear when you move on to the next line.", "<code>##</code> gir en overskrift, <code>-</code> et kulepunkt og <code>**</code> fet skrift. Tegnene forsvinner når du går til neste linje."),
-        ], "notes", t("The agenda with a note under the first item, and two to-dos under the heading For me", "Agendaen med et notat under det første punktet, og to oppgaver under overskriften For me")),
-        (t("talk", "snakk"), t("Talk as usual", "Snakk som vanlig"), [
-            t("When the conversation reaches an item, Elg writes beside it who was speaking and when. Here, three of the four items have a mark, and the last was missed.", "Når dere kommer til et punkt, skriver Elg ved siden av hvem som snakket og når. Her har tre av de fire punktene fått det, og det siste ble ikke fanget opp."),
-            t("Elg never ticks a box. Press <kbd>Ctrl</kbd> <kbd>Enter</kbd> on the line when the item is done, or, on Linux, click the box. Elg doesn't catch every item, and it can be early or late.", "Elg krysser aldri av en boks. Trykk <kbd>Ctrl</kbd> <kbd>Enter</kbd> på linjen når punktet er ferdig, eller klikk på boksen på Linux. Den får ikke med seg alle punktene, og den kan være tidlig eller sen."),
-            t("A name lights up while that person is talking. If it's a new voice, click the right name once, and Elg will know them the next time.", "Navnet lyser mens personen snakker. Er stemmen ny, klikker du på riktig navn én gang, så kjenner Elg den igjen neste gang."),
-        ], "ticked", t("Three agenda items marked 💬 with who spoke and when, their boxes still unticked, a to-do ticked by hand, and, above the bar, the answer to a question that has just been asked", "Tre punkter med 💬, hvem som snakket og når, med boksene fortsatt åpne, en oppgave krysset av for hånd, og over linjen nederst svaret på et spørsmål som nettopp ble stilt")),
-        (t("transcript", "transkripsjon"), t("See what has just been said", "Se hva som nettopp ble sagt"), [
-            t("<b>Transcript</b> opens beside your notes, a couple of seconds behind the conversation.", "<b>Transcript</b> åpner seg ved siden av notatene, et par sekunder etter samtalen."),
-            t("Beside the red dot, <b>You</b> and <b>Call</b> show which side Elg hears. If one of you is missing, it says so while there is still time to find the right microphone.", "Ved siden av den røde prikken viser <b>You</b> og <b>Call</b> hvilken side Elg hører. Mangler en av dere, sier den fra mens det ennå er tid til å finne riktig mikrofon."),
-        ], "transcript", t("The transcript beside the notes, with who said what and when", "Transkripsjonen ved siden av notatene, med hvem som sa hva og når")),
-        (t("summary", "sammendrag"), t("Sum up before you hang up", "Oppsummer før dere legger på"), [
-            t("<b>Summary</b> picks out the decisions, action items and open questions so far. They are quotations, so nothing is made up.", "<b>Summary</b> plukker ut beslutninger, oppgaver og åpne spørsmål så langt. Det er sitater, så ingenting er diktet opp."),
-            t("Press <b>×</b> on a line to keep it out of the saved note.", "Trykk <b>×</b> på en linje for å holde den utenfor det lagrede notatet."),
-        ], "summary", t("The summary with key points, decisions, and action items", "Sammendraget med hovedpunkter, beslutninger og oppgaver")),
-        (t("stop", "stopp"), t("Stop", "Stopp"), [
-            t("Press <b>Stop</b>. You have a few seconds to change your mind with <b>Resume</b>, and then the meeting is saved.", "Trykk <b>Stop</b>. Du har noen sekunder på å ombestemme deg med <b>Resume</b>, og så lagres møtet."),
-        ], "stopped", t("A stopped meeting, not saved yet, with Resume and Save now", "Et stoppet møte som ikke er lagret ennå, med Resume og Save now")),
-        (t("read", "les"), t("Read the notes and check them", "Les notatene, og sjekk dem"), [
-            t("A small language model writes them on your computer, which takes about a minute for a short meeting and a few minutes for a long one. You will find them in your vault, in the <b>Meetings</b> folder, with your own notes and a link to the transcript.", "En liten språkmodell skriver dem på maskinen din: rundt et minutt for et kort møte, noen minutter for et langt. De ligger i hvelvet, i mappen <b>Meetings</b>, med dine egne notater og en lenke til transkripsjonen."),
-            t("The model can get things wrong, so read the notes through, with the transcript one click away.", "Den kan ta feil. Les gjennom, med transkripsjonen ett klikk unna."),
-            t("If a voice has no name, Elg asks who it was and shows you something they said. Give the name once, and it goes into the transcript and the notes. <b>Follow-up</b> starts the next meeting.", "Har en stemme ikke fått navn, spør Elg hvem det var og viser noe personen sa. Skriv navnet én gang, så står det i transkripsjonen og i notatene. <b>Follow-up</b> starter det neste møtet."),
-            t("If Elg heard a name or a word wrongly, choose <b>Correct a word</b> under <b>Actions</b>. It is changed throughout the meeting, and in later meetings too unless you say otherwise.", "Hørte Elg et navn eller et ord feil, velger du <b>Correct a word</b> under <b>Actions</b>. Det rettes i hele møtet, og i senere møter også om du ikke sier noe annet."),
-        ], "saved", t("The saved meeting with written notes and links to the people and the transcript", "Det lagrede møtet med skrevne notater og lenker til personene og transkripsjonen")),
-        (t("work", "arbeid"), t("Work with your notes", "Arbeid videre med notatene"), [
-            t("What you typed is further down, under <b>My notes</b>. Tick off what is done, correct a line or add one; it is all saved to the file as you go.", "Det du skrev, står lenger ned, under <b>Mine notater</b>. Kryss av det som er ferdig, rett en linje eller legg til en. Alt lagres i filen underveis."),
-            t("The time beside an item takes you to that moment in the transcript. <b>Open</b> opens the note in whichever app your computer uses for Markdown files, which is Obsidian if that is the one you use.", "Tidspunktet ved et punkt peker til det øyeblikket i transkripsjonen. <b>Open</b> åpner notatet i programmet maskinen din bruker til Markdown-filer: Obsidian, hvis det er det."),
-        ], "mine", t("My notes in the saved meeting: agenda items with 💬 and a time that links to the transcript, one ticked by hand, and a new line at the end", "Mine notater i det lagrede møtet: punkter med 💬 og et tidspunkt som lenker til transkripsjonen, ett krysset av for hånd, og en ny linje til slutt")),
-        (t("questions", "svar"), t("Keep the answers", "Ta vare på svarene"), [
-            t("<b>Questions and answers</b>, under <b>Actions</b>, lists what was asked in the meeting and what was said in reply. Correct the answer, press <b>Add</b>, and it is there for next time.", "<b>Questions and answers</b>, under <b>Actions</b>, viser hva det ble spurt om i møtet, og hva som ble svart. Rett på svaret og trykk <b>Add</b>, så har du det neste gang."),
-            t("During the meeting, a question you already have an answer to brings up a single line above the bar at the bottom, with <b>Open</b> and <b>Link</b>. There is one in the picture under Talk as usual.", "Under møtet får et spørsmål du allerede har svar på, fram én linje over linjen nederst, med <b>Open</b> og <b>Link</b>. Du ser en på bildet under Snakk som vanlig."),
-            t("If no line comes up, press Ctrl Shift A (⌘ Shift A), even while they are still asking. Elg waits for the whole question and lists the answers that fit.", "Kom det ingen linje? Trykk Ctrl Shift A (⌘ Shift A), også mens de ennå spør. Elg venter på hele spørsmålet og viser svarene som passer."),
-            t("If nobody knew, add the question without an answer. It waits on the home screen until you have one.", "Var det ingen som visste det? Legg til spørsmålet uten svar. Det venter på startsiden til du har et."),
-            t("They are files in the <b>Q&amp;A</b> folder of your vault. Read more about <a href=\"/answers/\">questions and answers</a>.", "De er filer i mappen <b>Q&amp;A</b> i hvelvet. Mer om <a href=\"/no/svar/\">spørsmål og svar</a>."),
-        ], "questions", t("Three questions from the meeting: two with what was said in answer, and one nobody answered", "Tre spørsmål fra møtet: to med det som ble svart, og ett ingen svarte på")),
-        (t("find", "finn"), t("Find it again", "Finn det igjen"), [
-            t("<b>Look up</b> searches your whole vault, even in the middle of a meeting, and <kbd>Enter</kbd> puts the line into your notes.", "<b>Look up</b> søker i hele hvelvet, også midt i et møte. <kbd>Enter</kbd> setter linjen inn i notatene dine."),
-            t("<b>Still to do</b>, on the home screen, gathers the action items nobody has ticked, with your own at the top. Tick one there and it is ticked in the note.", "<b>Still to do</b> på startsiden samler oppgavene ingen har krysset av, med dine egne øverst. Kryss av der, så er det krysset av i notatet."),
-            t("On the home screen, click a person to see the meetings you've had with them.", "På startsiden klikker du på en person for å se møtene dere har hatt."),
-        ], "lookup", t("A search for “discount” in the middle of a meeting finds two notes", "Et søk på discount midt i et møte finner to notater")),
+    parts = [
+        (t("before", "for"), t("Before: write what you want to get through", "Før: skriv det dere skal gjennom"), "before",
+         t("A meeting called Pricing page with Kari and Lina, four things to get through, and a Start button", "Et møte som heter Pricing page, med Kari og Lina, fire punkter og en Start-knapp"), [
+            (t("Make a list", "Lag en liste"), t("Press <b>New meeting</b> and type the title, then your items. <kbd>Ctrl</kbd> <kbd>Enter</kbd> puts a box in front of a line.", "Trykk <b>New meeting</b>, og skriv tittelen og punktene. <kbd>Ctrl</kbd> <kbd>Enter</kbd> setter en boks foran linjen.")),
+            (t("Add who's coming", "Legg til hvem som kommer"), t("Type their names with commas between. If you're all around one table, turn on <b>Everyone is in the room</b>.", "Skriv navnene med komma mellom. Sitter dere rundt samme bord, slår du på <b>Everyone is in the room</b>.")),
+            (t("Carry on from last time", "Fortsett fra sist"), t("On the home screen, press <b>+</b> beside the last meeting first. What was left open comes with you.", "Trykk <b>+</b> ved det forrige møtet på startsiden først. Det som sto åpent, blir med.")),
+            (t("Say so, then start", "Si fra, og start"), t("Tell everyone you're taking notes, and press <b>Start</b>. Nothing is recorded before that.", "Si at du tar notater, og trykk <b>Start</b>. Ingenting tas opp før det.")),
+        ]),
+        (t("during", "under"), t("During: talk, and glance at the list", "Under: snakk, og kast et blikk på listen"), "during",
+         t("The same meeting under way: Kari and Lina have each brought up an item, and the item being talked about is lit", "Det samme møtet i gang: Kari og Lina har tatt opp hvert sitt punkt, og punktet det snakkes om, lyser"), [
+            (t("See what you've covered", "Se hva dere har vært innom"), t("When an item comes up, Elg notes who and when beside it. It can miss one, so the box is yours to tick.", "Når et punkt kommer opp, skriver Elg hvem og når ved siden av. Den kan gå glipp av et, så boksen krysser du av selv.")),
+            (t("Name a new voice", "Sett navn på en ny stemme"), t("Click <b>Who's this?</b> and choose the name. Elg knows them the next time.", "Klikk <b>Who's this?</b> og velg navnet. Neste gang kjenner Elg stemmen igjen.")),
+            (t("Find what you agreed before", "Finn det dere ble enige om sist"), t("<b>Look up</b> searches your notes while the others wait, and <kbd>Enter</kbd> puts the line into this meeting.", "<b>Look up</b> søker i notatene dine mens de andre venter. <kbd>Enter</kbd> setter linjen inn i dette møtet.")),
+            (t("Sum up before you hang up", "Oppsummer før dere legger på"), t("<b>Summary</b> lists the decisions, action items, and open questions so far. Read them out while everyone is still there.", "<b>Summary</b> viser beslutninger, oppgaver og åpne spørsmål så langt. Les dem høyt mens alle ennå er der.")),
+        ]),
+        (t("after", "etter"), t("Afterwards: read it while you remember it", "Etterpå: les det mens du husker det"), "after",
+         t("The notes from the meeting: two decisions, and an action item each for Lina and Me", "Notatene fra møtet: to beslutninger, og en oppgave hver til Lina og Me"), [
+            (t("Press Stop", "Trykk Stop"), t("The notes are ready in about a minute after a short meeting, and in a few minutes after a long one.", "Notatene er klare rundt et minutt etter et kort møte, og noen minutter etter et langt.")),
+            (t("Check them", "Sjekk dem"), t("Elg can get things wrong. <b>Transcript</b> shows what was actually said, and by whom.", "Elg kan ta feil. <b>Transcript</b> viser hva som faktisk ble sagt, og av hvem.")),
+            (t("Correct a name once", "Rett et navn én gang"), t("Choose <b>Correct a word</b> under <b>Actions</b>. It's corrected throughout the meeting, and Elg gets it right the next time.", "Velg <b>Correct a word</b> under <b>Actions</b>. Det rettes i hele møtet, og neste gang får Elg det til.")),
+            (t("Use them anywhere", "Bruk dem hvor du vil"), t("The notes are an ordinary file in your own folder. Open them in Obsidian, or paste them into an email.", "Notatene er en vanlig fil i din egen mappe. Åpne dem i Obsidian, eller lim dem inn i en e-post.")),
+        ]),
+        (t("later", "senere"), t("Later: find what you agreed", "Senere: finn det dere ble enige om"), "later",
+         t("The home screen: what is still to do, the people you meet, and the earlier meetings", "Startsiden: det som gjenstår, personene du møter, og de tidligere møtene"), [
+            (t("See what's still to do", "Se hva som gjenstår"), t("Open action items from every meeting are gathered on the home screen, with yours at the top.", "Åpne oppgaver fra alle møtene er samlet på startsiden, med dine øverst.")),
+            (t("Look up a word or a name", "Søk på et ord eller et navn"), t("<b>Look up</b> finds the meeting even if it was only said, and never written down.", "<b>Look up</b> finner møtet også når det bare ble sagt, og aldri skrevet ned.")),
+            (t("Meet again", "Møtes igjen"), t("<b>Follow-up</b> starts the next meeting with the same people and what was left open.", "<b>Follow-up</b> starter neste møte med de samme personene og det som sto åpent.")),
+            (t("Keep the good answers", "Ta vare på de gode svarene"), t('Do people ask you the same things every week? Keep your answers in <a href="/answers/">questions and answers</a>.', 'Får du de samme spørsmålene hver uke? Ta vare på svarene i <a href="/no/svar/">spørsmål og svar</a>.')),
+        ]),
     ]
-    index = "".join(f'<li><a href="#{name}">{title}</a></li>' for name, title, *_ in steps)
     body = page_head(t("How to use Elg", "Slik bruker du Elg"),
-                     t("One meeting from start to finish, with pictures of the app.", "Ett møte fra start til slutt, med bilder av appen."),
+                     t("One meeting, from the list you write beforehand to the answer you need three weeks later.", "Ett møte, fra listen du skriver på forhånd til svaret du trenger tre uker senere."),
                      "guide", t("Elg showing a fox and a hedgehog a page in a big book", "Elgen viser en rev og et pinnsvin en side i en stor bok")) + f"""
-<nav class="guide-index" aria-label="{t('In this guide', 'I denne veiledningen')}"><ol>{index}</ol></nav>
-<p class="fine guide-note">{t("The pictures show the Linux app in a made-up meeting. The Mac and Windows apps have the same buttons, but show a box as <code>- [ ]</code>.", "Bildene er fra Linux-appen, i et oppdiktet møte. Appene for Mac og Windows har de samme knappene, og viser en boks som <code>- [ ]</code>. Selve appen er på engelsk.")}</p>
-<ol class="guide">{"".join(step(n, *s) for n, s in enumerate(steps, 1))}</ol>
+<p class="guide-note">{t('New here? <a href="/download/">Download Elg</a> and open it. It asks where your notes should live and what you speak in meetings, and you can hold the first one before the download has finished.', 'Ny her? <a href="/no/last-ned/">Last ned Elg</a> og åpne den. Den spør hvor notatene skal ligge og hva dere snakker i møtene, og du kan holde det første før nedlastingen er ferdig.')}</p>
+<ol class="guide">{"".join(part(*p) for p in parts)}</ol>
+<p class="fine guide-note">{t("The meeting is made up, and the pictures are from Linux. On Mac and Windows the buttons are along the top. On a Mac, use <kbd>⌘</kbd> instead of <kbd>Ctrl</kbd>.", "Møtet er oppdiktet, og bildene er fra Linux. På Mac og Windows ligger knappene øverst. På Mac bruker du <kbd>⌘</kbd> i stedet for <kbd>Ctrl</kbd>. På Linux kan Elg også vises på norsk.")}</p>
 <section class="more wide" id="{t("shortcuts", "hurtigtaster")}">
   <h2>{t("Shortcuts", "Hurtigtaster")}</h2>
   {table([t("What", "Hva"), "Linux, Windows", "Mac"], [
@@ -1106,14 +1078,12 @@ def guide(lang):
     [t("Tick or untick the line", "Kryss av eller fjern krysset"), "Ctrl Enter", "⌘ Return"],
     [t("Show the transcript", "Vis transkripsjonen"), "Ctrl T", "⌘ T"],
     [t("Summary so far", "Sammendrag så langt"), "Ctrl M", "⌘ M"],
-    [t("Look up in your vault", "Søk i hvelvet"), "Ctrl Shift Space", "⌘ Shift Space"],
+    [t("Look up in your notes", "Søk i notatene"), "Ctrl Shift Space", "⌘ Shift Space"],
     [t("Start from an existing note", "Start fra et notat du har"), "Ctrl L", "⌘ L"],
     [t("Name the person talking", "Sett navn på den som snakker"), "Ctrl 1–9", "⌘ 1–9"],
     [t("Start and stop", "Start, og stopp"), "Ctrl Shift S", "⌘ Shift S"],
     [t("Undo a stop", "Angre stoppen"), "Ctrl Z", "⌘ Z"],
     [t("Move a list item in or out", "Rykk et listepunkt inn, og ut"), "Tab, Shift Tab", "Tab, Shift Tab"],
-    [t("Open the answer that came up", "Åpne svaret som dukket opp"), "Ctrl Shift O", "⌘ Shift O"],
-    [t("Link the answer in your notes", "Lenk svaret i notatene"), "Ctrl Shift L", "⌘ Shift L"],
     [t("Find the answer to what was just asked", "Finn svaret på det som nettopp ble spurt om"), "Ctrl Shift A", "⌘ Shift A"],
     [t("Show all commands", "Vis alle kommandoer"), "Ctrl Shift P", "⌘ Shift P"],
   ])}
@@ -1122,13 +1092,10 @@ def guide(lang):
 <section class="more">
   <h2>{t("Good to know", "Greit å vite")}</h2>
   {facts([
-    (t("If the computer crashes", "Hvis maskinen krasjer"), t("Every keystroke is saved as you type, so when you open Elg again the meeting is still there. If you close Elg during a recording, it asks first.", "Hvert tastetrykk lagres mens du skriver. Åpne Elg igjen, så er møtet der. Lukker du Elg under et opptak, spør den først.")),
-    (t("Notes in Norwegian", "Notater på norsk"), t("There is nothing more to download. The model that writes the notes also writes Norwegian, and Elg addresses it in Norwegian when the meeting was held in Norwegian.", "Ingenting mer å laste ned. Modellen som skriver notatene, skriver norsk også, og Elg spør den på norsk når møtet ble holdt på norsk.")),
-    (t("Vim, Emacs or VS Code keys", "Vim-, Emacs- eller VS Code-taster"), t("In Settings, under <b>Keys in the notes</b>, choose Standard, VS Code, Vim or Emacs. Vim shows which mode you are in, and <kbd>:</kbd> opens the commands; in Emacs, <kbd>Alt</kbd> <kbd>X</kbd> does the same.", "I Settings, under <b>Keys in the notes</b>, velger du Standard, VS Code, Vim eller Emacs. Vim viser hvilken modus du er i, og <kbd>:</kbd> åpner kommandoene. I Emacs gjør <kbd>Alt</kbd> <kbd>X</kbd> det.")),
-    (t("Words as someone speaks", "Ord mens noen snakker"), t("With the transcript open, the words appear in grey a few seconds after they are spoken. The finished line then replaces them, and only that line is saved. Norwegian lines appear once the speaker has finished.", "Når transkripsjonen er åpen, ser du ordene i grått noen sekunder etter at de er sagt. Den ferdige linjen tar plassen deres, og bare den lagres. Norske linjer kommer når personen er ferdig med å snakke.")),
-    (t("Elg in Norwegian", "Elg på norsk"), t("On Linux, Elg switches to Norwegian by itself when your computer is set to Norwegian, or you can choose Norsk bokmål in Settings, under <b>Language of the interface</b>. The Mac and Windows apps will follow.", "På Linux snakker Elg norsk av seg selv når maskinen gjør det, eller du velger Norsk bokmål i Settings, under <b>Language of the interface</b>. Mac- og Windows-appene kommer etter. Knappene heter her det de heter i den engelske appen.")),
-    (t("Colours", "Farger"), t("In Settings, under <b>Colours</b>, choose between Elg's own colours and your computer's.", "I Settings, under <b>Colours</b>, velger du Elgs egne eller maskinens.")),
-    (t("Forget a voice or a word", "Glem en stemme eller et ord"), t("In Settings, under <b>What Elg remembers</b>, each voice, and each word you corrected, has a <b>Forget</b> button.", "I Settings, under <b>What Elg remembers</b>, har hver stemme og hvert ord du har rettet, en <b>Forget</b>-knapp.")),
+    (t("If the computer crashes", "Hvis maskinen krasjer"), t("Open Elg again, and the meeting is there. Every keystroke is saved as you type.", "Åpne Elg igjen, så er møtet der. Hvert tastetrykk lagres mens du skriver.")),
+    (t("To make Elg forget", "Hvis Elg skal glemme noe"), t("Every voice and every word you have corrected has a <b>Forget</b> button in Settings, under <b>What Elg remembers</b>.", "Hver stemme og hvert ord du har rettet, har en <b>Forget</b>-knapp i Settings, under <b>What Elg remembers</b>.")),
+    (t("Your own keys", "Dine egne taster"), t("Settings has the keys of VS Code, Vim, and Emacs, under <b>Keys in the notes</b>.", "I Settings finner du tastene fra VS Code, Vim og Emacs, under <b>Keys in the notes</b>.")),
+    (t("Elg in Norwegian", "Elg på norsk"), t("On Linux, choose Norsk bokmål in Settings, under <b>Language of the interface</b>. Mac and Windows will follow.", "På Linux velger du Norsk bokmål i Settings, under <b>Language of the interface</b>. Mac og Windows kommer etter.")),
     (t("Every setting", "Alle innstillinger"), t('The <a href="https://github.com/mmichelli/elg/blob/main/docs/guide.md">detailed guide</a> on GitHub covers the rest: calendars, cloud services and files.', 'Den <a href="https://github.com/mmichelli/elg/blob/main/docs/guide.md">detaljerte veiledningen</a> på GitHub (på engelsk) har resten: kalendere, skytjenester og filer.')),
   ])}
 </section>""" + closing(lang)
