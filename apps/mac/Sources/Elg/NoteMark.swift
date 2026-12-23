@@ -3,7 +3,7 @@
 import AppKit
 
 enum NoteMark: String {
-    case bullet, open, done
+    case bullet, open, done, talked
 
     static let key = NSAttributedString.Key("elg.mark")
     /// Room for a box before its words, and for each space a line is indented by, as on Linux.
@@ -11,6 +11,9 @@ enum NoteMark: String {
     /// Between one line and the next.
     static let air: CGFloat = 5
     static let list = try! NSRegularExpression(pattern: "^([ \\t]*)((?:[-*+]|\\d{1,3}\\.) \\[([ xX])\\] |[-*+] )")
+
+    /// Who and when, noted beside an item the talk came to (the core's `moment_span`).
+    static let moment = try! NSRegularExpression(pattern: " (💬|✓\\??) [^💬✓]*(?:\\d:\\d\\d|\\]\\])\\s*$")
 
     /// Style the start of a line, if it is a point or an item: `here` when the cursor is on it.
     static func style(_ storage: NSTextStorage, _ line: NSRange, _ s: String, base: NSFont, grey: NSColor, here: Bool) {
@@ -36,6 +39,15 @@ enum NoteMark: String {
         } else {
             storage.addAttribute(.foregroundColor, value: grey, range: inText(marker))
         }
+        if isBox, let noted = moment.firstMatch(in: s, range: NSRange(location: 0, length: words.length)) {
+            storage.addAttributes([.font: NSFont.systemFont(ofSize: 13), .foregroundColor: grey], range: inText(noted.range))
+            // The speech bubble gives way to an icon, in the room it leaves.
+            let bubble = noted.range(at: 1)
+            if words.substring(with: bubble) != "✓" {
+                storage.addAttributes([key: NoteMark.talked.rawValue, .font: NSFont.systemFont(ofSize: 0.01), .foregroundColor: NSColor.clear], range: inText(bubble))
+                storage.addAttribute(.kern, value: 14, range: inText(NSRange(location: NSMaxRange(bubble) - 1, length: 1)))
+            }
+        }
         // Lines that go on start below the words, not below the mark.
         let hanging = NSMutableParagraphStyle()
         hanging.lineSpacing = air
@@ -51,6 +63,10 @@ enum NoteMark: String {
         case .bullet:
             NSColor.secondaryLabelColor.setFill()
             NSBezierPath(ovalIn: NSRect(x: place.minX + 1.5, y: place.midY - 2, width: 4.5, height: 4.5)).fill()
+        case .talked:
+            let size = NSImage.SymbolConfiguration(pointSize: 11, weight: .regular).applying(.init(hierarchicalColor: .secondaryLabelColor))
+            guard let icon = NSImage(systemSymbolName: "bubble.left", accessibilityDescription: nil)?.withSymbolConfiguration(size) else { return }
+            icon.draw(in: NSRect(x: place.minX, y: place.midY - icon.size.height / 2, width: icon.size.width, height: icon.size.height), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         case .open, .done:
             let square = NoteMark.square(in: place)
             let edge = NSBezierPath(roundedRect: square, xRadius: 4, yRadius: 4)
@@ -91,7 +107,7 @@ private final class MarkLayout: NSLayoutManager {
         let glyphs = glyphRange(forCharacterRange: whole, actualCharacterRange: nil)
         var place = boundingRect(forGlyphRange: glyphs, in: container)
         // In the middle of the capitals, whatever air there is below the line.
-        let capitals = (storage.attribute(.font, at: whole.location, effectiveRange: nil) as? NSFont)?.capHeight ?? 10
+        let capitals = NSFont.systemFont(ofSize: 15).capHeight
         let baseline = lineFragmentRect(forGlyphAt: glyphs.location, effectiveRange: nil).minY + location(forGlyphAt: glyphs.location).y
         place.origin.y = baseline - capitals / 2 - place.height / 2
         return place
@@ -124,7 +140,7 @@ final class NoteView: NSTextView {
         guard let storage = textStorage, let layout = layoutManager as? MarkLayout, let container = textContainer, storage.length > 0 else { return nil }
         let inside = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
         let at = layout.characterIndexForGlyph(at: layout.glyphIndex(for: inside, in: container))
-        guard at < storage.length, let mark = storage.attribute(NoteMark.key, at: at, effectiveRange: nil) as? String, mark != NoteMark.bullet.rawValue,
+        guard at < storage.length, let mark = storage.attribute(NoteMark.key, at: at, effectiveRange: nil) as? String, [NoteMark.open.rawValue, NoteMark.done.rawValue].contains(mark),
               let place = layout.place(ofMarkAt: at), NoteMark.square(in: place).insetBy(dx: -4, dy: -4).contains(inside) else { return nil }
         var start = 0, end = 0
         (string as NSString).getLineStart(&start, end: nil, contentsEnd: &end, for: NSRange(location: at, length: 0))

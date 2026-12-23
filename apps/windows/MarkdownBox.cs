@@ -146,7 +146,7 @@ public sealed partial class MarkdownBox : RichEditBox
             var grey = Solid(((SolidColorBrush)Application.Current.Resources["TextFillColorSecondaryBrush"]).Color);
             var accent = ((SolidColorBrush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"]).Color;
             var all = Document.GetRange(0, text.Length).CharacterFormat;
-            all.Bold = FormatEffect.Off; all.Italic = FormatEffect.Off; all.Hidden = FormatEffect.Off; all.Size = Body; all.ForegroundColor = primary; all.Name = "Segoe UI";
+            all.Bold = FormatEffect.Off; all.Italic = FormatEffect.Off; all.Hidden = FormatEffect.Off; all.Size = Body; all.Spacing = 0; all.ForegroundColor = primary; all.Name = "Segoe UI";
             var paragraphs = Document.GetRange(0, text.Length).ParagraphFormat;
             paragraphs.SetIndents(0, 0, 0);
             paragraphs.SetLineSpacing(LineSpacingRule.Multiple, 1.25f);
@@ -198,6 +198,7 @@ public sealed partial class MarkdownBox : RichEditBox
                         var (from, to) = (m.Groups[2].Index, m.Groups[2].Index + m.Groups[2].Length);
                         Marker(from, to);
                         if (number != cursorLine) Mark(at, line, m);
+                        if (m.Groups[3].Success && Moment.Match(line) is { Success: true } noted) Noted(at, noted, grey, number != cursorLine);
                     }
                 }
                 var taken = new List<(int, int)>();

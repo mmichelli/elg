@@ -19,7 +19,7 @@ esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
   if [ "$STAGE" = saved ]; then
     j '{"id":2,"cmd":"start","title":"Pricing sync","now":true}'
     j '{"id":3,"cmd":"add_people","name":"Anna, Tomas"}'
-    j '{"id":4,"cmd":"set_notes","text":"# Pricing\n\n- **Tiers** go live before the holidays\n- ask about the *12-month* minimum\n- [ ] annual discount\n- [x] migration email\n"}'
+    j '{"id":4,"cmd":"set_notes","text":"# Pricing\n\n- **Tiers** go live before the holidays\n- ask about the *12-month* minimum\n- [ ] annual discount\n- [x] migration email ✓ Tomas 01:53\n- [ ] enterprise tier 💬 Me 01:11\n"}'
     sleep 4
     j '{"id":5,"cmd":"name_speaking","name":"Tomas"}'
     j '{"id":6,"cmd":"stop"}'

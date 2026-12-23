@@ -19,7 +19,13 @@ public sealed partial class MarkdownBox
     /// As wide as the characters are, so that the words don't move when the cursor comes to the line.
     private const float BoxRoom = 27, BulletRoom = 11, Space = 4.1f, Capitals = 10.5f, Points = 0.75f;
 
-    private sealed record NoteMark(int Start, int End, int Words, bool Box, bool Done);
+    /// Who and when, noted beside an item the talk came to (the core's `moment_span`).
+    private static readonly Regex Moment = new(@" (\uD83D\uDCAC|\u2713\??) [^\uD83D\u2713]*(?:\d:\d\d|\]\])\s*$");
+    private const float BubbleRoom = 18;
+
+    private enum Kind { Bullet, Open, Done, Talked }
+    /// A mark, the line it is in, and the words it stands before.
+    private sealed record NoteMark(int Start, int End, int Words, Kind Kind);
     private readonly List<NoteMark> marks = new();
     private Canvas? over;
     private bool placing;
@@ -32,7 +38,22 @@ public sealed partial class MarkdownBox
         var before = m.Groups[1].Value.Sum(c => c == '\t' ? 48 : Space) * Points;
         // Lines that go on start below the words, not below the mark.
         Document.GetRange(at, at + line.Length).ParagraphFormat.SetIndents(-before, room + before, 0);
-        marks.Add(new NoteMark(at, at + line.Length, at + m.Length, box, box && m.Groups[3].Value != " "));
+        marks.Add(new NoteMark(at, at + line.Length, at + m.Length, !box ? Kind.Bullet : m.Groups[3].Value == " " ? Kind.Open : Kind.Done));
+    }
+
+    /// Who and when are set apart from the words; off the cursor's line the speech bubble gives way to an icon.
+    private void Noted(int at, Match m, Windows.UI.Color grey, bool icon)
+    {
+        var whole = Document.GetRange(at + m.Index, at + m.Index + m.Length);
+        var quiet = whole.CharacterFormat.GetClone();
+        quiet.Size = 9.75f; quiet.ForegroundColor = grey;
+        whole.CharacterFormat = quiet;
+        var bubble = m.Groups[1];
+        if (!icon || bubble.Value == "\u2713") return;
+        var words = at + bubble.Index + bubble.Length + 1;
+        Document.GetRange(at + bubble.Index, words).CharacterFormat.Hidden = FormatEffect.On;
+        Document.GetRange(at + m.Index, at + m.Index + 1).CharacterFormat.Spacing = BubbleRoom * Points;
+        marks.Add(new NoteMark(at, at, words, Kind.Talked));
     }
 
     protected override void OnApplyTemplate()
@@ -63,8 +84,8 @@ public sealed partial class MarkdownBox
                 // In the middle of the capitals, whatever air there is around the line.
                 var y = Padding.Top + place.Y - Capitals / 2;
                 if (y < -20 || y > ActualHeight + 20) continue;
-                var x = Padding.Left + place.X - (mark.Box ? BoxRoom : BulletRoom);
-                var shown = mark.Box ? Box(mark) : Bullet();
+                var x = Padding.Left + place.X - mark.Kind switch { Kind.Bullet => BulletRoom, Kind.Talked => BubbleRoom, _ => BoxRoom };
+                var shown = mark.Kind switch { Kind.Bullet => Bullet(), Kind.Talked => Bubble(), _ => Box(mark) };
                 Canvas.SetLeft(shown, x + 1); Canvas.SetTop(shown, y - shown.Height / 2);
                 over.Children.Add(shown);
             }
@@ -75,10 +96,12 @@ public sealed partial class MarkdownBox
 
     private static FrameworkElement Bullet() => new Ellipse { Width = 4.5, Height = 4.5, Fill = Of("TextFillColorSecondaryBrush"), IsHitTestVisible = false };
 
+    private static FrameworkElement Bubble() => new FontIcon { Glyph = "\uE8BD", FontSize = 12, Width = 14, Height = 14, Foreground = Of("TextFillColorSecondaryBrush"), IsHitTestVisible = false };
+
     private FrameworkElement Box(NoteMark mark)
     {
         var square = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(4) };
-        if (mark.Done)
+        if (mark.Kind == Kind.Done)
         {
             square.Background = Of("AccentFillColorDefaultBrush");
             square.Child = new FontIcon { Glyph = "\uE73E", FontSize = 11, Foreground = Of("TextOnAccentFillColorPrimaryBrush") };
