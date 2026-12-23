@@ -122,20 +122,37 @@ jobs:
           # In the dark, with the cursor on a line that has a box.
           $look = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
           foreach ($what in "AppsUseLightTheme", "SystemUsesLightTheme") { Set-ItemProperty $look $what 0 -Type DWord -Force }
-          foreach ($screen in "home", "meeting", "saved", "questions", "settings") {
-            $env:ELG_SHOW = $screen
-            $p = Start-Process -FilePath out\Elg.exe -PassThru
-            Start-Sleep -Seconds 11
-            if ($screen -eq "meeting") {
-              Click 400 252; Start-Sleep -Seconds 1
-              foreach ($keys in "parking space", "^{ENTER}", "{ENTER}legal") { [System.Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep -Seconds 1 }
+          # What the keyboard reaches must have a name, or a screen reader has nothing to say.
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          $script:unnamed = @()
+          function Nameless($id, $screen) {
+            $ui = [System.Windows.Automation.AutomationElement]
+            $window = $ui::RootElement.FindFirst("Children", (New-Object System.Windows.Automation.PropertyCondition $ui::ProcessIdProperty, $id))
+            $reached = $window.FindAll("Descendants", (New-Object System.Windows.Automation.PropertyCondition $ui::IsKeyboardFocusableProperty, $true))
+            "${screen}: the keyboard reaches $($reached.Count)"
+            foreach ($one in $reached) {
+              $c = $one.Current; "  $screen | $($c.ControlType.ProgrammaticName) | '$($c.Name)' | $($c.HelpText) | $($c.BoundingRectangle)"
+              if (-not $c.Name.Trim() -and $c.ControlType -ne [System.Windows.Automation.ControlType]::Menu) { $script:unnamed += "$screen, a $($c.ControlType.ProgrammaticName) at $($c.BoundingRectangle)" }
             }
-            if ($screen -eq "saved") { Click 240 510; Start-Sleep -Seconds 1 }
-            if ($p.HasExited -or (Test-Path "$env:LOCALAPPDATA\Elg\crash.txt")) { Get-Content "$env:LOCALAPPDATA\Elg\crash.txt" -ErrorAction SilentlyContinue; throw "Elg reported an error on $screen in the dark" }
-            Shot "dark-$screen"
-            Stop-Process -Id $p.Id; Start-Sleep -Seconds 2
-            Remove-Item "$data\current.json" -ErrorAction SilentlyContinue
           }
+          function Look($as, $screens) {
+            foreach ($screen in $screens) {
+              $env:ELG_SHOW = $screen
+              $p = Start-Process -FilePath out\Elg.exe -PassThru
+              Start-Sleep -Seconds 11
+              if ($screen -eq "meeting") {
+                Click 400 252; Start-Sleep -Seconds 1
+                foreach ($keys in "parking space", "^{ENTER}", "{ENTER}legal") { [System.Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep -Seconds 1 }
+              }
+              if ($screen -eq "saved") { Click 240 510; Start-Sleep -Seconds 1 }
+              if ($p.HasExited -or (Test-Path "$env:LOCALAPPDATA\Elg\crash.txt")) { Get-Content "$env:LOCALAPPDATA\Elg\crash.txt" -ErrorAction SilentlyContinue; throw "Elg reported an error on $screen, $as" }
+              Shot "$as-$screen"
+              if ($as -eq "dark") { Nameless $p.Id $screen }
+              Stop-Process -Id $p.Id; Start-Sleep -Seconds 2
+              Remove-Item "$data\current.json" -ErrorAction SilentlyContinue
+            }
+          }
+          Look "dark" ("home", "meeting", "saved", "actions", "questions", "settings")
           foreach ($what in "AppsUseLightTheme", "SystemUsesLightTheme") { Set-ItemProperty $look $what 1 -Type DWord -Force }
           # A film of what moves: something is ticked, an item comes up, the notes are written.
           $day = Get-Date -Format yyyy-MM-dd; $utf8 = New-Object System.Text.UTF8Encoding $false
@@ -153,6 +170,24 @@ jobs:
           "$n frames"
           if (Test-Path "$env:LOCALAPPDATA\Elg\crash.txt") { Get-Content "$env:LOCALAPPDATA\Elg\crash.txt"; throw "Elg reported an error in the film" }
           Stop-Process -Id $p.Id
+          # Two hours into a meeting, with the transcript open and somebody talking: the app stays light.
+          $env:ELG_SHOW = "transcript"; $env:ELG_ENGINE = "python`t$PWD\scripts\ci-long-meeting.py"
+          $p = Start-Process -FilePath out\Elg.exe -PassThru
+          Start-Sleep -Seconds 30
+          $before = $p.TotalProcessorTime.TotalSeconds; Start-Sleep -Seconds 10; $p.Refresh()
+          $busy = $p.TotalProcessorTime.TotalSeconds - $before
+          "a long meeting: $([math]::Round($busy, 1)) s of processor in 10 s, $([math]::Round($p.WorkingSet64 / 1MB)) MB, answering: $($p.Responding)"
+          Shot "long"
+          Stop-Process -Id $p.Id; Start-Sleep -Seconds 2; Remove-Item "$data\current.json" -ErrorAction SilentlyContinue
+          if ($busy -gt 3) { throw "a long meeting keeps the processor busy" }
+          # With a contrast theme on: Windows' own colours, black on white and white on black.
+          foreach ($contrast in "hcwhite", "hcblack") {
+            Start-Process "$env:windir\Resources\Ease of Access Themes\$contrast.theme"; Start-Sleep -Seconds 10
+            Get-Process SystemSettings -ErrorAction SilentlyContinue | Stop-Process -Force
+            "contrast theme on: $([System.Windows.Forms.SystemInformation]::HighContrast)"
+            Look $contrast ("meeting", "saved", "settings")
+          }
+          if ($script:unnamed) { throw "a control has no name on: $($script:unnamed -join '; ')" }
           out\elg-engine.exe --devices
       - name: Installer
         shell: pwsh

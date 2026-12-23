@@ -233,7 +233,7 @@ struct SavedView: View {
                 let people = core.state.library?.first { $0.path == path }?.people ?? []
                 if !people.isEmpty { Menu("Other meetings with") { ForEach(people, id: \.self) { name in Button(name) { showPerson(name) } } } }
             }.menuStyle(.button).fixedSize().help("Rename a speaker, correct a word, write the notes again, open, save a copy, and more")
-            Button("Follow-up", action: followUp).buttonStyle(.borderedProminent).help("Start a meeting with the same people, from what was decided here")
+            Button("Follow-up", action: followUp).mainButton().help("Start a meeting with the same people, from what was decided here")
         }
         .onAppear {
             transcript = opensOn; said = !opensOn.isEmpty
@@ -246,8 +246,8 @@ struct SavedView: View {
             load()
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { justWritten = false }
         }
-        .sheet(isPresented: $correcting) { PutRight(path: path, done: load).environmentObject(core) }
-        .sheet(isPresented: $questions) { QuestionsView(path: path, asked: asked).environmentObject(core) }
+        .sheet(isPresented: $correcting) { PutRight(path: path, done: load).environmentObject(core).raisedSheet() }
+        .sheet(isPresented: $questions) { QuestionsView(path: path, asked: asked).environmentObject(core).raisedSheet() }
         .sheet(isPresented: $renaming) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Rename a speaker").font(.headline)
@@ -260,9 +260,9 @@ struct SavedView: View {
                     Button("Rename") {
                         renaming = false
                         core.send("rename_speaker", ["path": path, "old": oldName, "name": newName]) { _ in load() }
-                    }.keyboardShortcut(.defaultAction).disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }.keyboardShortcut(.defaultAction).mainButton().disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
-            }.padding(20).frame(width: 340)
+            }.padding(20).frame(width: 340).raisedSheet()
         }
     }
 
@@ -335,7 +335,7 @@ struct PutRight: View {
                 Button("Correct it") {
                     core.send("put_right", ["path": path, "old": heard, "name": right, "all": later]) { _ in done() }
                     dismiss()
-                }.keyboardShortcut(.defaultAction).disabled(times == 0 || blank(right))
+                }.keyboardShortcut(.defaultAction).mainButton().disabled(times == 0 || blank(right))
             }
         }
         .padding(20).frame(width: 340)

@@ -184,7 +184,7 @@ struct OfferBanner: View {
                 HStack(spacing: 10) {
                     Text(text).frame(maxWidth: .infinity, alignment: .leading)
                     if asking { Button("Not now") { watch.notNow = caller } }
-                    if asking || now != nil { Button("Start notes", action: start).buttonStyle(.borderedProminent) }
+                    if asking || now != nil { Button("Start notes", action: start).mainButton() }
                 }
                 .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 10)
                 .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
@@ -204,7 +204,7 @@ struct CallEndedBanner: View {
             HStack(spacing: 10) {
                 Text("\(ended) has left the microphone. Has the call ended?").frame(maxWidth: .infinity, alignment: .leading)
                 Button("Carry on recording") { watch.ended = nil; Calls.withdraw() }
-                Button("Stop and save", action: stop).buttonStyle(.borderedProminent)
+                Button("Stop and save", action: stop).mainButton()
             }
             .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 10)
             .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))

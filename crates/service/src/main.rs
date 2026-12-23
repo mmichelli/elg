@@ -118,8 +118,9 @@ fn hit(h: &Hit) -> Value {
 }
 
 /// The vault's index, with the questions and answers from the folder the user chose.
-fn index_of(data_dir: &std::path::Path, vault: &std::path::Path) -> VaultIndex {
-    VaultIndex::build(vault, &elg_core::Transcriber::load(data_dir).questions_dir(vault))
+/// The notes as they are now, where `was` is how they were.
+fn index_of(was: &VaultIndex, data_dir: &std::path::Path, vault: &std::path::Path) -> VaultIndex {
+    was.again(vault, &elg_core::Transcriber::load(data_dir).questions_dir(vault))
 }
 
 /// A question from a meeting, as the end screen lists it.  "have" is what
@@ -201,7 +202,7 @@ impl App {
     /// Read the vault again, now: what was just written there is to be found at once.
     fn reindex(&mut self) {
         let Some(s) = self.store.as_ref() else { return };
-        let fresh = index_of(&self.data_dir, s.vault());
+        let fresh = index_of(&self.index, &self.data_dir, s.vault());
         self.reading += 1;
         self.looking = false;
         self.take_index(fresh);
@@ -221,7 +222,7 @@ impl App {
         self.looking = true;
         let (tx, which, now) = (self.tx.clone(), self.reading, self.index.clone());
         let (data, vault) = (self.data_dir.clone(), s.vault().to_path_buf());
-        thread::spawn(move || { let _ = tx.send(Msg::Indexed(which, (changed || now.is_stale()).then(|| index_of(&data, &vault)))); });
+        thread::spawn(move || { let _ = tx.send(Msg::Indexed(which, (changed || now.is_stale()).then(|| index_of(&now, &data, &vault)))); });
     }
     /// See whether another program changed the vault, unless that is being done.
     fn look_at_vault(&mut self) { if !self.looking { self.read_vault(false) } }
@@ -256,6 +257,8 @@ impl App {
         let m = &s.meeting;
         let settings = elg_core::Transcriber::load(&self.data_dir);
         let above = self.answers();
+        // The folder is looked through once for the list and for everyone in it.
+        let library = s.library();
         let seg = |i: usize| { let x = &m.segments[i]; json!({"index": i, "at": clock(x.at), "speaker": x.speaker, "text": x.text,
             "kind": x.kind.label(), "keep": x.keep, "fixed": x.fixed, "lang": x.lang}) };
         let group = |k: Kind| m.summary(self.summary_upto).into_iter().filter(|&i| m.segments[i].kind == k).map(seg).collect::<Vec<_>>();
@@ -287,8 +290,8 @@ impl App {
                         "more": m.segments.len() > self.summary_upto,
                         "points": elg_core::summarize::key_points_upto(m, self.summary_upto).into_iter().map(seg).collect::<Vec<_>>(),
                         "decisions": group(Kind::Decision), "actions": group(Kind::Action), "questions": group(Kind::Question)},
-            "library": s.library().iter().map(|l| json!({"path": l.path, "title": l.title, "date": l.date, "day": elg_core::calendar::day_said(&l.date, elg_core::calendar::now().date_naive()), "people": l.people})).collect::<Vec<_>>(),
-            "everyone": s.everyone().iter().map(|(name, n)| json!({"name": name, "meetings": n})).collect::<Vec<_>>(),
+            "library": library.iter().map(|l| json!({"path": l.path, "title": l.title, "date": l.date, "day": elg_core::calendar::day_said(&l.date, elg_core::calendar::now().date_naive()), "people": l.people})).collect::<Vec<_>>(),
+            "everyone": elg_core::meeting::everyone_in(&library).iter().map(|(name, n)| json!({"name": name, "meetings": n})).collect::<Vec<_>>(),
             "vault": s.vault(), "vault_notes": self.index.len(),
             // The questions in the folder that nobody has answered yet.
             "open_questions": self.index.open_questions().map(|e| json!({"question": e.questions[0], "path": e.path})).collect::<Vec<_>>(),
@@ -820,10 +823,23 @@ impl App {
 /// Changes this close together are told to the app as one.
 const TOGETHER: Duration = Duration::from_millis(100);
 
+/// The parts of the state that grow with the years and with the meeting.
+const LARGE: [&str; 6] = ["library", "everyone", "todo", "segments", "summary", "words"];
+
 /// What the app has been told: when it last got everything, whether something changed since,
-/// and whether it knows that the meeting is not being kept on disk.
-struct Told { all: Instant, due: bool, unkept: bool }
-impl Told { fn sent(&mut self) { (self.all, self.due) = (Instant::now(), false) } }
+/// whether it knows that the meeting is not being kept on disk, and the large parts as it has them.
+struct Told { all: Instant, due: bool, unkept: bool, large: [Value; LARGE.len()] }
+impl Told {
+    fn sent(&mut self) { (self.all, self.due) = (Instant::now(), false) }
+    /// The state as it goes to the app: a large part it already has is left out, and stays as it was there.
+    fn news(&mut self, mut state: Value) -> Value {
+        for (part, known) in LARGE.iter().zip(&mut self.large) {
+            let Some(now) = state.get(part) else { continue };
+            if now == known { state.as_object_mut().map(|all| all.remove(*part)); } else { *known = now.clone() }
+        }
+        state
+    }
+}
 
 fn main() {
     let (tx, rx) = mpsc::channel();
@@ -835,13 +851,13 @@ fn main() {
     thread::spawn(move || loop { thread::sleep(Duration::from_secs(1)); if t.send(Msg::Control).is_err() { return } });
     let mut app = App::new(tx);
     let mut out = std::io::stdout();
-    let mut told = Told { all: Instant::now(), due: false, unkept: false };
+    let mut told = Told { all: Instant::now(), due: false, unkept: false, large: Default::default() };
     let mut send = |v: Value| { let _ = writeln!(out, "{v}"); let _ = out.flush(); };
     loop {
         // A change is told with everything there is to show.  Late in a long meeting that is much,
         // so changes that come close together are told as one; a single one is told at once.
         if told.due && told.all.elapsed() >= TOGETHER {
-            send(json!({"event": "changed", "state": app.state()}));
+            send(json!({"event": "changed", "state": told.news(app.state())}));
             told.sent();
         }
         let msg = if told.due { rx.recv_timeout(TOGETHER.saturating_sub(told.all.elapsed())) } else { rx.recv().map_err(|_| mpsc::RecvTimeoutError::Disconnected) };
@@ -854,8 +870,8 @@ fn main() {
                 Ok(r) => { let (id, typing) = (r.id, matches!(r.cmd.as_str(), "set_notes" | "set_line")); match app.handle(r) {
                     // The app knows what was typed: what else changed by it follows with the rest.
                     Ok(extra) if typing => { send(json!({"id": id, "ok": true, "result": extra})); told.due = true }
-                    Ok(extra) => send(json!({"id": id, "ok": true, "result": extra, "state": app.state()})),
-                    Err(e) => send(json!({"id": id, "ok": false, "error": e, "state": app.state()})),
+                    Ok(extra) => send(json!({"id": id, "ok": true, "result": extra, "state": told.news(app.state())})),
+                    Err(e) => send(json!({"id": id, "ok": false, "error": e, "state": told.news(app.state())})),
                 }}
                 Err(e) => send(json!({"id": 0, "ok": false, "error": format!("Bad request: {e}")})),
             },
@@ -865,8 +881,8 @@ fn main() {
                 for r in std::mem::take(&mut app.waiting) {
                     let id = r.id;
                     match app.handle(r) {
-                        Ok(extra) => send(json!({"id": id, "ok": true, "result": extra, "state": app.state()})),
-                        Err(e) => send(json!({"id": id, "ok": false, "error": e, "state": app.state()})),
+                        Ok(extra) => send(json!({"id": id, "ok": true, "result": extra, "state": told.news(app.state())})),
+                        Err(e) => send(json!({"id": id, "ok": false, "error": e, "state": told.news(app.state())})),
                     }
                 }
                 told.due = true;
@@ -894,7 +910,7 @@ fn main() {
                     app.read_vault(true);
                     if let Err(why) = &done { app.unwritten = Some((path.clone(), why.to_string())) }
                     app.write_next();
-                    send(json!({"event": "written", "path": path, "ok": done.is_ok(), "error": done.err().map(|e| e.to_string()), "state": app.state()}));
+                    send(json!({"event": "written", "path": path, "ok": done.is_ok(), "error": done.err().map(|e| e.to_string()), "state": told.news(app.state())}));
                 }
             }
             Msg::Newer(v) => { if v != app.newer { app.newer = v; told.due = true } }
@@ -906,7 +922,7 @@ fn main() {
                 let done = got.and_then(|file| if app.idle() { elg_core::update::install(&file, pid) } else { Err(elg_core::update::WAITS.into()) });
                 match done {
                     Ok(()) => send(json!({"event": "update_installing"})),
-                    Err(text) => send(json!({"event": "said", "text": text, "state": app.state()})),
+                    Err(text) => send(json!({"event": "said", "text": text, "state": told.news(app.state())})),
                 }
             }
             Msg::Calendar(events) => {
@@ -976,6 +992,18 @@ mod tests {
     use super::*;
 
     fn req(v: Value) -> Req { serde_json::from_value(v).unwrap() }
+
+    #[test]
+    fn a_large_part_is_told_once_and_again_when_it_is_another() {
+        let mut told = Told { all: Instant::now(), due: false, unkept: false, large: Default::default() };
+        let state = |title: &str, meetings: &[&str]| json!({"title": title, "library": meetings, "segments": []});
+        assert_eq!(told.news(state("A", &["Monday"])), state("A", &["Monday"]), "everything the first time");
+        assert_eq!(told.news(state("B", &["Monday"])), json!({"title": "B"}), "only what the app does not have");
+        assert_eq!(told.news(state("B", &["Monday", "Friday"])), json!({"title": "B", "library": ["Monday", "Friday"]}));
+        // Before there is a vault there are no such parts; what is told after that is told whole.
+        assert_eq!(told.news(json!({"phase": "none"})), json!({"phase": "none"}));
+        assert_eq!(told.news(state("C", &[])), json!({"title": "C", "library": []}), "an emptied list is news too");
+    }
 
     #[test]
     fn the_vault_is_not_changed_under_an_open_meeting() {

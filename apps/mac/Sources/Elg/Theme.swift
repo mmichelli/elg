@@ -14,10 +14,20 @@ enum Theme {
     /// Behind the page.
     static var ground: Color { Color(nsColor: elg ? colour(light: 0xF5F6F3, dark: 0x12161E) : .windowBackgroundColor) }
 
+    /// What opens over the page: the sheets and the bar of buttons.
+    static var raised: Color { Color(nsColor: elg ? colour(light: 0xFFFFFF, dark: 0x232B3D) : .windowBackgroundColor) }
+
     private static func colour(light: Int, dark: Int) -> NSColor {
         NSColor(name: nil) { look in
             let hex = look.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
             return NSColor(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
         }
     }
+}
+
+extension View {
+    /// The button most people press next.
+    func mainButton() -> some View { buttonStyle(.borderedProminent).tint(Theme.fill) }
+    /// A sheet in the colours of the window it opens over.
+    func raisedSheet() -> some View { tint(Theme.fill).scrollContentBackground(.hidden).presentationBackground(Theme.raised) }
 }

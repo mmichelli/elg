@@ -145,7 +145,7 @@ public sealed partial class MainWindow
         };
         list.ItemClick += (_, e) => { list.SelectedIndex = list.Items.ToList().FindIndex(i => ((ListViewItem)i).Content == e.ClickedItem); Pick(); };
         Search();
-        try { await dialog.ShowAsync(); } catch (Exception) { return; }   // another dialog is already open
+        try { await dialog.Raised().ShowAsync(); } catch (Exception) { return; }   // another dialog is already open
         if (chosen is not null) Run(chosen);
     }
 }

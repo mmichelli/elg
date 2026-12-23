@@ -106,7 +106,7 @@ struct SettingsView: View {
             HStack {
                 Text("Settings").font(.title2.bold())
                 Spacer()
-                Button("Done") { save(); dismiss() }.keyboardShortcut(.defaultAction)
+                Button("Done") { save(); dismiss() }.keyboardShortcut(.defaultAction).mainButton()
             }.padding(20)
             Form {
                 Section {

@@ -4,7 +4,7 @@
 import Foundation
 import SwiftUI
 
-struct Seg: Decodable, Identifiable {
+struct Seg: Decodable, Identifiable, Equatable {
     let index: Int; let at: String; let speaker: String; let text: String; let kind: String; let keep: Bool
     var id: Int { index }
 }
@@ -211,7 +211,12 @@ final class Core: ObservableObject {
             let line = buffer.subdata(in: buffer.startIndex..<nl)
             buffer.removeSubrange(buffer.startIndex...nl)
             guard let reply = try? JSONDecoder().decode(Reply.self, from: line) else { continue }
-            if let s = reply.state { state = s }
+            if var s = reply.state {
+                // The large parts come only when they are others than before.
+                s.library = s.library ?? state.library; s.everyone = s.everyone ?? state.everyone; s.todo = s.todo ?? state.todo
+                s.segments = s.segments ?? state.segments; s.summary = s.summary ?? state.summary; s.words = s.words ?? state.words
+                state = s
+            }
             if reply.ok == false, let e = reply.error { message = e }
             if reply.event == "welcome" { welcome = reply.welcome; welcoming = reply.welcome != nil }
             if reply.event == "said", let text = reply.text { message = text }

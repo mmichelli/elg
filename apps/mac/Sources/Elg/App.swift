@@ -86,6 +86,7 @@ struct ContentView: View {
         } detail: {
             detail
                 .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.ground.ignoresSafeArea())
+                .toolbarBackground(Theme.ground, for: .windowToolbar).toolbarBackground(Theme.elg ? .visible : .automatic, for: .windowToolbar)
                 .toolbar {
                     ToolbarItem(placement: .principal) { titleView }
                     ToolbarItem(placement: .primaryAction) {
@@ -95,17 +96,17 @@ struct ContentView: View {
                     ToolbarItem(placement: .primaryAction) { status }
                     ToolbarItem(placement: .primaryAction) {
                         if open, screen == .meeting {
-                            Button { lookup = .load } label: { Image(systemName: "doc.badge.plus") }
+                            Button { lookup = .load } label: { Image(systemName: "doc.badge.plus").accessibilityLabel("Start from one of your notes") }
                                 .help("Start from one of your notes \(keys.shown["load"] ?? "")")
                         }
                     }
                 }
         }
         .sheet(item: $lookup) { mode in
-            LookupView(mode: mode, typing: open && screen == .meeting, show: { screen = .saved($0, said: $1) }) { text in notes += (notes.isEmpty || notes.hasSuffix("\n") ? "" : "\n") + text }
+            LookupView(mode: mode, typing: open && screen == .meeting, show: { screen = .saved($0, said: $1) }) { text in notes += (notes.isEmpty || notes.hasSuffix("\n") ? "" : "\n") + text }.raisedSheet()
         }
-        .sheet(isPresented: $settings) { SettingsView() }
-        .sheet(isPresented: $palette, onDismiss: { if let id = chosen { chosen = nil; run(id) } }) { PaletteView { chosen = $0 } }
+        .sheet(isPresented: $settings) { SettingsView().raisedSheet() }
+        .sheet(isPresented: $palette, onDismiss: { if let id = chosen { chosen = nil; run(id) } }) { PaletteView { chosen = $0 }.raisedSheet() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in core.loadKeys() }
         // Never a dialog over an open meeting: it would take the keyboard from the notes.
         .alert("Elg", isPresented: Binding(get: { core.message != nil && !open }, set: { if !$0 { core.message = nil } })) {
@@ -314,12 +315,12 @@ struct ContentView: View {
             if phase == "stopped" {
                 Text(countdown > 0 ? "Stopped · saving in \(countdown) s" : "Stopped · not saved yet").padding(.horizontal, 10)
                 Button(action: resume) { WithKey("Resume", "⌘Z") }.keyboardShortcut("z").help("Carry on recording")
-                Button("Save now", action: save).buttonStyle(.borderedProminent)
+                Button("Save now", action: save).mainButton()
             } else if phase == "ready" {
                 Button { lookup = .lookup } label: { WithKey("Look up", keys.shown["lookup"]) }.help("Find something in your notes")
                 Button("Close", action: close).help("Close without recording. What you wrote is kept as a note.")
                 Button(action: begin) { WithKey("Start", keys.shown["start-stop"]) }
-                    .buttonStyle(.borderedProminent).help("Start listening")
+                    .mainButton().help("Start listening")
             } else {
                 Button { lookup = .lookup } label: { WithKey("Look up", keys.shown["lookup"]) }.help("Find something in your notes")
                 Button { showTranscript.toggle() } label: { WithKey("Transcript", keys.shown["transcript"]) }.help("Show or hide what is being said")
@@ -459,9 +460,9 @@ extension View {
     func floatBar<Controls: View>(@ViewBuilder _ controls: () -> Controls) -> some View {
         overlay(alignment: .bottom) {
             HStack(spacing: 12) { controls() }
-                .buttonStyle(.borderless).buttonBorderShape(.capsule).controlSize(.large)
+                .buttonStyle(.borderless).buttonBorderShape(.capsule).controlSize(.large).tint(Theme.accent)
                 .padding(.horizontal, 14).padding(.vertical, 8)
-                .background(.regularMaterial, in: Capsule())
+                .background(Theme.raised, in: Capsule())
                 .overlay(Capsule().strokeBorder(.primary.opacity(0.08)))
                 .shadow(color: .black.opacity(0.16), radius: 12, y: 5)
                 .padding(.bottom, 20)
@@ -474,11 +475,26 @@ struct WithKey: View {
     let name: String, key: String
     init(_ name: String, _ key: String?) { self.name = name; self.key = key ?? "" }
     var body: some View {
-        HStack(spacing: 6) { Text(name); Text(key).font(.caption).opacity(0.6).accessibilityHidden(true) }
+        HStack(spacing: 6) { Text(name); Text(key).font(.caption).opacity(0.75).accessibilityHidden(true) }
     }
 }
 
-/// The live transcript: who, when, what.  The newest line stays in view.
+/// A finished turn: who, when, what.  Made again only when it changed: words come
+/// several times a second, and two hours are over a thousand turns.
+struct Turn: View, Equatable {
+    let said: Seg
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                Text(said.speaker).font(.callout.weight(.bold))
+                Text(said.at).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            Text(said.text).strikethrough(!said.keep).foregroundStyle(said.keep ? .primary : .secondary).textSelection(.enabled)
+        }
+    }
+}
+
+/// The live transcript.  The newest line stays in view.
 struct TranscriptPanel: View {
     @EnvironmentObject var core: Core
     var body: some View {
@@ -489,13 +505,7 @@ struct TranscriptPanel: View {
                 VStack(alignment: .leading, spacing: 14) {
                     if segments.isEmpty && saying.isEmpty { Text("Nothing has been said yet.").foregroundStyle(.secondary) }
                     ForEach(segments) { s in
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 8) {
-                                Text(s.speaker).font(.callout.weight(.bold))
-                                Text(s.at).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                            }
-                            Text(s.text).strikethrough(!s.keep).foregroundStyle(s.keep ? .primary : .secondary).textSelection(.enabled)
-                        }.id(s.index)
+                        Turn(said: s).equatable().id(s.index)
                     }
                     // Words on their way: not the transcript yet, and shown as such.
                     VStack(alignment: .leading, spacing: 14) {
@@ -577,7 +587,7 @@ struct Home: View {
                 }
             }
             ScrollView {
-                VStack(spacing: 0) {
+                LazyVStack(spacing: 0) {
                     ForEach((core.state.library ?? []).filter { m in person == nil || (m.people ?? []).contains(person!) }) { m in
                         MeetingRow(meeting: m) { open(m.path) }
                     }
@@ -597,7 +607,7 @@ struct Home: View {
             if hasVault {
                 Button(action: newMeeting) {
                     WithKey(core.picked.isEmpty ? "New meeting" : "Follow up \(core.picked.count) meeting\(core.picked.count == 1 ? "" : "s")", keys.shown["new"])
-                }.buttonStyle(.borderedProminent)
+                }.mainButton()
             }
         }
     }

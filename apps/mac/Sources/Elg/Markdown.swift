@@ -23,6 +23,7 @@ struct MarkdownEditor: NSViewRepresentable {
         scroll.autohidesScrollers = true
         guard let view = scroll.documentView as? NoteView else { return scroll }
         view.delegate = context.coordinator
+        view.setAccessibilityLabel("Notes")
         view.drawsBackground = false
         view.isRichText = false
         view.allowsUndo = true
