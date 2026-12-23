@@ -335,7 +335,7 @@ impl App {
     }
 
     /// No meeting open, no notes being written and no models being fetched: the only time an update installs (spec 2d).
-    fn idle(&self) -> bool { self.writing.is_none() && self.models != "downloading" && self.store.as_ref().is_none_or(|s| s.meeting.phase == Phase::Idle) }
+    fn idle(&self) -> bool { self.writing.is_none() && self.to_write.is_empty() && self.models != "downloading" && self.store.as_ref().is_none_or(|s| s.meeting.phase == Phase::Idle) }
 
     /// "Update now": download the newer version aside, and check it was signed.
     /// Only a signed release, and only a copy of Elg the app can replace.
@@ -444,7 +444,8 @@ impl App {
     /// Have the notes of a saved meeting written, by the model on this computer or whoever the user chose.
     fn write_notes(&mut self, path: &std::path::Path) -> Result<(), String> {
         // One meeting's notes at a time: another meeting waits its turn and is not forgotten.
-        if self.writing.as_ref().is_some_and(|j| j.path != path) {
+        // Nor beside a meeting, where there is no memory for both.
+        if self.held() || self.writing.as_ref().is_some_and(|j| j.path != path) {
             if !self.to_write.iter().any(|p| p == path) { self.to_write.push_back(path.into()) }
             return Ok(());
         }
@@ -467,8 +468,18 @@ impl App {
     }
     /// The next meeting that waits for its notes.  One that cannot be started does not hold up the rest.
     fn write_next(&mut self) {
-        while let Some(path) = self.to_write.pop_front().filter(|_| self.writing.is_none()) { self.write_saved_notes(path) }
+        while self.writing.is_none() && !self.held() {
+            let Some(path) = self.to_write.pop_front() else { return };
+            self.write_saved_notes(path)
+        }
     }
+
+    /// A meeting begins to listen.  Where memory is `short`, notes being written stop for it and begin again after it.
+    fn make_way(&mut self, short: bool) {
+        if let Some(job) = self.writing.take_if(|_| short) { self.to_write.push_front(job.path.clone()) }
+    }
+    /// Whether notes wait for the meeting that is on.
+    fn held(&self) -> bool { self.engine.is_some() && elg_core::writer::makes_way(&self.data_dir) }
 
     /// Kill the engine: what it had not answered yet is lost.
     fn stop_engine(&mut self) {
@@ -507,6 +518,7 @@ impl App {
     }
     fn start_engine(&mut self) {
         self.stop_engine();
+        self.make_way(elg_core::writer::makes_way(&self.data_dir));
         self.start_checker();
         let done = self.store.as_ref().map_or(0, |s| s.meeting.segments.len());
         let Some(mut command) = elg_core::engine::command(&self.engine_cmd, done, self.elapsed()) else { return };
@@ -944,6 +956,8 @@ fn main() {
                 if let Some(s) = app.store.as_mut() { if s.meeting.phase == Phase::Recording { s.set_elapsed(e) } }
                 if let Some(text) = app.store.as_mut().and_then(Store::unheard_side) { send(json!({"event": "said", "text": text})) }
                 app.look_at_vault();
+                // Notes that waited for a meeting to end.
+                if app.writing.is_none() && !app.to_write.is_empty() && !app.held() { app.write_next(); told.due = true }
                 if app.answers_moved() {
                     told.due = true;
                 }
@@ -1149,6 +1163,29 @@ mod tests {
         assert_eq!(app.state()["writing"]["path"], json!(first), "the first is not dropped for the second");
         app.handle(req(json!({"cmd": "stop_writing"}))).unwrap();
         assert_eq!(app.state()["writing"]["path"], json!(second));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn where_memory_is_short_the_notes_make_way_for_a_meeting_and_come_after_it() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        app.handle(req(json!({"cmd": "set_writer", "text": json!({"by": "command", "command": "cat >/dev/null; sleep 30"}).to_string()}))).unwrap();
+        app.handle(req(json!({"cmd": "start", "title": "One", "now": true}))).unwrap();
+        for at in 0..12 {
+            let said = format!("We decided to ship part {at} of the pricing page on Friday, and Anna writes the announcement for it.");
+            app.on_engine(&json!({"event": "segment", "at": at * 20, "chan": "system", "speaker": "Speaker 1", "text": said}).to_string());
+        }
+        app.handle(req(json!({"cmd": "stop"}))).unwrap();
+        let first = app.handle(req(json!({"cmd": "save"}))).unwrap()["saved"].clone();
+        assert_eq!(app.state()["writing"]["path"], first);
+        app.make_way(false);
+        assert_eq!(app.state()["writing"]["path"], first, "with memory to spare they go on");
+        app.make_way(true);
+        assert_eq!(app.state()["writing"], Value::Null);
+        assert_eq!(app.to_write.front().map(|p| json!(p)), Some(first.clone()), "they are not forgotten");
+        app.write_next();
+        assert_eq!(app.state()["writing"]["path"], first);
     }
 
     #[test]

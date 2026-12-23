@@ -705,6 +705,7 @@ impl Store {
     pub fn checked(&mut self, asked: &Asked, verdict: &Verdict) -> Result<Vec<Noted>> {
         if let Some(found) = &verdict.found { self.listed(asked, found); return Ok(vec![]) }
         if self.meeting.phase == Phase::Idle || self.meeting.segments.get(asked.seg).map(|s| &s.text) != Some(&asked.turn) { return Ok(vec![]) }
+        let before = (self.meeting.segments[asked.seg].kind, self.meeting.offered.len());
         if let Some(kind) = verdict.kind { self.meeting.segments[asked.seg].kind = kind }
         let mut done = vec![];
         self.doing("tick");
@@ -717,9 +718,12 @@ impl Store {
                 None => {}
             }
         }
-        if !judged.is_empty() { self.record(Some((asked.seg + 1, judged))) }
+        let noted = !judged.is_empty();
+        if noted { self.record(Some((asked.seg + 1, judged))) }
         if let Some(entry) = verdict.answer.and_then(|i| asked.known.get(i)) { self.offer(asked.seg, entry, &asked.known) }
-        self.persist()?;
+        // Most turns are about nothing on the list: the meeting is not written to disk again for those.
+        let after = (self.meeting.segments[asked.seg].kind, self.meeting.offered.len());
+        if noted || after != before { self.persist()? }
         Ok(done)
     }
 
@@ -1924,6 +1928,21 @@ mod tests {
         s.set_notes("- [ ] pricing\n- [ ] roadmap\n").unwrap();
         assert!(s.checked(&asked(&s, 1, &["roadmap"]), &about(&[0])).unwrap().is_empty());
         assert_eq!(s.meeting.notes, "- [ ] pricing\n- [ ] roadmap\n");
+    }
+
+    #[test]
+    fn a_turn_about_nothing_on_the_list_does_not_write_the_meeting_to_disk_again() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Sync").unwrap();
+        s.set_notes("- [ ] pricing").unwrap();
+        s.engine_event(seg(Channel::System, "", "Nice weather today.")).unwrap();
+        let kept = s.data_dir.join("current.json");
+        fs::remove_file(&kept).unwrap();
+        s.checked(&asked(&s, 0, &["pricing"]), &about(&[])).unwrap();
+        assert!(!kept.exists(), "nothing changed");
+        s.checked(&asked(&s, 0, &["pricing"]), &about(&[0])).unwrap();
+        assert!(kept.exists(), "a noted item is kept");
     }
 
     #[test]

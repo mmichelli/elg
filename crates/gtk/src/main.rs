@@ -235,11 +235,27 @@ impl Ui {
         for path in elg_core::welcome::can_be_written(&glib::user_data_dir().join("elg")) { self.write_notes(&path, false) }
     }
 
+    /// Whether notes wait for the meeting that is on.
+    fn held(&self) -> bool { self.engine.borrow().is_some() && elg_core::writer::makes_way(&glib::user_data_dir().join("elg")) }
+    /// A meeting begins to listen.  Where memory is short, notes being written stop for it and begin again after it.
+    fn make_way(&self) {
+        if !elg_core::writer::makes_way(&glib::user_data_dir().join("elg")) { return }
+        if let Some(job) = self.writing.borrow_mut().take() { self.to_write.borrow_mut().push_front(job.path.clone()) }
+    }
+    /// The notes that waited, now that nothing is in their way.
+    fn write_next(self: &Rc<Self>) {
+        while self.writing.borrow().is_none() && !self.held() {
+            let Some(next) = self.to_write.borrow_mut().pop_front() else { return };
+            self.write_notes(&next, false)
+        }
+    }
+
     /// Have the notes of a saved meeting written by the model on this
     /// computer.  The file is updated when they are done.
     pub fn write_notes(self: &Rc<Self>, path: &std::path::Path, asked: bool) {
         // One meeting's notes at a time: another meeting waits its turn and is not forgotten.
-        if self.writing.borrow().as_ref().is_some_and(|job| job.path != path) {
+        // Nor beside a meeting, where there is no memory for both.
+        if self.held() || self.writing.borrow().as_ref().is_some_and(|job| job.path != path) {
             let mut waiting = self.to_write.borrow_mut();
             if !waiting.iter().any(|p| p == path) { waiting.push_back(path.to_path_buf()) }
             drop(waiting);
@@ -273,6 +289,8 @@ impl Ui {
         if !first { return }   // the timer of the job this one replaces carries on
         let ui = self.clone();
         glib::timeout_add_local(std::time::Duration::from_millis(400), move || {
+            // Stopped for a meeting: whoever starts them again keeps the time.
+            if ui.writing.borrow().is_none() { return glib::ControlFlow::Break }
             let mut done = false;
             if let (Some(rx), Some(job)) = (ui.written.borrow().as_ref(), ui.writing.borrow_mut().as_mut()) {
                 loop { match rx.try_recv() {
@@ -293,10 +311,9 @@ impl Ui {
                 // Why not stands under the title too: a message is gone in a few seconds.
                 Err(why) => { let why = t(&why.to_string()); ui.toast(&why); *ui.unwritten.borrow_mut() = Some((path, why)); ui.show_writing() }
             }
-            let next = ui.to_write.borrow_mut().pop_front();
-            if let Some(next) = next { ui.write_notes(&next, false) }
+            ui.write_next();
             // Closed while they were being written: now Elg can end.
-            else if !ui.win.is_visible() { if let Some(app) = ui.win.application() { app.quit() } }
+            if ui.writing.borrow().is_none() && !ui.win.is_visible() { if let Some(app) = ui.win.application() { app.quit() } }
             glib::ControlFlow::Break
         });
     }
@@ -309,6 +326,7 @@ impl Ui {
             Some(0) => t("Writing the notes: reading the meeting…"),
             Some(1) => t("Writing the notes: 1 word so far…"),
             Some(n) => fill("Writing the notes: {n} words so far…", &[("n", &n)]),
+            None if self.held() && self.to_write.borrow().contains(&path) => t("I'll write these notes when the meeting is over."),
             None if self.to_write.borrow().contains(&path) => t("These notes are next, as soon as another meeting's are done."),
             None if elg_core::welcome::waiting(&glib::user_data_dir().join("elg")).contains(&path) => elg_core::welcome::waiting_said(),
             None => match self.unwritten.borrow().as_ref().filter(|(of, _)| *of == path) {
@@ -349,7 +367,7 @@ impl Ui {
     pub fn phase(&self) -> Phase { self.store.borrow().as_ref().map_or(Phase::Idle, |s| s.meeting.phase) }
 
     /// No meeting open, no notes being written and no models being fetched: the only time an update installs (spec 2d).
-    fn idle(&self) -> bool { self.phase() == Phase::Idle && self.writing.borrow().is_none() && self.models_job.borrow().is_none() }
+    fn idle(&self) -> bool { self.phase() == Phase::Idle && self.writing.borrow().is_none() && self.to_write.borrow().is_empty() && self.models_job.borrow().is_none() }
     /// Run `f` on the store and show any refusal to the user.
     pub fn with<T>(&self, f: impl FnOnce(&mut Store) -> Result<T, elg_core::Error>) -> Option<T> {
         let mut guard = self.store.borrow_mut();
@@ -368,6 +386,7 @@ impl Ui {
 
     fn start_engine(self: &Rc<Self>) {
         self.stop_engine();
+        self.make_way();
         self.start_checker();
         let Some(cmd) = self.config.borrow().engine.clone() else { return };
         let done = self.store.borrow().as_ref().map_or(0, |s| s.meeting.segments.len());
@@ -1173,6 +1192,7 @@ fn main() -> glib::ExitCode {
             if ticks.get() % 3600 == 1 { u.ask_for_update() }
             if ticks.get().is_multiple_of(30) && u.phase() == Phase::Idle { u.refresh() }   // "next" becomes "now" as the clock moves
             if ticks.get().is_multiple_of(5) {
+                u.write_next();
                 if u.phase() == Phase::Recording { let e = u.elapsed(); if let Some(s) = u.store.borrow_mut().as_mut() { s.set_elapsed(e) } u.flush_notes(); }
                 // Looking at every file of a large vault takes a while: it is done aside, not in the window's time.
                 if !u.checking_vault.replace(true) {
@@ -1191,6 +1211,7 @@ fn main() -> glib::ExitCode {
             if u.phase() == Phase::Recording { u.ask_before_closing(); return glib::Propagation::Stop }
             u.flush_notes();
             u.stop_engine();
+            u.write_next();
             // Notes still being written are finished out of sight; Elg ends when they are.
             if u.writing.borrow().is_some() { u.win.set_visible(false); return glib::Propagation::Stop }
             glib::Propagation::Proceed

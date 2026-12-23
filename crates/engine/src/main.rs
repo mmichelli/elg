@@ -41,9 +41,11 @@ mod later;
 mod level;
 mod live;
 mod playback;
+mod sound;
 mod speech;
 
 use elg_core::{Channel, EngineEvent};
+use sound::Sound;
 use speech::{Known, Recognizer, Vad, Voices};
 use std::{collections::VecDeque, io::Write, path::{Path, PathBuf}, sync::mpsc, time::{Duration, Instant}};
 
@@ -87,7 +89,7 @@ const WINDOW: usize = 512;
 /// What reaches the engine while it runs.
 pub enum Input {
     /// Sound from a channel, and when it was heard.
-    Heard { chan: Channel, samples: Vec<f32>, at: Instant },
+    Heard { chan: Channel, sound: Sound, at: Instant },
     /// The user is looking at the transcript, or no longer is.
     Live(bool),
     /// Stop listening and finish what was heard.
@@ -95,7 +97,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub fn heard(chan: Channel, samples: Vec<f32>) -> Input { Input::Heard { chan, samples, at: Instant::now() } }
+    pub fn heard(chan: Channel, samples: &[f32]) -> Input { Input::Heard { chan, sound: Sound::new(samples), at: Instant::now() } }
 
     /// What a line on standard input asks for.
     fn asked(line: &str) -> Option<Input> {
@@ -158,11 +160,29 @@ struct Lane {
     /// The turn somebody is in the middle of.
     turn: Option<live::Turn>,
     said: String, tries: u8,
+    /// Sound there was no room for that the transcript does not mention yet.
+    lost: usize,
+}
+
+/// What stands in the transcript for sound that was let go because the computer was too far behind.
+fn not_transcribed(samples: usize) -> String {
+    let minutes = (samples as f32 / RATE as f32 / 60.0).ceil();
+    format!("[About {minutes:.0} min not transcribed: this computer couldn't keep up]")
 }
 
 impl Lane {
     fn new(models: &Path, last: Instant) -> Result<Self, String> {
-        Ok(Lane { last, missed: 0.0, vad: Vad::new(&models.join("silero_vad.onnx"), RATE, WINDOW)?, pending: vec![], fed: 0, talking: false, tape: live::Tape::default(), turn: None, said: String::new(), tries: 0 })
+        Ok(Lane { last, missed: 0.0, vad: Vad::new(&models.join("silero_vad.onnx"), RATE, WINDOW)?, pending: vec![], fed: 0, talking: false, tape: live::Tape::default(), turn: None, said: String::new(), tries: 0, lost: 0 })
+    }
+    /// Say in the transcript that sound was let go, once it is over.
+    /// Both sides lose the same stretch: it is `told` once.
+    fn tell_lost(&mut self, chan: Channel, offset: f32, told: &mut Option<f32>) {
+        let lost = std::mem::take(&mut self.lost);
+        if lost == 0 { return }
+        let at = offset + self.missed + self.fed.saturating_sub(lost) as f32 / RATE as f32;
+        if told.replace(at).is_some_and(|before| (at - before).abs() < 5.0) { return }
+        emit(&EngineEvent::Heard { chan });
+        emit(&EngineEvent::Segment { at, chan, speaker: String::new(), text: not_transcribed(lost), lang: String::new() });
     }
     fn feed(&mut self, samples: &[f32]) {
         self.tape.push(samples);
@@ -565,7 +585,7 @@ fn run() -> Result<(), String> {
         let _listening = capture::start(tx, arg("--mic"), Some("off".into()))?;
         let mut meter = level::Meter::default();
         for input in rx {
-            match input { Input::Heard { samples, .. } => meter.hear(&samples, |level| emit(&EngineEvent::Level { level })), Input::Live(_) => {}, Input::Stop => break }
+            match input { Input::Heard { sound, .. } => meter.hear(&sound.samples(), |level| emit(&EngineEvent::Level { level })), Input::Live(_) => {}, Input::Stop => break }
         }
         return Ok(())
     }
@@ -676,9 +696,10 @@ fn run() -> Result<(), String> {
         lane.missed += count.as_secs_f32();
         if let Some(c) = cleaner { if !count.is_zero() { c.missed(chan, count) } }
     };
+    let mut told_lost = None;
     for input in rx {
-        let (chan, samples, heard) = match input {
-            Input::Heard { chan, samples, at } => (chan, samples, at),
+        let (chan, sound, heard) = match input {
+            Input::Heard { chan, sound, at } => (chan, sound, at),
             Input::Live(on) => { engine.watched = on; continue }
             Input::Stop => break,
         };
@@ -689,7 +710,9 @@ fn run() -> Result<(), String> {
             // A turn on the other side that is not going on any more has ended, though no silence came to say so.
             if other.talking { missing(other, elsewhere, heard, &mut cleaner, &mut engine) }
         }
-        hear(lane, chan, &cleaned(&mut cleaner, chan, samples), heard, &mut engine);
+        // Before what follows a gap, the transcript says that there is one.
+        if sound.lost() { lane.lost += sound.len() } else { lane.tell_lost(chan, engine.offset, &mut told_lost) }
+        hear(lane, chan, &cleaned(&mut cleaner, chan, sound.samples()), heard, &mut engine);
     }
     // Asked to stop, or the files ran out: stop listening, and finish what is still in
     // the detectors - the sentence somebody was in the middle of is part of the meeting.
@@ -701,6 +724,7 @@ fn run() -> Result<(), String> {
             emit(&EngineEvent::Heard { chan });
             emit(&EngineEvent::Nothing { chan });
         }
+        lane.tell_lost(chan, engine.offset, &mut told_lost);
     }
     emit(&EngineEvent::Done);
     Ok(())
@@ -730,6 +754,12 @@ mod tests {
         assert!(!down.failed(now + LEFT_ALONE), "but only once");
         down.answered();
         assert!(down.asks(now + LEFT_ALONE));
+    }
+
+    #[test]
+    fn sound_that_was_let_go_is_mentioned_in_the_transcript() {
+        assert_eq!(not_transcribed(RATE as usize * 60 * 12), "[About 12 min not transcribed: this computer couldn't keep up]");
+        assert_eq!(not_transcribed(RATE as usize / 10), "[About 1 min not transcribed: this computer couldn't keep up]");
     }
 
     #[test]

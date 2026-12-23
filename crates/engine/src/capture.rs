@@ -55,7 +55,7 @@ fn open(device: &cpal::Device, loopback: bool, chan: Channel, tx: Sender<Input>,
         device.build_input_stream(config.into(), move |data: &[$t], _: &_| {
             let mut out = Vec::with_capacity(data.len() / 3 + 1);
             mix.push(data.iter().map($conv), &mut out);
-            if !out.is_empty() { let _ = tx.send(Input::heard(chan, out)); }
+            if !out.is_empty() { let _ = tx.send(Input::heard(chan, &out)); }
         }, err, None)
     } }
     let stream = match format {
@@ -257,8 +257,9 @@ fn replay(tx: Sender<Input>, m: Vec<f32>, s: Vec<f32>, paced: bool) {
         let started = std::time::Instant::now();
         for i in (0..m.len().max(s.len())).step_by(block) {
             if paced { std::thread::sleep(std::time::Duration::from_secs_f64(i as f64 / RATE as f64).saturating_sub(started.elapsed())) }
+            else { while crate::sound::plenty() { std::thread::sleep(Duration::from_millis(5)) } }
             for (chan, data) in [(Channel::System, &s), (Channel::Mic, &m)] {
-                if i < data.len() { let _ = tx.send(Input::heard(chan, data[i..(i + block).min(data.len())].to_vec())); }
+                if i < data.len() { let _ = tx.send(Input::heard(chan, &data[i..(i + block).min(data.len())])); }
             }
         }
         let _ = tx.send(Input::Stop);
@@ -315,7 +316,7 @@ mod tests {
         let (mic, system) = (RATE as usize / 4 + 7, RATE as usize / 2 + 3);
         replay(tx, vec![0.0; mic], vec![0.0; system], false);
         let all: Vec<Input> = rx.iter().collect();
-        let heard = |on: Channel| all.iter().map(|i| match i { Input::Heard { chan, samples, .. } if *chan == on => samples.len(), _ => 0 }).sum::<usize>();
+        let heard = |on: Channel| all.iter().map(|i| match i { Input::Heard { chan, sound, .. } if *chan == on => sound.len(), _ => 0 }).sum::<usize>();
         assert_eq!((heard(Channel::Mic), heard(Channel::System)), (mic, system));
         // The stop comes once, after everything that was heard.
         assert!(matches!(all.last(), Some(Input::Stop)));

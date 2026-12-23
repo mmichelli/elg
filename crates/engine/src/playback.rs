@@ -15,7 +15,7 @@ pub fn hear(lasts: Duration, mic: Option<String>, system: Option<String>) -> Res
     rx.try_iter().for_each(drop);
     let until = Instant::now() + lasts;
     while let Ok(input) = rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
-        if let Input::Heard { chan, samples, .. } = input { takes[(chan == Channel::System) as usize].samples.extend(samples) }
+        if let Input::Heard { chan, sound, .. } = input { takes[(chan == Channel::System) as usize].samples.extend(sound.samples()) }
     }
     // Closed before anything is played, which would come in again.
     drop(listening);
