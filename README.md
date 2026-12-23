@@ -42,7 +42,7 @@ You can see what's left while there's still time to deal with it.
 
 <p align="center"><img src="site/img/guide/during.webp" width="640" alt="A meeting in Elg: two agenda items marked with who brought them up and when, and the one being talked about lit"></p>
 
-<p align="center"><sub>The pictures are from the Linux app. On Mac and Windows a box is shown as <code>- [ ]</code>.</sub></p>
+<p align="center"><sub>The pictures are from the Linux app.</sub></p>
 
 That is all Elg does to the agenda. It never ticks a box; you do, with
 **Ctrl+Enter** (**⌘Return** on a Mac) on the line. On Linux you can also click the box.
