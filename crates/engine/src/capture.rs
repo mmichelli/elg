@@ -207,6 +207,32 @@ pub fn start(tx: Sender<Input>, mic: Option<String>, system: Option<String>) -> 
     Ok(listening)
 }
 
+/// Play what was heard where the computer plays its sound, to the end.
+pub fn play(samples: &[f32]) -> Result<(), String> {
+    let device = connect().default_output_device().ok_or("nothing to play it on")?;
+    let trouble = |e: cpal::Error| format!("{}: {e}", name(&device));
+    let config = device.default_output_config().map_err(trouble)?;
+    let (rate, channels) = (config.sample_rate(), config.channels().max(1) as usize);
+    let sound = crate::playback::at_rate(samples, rate);
+    let lasts = Duration::from_secs_f64(sound.len() as f64 / rate as f64);
+    let mut sound = sound.into_iter();
+    macro_rules! stream { ($t:ty, $conv:expr) => {
+        device.build_output_stream(config.into(), move |out: &mut [$t], _: &_| {
+            for frame in out.chunks_mut(channels) { frame.fill($conv(sound.next().unwrap_or(0.0))) }
+        }, |e| eprintln!("elg-engine: playing: {e}"), None)
+    } }
+    let stream = match config.sample_format() {
+        cpal::SampleFormat::F32 => stream!(f32, |s: f32| s),
+        cpal::SampleFormat::I16 => stream!(i16, |s: f32| (s * 32767.0) as i16),
+        cpal::SampleFormat::I32 => stream!(i32, |s: f32| (s * 2147483647.0) as i32),
+        other => return Err(format!("{}: unsupported sample format {other:?}", name(&device))),
+    }.map_err(trouble)?;
+    stream.play().map_err(trouble)?;
+    // The device is a little behind what it is given.
+    std::thread::sleep(lasts + Duration::from_millis(400));
+    Ok(())
+}
+
 /// Testing: feed recordings as if they were being heard now.
 pub fn play_files(tx: Sender<Input>, mic: Option<String>, system: Option<String>, paced: bool) -> Result<(), String> {
     let read = |p: Option<String>| -> Result<Vec<f32>, String> {

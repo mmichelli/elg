@@ -465,6 +465,11 @@ what the computer plays (the other people, told apart by voice). Audio is held
 in memory only until it is transcribed. `elg-engine --devices` lists the
 audio sources it can see; `--mic NAME` / `--system NAME` choose others.
 
+When something isn't heard, listen to what comes in: `elg hear` (on a Mac or
+Windows, `elg-mcp hear`) listens for five seconds, says how loud the microphone
+and the call were, and plays each back. `elg hear 20` listens for longer. The
+sound is held in memory, never in a file, and is gone once it has been played.
+
 To try the app without a microphone, use the scripted demo engine:
 
     ELG_ENGINE=target/release/elg-engine-demo cargo run --release -p elg

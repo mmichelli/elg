@@ -32,6 +32,7 @@
 //!                    end, then finished as after `stop`; a `stop` or the end of the input before that cuts it short)
 //!   elg-engine --devices                                         (list inputs)
 //!   elg-engine --sound-check [--mic NAME]                        (how loud the microphone is, until `stop`; no models needed)
+//!   elg-engine --hear SECONDS [--mic NAME] [--system NAME|off]     (play back what comes in; no models needed)
 //! With `--levels` the meeting's engine tells how loud the microphone is too.
 mod capture;
 mod clean;
@@ -39,6 +40,7 @@ mod langid;
 mod later;
 mod level;
 mod live;
+mod playback;
 mod speech;
 
 use elg_core::{Channel, EngineEvent};
@@ -538,6 +540,10 @@ fn main() {
 
 fn run() -> Result<(), String> {
     let given = |name: &str| std::env::args().any(|a| a == name);
+    if let Some(seconds) = arg(elg_core::engine::HEAR) {
+        let seconds = seconds.parse().ok().filter(|s| (1..=60).contains(s)).ok_or("say for how many seconds, from 1 to 60")?;
+        return playback::hear(Duration::from_secs(seconds), arg("--mic"), arg("--system"))
+    }
     let only_levels = given(elg_core::engine::SOUND_CHECK);
     // Listen first: the models take a few seconds to load, and what is said
     // meanwhile waits in memory instead of being missed.

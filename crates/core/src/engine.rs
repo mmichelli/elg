@@ -57,6 +57,8 @@ pub const WATCHED: &str = "--live";
 pub const LEVELS: &str = "--levels";
 /// The argument that starts an engine that only does that: it needs no models.
 pub const SOUND_CHECK: &str = "--sound-check";
+/// Listen for so many seconds, and play back what came in.
+pub const HEAR: &str = "--hear";
 
 /// Tell a running engine whether the user is looking at the transcript.  Only
 /// then does it report words while they are being said (`Saying`): that is
