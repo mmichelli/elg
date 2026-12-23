@@ -400,13 +400,15 @@ fn restyle_soon(view: &gtk::TextView, due: &Rc<Cell<bool>>) {
 }
 
 /// The lines that say when a saved meeting was and who was there: those between its title and
-/// its first heading, when they open with a date.  None in notes of one's own.
+/// its first heading, when they open with a date or, in a transcript, with where the notes are.
+/// None in notes of one's own.
 fn facts(text: &str) -> std::ops::Range<usize> {
     let mut lines = text.lines();
     if !lines.next().is_some_and(|title| title.starts_with("# ")) { return 0..0 }
-    let dated = |line: &str| line.len() >= 10 && line.bytes().take(10).enumerate().all(|(i, c)| if i == 4 || i == 7 { c == b'-' } else { c.is_ascii_digit() });
+    static OPENS: OnceLock<Regex> = OnceLock::new();
+    let opens = |line: &str| OPENS.get_or_init(|| Regex::new(r"^(\d{4}-\d{2}-\d{2}|\w+: \[\[)").unwrap()).is_match(line);
     let Some(heading) = lines.clone().position(|line| line.starts_with('#')) else { return 0..0 };
-    if lines.find(|line| !line.trim().is_empty()).is_some_and(dated) { 1..heading + 1 } else { 0..0 }
+    if lines.find(|line| !line.trim().is_empty()).is_some_and(opens) { 1..heading + 1 } else { 0..0 }
 }
 
 fn restyle(view: &gtk::TextView) {
@@ -527,6 +529,7 @@ mod tests {
     fn the_facts_of_a_saved_meeting_are_known_from_notes_of_ones_own() {
         let saved = "# Weekly\n\n2026-12-22 \u{00b7} 24 min\n\nPeople: [[Kari]]\n\nTranscript: [[x]]\n\n## Notes\n\n2026-12-01 was late";
         assert_eq!(facts(saved), 1..8);
+        assert_eq!(facts("# Weekly \u{2013} transcript\n\nNotes: [[2026-12-22 Weekly]]\n\n## Transcript"), 1..4);
         for own in ["# Plan\n\nAsk about the price\n\n## Next", "2026-12-22 is the day\n\n## Next", "# Plan\n\n2026-12-22 is the day", ""] { assert!(facts(own).is_empty(), "{own}") }
     }
 

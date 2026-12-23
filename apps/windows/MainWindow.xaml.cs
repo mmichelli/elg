@@ -765,15 +765,14 @@ public sealed partial class MainWindow : Window
         {
             var s = core.State["summary"];
             var more = Plain($"Add what was said since {s?["until"]?.GetValue<string>()}", "", () => core.Send("summarize"));
-            more.IsEnabled = s?["more"]?.GetValue<bool>() == true;
-            footer.Content = FloatBar(
-                Plain("Back to notes", "", () => { screen = "meeting"; Render(); }, key: "Esc"),
-                Plain("Copy", "Copy the summary", () =>
+            more.Visibility = s?["more"]?.GetValue<bool>() == true ? Visibility.Visible : Visibility.Collapsed;
+            var copy = Plain("Copy", "Copy the summary", () =>
                 {
                     var data = new Windows.ApplicationModel.DataTransfer.DataPackage(); data.SetText(summaryMarkdown);
                     Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
-                }),
-                more);
+                });
+            copy.Visibility = Summed(s) ? Visibility.Visible : Visibility.Collapsed;
+            footer.Content = FloatBar(Plain("Back to notes", "", () => { screen = "meeting"; Render(); }, key: "Esc"), copy, more);
         }
         else if (view == "saved" && savedPath is { } shown)
         {
@@ -1251,6 +1250,9 @@ public sealed partial class MainWindow : Window
         Plain("Resume", "Carry on recording", Resume, key: "Ctrl Z"),
         Plain("Save now", "", Save, accent: true));
 
+    /// Whether there is anything in the summary.
+    private static bool Summed(JsonNode? s) => new[] { "points", "decisions", "actions", "questions" }.Any(key => s?[key]?.AsArray().Count > 0);
+
     private FrameworkElement SummaryPage()
     {
         var s = core.State["summary"];
@@ -1258,7 +1260,7 @@ public sealed partial class MainWindow : Window
         var upto = s?["upto"]?.GetValue<int>() ?? 0;
         var until = s?["until"]?.GetValue<string>() ?? "";
         p.Children.Add(PageTitle("Summary"));
-        p.Children.Add(Quiet(upto == 0 ? "Nothing has been transcribed yet." : $"What was said up to {until}."));
+        p.Children.Add(Quiet(upto == 0 ? "Nothing has been said yet." : Summed(s) ? $"What was said up to {until}." : $"No decisions, action items, or questions up to {until}."));
         var markdown = new System.Text.StringBuilder();
         foreach (var (key, name) in new[] { ("points", "Key points"), ("decisions", "Decisions"), ("actions", "Action items"), ("questions", "Open questions") })
         {
@@ -1453,7 +1455,7 @@ public sealed partial class MainWindow : Window
         if (mic.Length > 0 && !names.Contains(mic)) names.Add(mic);
         var microphone = new ComboBox { Header = "Microphone", ItemsSource = names, SelectedIndex = mic.Length == 0 ? 0 : names.IndexOf(mic), HorizontalAlignment = HorizontalAlignment.Stretch };
         panel.Children.Add(microphone);
-        var listen = Switch("Transcribe the other people", "Listens to what the computer plays", Str("system_audio") != "off");
+        var listen = Switch("Transcribe the other people", "Listens to what the computer plays.", Str("system_audio") != "off");
         var apart = Switch("Tell the other speakers apart", "Turn it off for one-to-one calls.", Flag("tell_speakers_apart", true));
 
         panel.Children.Add(Head("Starting a meeting"));

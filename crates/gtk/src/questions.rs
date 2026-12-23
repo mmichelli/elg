@@ -42,6 +42,7 @@ fn button(text: &str) -> gtk::Button {
 fn answer_box(text: &str) -> (gtk::Frame, gtk::TextView) {
     let view = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).accepts_tab(false)
         .top_margin(8).bottom_margin(8).left_margin(10).right_margin(10).height_request(56).build();
+    crate::markdown::hint(&view, &t("Answer"));
     view.buffer().set_text(text);
     view.update_property(&[gtk::accessible::Property::Label(&t("Answer"))]);
     (gtk::Frame::builder().child(&view).build(), view)
@@ -116,7 +117,7 @@ pub fn open(ui: &Rc<Ui>, note: &Path) {
 
     let own = gtk::Box::new(gtk::Orientation::Vertical, 8);
     own.append(&label(&t("Add a question of your own"), &["heading"]));
-    let question = gtk::Entry::builder().placeholder_text(t("Question")).build();
+    let question = gtk::Entry::builder().placeholder_text(t("Question")).css_classes(["paper"]).build();
     let (frame, answer) = answer_box("");
     let keep = button(&t("Add"));
     keep.set_sensitive(false);

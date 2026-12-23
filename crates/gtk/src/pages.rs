@@ -36,6 +36,7 @@ const CSS: &str = "
 .floatbar { background: @popover_bg_color; border-radius: 999px; padding: 5px; box-shadow: 0 6px 24px alpha(black, 0.16), 0 0 0 1px alpha(currentColor, 0.08); }
 .floatbar button { padding: 4px 16px; font-weight: 500; }
 editablelabel.doc-title text { background: none; }
+entry.paper { background: @view_bg_color; box-shadow: inset 0 0 0 1px alpha(currentColor, 0.15); border-radius: 12px; }
 button.foot { padding-left: 8px; padding-right: 8px; margin-left: -8px; margin-right: 8px; }
 .floatbar .in-bar { background: none; padding: 0; }
 .floatbar .in-bar > button { border-radius: 999px; }
@@ -424,7 +425,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     for action in &note_actions { win.add_action(action) }
     let ui = Rc::new(Ui {
         win, toasts, tip, tip_text, tip_act, tip_run: RefCell::new(None), tip_turn: std::cell::Cell::new(0), split, stack, title, status, sidebar, vault_label, notes, footer, stopped_text, in_room, people, people_text, voice_btn: voice_btn.clone(), add_label, people_key: RefCell::new(String::new()),
-        mode, summary_box, summary_more, saved_text, file_name, saved_where, saved_title, home_list, home_text, home_people, home_earlier, over_link: Cell::new(false), saved_people, asked_open: asked_open.clone(), home_open, home_todo, newer, newer_text, newer_link, update_btn, newer_version: Default::default(), home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), to_write: Default::default(), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), asked_ended: Cell::new(false), just_recorded: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None), welcome: RefCell::new(None), welcome_box,
+        mode, summary_box, summary_more, summary_copy: copy.clone(), saved_text, file_name, saved_where, saved_title, home_list, home_text, home_people, home_earlier, over_link: Cell::new(false), saved_people, asked_open: asked_open.clone(), home_open, home_todo, newer, newer_text, newer_link, update_btn, newer_version: Default::default(), home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), to_write: Default::default(), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), asked_ended: Cell::new(false), just_recorded: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None), welcome: RefCell::new(None), welcome_box,
         store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), checking_vault: Cell::new(false), config: RefCell::new(load_config()),
         engine: RefCell::new(None), engine_in: RefCell::new(None), draining: Cell::new(None), engines: Cell::new(0),
         after_drain: Cell::new(crate::AfterDrain::Nothing), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
@@ -968,11 +969,13 @@ pub fn show_summary(ui: &Rc<Ui>, extend: bool) {
     let b = &ui.summary_box;
     while let Some(c) = b.first_child() { b.remove(&c) }
     let until = m.segments.get(upto.wrapping_sub(1)).map_or(0.0, |s| s.at);
-    let intro = if upto == 0 { t("Nothing has been transcribed yet.") } else {
-        fill("What was said up to {time}.", &[("time", &clock(until))]) };
-    b.append(&gtk::Label::builder().label(intro).xalign(0.0).wrap(true).css_classes(["dim-label"]).build());
     let lines = m.summary(upto);
     let points = elg_core::summarize::key_points_upto(m, upto);
+    let empty = lines.is_empty() && points.is_empty();
+    let intro = if upto == 0 { t("Nothing has been said yet.") }
+        else if empty { fill("No decisions, action items, or questions up to {time}.", &[("time", &clock(until))]) }
+        else { fill("What was said up to {time}.", &[("time", &clock(until))]) };
+    b.append(&gtk::Label::builder().label(intro).xalign(0.0).wrap(true).css_classes(["dim-label"]).build());
     for (kind, name) in [(Kind::Other, t("Key points")), (Kind::Decision, t("Decisions")), (Kind::Action, t("Action items")), (Kind::Question, t("Open questions"))] {
         let mine: Vec<usize> = if kind == Kind::Other { points.clone() } else { lines.iter().copied().filter(|&i| m.segments[i].kind == kind).collect() };
         if mine.is_empty() { continue }
@@ -997,9 +1000,9 @@ pub fn show_summary(ui: &Rc<Ui>, extend: bool) {
             b.append(&row);
         }
     }
-    if upto > 0 && lines.is_empty() && points.is_empty() { b.append(&gtk::Label::builder().label(t("Nothing to sum up yet. Decisions, action items, and questions show up here as they're said.")).xalign(0.0).css_classes(["dim-label"]).build()) }
+    ui.summary_copy.set_visible(!empty);
     ui.summary_more.set_label(&fill("Add what was said since {time}", &[("time", &clock(until))]));
-    ui.summary_more.set_sensitive(m.segments.len() > upto);
+    ui.summary_more.set_visible(m.segments.len() > upto);
     drop(guard);
     ui.stack.set_visible_child_name("summary");
     ui.refresh();

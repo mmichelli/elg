@@ -117,13 +117,13 @@ public sealed class MarkdownBox : RichEditBox
     }
 
     /// Where the lines end that say when a saved meeting was and who was there: those between its
-    /// title and its first heading, when they open with a date.  0 in notes of one's own.
+    /// title and its first heading, when they open with a date or, in a transcript, with where the notes are.  0 in notes of one's own.
     private static int Facts(string[] lines)
     {
         if (!lines[0].StartsWith("# ")) return 0;
         var heading = Array.FindIndex(lines, 1, l => l.StartsWith('#'));
         var first = lines.Skip(1).FirstOrDefault(l => l.Trim().Length > 0) ?? "";
-        return heading > 0 && Regex.IsMatch(first, @"^\d{4}-\d{2}-\d{2}") ? heading : 0;
+        return heading > 0 && Regex.IsMatch(first, @"^(\d{4}-\d{2}-\d{2}|\w+: \[\[)") ? heading : 0;
     }
 
     /// A see-through colour as it looks on the page.  The box draws text without transparency, so

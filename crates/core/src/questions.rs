@@ -144,11 +144,23 @@ pub fn folder(dir: &Path) -> Vec<Entry> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Listed { pub asked: Asked, pub entry: Option<Entry> }
 
-/// The questions of a saved meeting, from its transcript.
+/// Whether somebody who was asked said only that they did not know: "Good question, I am not
+/// sure."  That is nothing to keep as an answer.
+fn knows_not(said: &str) -> bool {
+    const SAYS: [&[&str]; 8] = [&["not", "sure"], &["don", "t", "know"], &["do", "not", "know"], &["no", "idea"], &["vet", "ikke"], &["vet", "jeg", "ikke"], &["ikke", "sikker"], &["usikker"]];
+    let mut sentences = said.split(['.', '!', '?']).map(words).filter(|w| !w.is_empty()).peekable();
+    let says = |w: &[String]| SAYS.iter().any(|not| w.windows(not.len()).any(|part| part == *not));
+    let mut unknown = false;
+    // Every sentence is short, and says that or next to nothing.
+    sentences.all(|w| { let not = says(&w) && w.len() <= 8; unknown |= not; not || w.len() <= 2 }) && unknown
+}
+
+/// The questions of a saved meeting, from its transcript, each with the answer it got.
 pub fn of_meeting(note: &Path, dir: &Path) -> std::io::Result<Vec<Listed>> {
     let segments: Vec<Segment> = crate::meeting::whole(note)?.lines().filter_map(said_in).collect();
     let entries = folder(dir);
-    Ok(asked_in(&segments).into_iter().map(|asked| {
+    Ok(asked_in(&segments).into_iter().map(|mut asked| {
+        asked.said = asked.said.filter(|said| !knows_not(&said.text));
         // With the same question in two places, the one that has an answer counts.
         let same = entries.iter().filter(|e| e.asks(&asked.question));
         let entry = same.max_by_key(|e| e.answered()).cloned();
@@ -385,6 +397,12 @@ mod tests {
         assert!(text.contains("- Do you support single sign-on? (**Kari**, 01:01)\n"), "{text}");
         assert!(!text.contains("cold in here"));
         assert!(!text.contains("- Question: "), "a question is listed once");
+    }
+
+    #[test]
+    fn not_knowing_is_no_answer_to_keep() {
+        for said in ["Good question, I am not sure.", "I don't know.", "No idea, sorry!", "Hmm. Not sure.", "Godt spørsmål, det vet jeg ikke.", "Jeg er usikker."] { assert!(knows_not(said), "{said}") }
+        for said in ["Yes, from the Team plan.", "Not sure, but I think it is two months for everyone.", "I don't know. Kari said three months, though.", "Vi vet ikke mer enn at det er 20 prosent.", "Tre måneder.", ""] { assert!(!knows_not(said), "{said}") }
     }
 
     #[test]

@@ -132,14 +132,14 @@ struct MarkdownEditor: NSViewRepresentable {
         ]
 
         /// The lines that say when a saved meeting was and who was there: those between its title
-        /// and its first heading, when they open with a date.  None in notes of one's own.
+        /// and its first heading, when they open with a date or, in a transcript, with where the notes are.  None in notes of one's own.
         static func facts(_ text: NSString) -> NSRange? {
             guard text.hasPrefix("# ") else { return nil }
             let from = NSMaxRange(text.lineRange(for: NSRange(location: 0, length: 0)))
             let heading = text.range(of: "\n#", range: NSRange(location: from - 1, length: text.length - from + 1))
             guard heading.location != NSNotFound, heading.location >= from else { return nil }
             let lines = NSRange(location: from, length: heading.location + 1 - from)
-            let dated = text.substring(with: lines).trimmingCharacters(in: .whitespacesAndNewlines).range(of: "^\\d{4}-\\d{2}-\\d{2}", options: .regularExpression) != nil
+            let dated = text.substring(with: lines).trimmingCharacters(in: .whitespacesAndNewlines).range(of: "^(\\d{4}-\\d{2}-\\d{2}|\\w+: \\[\\[)", options: .regularExpression) != nil
             return dated ? lines : nil
         }
 
