@@ -1369,13 +1369,16 @@ impl Store {
     }
 
     /// Everyone met so far, with how many saved meetings they were in; most first.
-    pub fn everyone(&self) -> Vec<(String, usize)> {
-        let mut count: BTreeMap<String, usize> = BTreeMap::new();
-        for m in self.library() { for p in m.people { *count.entry(p).or_default() += 1 } }
-        let mut v: Vec<_> = count.into_iter().collect();
-        v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-        v
-    }
+    pub fn everyone(&self) -> Vec<(String, usize)> { everyone_in(&self.library()) }
+}
+
+/// Everyone in these meetings, with how many they were in; most first.
+pub fn everyone_in(meetings: &[SavedMeeting]) -> Vec<(String, usize)> {
+    let mut count: BTreeMap<&String, usize> = BTreeMap::new();
+    for person in meetings.iter().flat_map(|m| &m.people) { *count.entry(person).or_default() += 1 }
+    let mut all: Vec<_> = count.into_iter().map(|(name, n)| (name.clone(), n)).collect();
+    all.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    all
 }
 
 /// Who was in a saved meeting: the people listed in it and everyone named in

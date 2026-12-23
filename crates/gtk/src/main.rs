@@ -950,7 +950,7 @@ impl Ui {
         let questions = elg_core::Transcriber::load(&glib::user_data_dir().join("elg")).questions_dir(&root);
         let ui = self.clone();
         glib::spawn_future_local(async move {
-            let read = gio::spawn_blocking(move || { let fresh = VaultIndex::build(&root, &questions); *index.write().unwrap() = fresh; });
+            let read = gio::spawn_blocking(move || { let fresh = index.read().unwrap().again(&root, &questions); *index.write().unwrap() = fresh; });
             let home = ui.stack.visible_child_name().is_some_and(|page| page == "home");
             if read.await.is_err() { return }
             ui.tell_questions();

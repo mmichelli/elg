@@ -82,6 +82,13 @@ toast { margin-bottom: 76px; }
 .spot row { border-radius: 10px; margin: 0 8px; }
 ";
 
+/// Every button here that is only a cross is called "Close".
+fn name_crosses(within: &gtk::Widget) {
+    if within.downcast_ref::<gtk::Button>().is_some_and(|b| b.icon_name().is_some_and(|icon| icon.contains("close"))) { say(within, &t("Close")) }
+    let mut child = within.first_child();
+    while let Some(c) = child { name_crosses(&c); child = c.next_sibling() }
+}
+
 /// A quiet rounded button for the floating bars.
 fn pill(label: &str, tip: &str) -> gtk::Button {
     let b = gtk::Button::builder().label(label).css_classes(["flat", "pill"]).build();
@@ -388,6 +395,13 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let mode = gtk::Label::builder().css_classes(["caption", "dim-label"]).visible(false).build();
     header.pack_end(&mode);
     let toasts = adw::ToastOverlay::new();
+    // The cross on a message has no name in the older of the system's libraries.
+    let messages = toasts.observe_children();
+    messages.connect_items_changed(|shown, at, _, new| for i in at..at + new {
+        if let Some(message) = shown.item(i).and_downcast::<gtk::Widget>() { name_crosses(&message) }
+    });
+    // The list lasts as long as what it lists.
+    toasts.connect_destroy(move |_| { let _ = &messages; });
     // A tip is not a message.  A message says what happened to your things, and sits in the
     // middle until it is read.  A tip is an offer: small and light, in the corner, out of the
     // way of the notes and the bars, and gone by itself.

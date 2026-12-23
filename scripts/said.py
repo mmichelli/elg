@@ -37,7 +37,9 @@ def reached(at):
 
 
 found = list(reached(("org.a11y.atspi.Registry", "/org/a11y/atspi/accessible/root")))
-nameless = [f"{role} ({description})" for role, name, description in found if not name.strip() and role not in HOLDERS]
+# A control without a name is told by those before and after it.
+near = [name or role for role, name, _ in [("start", "", "")] + found + [("end", "", "")]]
+nameless = [f"{role} ({description}), between \"{near[i]}\" and \"{near[i + 2]}\"" for i, (role, name, description) in enumerate(found) if not name.strip() and role not in HOLDERS]
 if "-v" in sys.argv:
     for role, name, description in found: print(f"  {role} | {name} | {description}")
 print(f"{SCREEN}: {len(found)} controls, {len(nameless)} without a name")
