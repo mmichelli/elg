@@ -42,6 +42,21 @@ jobs:
             sleep 12
             pgrep Elg
             shot $screen
+            # In a meeting: the key makes the line an item and typing goes on where it was, Enter starts
+            # the next one, Backspace takes its box away, and a click ticks the first.
+            if [ $screen = meeting ]; then
+              osascript -l JavaScript scripts/ci-click.js 300 204 || true; sleep 1
+              osascript -l JavaScript scripts/ci-click.js 300 204 || true; sleep 1
+              osascript -e 'tell application "System Events"' -e 'keystroke "parking space"' -e 'delay 1' -e 'key code 36 using command down' -e 'delay 2' -e 'keystroke "s"' -e 'key code 36' -e 'keystroke "legal"' -e 'key code 36' -e 'delay 1' -e 'key code 51' -e 'delay 1' -e 'keystroke "plain"' -e 'end tell' || true; sleep 3
+              shot live
+              grep -o '"notes":"[^"]*"' "$DATA/current.json" || true
+              if grep -qF -- '- [ ] parking spaces\n- [ ] legal\nplain' "$DATA/current.json"; then echo "live by key"; touch /tmp/live-keyed; fi
+              for y in $(seq 192 6 222); do
+                osascript -l JavaScript scripts/ci-click.js 160 $y || true; sleep 2
+                if grep -qF -- '- [x] parking' "$DATA/current.json"; then echo "live, ticked at $y"; touch /tmp/live-ticked; break; fi
+              done
+              shot live-ticked
+            fi
             # A click on the first box ticks it, and the note on disk says so.  The first click wakes
             # the window; the next ones go down the column of boxes until one is ticked.
             if [ $screen = saved ]; then
@@ -91,7 +106,7 @@ jobs:
             mac-motion.mov
             mac-trace.jsonl
       - name: A click on a box ticked it, and so did the key, and Backspace takes one away
-        run: test -f /tmp/ticked && test -f /tmp/keyed && test -f /tmp/taken
+        run: for did in live-keyed live-ticked ticked keyed taken; do test -f /tmp/$did || { echo "no $did"; exit 1; }; done
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2

@@ -79,6 +79,22 @@ jobs:
             if ($p.HasExited) { Get-Content "$env:LOCALAPPDATA\Elg\crash.txt" -ErrorAction SilentlyContinue; Get-WinEvent -FilterHashtable @{LogName="Application"; Level=2} -MaxEvents 3 -ErrorAction SilentlyContinue | Format-List TimeCreated, Message; throw "Elg exited with code $($p.ExitCode)" }
             if (Test-Path "$env:LOCALAPPDATA\Elg\crash.txt") { Get-Content "$env:LOCALAPPDATA\Elg\crash.txt"; throw "Elg reported an error on $screen" }
             Shot $screen
+            # In a meeting: the key makes the line an item and typing goes on where it was, Enter starts
+            # the next one, Backspace takes its box away, and a click ticks the first.
+            if ($screen -eq "meeting") {
+              Click 400 252; Start-Sleep -Seconds 1
+              foreach ($keys in "parking space", "^{ENTER}", "s", "{ENTER}legal", "{ENTER}", "{BACKSPACE}", "plain") { [System.Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep -Seconds 1 }
+              Start-Sleep -Seconds 2
+              Shot "live"
+              $kept = [IO.File]::ReadAllText("$data\current.json")
+              if ($kept -match '"notes":"[^"]*"') { $Matches[0] }
+              if ($kept.Contains('- [ ] parking spaces\n- [ ] legal\nplain')) { "live by key"; New-Item live-keyed.txt | Out-Null }
+              foreach ($y in 240, 246, 252, 258, 264, 270) {
+                Click 162 $y; Start-Sleep -Seconds 2
+                if ([IO.File]::ReadAllText("$data\current.json").Contains('- [x] parking')) { "live, ticked at $y"; New-Item live-ticked.txt | Out-Null; break }
+              }
+              Shot "live-ticked"
+            }
             # A click on the first box ticks it, and the note on disk says so.
             if ($screen -eq "saved") {
               $note = (Get-Item "$vault\Meetings\*Pricing sync.md").FullName; $untouched = [IO.File]::ReadAllBytes($note)
@@ -135,7 +151,7 @@ jobs:
             win-trace.jsonl
       - name: A click on a box ticked it, and so did the key, and Backspace takes one away
         shell: pwsh
-        run: foreach ($did in "ticked.txt", "keyed.txt", "taken.txt") { if (-not (Test-Path $did)) { throw "no $did" } }
+        run: foreach ($did in "live-keyed.txt", "live-ticked.txt", "ticked.txt", "keyed.txt", "taken.txt") { if (-not (Test-Path $did)) { throw "no $did" } }
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
