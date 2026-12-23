@@ -231,7 +231,7 @@ public sealed partial class MarkdownBox : RichEditBox
                     {
                         var (from, to) = (m.Groups[2].Index, m.Groups[2].Index + m.Groups[2].Length);
                         var isBox = m.Groups[3].Success;
-                        if (isBox && number == cursorLine) MarkHere(at, line, m, Part(from, to), Page(dark: primary.R > 128));
+                        if (isBox && (number == cursorLine || char.IsDigit(line.TrimStart()[0]))) MarkHere(at, line, m, Part(from, to), Page(dark: primary.R > 128));
                         else
                         {
                             Marker(from, to);

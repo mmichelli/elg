@@ -102,7 +102,9 @@ struct MarkdownEditor: NSViewRepresentable {
             let line = text.substring(with: NSRange(location: start, length: end - start))
             guard let m = listLine.firstMatch(in: line, range: NSRange(location: 0, length: end - start)), m.range(at: 3).location != NSNotFound,
                   cursor.location == start + NSMaxRange(m.range(at: 3)) else { return false }
-            let from = start + m.range(at: 2).location
+            // An item's number stays.
+            let numbered = (line as NSString).substring(with: m.range(at: 2)).hasSuffix(".")
+            let from = start + m.range(at: numbered ? 3 : 2).location
             view.insertText("", replacementRange: NSRange(location: from, length: cursor.location - from))
             return true
         }

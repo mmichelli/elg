@@ -8,7 +8,7 @@ mkdir -p "$DATA" "$VAULT/Prep"
 printf '## Agenda\n- pricing tiers\n- migration email\n' > "$VAULT/Prep/Pricing agenda.md"
 # An earlier meeting with questions in it, one of them answered before and one still open.
 mkdir -p "$VAULT/Meetings/Transcripts" "$VAULT/Q&A"
-printf '# Customer call\n\n2026-01-08 · 12 min\n\nPeople: [[Kari]], [[Lina]]\n\nTranscript: [[2026-01-08 Customer call transcript]]\n\n## Notes\n\n- [x] notice period\n- [ ] sign-on\n    - [ ] ask Lina which providers they use today, and whether the people who only read need it as well\n- prices\n    - from January\n' > "$VAULT/Meetings/2026-01-08 Customer call.md"
+printf '# Customer call\n\n2026-01-08 · 12 min\n\nPeople: [[Kari]], [[Lina]]\n\nTranscript: [[2026-01-08 Customer call transcript]]\n\n## Notes\n\n- [x] notice period\n- [ ] sign-on\n    - [ ] ask Lina which providers they use today, and whether the people who only read need it as well\n1. [ ] the contract\n- prices\n    - from January\n' > "$VAULT/Meetings/2026-01-08 Customer call.md"
 printf '# Customer call – transcript\n\nNotes: [[2026-01-08 Customer call]]\n\n## Transcript\n\n**Kari** (02:10): How long is the notice period?\n\n**Lina** (02:14): Three months, from the first of the next month.\n\n**Kari** (05:02): Do you support single sign-on?\n\n**Kari** (07:40): Can we host it ourselves?\n' > "$VAULT/Meetings/Transcripts/2026-01-08 Customer call transcript.md"
 printf -- '---\nquestions:\n  - Can we host it ourselves?\n---\n\nYes, from the Team plan and up.\n' > "$VAULT/Q&A/Self-hosting.md"
 printf '## Is there a trial?\n' > "$VAULT/Q&A/Pricing.md"

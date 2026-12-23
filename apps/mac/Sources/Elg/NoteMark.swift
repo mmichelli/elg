@@ -10,7 +10,7 @@ enum NoteMark: String {
     static let room: CGFloat = 26, step: CGFloat = 7
     /// Between one line and the next.
     static let air: CGFloat = 5
-    static let list = try! NSRegularExpression(pattern: "^([ \\t]*)((?:[-*+]|\\d{1,3}\\.) \\[([ xX])\\] |[-*+] )")
+    static let list = try! NSRegularExpression(pattern: "^([ \\t]*)(?:\\d{1,3}\\. (?=\\[))?((?:(?<=\\d\\. )|[-*+] )\\[([ xX])\\] |[-*+] )")
 
     /// Who and when, noted beside an item the talk came to (the core's `moment_span`).
     static let moment = try! NSRegularExpression(pattern: " (💬|✓\\??) [^💬✓]*(?:\\d:\\d\\d|\\]\\])\\s*$")
@@ -27,6 +27,8 @@ enum NoteMark: String {
             from += tab ? 4 * step : step
             if !tab { storage.addAttribute(.kern, value: step - width(" ", base), range: inText(NSRange(location: i, length: 1))) }
         }
+        // An item's number stays, before its box.
+        from += width(words.substring(with: NSRange(location: NSMaxRange(indent), length: marker.location - NSMaxRange(indent))), base)
         let wide = width(words.substring(with: marker), base)
         let isBox = tick.location != NSNotFound
         if isBox {

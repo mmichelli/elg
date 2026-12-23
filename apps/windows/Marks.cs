@@ -15,7 +15,7 @@ public sealed partial class MarkdownBox
     /// A box was clicked: the line it is in, counted in characters from the start of the text.
     public event Action<int, int>? Ticked;
 
-    private static readonly Regex Marked = new(@"^([ \t]*)((?:[-*+]|\d{1,3}\.) \[([ xX])\] |[-*+] )");
+    private static readonly Regex Marked = new(@"^([ \t]*(?:\d{1,3}\. (?=\[))?)((?:(?<=\d\. )|[-*+] )\[([ xX])\] |[-*+] )");
     /// As wide as the characters are, so that the words don't move when the cursor comes to the line.
     private const float BoxRoom = 27, BulletRoom = 11, Space = 4.1f, Capitals = 10.5f, Points = 0.75f;
 
@@ -35,18 +35,19 @@ public sealed partial class MarkdownBox
     {
         var box = m.Groups[3].Success;
         var room = (box ? BoxRoom : BulletRoom) * Points;
-        var before = m.Groups[1].Value.Sum(c => c == '\t' ? 48 : Space) * Points;
+        var before = m.Groups[1].Value.Sum(c => c == '\t' ? 48 : char.IsDigit(c) ? 8.1f : Space) * Points;
         // Lines that go on start below the words, not below the mark.
         Document.GetRange(at, at + line.Length).ParagraphFormat.SetIndents(-before, room + before, 0);
         marks.Add(new NoteMark(at, at + line.Length, at + m.Length, !box ? Kind.Bullet : m.Groups[3].Value == " " ? Kind.Open : Kind.Done));
     }
 
-    /// The box on the cursor's line: its characters stay, unseen under it, so that the cursor and the words keep their places.
+    /// A box on the cursor's line, or after a number: its characters stay, unseen under it, so that the cursor and the words keep their places.
     private void MarkHere(int at, string line, Match m, ITextCharacterFormat characters, Windows.UI.Color page)
     {
         characters.ForegroundColor = page;
-        // An x is wider than a space.
-        if (m.Groups[3].Value != " ") characters.Spacing = -2.8f / m.Groups[2].Length * Points;
+        // As wide as the box's room: an x is wider than a space, and after a number there is no dash.
+        var wide = BoxRoom + (m.Groups[3].Value == " " ? 0 : 2.8f) - (m.Groups[2].Value[0] == '[' ? 10 : 0);
+        characters.Spacing = (BoxRoom - wide) / m.Groups[2].Length * Points;
         Mark(at, line, m);
         var format = Document.GetRange(at, at + line.Length).ParagraphFormat;
         format.SetIndents(-format.LeftIndent, format.LeftIndent, 0);
