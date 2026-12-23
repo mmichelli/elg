@@ -83,6 +83,19 @@ jobs:
             if [ $screen = saved ]; then cat /tmp/untouched.md > "$(ls /tmp/vault/Meetings/*"Pricing sync.md")"; fi
             rm -f "$DATA/current.json"
           done
+          # In the dark, with the cursor on a line that has a box.
+          osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true' || true; sleep 2
+          for screen in home meeting saved questions settings; do
+            ELG_SHOW=$screen ELG_ENGINE="$APP/elg-engine-demo"$'\t'"--fast" "$APP/Elg" &
+            sleep 9
+            if [ $screen = meeting ]; then
+              for click in 1 2; do osascript -l JavaScript scripts/ci-click.js 300 204 || true; sleep 1; done
+              osascript -e 'tell application "System Events"' -e 'keystroke "parking space"' -e 'key code 36 using command down' -e 'delay 1' -e 'key code 36' -e 'keystroke "legal"' -e 'end tell' || true; sleep 1
+            fi
+            if [ $screen = saved ]; then for click in 1 2; do osascript -l JavaScript scripts/ci-click.js 230 420 || true; sleep 1; done; fi
+            pgrep Elg; shot dark-$screen; pkill Elg || true; sleep 2; rm -f "$DATA/current.json"
+          done
+          osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false' || true
           echo "less motion on this Mac: $(defaults read com.apple.universalaccess reduceMotion 2>/dev/null || echo not set)"
           # A film of what moves: something is ticked, an item comes up, the notes are written.
           DAY=$(date +%F)

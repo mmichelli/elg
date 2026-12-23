@@ -119,6 +119,24 @@ jobs:
             Start-Sleep -Seconds 2
             Remove-Item "$data\current.json" -ErrorAction SilentlyContinue
           }
+          # In the dark, with the cursor on a line that has a box.
+          $look = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+          foreach ($what in "AppsUseLightTheme", "SystemUsesLightTheme") { Set-ItemProperty $look $what 0 -Type DWord -Force }
+          foreach ($screen in "home", "meeting", "saved", "questions", "settings") {
+            $env:ELG_SHOW = $screen
+            $p = Start-Process -FilePath out\Elg.exe -PassThru
+            Start-Sleep -Seconds 11
+            if ($screen -eq "meeting") {
+              Click 400 252; Start-Sleep -Seconds 1
+              foreach ($keys in "parking space", "^{ENTER}", "{ENTER}legal") { [System.Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep -Seconds 1 }
+            }
+            if ($screen -eq "saved") { Click 240 510; Start-Sleep -Seconds 1 }
+            if ($p.HasExited -or (Test-Path "$env:LOCALAPPDATA\Elg\crash.txt")) { Get-Content "$env:LOCALAPPDATA\Elg\crash.txt" -ErrorAction SilentlyContinue; throw "Elg reported an error on $screen in the dark" }
+            Shot "dark-$screen"
+            Stop-Process -Id $p.Id; Start-Sleep -Seconds 2
+            Remove-Item "$data\current.json" -ErrorAction SilentlyContinue
+          }
+          foreach ($what in "AppsUseLightTheme", "SystemUsesLightTheme") { Set-ItemProperty $look $what 1 -Type DWord -Force }
           # A film of what moves: something is ticked, an item comes up, the notes are written.
           $day = Get-Date -Format yyyy-MM-dd; $utf8 = New-Object System.Text.UTF8Encoding $false
           [IO.File]::WriteAllText("$vault\Meetings\$day Stand-up.md", "# Stand-up`n`n$day`n`n## Notes`n`n### Action items`n`n- [ ] Me: send the offer to Kari by Friday`n- [ ] Anna: fix the login page`n", $utf8)
