@@ -126,6 +126,15 @@ public sealed class MarkdownBox : RichEditBox
         return heading > 0 && Regex.IsMatch(first, @"^\d{4}-\d{2}-\d{2}") ? heading : 0;
     }
 
+    /// A see-through colour as it looks on the page.  The box draws text without transparency, so
+    /// Windows' grey, a see-through black, came out black.
+    private static Windows.UI.Color Solid(Windows.UI.Color c)
+    {
+        var page = c.R < 128 ? 255 : 32;
+        byte On(byte part) => (byte)((part * c.A + page * (255 - c.A)) / 255);
+        return Windows.UI.Color.FromArgb(255, On(c.R), On(c.G), On(c.B));
+    }
+
     private void Restyle()
     {
         var text = Raw;
@@ -133,7 +142,7 @@ public sealed class MarkdownBox : RichEditBox
         try
         {
             var primary = ((SolidColorBrush)Application.Current.Resources["TextFillColorPrimaryBrush"]).Color;
-            var grey = ((SolidColorBrush)Application.Current.Resources["TextFillColorSecondaryBrush"]).Color;
+            var grey = Solid(((SolidColorBrush)Application.Current.Resources["TextFillColorSecondaryBrush"]).Color);
             var accent = ((SolidColorBrush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"]).Color;
             var all = Document.GetRange(0, text.Length).CharacterFormat;
             all.Bold = FormatEffect.Off; all.Italic = FormatEffect.Off; all.Hidden = FormatEffect.Off; all.Size = Body; all.ForegroundColor = primary; all.Name = "Segoe UI";

@@ -29,6 +29,8 @@ struct MarkdownEditor: NSViewRepresentable {
         view.isAutomaticQuoteSubstitutionEnabled = false
         view.isAutomaticDashSubstitutionEnabled = false
         view.textContainerInset = NSSize(width: 0, height: 6)
+        // The words start at the same left edge as the title above them.
+        view.textContainer?.lineFragmentPadding = 0
         view.string = text
         Coordinator.style(view)
         return scroll

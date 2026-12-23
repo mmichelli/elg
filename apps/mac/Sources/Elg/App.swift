@@ -285,7 +285,7 @@ struct ContentView: View {
                 .overlay(alignment: .topLeading) {
                     if notes.isEmpty {
                         Text("Type your notes, or what you want to get through.\n⌘Return turns a line into a checkbox. When it comes up, Elg adds who and when.")
-                            .font(.system(size: 15)).foregroundStyle(.secondary).padding(.horizontal, 5).padding(.top, 6).allowsHitTesting(false)
+                            .font(.system(size: 15)).foregroundStyle(.secondary).padding(.top, 6).allowsHitTesting(false)
                     }
                 }
                 .onChange(of: notes) { _, new in if new != sentNotes { push() } }
