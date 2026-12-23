@@ -14,9 +14,9 @@ use gtk::{glib, prelude::*};
 use regex::Regex;
 use std::{cell::{Cell, RefCell}, rc::Rc, sync::OnceLock};
 
-/// Room for a checkbox to the left of its words, and for each step of indent.
+/// Room for a checkbox to the left of its words, and for each space a line is indented by.
 const BOX_ROOM: i32 = 30;
-const STEP: i32 = 12;
+const STEP: i32 = 7;
 /// What the floating bar covers at the bottom of the page.
 const BAR: i32 = 90;
 
@@ -362,7 +362,7 @@ impl Boxes {
 
 /// How far in a line starts, from the spaces and tabs before it.
 fn indent(line: &str) -> i32 {
-    line.chars().take_while(|c| c.is_whitespace()).map(|c| if c == '\t' { 2 * STEP } else { STEP }).sum()
+    line.chars().take_while(|c| c.is_whitespace()).map(|c| if c == '\t' { 4 * STEP } else { STEP }).sum()
 }
 
 /// The margin and indent of a list line whose dash should stand at `at`, with
@@ -555,6 +555,12 @@ mod tests {
         assert_eq!(linked_at(people, people.find(",").unwrap()), None);
         assert_eq!(cite_mark("**Anna** (01:26): We ship. ^t-0126"), Some("**Anna** (01:26): We ship.".len()));
         assert_eq!(cite_mark("**Anna** (01:26): to the power ^two"), None);
+    }
+
+    #[test]
+    fn a_level_is_one_step_in_whether_made_with_a_tab_or_four_spaces() {
+        assert_eq!(indent("    - Live before the holidays."), indent("\t- Live before the holidays."));
+        assert!(indent("  - two") < indent("    - four") && indent("    - four") <= BOX_ROOM);
     }
 
     #[test]

@@ -55,7 +55,7 @@ checkbutton.ticked check { animation: lands 240ms ease-out; }
 /* A menu button is a box around a button: the chip is the button. */
 .who-is, .add-person { background: none; padding: 0; }
 .add-person > button { border-radius: 999px; padding: 2px 12px; min-height: 26px; font-weight: 500; background: alpha(currentColor, 0.07); }
-.who-is > button { padding: 2px 12px; min-height: 26px; color: @accent_color; background: alpha(@accent_bg_color, 0.12); }
+.who-is > button { border-radius: 999px; padding: 2px 12px; min-height: 26px; color: @accent_color; background: alpha(@accent_bg_color, 0.12); }
 .saying { font-style: italic; }
 .who { font-weight: 700; font-size: 0.833em; letter-spacing: 0.01em; }
 .transcript { line-height: 1.45; }
