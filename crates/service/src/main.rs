@@ -647,7 +647,7 @@ impl App {
             let edit = did.map(|d| json!({"from": d.change.as_ref().map(|c| c.0), "to": d.change.as_ref().map(|c| c.1), "with": d.change.as_ref().map(|c| &c.2), "anchor": d.anchor, "at": d.at, "then": d.then}));
             return Ok(json!({"edit": edit}));
         }
-        // A box in a note was clicked: the line as it is once ticked, or unticked.
+        // A box was clicked, or Ctrl/Cmd+Enter pressed: the line as it is once ticked, or unticked.
         if r.cmd == "tick_line" { return Ok(json!({"text": elg_core::checklist::toggle_line(&r.text)})) }
         if r.cmd == "stop_writing" { self.writing = None; self.write_next(); return Ok(Value::Null) }
         // The app opened or closed the transcript: only while it is open does the
@@ -731,15 +731,6 @@ impl App {
                     // A suggestion the app had not shown was kept, or one waiting for the cursor landed.
                     if landed || s.meeting.notes != text { self.notes_rev += 1 }
                 }
-            }
-            "toggle_line" => {
-                // Ctrl/Cmd+Enter: the core ticks or unticks that line as the user's own; the app takes the notes back.
-                let lines: Vec<&str> = s.meeting.notes.split('\n').collect();
-                let Some(old) = lines.get(r.index) else { return Err("That line isn't there any more".into()) };
-                let new = elg_core::checklist::toggle_line(old.trim_end_matches('\r'));
-                let text = lines.iter().enumerate().map(|(i, l)| if i == r.index { new.as_str() } else { l }).collect::<Vec<_>>().join("\n");
-                s.set_notes(&text).map_err(e)?;
-                self.notes_rev += 1;
             }
             "set_line" => { if !s.set_editing_line(r.line).map_err(e)?.is_empty() { self.notes_rev += 1 } }
             "set_title" => s.set_title(&r.title).map_err(e)?,
@@ -1495,8 +1486,17 @@ mod tests {
         assert!(app.state()["notes_rev"].as_u64().unwrap() > rev);
         assert_eq!(app.state()["ticks_made"], 1);
         // Ctrl/Cmd+Enter on it ticks it, and the moment stays.
-        app.handle(req(json!({"id": 6, "cmd": "toggle_line", "index": 0}))).unwrap();
+        tick(&mut app, 6, 0);
         assert_eq!(app.state()["notes"], "- [x] pricing ✓ 00:01\nnext\n");
+    }
+
+    /// Ctrl/Cmd+Enter on a line of the open meeting's notes, as the apps do it: ask, then type the answer.
+    fn tick(app: &mut App, id: u64, index: usize) {
+        let notes = app.state()["notes"].as_str().unwrap().to_string();
+        let mut lines: Vec<String> = notes.split('\n').map(String::from).collect();
+        lines[index] = app.handle(req(json!({"cmd": "tick_line", "text": lines[index]}))).unwrap()["text"].as_str().unwrap().into();
+        let seen = app.state()["ticks_made"].clone();
+        app.handle(req(json!({"id": id, "cmd": "set_notes", "text": lines.join("\n"), "line": index, "seen_ticks": seen}))).unwrap();
     }
 
     #[test]
@@ -1617,15 +1617,13 @@ mod tests {
         app.handle(req(json!({"id": 1, "cmd": "open", "data_dir": data, "vault": vault}))).unwrap();
         app.handle(req(json!({"id": 2, "cmd": "start", "title": "Sync", "now": true}))).unwrap();
         app.handle(req(json!({"id": 3, "cmd": "set_notes", "text": "Agenda\npricing\n- [ ] roadmap\n"}))).unwrap();
-        let rev = app.state()["notes_rev"].as_u64().unwrap();
-        app.handle(req(json!({"id": 4, "cmd": "toggle_line", "index": 1}))).unwrap();
-        app.handle(req(json!({"id": 5, "cmd": "toggle_line", "index": 2}))).unwrap();
+        tick(&mut app, 4, 1);
+        tick(&mut app, 5, 2);
         assert_eq!(app.state()["notes"], "Agenda\n- [ ] pricing\n- [x] roadmap\n");
-        assert!(app.state()["notes_rev"].as_u64().unwrap() > rev);
         // Ticked by hand, so the checker leaves it alone.
         assert!(app.on_engine(r#"{"event":"segment","at":1.0,"chan":"system","speaker":"","text":"Roadmap."}"#));
         let asked = elg_core::Asked { seg: 0, turn: "Roadmap.".into(), items: vec!["roadmap".into()], known: Default::default() };
-        app.handle(req(json!({"id": 6, "cmd": "toggle_line", "index": 2}))).unwrap();
+        tick(&mut app, 6, 2);
         assert!(!app.on_checked(asked, elg_core::Verdict { about: vec![0], ..Default::default() }));
         assert_eq!(app.state()["notes"], "Agenda\n- [ ] pricing\n- [ ] roadmap\n");
     }

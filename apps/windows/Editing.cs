@@ -103,7 +103,7 @@ public sealed partial class MainWindow
     }
 
     /// Enter goes on with a list.  Ctrl+Enter ticks or unticks the cursor's line.  Backspace takes a box away.
-    private static void ListKeys(MarkdownBox box, Func<bool> writable, Action tick) => box.PreviewKeyDown += (_, e) =>
+    private void ListKeys(MarkdownBox box, Func<bool> writable) => box.PreviewKeyDown += (_, e) =>
     {
         static bool Held(VirtualKey key) => Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
         if (!writable()) return;
@@ -111,7 +111,8 @@ public sealed partial class MainWindow
         if (e.Key != VirtualKey.Enter) return;
         if (!Held(VirtualKey.Control)) { e.Handled = !Held(VirtualKey.Shift) && box.GoOnWithTheList(); return; }
         e.Handled = true;
-        tick();
+        var (start, end) = box.LineAt(box.SelectionStart);
+        Tick(box, start, end);
     };
 
     /// A line of a note is ticked or unticked: the core says what it becomes.

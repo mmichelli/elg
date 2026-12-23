@@ -99,9 +99,11 @@ send("set_line", line=5)
 until("the held moment to land", lambda: "[ ] migration email 💬" in state.get("notes", ""))
 adopt()
 # Ctrl/Cmd+Enter on the first item: the user ticks it, and it is theirs from now on.
-send("toggle_line", index=1)
+lines = shown["notes"].split("\n")
+lines[1] = send("tick_line", text=lines[1])["result"]["text"]
+type_notes("\n".join(lines), 1)
+until("the item the user ticked", lambda: "[x] annual discount ✓ " in state["notes"])
 adopt()
-assert "[x] annual discount ✓ " in state["notes"], state["notes"]
 # Stop while somebody is in the middle of a sentence, and save straight away.
 said = len(state["segments"])
 until("somebody to start talking", lambda: (state.get("speaking") or {}).get("now") and len(state["segments"]) == said, timeout=40)

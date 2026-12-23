@@ -289,9 +289,6 @@ struct ContentView: View {
                     }
                 }
                 .onChange(of: notes) { _, new in if new != sentNotes { push() } }
-            // ⌘Return ticks or unticks the line the cursor is on, as the user's own.
-            Button("") { if let line = cursorLine { push(); core.send("toggle_line", ["index": line]) } }
-                .keyboardShortcut(.return, modifiers: .command).frame(width: 0, height: 0).opacity(0)
         }
         .frame(maxWidth: 720).padding(.horizontal, 24).padding(.top, 28)
         .frame(maxWidth: .infinity)

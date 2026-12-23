@@ -208,18 +208,8 @@ public sealed partial class MainWindow : Window
             cursorLine = null;
             core.Send("set_line", new JsonObject { ["line"] = null });
         };
-        // In a meeting a tick is the user's own, and the core remembers it as that.
-        ListKeys(notes, () => IsOpen, () =>
-        {
-            var (line, _) = LineAndColumn(notes.Text, notes.SelectionStart);
-            PushNotes();
-            core.Send("toggle_line", new JsonObject { ["index"] = line });
-        });
-        ListKeys(savedText, () => !savedText.IsReadOnly, () =>
-        {
-            var (start, end) = savedText.LineAt(savedText.SelectionStart);
-            Tick(savedText, start, end);
-        });
+        ListKeys(notes, () => IsOpen);
+        ListKeys(savedText, () => !savedText.IsReadOnly);
         // While the notes are being written the file is the model's to finish.
         savedText.Edited += () => { if (!loading && savedPath is not null && writingPath != savedPath) WriteSaved(savedPath); };
 

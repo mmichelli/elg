@@ -136,12 +136,10 @@ final class NoteView: NSTextView {
         return scroll
     }
 
-    /// ⌘Return ticks the cursor's line here.  Not in a meeting: there the tick is the core's to remember.
-    var ticksByKey = false
-
+    /// ⌘Return ticks or unticks the cursor's line.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let held = event.modifierFlags.intersection([.command, .shift, .option, .control])
-        guard ticksByKey, isEditable, window?.firstResponder === self, held == .command, [36, 76].contains(event.keyCode) else { return super.performKeyEquivalent(with: event) }
+        guard isEditable, window?.firstResponder === self, held == .command, [36, 76].contains(event.keyCode) else { return super.performKeyEquivalent(with: event) }
         tick(line(at: selectedRange().location))
         return true
     }
