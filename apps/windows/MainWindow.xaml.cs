@@ -190,6 +190,8 @@ public sealed partial class MainWindow : Window
         Grid.SetRow(split, 1); Root.Children.Add(split);
 
         notes.Edited += () => { if (!loading && IsOpen) PushNotes(); };
+        notes.Ticked += (start, end) => Tick(notes, start, end);
+        savedText.Ticked += (start, end) => Tick(savedText, start, end);
         // Nothing is noted on the line being typed on: the core is told where the cursor is.
         notes.SelectionChanged += (_, _) =>
         {

@@ -220,5 +220,5 @@ struct SettingsView: View {
 
 private extension View {
     /// The words under a group of settings, from its left edge.
-    func explains() -> some View { foregroundStyle(.secondary).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading) }
+    func explains() -> some View { foregroundStyle(.secondary).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 10) }
 }

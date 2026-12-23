@@ -1,6 +1,6 @@
 // An editor that shows Markdown formatted while you type.  The text stays
 // plain Markdown; this only changes how it looks.  Markers (##, **) are hidden
-// except on the line the cursor is on.
+// except on the line the cursor is on.  Bullets and boxes are laid over (Marks.cs).
 using System.Text.RegularExpressions;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -9,7 +9,7 @@ using Microsoft.UI.Xaml.Media;
 
 namespace Elg;
 
-public sealed class MarkdownBox : RichEditBox
+public sealed partial class MarkdownBox : RichEditBox
 {
     /// Raised when the words change (not when only the formatting does).
     public event Action? Edited;
@@ -48,6 +48,7 @@ public sealed class MarkdownBox : RichEditBox
             Edited?.Invoke();
         };
         ActualThemeChanged += (_, _) => Restyle();
+        SizeChanged += (_, _) => PlaceMarks();
         // Sizes set before the box is on screen are lost when its template is applied, so style again once it is.
         Loaded += (_, _) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Restyle);
         // Moving to another line shows that line's markers and hides the old line's.
@@ -146,6 +147,8 @@ public sealed class MarkdownBox : RichEditBox
             var accent = ((SolidColorBrush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"]).Color;
             var all = Document.GetRange(0, text.Length).CharacterFormat;
             all.Bold = FormatEffect.Off; all.Italic = FormatEffect.Off; all.Hidden = FormatEffect.Off; all.Size = Body; all.ForegroundColor = primary; all.Name = "Segoe UI";
+            Document.GetRange(0, text.Length).ParagraphFormat.SetIndents(0, 0, 0);
+            marks.Clear();
             cursorLine = CursorLine(text);
             var at = 0;
             var number = -1;
@@ -187,9 +190,13 @@ public sealed class MarkdownBox : RichEditBox
                 }
                 else
                 {
-                    var indent = line.Length - line.TrimStart().Length;
-                    var rest = line.Substring(indent);
-                    if (rest.StartsWith("- ") || rest.StartsWith("* ")) Part(indent, indent + 1).ForegroundColor = grey;
+                    var m = Marked.Match(line);
+                    if (m.Success)
+                    {
+                        var (from, to) = (m.Groups[2].Index, m.Groups[2].Index + m.Groups[2].Length);
+                        Marker(from, to);
+                        if (number != cursorLine) Mark(at, line, m);
+                    }
                 }
                 var taken = new List<(int, int)>();
                 foreach (var (re, kind, width) in Inline)
@@ -218,5 +225,6 @@ public sealed class MarkdownBox : RichEditBox
         }
         catch (Exception) { /* formatting is cosmetic: never let it break typing */ }
         finally { styling = false; }
+        PlaceMarks();
     }
 }

@@ -1,0 +1,145 @@
+// Bullets and boxes in the notes.  The text stays `- ` and `- [ ] `: the
+// characters are made invisible and the mark is drawn where they stand.
+import AppKit
+
+enum NoteMark: String {
+    case bullet, open, done
+
+    static let key = NSAttributedString.Key("elg.mark")
+    /// Room for a box before its words, and for each space a line is indented by, as on Linux.
+    static let room: CGFloat = 26, step: CGFloat = 7
+    static let list = try! NSRegularExpression(pattern: "^([ \\t]*)((?:[-*+]|\\d{1,3}\\.) \\[([ xX])\\] |[-*+] )")
+
+    /// Style the start of a line, if it is a point or an item: `here` when the cursor is on it.
+    static func style(_ storage: NSTextStorage, _ line: NSRange, _ s: String, base: NSFont, grey: NSColor, here: Bool) {
+        let words = s as NSString
+        guard let m = list.firstMatch(in: s, range: NSRange(location: 0, length: words.length)) else { return }
+        func inText(_ r: NSRange) -> NSRange { NSRange(location: line.location + r.location, length: r.length) }
+        let (indent, marker, tick) = (m.range(at: 1), m.range(at: 2), m.range(at: 3))
+        var from: CGFloat = 0
+        for i in 0..<indent.length {
+            let tab = words.character(at: i) == 9
+            from += tab ? 4 * step : step
+            if !tab { storage.addAttribute(.kern, value: step - width(" ", base), range: inText(NSRange(location: i, length: 1))) }
+        }
+        let wide = width(words.substring(with: marker), base)
+        let isBox = tick.location != NSNotFound
+        if isBox {
+            // As wide with an x in it as without: the words don't move when it is ticked.
+            storage.addAttribute(.kern, value: (room - wide) / CGFloat(marker.length), range: inText(marker))
+        }
+        if isBox || !here {
+            let mark: NoteMark = !isBox ? .bullet : words.substring(with: tick) == " " ? .open : .done
+            storage.addAttributes([key: mark.rawValue, .foregroundColor: NSColor.clear], range: inText(marker))
+        } else {
+            storage.addAttribute(.foregroundColor, value: grey, range: inText(marker))
+        }
+        // Lines that go on start below the words, not below the mark.
+        let hanging = NSMutableParagraphStyle()
+        hanging.headIndent = from + (isBox ? room : wide)
+        storage.addAttribute(.paragraphStyle, value: hanging, range: line)
+    }
+
+    private static func width(_ s: String, _ font: NSFont) -> CGFloat { (s as NSString).size(withAttributes: [.font: font]).width }
+
+    /// Draw the mark at the start of `place`, the room its characters take.
+    func draw(in place: NSRect) {
+        switch self {
+        case .bullet:
+            NSColor.secondaryLabelColor.setFill()
+            NSBezierPath(ovalIn: NSRect(x: place.minX + 1.5, y: place.midY - 2, width: 4.5, height: 4.5)).fill()
+        case .open, .done:
+            let square = NoteMark.square(in: place)
+            let edge = NSBezierPath(roundedRect: square, xRadius: 4, yRadius: 4)
+            edge.lineWidth = 1.5
+            guard self == .done else { NSColor.tertiaryLabelColor.setStroke(); edge.stroke(); return }
+            Theme.nsAccent.setFill()
+            edge.fill()
+            // The text view counts downwards.
+            let tick = NSBezierPath()
+            tick.move(to: NSPoint(x: square.minX + 3.5, y: square.midY + 0.5))
+            tick.line(to: NSPoint(x: square.minX + 6, y: square.midY + 3))
+            tick.line(to: NSPoint(x: square.maxX - 3.5, y: square.midY - 3))
+            tick.lineWidth = 1.8
+            tick.lineCapStyle = .round
+            tick.lineJoinStyle = .round
+            NSColor.textBackgroundColor.setStroke()
+            tick.stroke()
+        }
+    }
+    static func square(in place: NSRect) -> NSRect { NSRect(x: place.minX + 1, y: place.midY - 7, width: 14, height: 14) }
+}
+
+private final class MarkLayout: NSLayoutManager {
+    override func drawGlyphs(forGlyphRange glyphs: NSRange, at origin: NSPoint) {
+        super.drawGlyphs(forGlyphRange: glyphs, at: origin)
+        guard let storage = textStorage else { return }
+        storage.enumerateAttribute(NoteMark.key, in: characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)) { value, part, _ in
+            guard let mark = (value as? String).flatMap(NoteMark.init), let place = place(ofMarkAt: part.location) else { return }
+            mark.draw(in: place.offsetBy(dx: origin.x, dy: origin.y))
+        }
+    }
+
+    /// Where the mark is that the character at `at` belongs to.
+    func place(ofMarkAt at: Int) -> NSRect? {
+        guard let storage = textStorage, let container = textContainers.first else { return nil }
+        var whole = NSRange()
+        guard storage.attribute(NoteMark.key, at: at, longestEffectiveRange: &whole, in: NSRange(location: 0, length: storage.length)) != nil else { return nil }
+        return boundingRect(forGlyphRange: glyphRange(forCharacterRange: whole, actualCharacterRange: nil), in: container)
+    }
+}
+
+/// The notepad: a click on a box ticks it, or takes the tick away.
+final class NoteView: NSTextView {
+    static func scrolling(_ keeper: MarkdownEditor.Coordinator) -> NSScrollView {
+        let storage = NSTextStorage(), layout = MarkLayout()
+        let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        storage.addLayoutManager(layout)
+        layout.addTextContainer(container)
+        keeper.storage = storage
+        let view = NoteView(frame: .zero, textContainer: container)
+        view.minSize = .zero
+        view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        view.isVerticallyResizable = true
+        view.isHorizontallyResizable = false
+        view.autoresizingMask = [.width]
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.documentView = view
+        return scroll
+    }
+
+    /// The line whose box is at a point of the view.
+    private func item(at point: NSPoint) -> NSRange? {
+        guard let storage = textStorage, let layout = layoutManager as? MarkLayout, let container = textContainer, storage.length > 0 else { return nil }
+        let inside = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+        let at = layout.characterIndexForGlyph(at: layout.glyphIndex(for: inside, in: container))
+        guard at < storage.length, let mark = storage.attribute(NoteMark.key, at: at, effectiveRange: nil) as? String, mark != NoteMark.bullet.rawValue,
+              let place = layout.place(ofMarkAt: at), NoteMark.square(in: place).insetBy(dx: -4, dy: -4).contains(inside) else { return nil }
+        var start = 0, end = 0
+        (string as NSString).getLineStart(&start, end: nil, contentsEnd: &end, for: NSRange(location: at, length: 0))
+        return NSRange(location: start, length: end - start)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard isEditable, let line = item(at: convert(event.locationInWindow, from: nil)) else { return super.mouseDown(with: event) }
+        tick(line)
+    }
+
+    private func tick(_ line: NSRange) {
+        let was = (string as NSString).substring(with: line)
+        Core.shared?.send("tick_line", ["text": was]) { [weak self] reply in
+            // Not when the text has moved on meanwhile.
+            guard let self, let now = reply.result?.text, NSMaxRange(line) <= (self.string as NSString).length,
+                  (self.string as NSString).substring(with: line) == was, self.shouldChangeText(in: line, replacementString: now) else { return }
+            let cursor = self.selectedRange()
+            self.textStorage?.replaceCharacters(in: line, with: now)
+            self.didChangeText()
+            let grown = (now as NSString).length - line.length, length = (self.string as NSString).length
+            // The cursor stays by the same words.
+            let at = cursor.location >= NSMaxRange(line) ? cursor.location + grown : cursor.location
+            self.setSelectedRange(NSRange(location: min(max(at, 0), length), length: 0))
+        }
+    }
+}

@@ -1,6 +1,6 @@
 // Markdown shown formatted while you type.  The text stays plain Markdown;
 // this only changes how it looks.  Markers (##, **) are hidden except on the
-// line the cursor is on.
+// line the cursor is on.  Bullets and boxes are drawn (NoteMark.swift).
 import SwiftUI
 import AppKit
 
@@ -15,13 +15,13 @@ struct MarkdownEditor: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView()
+        let scroll = NoteView.scrolling(context.coordinator)
         scroll.drawsBackground = false
         scroll.hasHorizontalScroller = false
         // The older style's track is a white strip on Elg's ground.
         scroll.scrollerStyle = .overlay
         scroll.autohidesScrollers = true
-        guard let view = scroll.documentView as? NSTextView else { return scroll }
+        guard let view = scroll.documentView as? NoteView else { return scroll }
         view.delegate = context.coordinator
         view.drawsBackground = false
         view.isRichText = false
@@ -58,6 +58,8 @@ struct MarkdownEditor: NSViewRepresentable {
         var parent: MarkdownEditor
         /// True while the text is being put in from outside: that is no move of the user's.
         var updating = false
+        /// The view does not keep its own text.
+        var storage: NSTextStorage?
         init(_ parent: MarkdownEditor) { self.parent = parent }
 
         func textDidChange(_ notification: Notification) {
@@ -179,10 +181,8 @@ struct MarkdownEditor: NSViewRepresentable {
                     storage.addAttribute(.foregroundColor, value: grey, range: line)
                     marker(NSRange(location: line.location, length: 2), in: line)
                 } else {
-                    let trimmed = s.drop { $0 == " " || $0 == "\t" }
-                    if trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") {
-                        storage.addAttribute(.foregroundColor, value: grey, range: NSRange(location: line.location + (s.count - trimmed.count), length: 1))
-                    }
+                    let here = NSIntersectionRange(line, cursor).length > 0 || line.location == cursor.location
+                    NoteMark.style(storage, line, s, base: base, grey: grey, here: here)
                 }
                 var taken: [NSRange] = []
                 for (re, kind, width) in inline {
