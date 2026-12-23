@@ -13,6 +13,7 @@
 
 mod heads;
 mod model;
+mod pieces;
 mod questions;
 mod talk;
 
@@ -35,6 +36,7 @@ struct Answer { id: u64, about: Vec<usize>, kind: &'static str, answer: Option<u
 
 struct Checker {
     dir: std::path::PathBuf,
+    pieces: std::rc::Rc<pieces::Reader>,
     heads: heads::Heads,
     talk_model: model::Model,
     talk: talk::Talk,
@@ -44,12 +46,13 @@ struct Checker {
 
 impl Checker {
     fn open(dir: &std::path::Path) -> Result<Checker, String> {
-        Ok(Checker { dir: dir.into(), heads: heads::Heads::open(&dir.join("heads.json"))?, talk_model: model::Model::open(dir, "talk.onnx")?, talk: talk::Talk::default(), questions: None })
+        let pieces = model::reader(dir)?;
+        Ok(Checker { dir: dir.into(), heads: heads::Heads::open(&dir.join("heads.json"))?, talk_model: model::Model::open(dir, "talk.onnx", pieces.clone())?, pieces, talk: talk::Talk::default(), questions: None })
     }
 
     fn know(&mut self, wordings: Vec<Vec<String>>) -> Result<(), String> {
         if wordings.is_empty() { self.questions = None; return Ok(()) }
-        let mut model = match self.questions.take() { Some((m, _)) => m, None => model::Model::open(&self.dir, "ask.onnx")? };
+        let mut model = match self.questions.take() { Some((m, _)) => m, None => model::Model::open(&self.dir, "ask.onnx", self.pieces.clone())? };
         let known = questions::Known::new(wordings, |text| model.meaning(text))?;
         self.questions = Some((model, known));
         Ok(())

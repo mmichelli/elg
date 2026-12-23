@@ -172,6 +172,10 @@ pub fn command(configured: &str, done: usize, at: f32) -> Option<std::process::C
     let (program, args) = parts.split_first()?;
     let mut c = std::process::Command::new(program);
     c.args(args).arg("--from").arg(done.to_string()).arg("--at").arg(format!("{at:.1}"));
+    // Each turn needs memory for a moment, as much as it is long.  Linux's C library learns to keep such
+    // blocks instead of giving them back, and after an hour of talk holds 300 MB and more that nobody
+    // uses.  With a fixed limit, blocks of 4 MB and up go back at once.  Other systems do not read these.
+    for limit in ["MALLOC_MMAP_THRESHOLD_", "MALLOC_TRIM_THRESHOLD_"] { c.env(limit, (4 << 20).to_string()); }
     Some(c)
 }
 
@@ -440,6 +444,13 @@ pub fn ended_by_itself(failed: bool, restarts: &mut u8) -> (bool, &'static str) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_engine_gives_memory_back_during_a_long_meeting() {
+        let c = command("elg-engine --models x", 0, 0.0).unwrap();
+        let set: Vec<_> = c.get_envs().filter_map(|(k, v)| Some((k.to_str()?, v?.to_str()?))).collect();
+        assert!(set.contains(&("MALLOC_MMAP_THRESHOLD_", "4194304")) && set.contains(&("MALLOC_TRIM_THRESHOLD_", "4194304")), "{set:?}");
+    }
+
     #[test]
     fn what_is_spoken_here_is_guessed_from_how_the_computer_is_set_up() {
         let guess = |settings: &[&str]| spoken_here(&settings.iter().map(|s| s.to_string()).collect::<Vec<_>>());

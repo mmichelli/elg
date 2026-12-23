@@ -1,8 +1,9 @@
 //! Text in, its meaning out: one of the two small models, run by the ONNX
 //! Runtime the app ships with the speech engine (elg_core::onnx_runtime).
 use ort::{environment::Environment, session::Session, value::Tensor};
-use std::{path::Path, sync::OnceLock};
-use tokenizers::{Tokenizer, TruncationParams};
+use crate::pieces::Reader;
+use std::{path::Path, rc::Rc, sync::OnceLock};
+use tokenizers::TruncationParams;
 
 /// Longer text than this many pieces is cut at its end.
 const LONGEST: usize = 384;
@@ -19,13 +20,18 @@ fn runtime() -> Result<&'static Environment, String> {
     }).as_ref().map_err(String::clone)
 }
 
-pub struct Model { session: Session, pieces: Tokenizer }
+pub struct Model { session: Session, pieces: Rc<Reader> }
+
+/// What cuts text into the pieces both models know.
+pub fn reader(dir: &Path) -> Result<Rc<Reader>, String> {
+    let mut pieces = Reader::from_file(dir.join("tokenizer.json")).map_err(failed("tokenizer"))?;
+    pieces.with_truncation(Some(TruncationParams { max_length: LONGEST, ..Default::default() })).map_err(failed("tokenizer"))?;
+    pieces.with_padding(None);
+    Ok(Rc::new(pieces))
+}
 
 impl Model {
-    pub fn open(dir: &Path, name: &str) -> Result<Model, String> {
-        let mut pieces = Tokenizer::from_file(dir.join("tokenizer.json")).map_err(failed("tokenizer"))?;
-        pieces.with_truncation(Some(TruncationParams { max_length: LONGEST, ..Default::default() })).map_err(failed("tokenizer"))?;
-        pieces.with_padding(None);
+    pub fn open(dir: &Path, name: &str, pieces: Rc<Reader>) -> Result<Model, String> {
         let session = Session::builder(runtime()?).map_err(failed("model"))?
             .with_intra_threads(2).map_err(failed("model"))?
             // Between turns its threads sleep instead of spinning for work.
