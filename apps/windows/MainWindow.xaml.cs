@@ -188,6 +188,8 @@ public sealed partial class MainWindow : Window
         Root.RowDefinitions.Add(new RowDefinition());
         Root.Children.Add(bar);
         Grid.SetRow(split, 1); Root.Children.Add(split);
+        // Windows would show the page's first shortcut as a tooltip, wherever the mouse rests.
+        Root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
 
         notes.Edited += () => { if (!loading && IsOpen) PushNotes(); };
         notes.Ticked += (start, end) => Tick(notes, start, end);

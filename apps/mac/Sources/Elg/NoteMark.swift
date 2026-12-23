@@ -42,10 +42,9 @@ enum NoteMark: String {
         if isBox, let noted = moment.firstMatch(in: s, range: NSRange(location: 0, length: words.length)) {
             storage.addAttributes([.font: NSFont.systemFont(ofSize: 13), .foregroundColor: grey], range: inText(noted.range))
             // The speech bubble gives way to an icon, in the room it leaves.
-            let bubble = noted.range(at: 1)
-            if words.substring(with: bubble) != "✓" {
-                storage.addAttributes([key: NoteMark.talked.rawValue, .font: NSFont.systemFont(ofSize: 0.01), .foregroundColor: NSColor.clear], range: inText(bubble))
-                storage.addAttribute(.kern, value: 14, range: inText(NSRange(location: NSMaxRange(bubble) - 1, length: 1)))
+            let bubble = noted.range(at: 1), sign = words.substring(with: bubble)
+            if sign != "✓" {
+                storage.addAttributes([key: NoteMark.talked.rawValue, .font: NSFont.systemFont(ofSize: 0.01), .foregroundColor: NSColor.clear, .kern: 14 / CGFloat(sign.count)], range: inText(bubble))
             }
         }
         // Lines that go on start below the words, not below the mark.
