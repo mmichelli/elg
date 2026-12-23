@@ -35,6 +35,7 @@ const CSS: &str = "
 .cited { background: alpha(@accent_bg_color, 0.16); box-shadow: 0 0 0 6px alpha(@accent_bg_color, 0.16); border-radius: 4px; transition: background 400ms, box-shadow 400ms; }
 .floatbar { background: @popover_bg_color; border-radius: 999px; padding: 5px; box-shadow: 0 6px 24px alpha(black, 0.16), 0 0 0 1px alpha(currentColor, 0.08); }
 .floatbar button { padding: 4px 16px; font-weight: 500; }
+editablelabel.doc-title text { background: none; }
 .floatbar .in-bar { background: none; padding: 0; }
 .floatbar .in-bar > button { border-radius: 999px; }
 .floatbar .in-bar arrow { min-width: 0; min-height: 0; -gtk-icon-size: 0; }
