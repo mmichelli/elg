@@ -36,6 +36,7 @@ const CSS: &str = "
 .floatbar { background: @popover_bg_color; border-radius: 999px; padding: 5px; box-shadow: 0 6px 24px alpha(black, 0.16), 0 0 0 1px alpha(currentColor, 0.08); }
 .floatbar button { padding: 4px 16px; font-weight: 500; }
 editablelabel.doc-title text { background: none; }
+button.foot { padding-left: 8px; padding-right: 8px; margin-left: -8px; margin-right: 8px; }
 .floatbar .in-bar { background: none; padding: 0; }
 .floatbar .in-bar > button { border-radius: 999px; }
 .floatbar .in-bar arrow { min-width: 0; min-height: 0; -gtk-icon-size: 0; }
@@ -329,14 +330,13 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let saved_page = gtk::Box::new(gtk::Orientation::Vertical, 10);
     saved_page.set_margin_top(36);
     let saved_people = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    // How many questions were asked stands with who the voices are: both are for a click, or to pass by.
+    let asked_open = gtk::Button::builder().css_classes(["flat", "person"]).tooltip_text(t("See what was asked, and keep the answers")).visible(false).build();
+    let chips = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    chips.append(&saved_people); chips.append(&asked_open);
     // Many people scroll sideways: the row never makes the page wider than the window.
-    let saved_people_row = gtk::ScrolledWindow::builder().child(&saved_people).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).build();
+    let saved_people_row = gtk::ScrolledWindow::builder().child(&chips).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).build();
     saved_page.append(&saved_title); saved_page.append(&saved_where); saved_page.append(&saved_people_row);
-    let asked_row = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(8).css_classes(["offer"]).visible(false).build();
-    let asked_text = gtk::Label::builder().xalign(0.0).hexpand(true).wrap(true).build();
-    let asked_open = pill(&t("Questions and answers"), &t("See what was asked, and keep the answers"));
-    asked_row.append(&asked_text); asked_row.append(&asked_open);
-    saved_page.append(&asked_row);
     saved_page.append(&gtk::ScrolledWindow::builder().child(&saved_text).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     clear_of_the_bar(&saved_text);
     let all = pill(&t("All meetings"), "");
@@ -424,7 +424,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     for action in &note_actions { win.add_action(action) }
     let ui = Rc::new(Ui {
         win, toasts, tip, tip_text, tip_act, tip_run: RefCell::new(None), tip_turn: std::cell::Cell::new(0), split, stack, title, status, sidebar, vault_label, notes, footer, stopped_text, in_room, people, people_text, voice_btn: voice_btn.clone(), add_label, people_key: RefCell::new(String::new()),
-        mode, summary_box, summary_more, saved_text, file_name, saved_where, saved_title, home_list, home_text, home_people, home_earlier, over_link: Cell::new(false), saved_people, asked_row, asked_text, asked_open: asked_open.clone(), home_open, home_todo, newer, newer_text, newer_link, update_btn, newer_version: Default::default(), home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), to_write: Default::default(), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), asked_ended: Cell::new(false), just_recorded: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None), welcome: RefCell::new(None), welcome_box,
+        mode, summary_box, summary_more, saved_text, file_name, saved_where, saved_title, home_list, home_text, home_people, home_earlier, over_link: Cell::new(false), saved_people, asked_open: asked_open.clone(), home_open, home_todo, newer, newer_text, newer_link, update_btn, newer_version: Default::default(), home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), to_write: Default::default(), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), asked_ended: Cell::new(false), just_recorded: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None), welcome: RefCell::new(None), welcome_box,
         store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), checking_vault: Cell::new(false), config: RefCell::new(load_config()),
         engine: RefCell::new(None), engine_in: RefCell::new(None), draining: Cell::new(None), engines: Cell::new(0),
         after_drain: Cell::new(crate::AfterDrain::Nothing), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
@@ -847,7 +847,7 @@ fn make_todo(ui: &Rc<Ui>, list: Vec<elg_core::todo::ToDo>) {
     for item in shown.iter().take(first) { ui.home_todo.append(&todo_row(ui, item)) }
     if shown.is_empty() { ui.home_todo.append(&gtk::Label::builder().label(t("Nothing left. Well done.")).xalign(0.0).css_classes(["dim-label"]).build()) }
     let foot = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    let quiet = |label: String| gtk::Button::builder().label(label).css_classes(["flat", "caption"]).build();
+    let quiet = |label: String| gtk::Button::builder().label(label).css_classes(["flat", "caption", "foot"]).build();
     if shown.len() > first {
         let more = quiet(fill("Show {n} more", &[("n", &(shown.len() - first))]));
         let u = ui.clone();

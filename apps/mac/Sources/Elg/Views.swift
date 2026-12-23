@@ -192,19 +192,19 @@ struct SavedView: View {
                 Text("No written notes. \(unwritten.why)").foregroundStyle(.secondary)
             }
             // Notes on their way were asked for with the old labels, and would bring them back.
-            if writingWords == nil && !unnamed.isEmpty {
+            let voices = writingWords == nil ? unnamed : []
+            let count = !said && keeps ? asked.count : 0
+            if !voices.isEmpty || count > 0 {
                 HStack(spacing: 6) {
-                    ForEach(unnamed) { voice in
+                    ForEach(voices) { voice in
                         WhoIs(voice: voice, names: names) { who in core.send("rename_speaker", ["path": path, "old": voice.label, "name": who]) { _ in load() } }
                     }
+                    if count > 0 {
+                        Button { loadQuestions { questions = true } } label: {
+                            Text(count == 1 ? "One question asked" : "\(count) questions asked").padding(.horizontal, 12).padding(.vertical, 5).background(Color.primary.opacity(0.07), in: Capsule())
+                        }.buttonStyle(.plain).help("See what was asked, and keep the answers")
+                    }
                 }
-            }
-            if !said && keeps && !asked.isEmpty {
-                HStack {
-                    Text(asked.count == 1 ? "One question was asked in this meeting." : "\(asked.count) questions were asked in this meeting.")
-                    Spacer()
-                    Button("Questions and answers") { loadQuestions { questions = true } }.help("See what was asked, and keep the answers")
-                }.padding(12).background(Theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
             }
             // While the notes are being written the file is the model's to finish.
             MarkdownEditor(text: $text, editable: writingWords == nil, justWritten: justWritten)
