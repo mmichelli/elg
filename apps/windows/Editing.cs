@@ -102,7 +102,17 @@ public sealed partial class MainWindow
         }
     }
 
-    /// A box in a note was clicked: the core says what its line becomes.
+    /// Enter goes on with a list.  Ctrl+Enter ticks or unticks the cursor's line.
+    private static void EnterKeys(MarkdownBox box, Func<bool> writable, Action tick) => box.PreviewKeyDown += (_, e) =>
+    {
+        static bool Held(VirtualKey key) => Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        if (e.Key != VirtualKey.Enter || !writable()) return;
+        if (!Held(VirtualKey.Control)) { e.Handled = !Held(VirtualKey.Shift) && box.GoOnWithTheList(); return; }
+        e.Handled = true;
+        tick();
+    };
+
+    /// A line of a note is ticked or unticked: the core says what it becomes.
     private void Tick(MarkdownBox box, int start, int end)
     {
         var was = box.Text;
@@ -110,7 +120,12 @@ public sealed partial class MainWindow
         core.Send("tick_line", new JsonObject { ["text"] = was[start..end] }, reply =>
         {
             // Not when the text has moved on meanwhile.
-            if (box.Text == was && reply["result"]?["text"]?.GetValue<string>() is { } now) box.Replace(start, end, now);
+            if (box.Text != was || reply["result"]?["text"]?.GetValue<string>() is not { } now) return;
+            var cursor = box.SelectionStart;
+            box.Replace(start, end, now);
+            // The cursor stays by the same words.
+            if (cursor >= end || (cursor >= start && now.EndsWith(was[cursor..end], StringComparison.Ordinal))) cursor += now.Length - (end - start);
+            box.SelectionStart = Math.Min(cursor, box.Text.Length);
         });
     }
 

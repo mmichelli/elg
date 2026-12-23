@@ -111,6 +111,15 @@ public sealed partial class MarkdownBox : RichEditBox
         Edited?.Invoke();
     }
 
+    /// Where the line that the character at `at` is in begins and ends.
+    public (int Start, int End) LineAt(int at)
+    {
+        var text = Text;
+        at = Math.Clamp(at, 0, text.Length);
+        var end = text.IndexOf('\r', at);
+        return (at == 0 ? 0 : text.LastIndexOf('\r', at - 1) + 1, end < 0 ? text.Length : end);
+    }
+
     public int SelectionStart
     {
         get => Document.Selection.StartPosition;

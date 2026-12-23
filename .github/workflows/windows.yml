@@ -44,6 +44,10 @@ jobs:
           $vault = "C:\vault"; $data = "$env:LOCALAPPDATA\Elg\data"
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           Add-Type -Namespace Win -Name Mouse -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint what, uint x, uint y, uint data, UIntPtr extra);'
+          function Click($x, $y) {
+            [Win.Mouse]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 300
+            [Win.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [Win.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+          }
           function Shot($name) {
             try {
               $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -77,13 +81,20 @@ jobs:
             Shot $screen
             # A click on the first box ticks it, and the note on disk says so.
             if ($screen -eq "saved") {
-              [Win.Mouse]::SetCursorPos(162, 510) | Out-Null; Start-Sleep -Milliseconds 300
-              [Win.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [Win.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+              $note = (Get-Item "$vault\Meetings\*Pricing sync.md").FullName; $untouched = [IO.File]::ReadAllBytes($note)
+              Click 162 510
               Start-Sleep -Seconds 5
-              if (Select-String -Path "$vault\Meetings\*Pricing sync.md" -Pattern "- [x] annual discount" -SimpleMatch -Quiet) { "ticked"; New-Item ticked.txt | Out-Null }
+              if (Select-String -LiteralPath $note -Pattern "- [x] annual discount" -SimpleMatch -Quiet) { "ticked"; New-Item ticked.txt | Out-Null }
               Shot "ticked"
+              # On the words, the key takes the tick away; at the end of the line, Enter starts the next box.
+              Click 240 510; Start-Sleep -Seconds 1
+              [System.Windows.Forms.SendKeys]::SendWait("^{ENTER}"); Start-Sleep -Seconds 2
+              [System.Windows.Forms.SendKeys]::SendWait("{END}{ENTER}legal"); Start-Sleep -Seconds 4
+              if ([IO.File]::ReadAllText($note) -match "- \[ \] annual discount\r?\n- \[ \] legal") { "ticked by key"; New-Item keyed.txt | Out-Null }
+              Shot "keyed"
             }
             Stop-Process -Id $p.Id
+            if ($screen -eq "saved") { Start-Sleep -Seconds 1; [IO.File]::WriteAllBytes($note, $untouched) }
             Start-Sleep -Seconds 2
             Remove-Item "$data\current.json" -ErrorAction SilentlyContinue
           }
@@ -117,9 +128,9 @@ jobs:
             win-*.jpg
             film/*.jpg
             win-trace.jsonl
-      - name: A click on a box ticked it
+      - name: A click on a box ticked it, and so did the key
         shell: pwsh
-        run: if (-not (Test-Path ticked.txt)) { throw "a click on a box did not tick it" }
+        run: foreach ($did in "ticked.txt", "keyed.txt") { if (-not (Test-Path $did)) { throw "no $did" } }
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2

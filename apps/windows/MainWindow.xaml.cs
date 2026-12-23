@@ -206,17 +206,18 @@ public sealed partial class MainWindow : Window
             cursorLine = null;
             core.Send("set_line", new JsonObject { ["line"] = null });
         };
-        // Enter goes on with a list.  Ctrl+Enter ticks or unticks the cursor's line, as the user's own.
-        notes.PreviewKeyDown += (_, e) =>
+        // In a meeting a tick is the user's own, and the core remembers it as that.
+        EnterKeys(notes, () => IsOpen, () =>
         {
-            static bool Held(VirtualKey key) => Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
-            if (e.Key != VirtualKey.Enter || !IsOpen) return;
-            if (!Held(VirtualKey.Control)) { e.Handled = !Held(VirtualKey.Shift) && notes.GoOnWithTheList(); return; }
-            e.Handled = true;
             var (line, _) = LineAndColumn(notes.Text, notes.SelectionStart);
             PushNotes();
             core.Send("toggle_line", new JsonObject { ["index"] = line });
-        };
+        });
+        EnterKeys(savedText, () => !savedText.IsReadOnly, () =>
+        {
+            var (start, end) = savedText.LineAt(savedText.SelectionStart);
+            Tick(savedText, start, end);
+        });
         // While the notes are being written the file is the model's to finish.
         savedText.Edited += () => { if (!loading && savedPath is not null && writingPath != savedPath) WriteSaved(savedPath); };
 

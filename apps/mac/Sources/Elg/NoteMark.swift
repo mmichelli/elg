@@ -135,6 +135,22 @@ final class NoteView: NSTextView {
         return scroll
     }
 
+    /// ⌘Return ticks the cursor's line here.  Not in a meeting: there the tick is the core's to remember.
+    var ticksByKey = false
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let held = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        guard ticksByKey, isEditable, window?.firstResponder === self, held == .command, [36, 76].contains(event.keyCode) else { return super.performKeyEquivalent(with: event) }
+        tick(line(at: selectedRange().location))
+        return true
+    }
+
+    private func line(at place: Int) -> NSRange {
+        var start = 0, end = 0
+        (string as NSString).getLineStart(&start, end: nil, contentsEnd: &end, for: NSRange(location: place, length: 0))
+        return NSRange(location: start, length: end - start)
+    }
+
     /// The line whose box is at a point of the view.
     private func item(at point: NSPoint) -> NSRange? {
         guard let storage = textStorage, let layout = layoutManager as? MarkLayout, let container = textContainer, storage.length > 0 else { return nil }
@@ -142,9 +158,7 @@ final class NoteView: NSTextView {
         let at = layout.characterIndexForGlyph(at: layout.glyphIndex(for: inside, in: container))
         guard at < storage.length, let mark = storage.attribute(NoteMark.key, at: at, effectiveRange: nil) as? String, [NoteMark.open.rawValue, NoteMark.done.rawValue].contains(mark),
               let place = layout.place(ofMarkAt: at), NoteMark.square(in: place).insetBy(dx: -4, dy: -4).contains(inside) else { return nil }
-        var start = 0, end = 0
-        (string as NSString).getLineStart(&start, end: nil, contentsEnd: &end, for: NSRange(location: at, length: 0))
-        return NSRange(location: start, length: end - start)
+        return self.line(at: at)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -163,7 +177,9 @@ final class NoteView: NSTextView {
             self.didChangeText()
             let grown = (now as NSString).length - line.length, length = (self.string as NSString).length
             // The cursor stays by the same words.
-            let at = cursor.location >= NSMaxRange(line) ? cursor.location + grown : cursor.location
+            let moves = cursor.location >= NSMaxRange(line)
+                || (cursor.location >= line.location && now.hasSuffix((was as NSString).substring(from: cursor.location - line.location)))
+            let at = moves ? cursor.location + grown : cursor.location
             self.setSelectedRange(NSRange(location: min(max(at, 0), length), length: 0))
         }
     }
