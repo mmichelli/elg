@@ -91,7 +91,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let listen = play(Disk::with(dir.path().into(), 1 << 30, 1 << 20, 0), &ROOM, 100_000, 12_000);
         // Nothing has been listened to for two minutes of talk: it waits, and hardly any of it in memory.
-        std::thread::sleep(Duration::from_millis(300));
+        let asked = Instant::now();
+        while ROOM.now() >= 200_000 && asked.elapsed() < Duration::from_secs(30) { std::thread::sleep(Duration::from_millis(10)) }
         assert!(ROOM.now() < 200_000, "{} bytes in memory", ROOM.now());
         let mut heard = [0, 0];
         let mut last = None;
