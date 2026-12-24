@@ -176,6 +176,14 @@ pub fn link_quotes(notes: &str, links: &BTreeMap<usize, String>) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Edit { pub from: usize, pub to: usize, pub text: String }
 
+impl Edit {
+    /// The same change where text is counted in UTF-16 units, as the Mac and Windows editors do.
+    pub fn utf16(&self, before: &str) -> (usize, usize) {
+        let at = |bytes: usize| before[..bytes].encode_utf16().count();
+        (at(self.from), at(self.to))
+    }
+}
+
 /// The smallest change that makes `after` of `before`, so that the editor leaves the rest alone.
 pub fn change(before: &str, after: &str) -> Edit {
     let from = before.char_indices().zip(after.chars()).find(|((_, a), b)| a != b).map_or(before.len().min(after.len()), |((at, _), _)| at);

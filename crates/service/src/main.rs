@@ -10,7 +10,7 @@
 //!   <- {"event":"changed","state":{...}}            (unasked, after engine output)
 #![recursion_limit = "256"]   // the state is one big json! literal
 use elg_core::editing::{Editing, Style};
-use elg_core::{clock, keys, Asked, Checker, EngineEvent, Hit, Kept, Kind, Phase, Store, Verdict, VaultIndex};
+use elg_core::{asking::Shows, clock, keys, Asked, Checker, EngineEvent, Hit, Kept, Kind, Phase, Store, Verdict, VaultIndex};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{io::{BufRead, BufReader, Write}, path::PathBuf, process::{Child, Stdio}, sync::{mpsc, Arc}, thread, time::{Duration, Instant, UNIX_EPOCH}};
@@ -182,13 +182,19 @@ impl App {
     /// The answers above the bar: the one Open and Link are for, and the
     /// list the user asked for with a key, or that it is being looked for.
     fn answers(&self) -> Value {
-        let Some(s) = self.store.as_ref() else { return json!([null, null]) };
+        let Some(s) = self.store.as_ref() else { return json!([null, null, null]) };
         let shown = |e: &elg_core::questions::Entry| json!({"question": e.questions[0], "text": e.first_line(), "path": e.path, "link": e.link});
         let list = (s.looking() || s.found().is_some()).then(|| json!({
             "listening": s.looking(), "chosen": s.chosen(),
             "found": s.found().unwrap_or_default().iter().map(|e| json!({"question": e.questions[0], "text": e.first_line()})).collect::<Vec<_>>(),
         }));
-        json!([s.answer_up().map(shown), list])
+        let page = s.page_shows();
+        let rows: &[elg_core::page::Piece] = if let Shows::Rows(rows) = &page { rows } else { &[] };
+        let said = (page != Shows::Nothing).then(|| json!({
+            "title": page.title(), "due": page == Shows::Ready,
+            "rows": rows.iter().map(|p| json!({"text": p.text, "from": p.cited})).collect::<Vec<_>>(),
+        }));
+        json!([s.answer_up().map(shown), list, said])
     }
 
     /// Hand what was just said to the checker once the user asked for answers
@@ -200,6 +206,11 @@ impl App {
             if let Some(turns) = s.sought() {
                 if !self.checker.as_mut().is_some_and(|c| c.find(&turns)) { s.nothing_found() }
             }
+            if let Some((question, pieces)) = s.page_sought() {
+                let live = s.meeting.phase == Phase::Recording;
+                if !self.checker.as_mut().is_some_and(|c| c.answers(&question, &pieces, live)) { s.page_unsorted() }
+            }
+            s.page_due();
         }
         let now = self.answers();
         std::mem::replace(&mut self.answers_told, now.clone()) != now
@@ -304,6 +315,9 @@ impl App {
             // The answer Open and Link are for: one that came up by itself, or the one chosen in the list.
             // The list the user asked for with a key: its answers, the best first, or that Elg is listening for the question.
             "answer": above[0], "answers": above[1],
+            // What the key that adds what was said has up: a list to pick from, a word on the wait, or,
+            // when "due", the last thing said: the app then asks for the change with "said_edit".
+            "said": above[2],
             "colours": settings.colours,
             // A recording Elg did not stop itself: the meeting came back stopped, and the app says why.
             "cut_off": s.cut_off(),
@@ -767,6 +781,14 @@ impl App {
             "put_away" => { s.put_away(); self.answers_moved(); }
             // The key: find the answers to what was just said, or go to the next one in the list.
             "find_answer" => { s.find_answers().map_err(e)?; self.answers_moved(); }
+            // The key that puts what was said on the page, on line "line" of "text", the notes as the editor has them.
+            "add_said" => { s.press_page(&text, r.line.unwrap_or_default()); self.answers_moved(); }
+            // The change in the notes: for the row picked with "on", and else for the last thing said.
+            "said_edit" => {
+                let edit = if r.on { s.page_pick(r.index, &text) } else { s.page_put(&text) };
+                extra = json!({"said": edit.map(|e| { let (from, to) = e.utf16(&text); json!({"from": from, "to": to, "with": e.text}) })});
+                self.answers_moved();
+            }
             "choose_answer" => { s.choose(r.index); self.answers_moved(); }
             "load_note" => { s.load_note(&PathBuf::from(&r.path)).map_err(e)?; }
             "follow_up" => {
@@ -979,7 +1001,7 @@ fn main() {
             Msg::Control => {
                 if app.speech_came() { told.due = true }
                 // Every second: answers the user asked for may have waited long enough for a speaker or the checker.
-                if app.store.as_ref().is_some_and(|s| s.looking()) && app.answers_moved() { told.due = true }
+                if app.store.as_ref().is_some_and(|s| s.looking() || s.page_shows() != Shows::Nothing) && app.answers_moved() { told.due = true }
                 let Some(asked) = (if app.store.is_some() { elg_core::control::take(&app.data_dir) } else { None }) else { continue };
                 let phase = app.store.as_ref().map(|s| s.meeting.phase);
                 let run = |app: &mut App, cmd: &str, title: &str| serde_json::from_value::<Req>(json!({"cmd": cmd, "title": title, "now": true})).map_err(|e| e.to_string()).and_then(|r| app.handle(r));
@@ -1582,6 +1604,36 @@ mod tests {
         lines[index] = app.handle(req(json!({"cmd": "tick_line", "text": lines[index]}))).unwrap()["text"].as_str().unwrap().into();
         let seen = app.state()["ticks_made"].clone();
         app.handle(req(json!({"id": id, "cmd": "set_notes", "text": lines.join("\n"), "line": index, "seen_ticks": seen}))).unwrap();
+    }
+
+    #[test]
+    fn a_key_brings_up_what_was_said_and_the_editor_is_told_the_change() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        app.handle(req(json!({"cmd": "start", "title": "Sync", "now": true}))).unwrap();
+        app.checker = None;
+        assert_eq!(app.state()["said"], Value::Null);
+        for text in ["Lina signs the contract.", "Then we meet on Friday."] {
+            app.on_engine(&json!({"event": "heard", "chan": "system"}).to_string());
+            app.on_engine(&json!({"event": "segment", "at": 2.0, "chan": "system", "speaker": "", "text": text}).to_string());
+        }
+        // As the Windows editor has it: lines end in one sign, and an emoji counts for two.
+        let notes = "\u{1F600} hello\rWho signs?";
+        app.handle(req(json!({"cmd": "add_said", "text": notes, "line": 1}))).unwrap();
+        // Without a checker, the last things said.
+        assert_eq!(app.state()["said"], json!({"title": "Is it one of these?", "due": false, "rows": [
+            {"text": "Then we meet on Friday.", "from": "00:02"}, {"text": "Lina signs the contract.", "from": "00:02"}]}));
+        let edit = app.handle(req(json!({"cmd": "said_edit", "text": notes, "index": 1, "on": true}))).unwrap()["said"].clone();
+        assert_eq!(edit, json!({"from": 19, "to": 19, "with": "\n> Lina signs the contract. \u{1F4AC} 00:02"}));
+        assert_eq!(app.state()["said"], Value::Null);
+        // On a plain line the last thing said is ready at once, and handed out once.
+        app.handle(req(json!({"cmd": "add_said", "text": "hello", "line": 0}))).unwrap();
+        assert_eq!(app.state()["said"]["due"], true);
+        assert_eq!(app.handle(req(json!({"cmd": "said_edit", "text": "hello"}))).unwrap()["said"]["with"], "\n> Then we meet on Friday. \u{1F4AC} 00:02");
+        assert_eq!(app.handle(req(json!({"cmd": "said_edit", "text": "hello"}))).unwrap()["said"], Value::Null);
+        app.handle(req(json!({"cmd": "add_said", "text": "Who signs?", "line": 0}))).unwrap();
+        app.handle(req(json!({"cmd": "put_away"}))).unwrap();
+        assert_eq!(app.state()["said"], Value::Null);
     }
 
     #[test]

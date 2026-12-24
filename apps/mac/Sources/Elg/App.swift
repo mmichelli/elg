@@ -79,6 +79,7 @@ struct ContentView: View {
     // How many of the moments beside items the editor has shown, and the line the cursor is on.
     @State private var seenTicks = 0
     @State private var cursorLine: Int?
+    @State private var place = NotesPlace()
     @FocusState private var titleFocused: Bool
     @State private var title = ""
     @State private var lookup: LookupMode?
@@ -202,6 +203,9 @@ struct ContentView: View {
         case "answer-open": if let answer = core.state.answer { openNote(answer.path); core.send("put_away") }
         case "answer-link": if let answer = core.state.answer { insert("[[\(answer.link)]]"); core.send("put_away") }
         case "answer-find": if phase == "recording" { core.send("find_answer") }
+        case "said": if open { screen = .meeting; addSaid() }
+        case "said-1", "said-2", "said-3": putSaid(Int(command.suffix(1)).map { $0 - 1 })
+        case "said-away": core.send("put_away")
         case "load": if open { screen = .meeting; lookup = .load }
         case "summary": if open { summarize() }
         case "transcript": if open { screen = .meeting; showTranscript.toggle() }
@@ -222,6 +226,20 @@ struct ContentView: View {
             view.insertText(words, replacementRange: view.selectedRange())
         } else {
             notes += (notes.isEmpty || notes.hasSuffix("\n") ? "" : "\n") + words
+        }
+    }
+    /// The key that adds what was said, on the line the cursor is on.
+    func addSaid() {
+        guard let view = place.view else { return }
+        let line = MarkdownEditor.Coordinator.lineAndColumn(view.string, view.selectedRange().location).0
+        core.send("add_said", ["text": view.string, "line": line])
+    }
+    /// Make the change the core asks for: for the row that was picked, or else for the last thing said.
+    func putSaid(_ row: Int? = nil) {
+        guard let view = place.view else { return }
+        let was = view.string
+        core.send("said_edit", ["text": was, "index": row ?? 0, "on": row != nil]) { [weak view] reply in
+            if let view, let edit = reply.result?.said { edit.put(in: view, asked: was) }
         }
     }
     func begin() { push(); core.send("begin") }
@@ -293,16 +311,17 @@ struct ContentView: View {
                 .focused($titleFocused)
                 .onSubmit { core.send("set_title", ["title": title]) }
             PeopleRow()
-            MarkdownEditor(text: $notes, onLine: { line in
+            MarkdownEditor(text: $notes, place: place, onLine: { line in
                 if line != cursorLine { cursorLine = line; core.send("set_line", ["line": line.map { $0 as Any } ?? NSNull()]) }
             })
                 .overlay(alignment: .topLeading) {
                     if notes.isEmpty {
-                        Text("Type your notes, or what you want to get through.\n⌘Return turns a line into a checkbox. When it comes up, Elg adds who and when.")
+                        Text("Type your notes, or what you want to find out.\n⌘Return turns a line into a checkbox. When it comes up, Elg adds who and when.\n⇧⌘Return adds what was just said.")
                             .font(.system(size: 15)).foregroundStyle(.secondary).padding(.top, 6).allowsHitTesting(false)
                     }
                 }
                 .onChange(of: notes) { _, new in if new != sentNotes { push() } }
+                .onChange(of: core.state.said?.due) { _, due in if due == true { putSaid() } }
         }
         .frame(maxWidth: 720).padding(.horizontal, 24).padding(.top, 28)
         .frame(maxWidth: .infinity)
@@ -310,7 +329,8 @@ struct ContentView: View {
         // the notes do not move and keep the keyboard.
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
-                if phase == "recording", let list = core.state.answers { AnswerList(list: list, run: run) }
+                if let said = core.state.said, !said.due { SaidList(said: said, pick: { putSaid($0) }) }
+                else if phase == "recording", let list = core.state.answers { AnswerList(list: list, run: run) }
                 else if phase == "recording", let answer = core.state.answer { AnswerLine(answer: answer, run: run) }
                 CallEndedBanner { push(); core.send("stop") }
                 if let message = core.message {

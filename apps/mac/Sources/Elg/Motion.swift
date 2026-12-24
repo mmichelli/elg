@@ -74,6 +74,9 @@ enum Motion {
         }
     }
 
+    /// Something said has been put on the page: it glows.
+    static func added(_ view: NSTextView, _ range: NSRange) { if moves { glow(view, range) } }
+
     private static func glow(_ view: NSTextView, _ line: NSRange) {
         guard let window = view.window else { return }
         let onScreen = view.firstRect(forCharacterRange: line, actualRange: nil)

@@ -39,8 +39,20 @@ final class Keys: ObservableObject {
               let key = Keys.name(event) else { return event }
         // A key that waited for the core's answer is looked at again, then goes where it was going.
         let again: (NSEvent) -> Void = { [weak self] waited in if let self, let passed = self.take(waited, run) { passed.window?.sendEvent(passed) } }
+        // The list that is up has its numbers; Escape is for Vim first.
+        if first == nil, key != "escape", onList(key, run) { return nil }
         if first == nil, editing.press(event, named: key, again: again) { return nil }
+        if first == nil, onList(key, run) { return nil }
         return press(key, run) ? nil : event
+    }
+
+    /// The keys of the list of what was said, while it is up: a number picks, Escape puts it away.
+    private func onList(_ key: String, _ run: (String) -> Void) -> Bool {
+        guard let said = editing.core?.state.said else { return false }
+        if key == "escape" { run("said-away"); return true }
+        guard let row = said.rows.indices.first(where: { key == "cmd+\($0 + 1)" }) else { return false }
+        run("said-\(row + 1)")
+        return true
     }
 
     /// True if the key was a command's, or on its way to one.

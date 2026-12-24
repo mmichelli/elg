@@ -55,14 +55,7 @@ pub fn show(ui: &Ui) {
     };
     if ui.store.borrow_mut().as_mut().is_some_and(|s| s.page_due()) { change(ui, |s, notes| s.page_put(notes)) }
     let rows: &[Piece] = if let Shows::Rows(rows) = &shows { rows } else { &[] };
-    let title = match &shows {
-        Shows::Nothing => String::new(),
-        Shows::Listening => t("Listening\u{2026}"),
-        Shows::Writing => t("Writing it down\u{2026}"),
-        Shows::Rows(rows) if rows.len() == 1 => t("Is it this?"),
-        Shows::Rows(_) => t("Is it one of these?"),
-        Shows::Say(why) => why.text(),
-    };
+    let title = shows.title();
     let up = !title.is_empty();
     // What fades out keeps its words until it is gone.
     if up {

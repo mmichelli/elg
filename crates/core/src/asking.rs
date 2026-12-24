@@ -95,7 +95,26 @@ struct Added { before: String, after: String, line: usize, piece: Piece, upto: u
 
 /// What the app shows about the key now.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Shows { Nothing, Listening, Writing, Rows(Vec<Piece>), Say(Why) }
+pub enum Shows {
+    Nothing, Listening, Writing,
+    /// The last thing said can go in: the editor asks what to change.
+    Ready,
+    Rows(Vec<Piece>), Say(Why),
+}
+
+impl Shows {
+    /// What stands above the list, or alone; empty when nothing is up.
+    pub fn title(&self) -> String {
+        match self {
+            Shows::Nothing | Shows::Ready => String::new(),
+            Shows::Listening => t("Listening\u{2026}"),
+            Shows::Writing => t("Writing it down\u{2026}"),
+            Shows::Rows(rows) if rows.len() == 1 => t("Is it this?"),
+            Shows::Rows(_) => t("Is it one of these?"),
+            Shows::Say(why) => why.text(),
+        }
+    }
+}
 
 /// Why there is nothing to add.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -199,11 +218,12 @@ impl Asking {
     /// Whether the last thing said is ready to go in: the editor then asks `put` what to change.
     pub fn due(&mut self, m: &Meeting) -> bool {
         self.follow(m);
-        if self.back { return true }
-        let Some(w) = self.want.as_ref().filter(|w| w.question.is_none() && w.waited == Waited::There) else { return false };
-        if page::pieces(&m.segments, w.upto).is_empty() { self.tell(Why::NothingSaid); return false }
-        true
+        if !self.back && self.ready().is_some_and(|w| page::pieces(&m.segments, w.upto).is_empty()) { self.tell(Why::NothingSaid) }
+        self.back || self.ready().is_some()
     }
+
+    /// The key on a plain line, once all that was said before it is written out.
+    fn ready(&self) -> Option<&Want> { self.want.as_ref().filter(|w| w.question.is_none() && w.waited == Waited::There) }
 
     /// The change that puts the last thing said on the page, or the thing before it (spec: Add, Back).
     pub fn put(&mut self, m: &Meeting, notes: &str) -> Option<Edit> {
@@ -240,6 +260,7 @@ impl Asking {
     pub fn busy(&self) -> bool { self.want.is_some() || self.up().is_some() }
 
     pub fn shows(&self) -> Shows {
+        if self.back || self.ready().is_some() { return Shows::Ready }
         if let Some(w) = &self.want { return if w.waited == Waited::Speaker { Shows::Listening } else { Shows::Writing } }
         if let Some(r) = self.up() { return Shows::Rows(r.rows.clone()) }
         self.say.filter(|(_, since)| since.elapsed() < SAYS).map_or(Shows::Nothing, |(why, _)| Shows::Say(why))

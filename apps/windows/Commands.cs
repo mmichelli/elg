@@ -36,7 +36,7 @@ public sealed partial class MainWindow
     private void ListenForKeys()
     {
         // In the notes, the keys of the chosen editor come before the app's own.
-        Root.PreviewKeyDown += (_, e) => { if (KeyName(e.Key) is { } key && ((firstKey is null && EditKey(key, e.Key)) || Press(key))) e.Handled = true; };
+        Root.PreviewKeyDown += (_, e) => { if (KeyName(e.Key) is { } key && ((firstKey is null && ((key != "escape" && SaidKey(key)) || EditKey(key, e.Key) || SaidKey(key))) || Press(key))) e.Handled = true; };
         Activated += (_, e) => { if (e.WindowActivationState != WindowActivationState.Deactivated) LoadKeys(); };
     }
 
@@ -89,6 +89,7 @@ public sealed partial class MainWindow
             case "answer-open": if (core.State["answer"] is { } a) { _ = OpenNote(a["path"]!.GetValue<string>()); core.Send("put_away"); } break;
             case "answer-link": if (core.State["answer"] is { } l) { InsertInNotes($"[[{l["link"]!.GetValue<string>()}]]"); core.Send("put_away"); } break;
             case "answer-find": if (core.Phase == "recording") core.Send("find_answer"); break;
+            case "said": AddSaid(); break;
             case "load": _ = Lookup(load: true); break;
             case "summary": ShowSummary(); break;
             case "transcript": if (IsOpen && screen == "meeting") ToggleTranscript(); break;

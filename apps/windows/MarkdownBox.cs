@@ -218,11 +218,13 @@ public sealed partial class MarkdownBox : RichEditBox
                     whole.CharacterFormat = h;
                     Marker(0, hashes + 1);
                 }
-                else if (line.StartsWith("> "))
+                else if (line.TrimStart().StartsWith("> "))
                 {
                     var q = Part(0, line.Length);
-                    q.Italic = FormatEffect.On; q.ForegroundColor = grey;
-                    Marker(0, 2);
+                    q.Italic = FormatEffect.On;
+                    var inside = line.Length - line.TrimStart().Length;
+                    Marker(inside, inside + 2);
+                    if (Moment.Match(line) is { Success: true } cited) Noted(at, cited, grey);
                 }
                 else
                 {

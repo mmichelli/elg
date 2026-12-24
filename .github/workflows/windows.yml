@@ -95,6 +95,16 @@ jobs:
                 if ([IO.File]::ReadAllText("$data\current.json").Contains('- [x] parking')) { "live, ticked at $y"; New-Item live-ticked.txt | Out-Null; break }
               }
               Shot "live-ticked"
+              # The key that adds what was said: the last thing said at once, and under a question the one that is picked.
+              Click 400 252; Start-Sleep -Seconds 1
+              foreach ($keys in "{END}", "^+{ENTER}", "^{END}", "{ENTER}Who drafts the email?", "^+{ENTER}") { [System.Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep -Seconds 2 }
+              Start-Sleep -Seconds 2
+              Shot "said"
+              [System.Windows.Forms.SendKeys]::SendWait("^1"); Start-Sleep -Seconds 3
+              Shot "said-picked"
+              $kept = [IO.File]::ReadAllText("$data\current.json")
+              if ($kept -match '"notes":"[^"]*"') { $Matches[0] }
+              if ($kept.Contains('parking spaces\n  > ') -and $kept.Contains('drafts the email?\n> ')) { "said by key"; New-Item said.txt | Out-Null }
             }
             # A click on the first box ticks it, and the note on disk says so.
             if ($screen -eq "saved") {
@@ -205,7 +215,7 @@ jobs:
             win-trace.jsonl
       - name: A click on a box ticked it, and so did the key, and Backspace takes one away
         shell: pwsh
-        run: foreach ($did in "live-keyed.txt", "live-ticked.txt", "ticked.txt", "keyed.txt", "taken.txt") { if (-not (Test-Path $did)) { throw "no $did" } }
+        run: foreach ($did in "live-keyed.txt", "live-ticked.txt", "said.txt", "ticked.txt", "keyed.txt", "taken.txt") { if (-not (Test-Path $did)) { throw "no $did" } }
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2

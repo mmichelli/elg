@@ -41,19 +41,24 @@ enum NoteMark: String {
         } else {
             storage.addAttribute(.foregroundColor, value: grey, range: inText(marker))
         }
-        if isBox, let noted = moment.firstMatch(in: s, range: NSRange(location: 0, length: words.length)) {
-            storage.addAttributes([.font: NSFont.systemFont(ofSize: 13), .foregroundColor: grey], range: inText(noted.range))
-            // The speech bubble gives way to an icon, in the room it leaves.
-            let bubble = noted.range(at: 1), sign = words.substring(with: bubble)
-            if sign != "✓" {
-                storage.addAttributes([key: NoteMark.talked.rawValue, .font: NSFont.systemFont(ofSize: 0.01), .foregroundColor: NSColor.clear, .kern: 14 / CGFloat(sign.count)], range: inText(bubble))
-            }
-        }
+        if isBox { noted(storage, line, s, grey: grey) }
         // Lines that go on start below the words, not below the mark.
         let hanging = NSMutableParagraphStyle()
         hanging.lineSpacing = air
         hanging.headIndent = from + (isBox ? room : wide)
         storage.addAttribute(.paragraphStyle, value: hanging, range: line)
+    }
+
+    /// Who and when at the end of a line are set apart from its words.
+    static func noted(_ storage: NSTextStorage, _ line: NSRange, _ s: String, grey: NSColor) {
+        let words = s as NSString
+        guard let noted = moment.firstMatch(in: s, range: NSRange(location: 0, length: words.length)) else { return }
+        func inText(_ r: NSRange) -> NSRange { NSRange(location: line.location + r.location, length: r.length) }
+        storage.addAttributes([.font: NSFont.systemFont(ofSize: 13), .foregroundColor: grey], range: inText(noted.range))
+        // The speech bubble gives way to an icon, in the room it leaves.
+        let bubble = noted.range(at: 1), sign = words.substring(with: bubble)
+        guard sign != "✓" else { return }
+        storage.addAttributes([key: NoteMark.talked.rawValue, .font: NSFont.systemFont(ofSize: 0.01), .foregroundColor: NSColor.clear, .kern: 14 / CGFloat(sign.count)], range: inText(bubble))
     }
 
     private static func width(_ s: String, _ font: NSFont) -> CGFloat { (s as NSString).size(withAttributes: [.font: font]).width }

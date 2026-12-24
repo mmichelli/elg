@@ -32,7 +32,7 @@ public sealed partial class MainWindow : Window
     private readonly TextBlock status = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12, Padding = new Thickness(8), Margin = new Thickness(0, 0, 150, 0) };
     private readonly ContentPresenter body = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly ContentPresenter footer = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
-    private readonly MarkdownBox notes = new() { PlaceholderText = "Type your notes, or what you want to get through. Ctrl+Enter turns a line into a checkbox. When it comes up, Elg adds who and when." };
+    private readonly MarkdownBox notes = new() { PlaceholderText = "Type your notes, or what you want to find out. Ctrl+Enter turns a line into a checkbox. When it comes up, Elg adds who and when. Ctrl+Shift+Enter adds what was just said." };
     private readonly MarkdownBox savedText = new MarkdownBox().Named("Notes");
     private readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) };
 
@@ -1227,14 +1227,19 @@ public sealed partial class MainWindow : Window
     private void FillAnswer()
     {
         var recording = core.Phase == "recording";
-        var list = recording ? core.State["answers"] : null;
-        var one = recording && list is null ? core.State["answer"] : null;
-        answer.Visibility = list is null && one is null ? Visibility.Collapsed : Visibility.Visible;
-        var key = (list ?? one)?.ToJsonString() ?? "";
+        var up = IsOpen ? core.State["said"] : null;
+        if (up?["due"]?.GetValue<bool>() == true) { PutSaid(null); up = null; }
+        var list = recording && up is null ? core.State["answers"] : null;
+        var one = recording && up is null && list is null ? core.State["answer"] : null;
+        answer.Visibility = up is null && list is null && one is null ? Visibility.Collapsed : Visibility.Visible;
+        var key = (up ?? list ?? one)?.ToJsonString() ?? "";
+        // What comes up again after it was gone is said aloud again.
+        if (key.Length == 0) answerShown = "";
         if (key.Length == 0 || key == answerShown) return;
         answerShown = key;
         answer.Background = (Brush)Application.Current.Resources["AcrylicInAppFillColorDefaultBrush"];
         answer.BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"];
+        if (up is not null) { answer.Child = SaidList(up); return; }
         var said = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 4 };
         var found = list?["found"]?.AsArray() ?? (one is null ? new JsonArray() : new JsonArray(one.DeepClone()));
         var chosen = list?["chosen"]?.GetValue<int>() ?? 0;

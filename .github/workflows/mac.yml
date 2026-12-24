@@ -57,6 +57,14 @@ jobs:
                 if grep -qF -- '- [x] parking' "$DATA/current.json"; then echo "live, ticked at $y"; touch /tmp/live-ticked; break; fi
               done
               shot live-ticked
+              # The key that adds what was said: the last thing said at once, and under a question the one that is picked.
+              osascript -l JavaScript scripts/ci-click.js 300 204 || true; sleep 1
+              osascript -e 'tell application "System Events"' -e 'key code 124 using command down' -e 'key code 36 using {command down, shift down}' -e 'delay 3' -e 'key code 125 using command down' -e 'key code 36' -e 'keystroke "Who drafts the email?"' -e 'delay 1' -e 'key code 36 using {command down, shift down}' -e 'end tell' || true; sleep 4
+              shot said
+              osascript -e 'tell application "System Events" to keystroke "1" using command down' || true; sleep 3
+              shot said-picked
+              grep -o '"notes":"[^"]*"' "$DATA/current.json" || true
+              if grep -qF 'parking spaces\n  > ' "$DATA/current.json" && grep -qF 'drafts the email?\n> ' "$DATA/current.json"; then echo "said by key"; touch /tmp/said; fi
             fi
             # A click on the first box ticks it, and the note on disk says so.  The first click wakes
             # the window; the next ones go down the column of boxes until one is ticked.
@@ -120,7 +128,7 @@ jobs:
             mac-motion.mov
             mac-trace.jsonl
       - name: A click on a box ticked it, and so did the key, and Backspace takes one away
-        run: for did in live-keyed live-ticked ticked keyed taken; do test -f /tmp/$did || { echo "no $did"; exit 1; }; done
+        run: for did in live-keyed live-ticked said ticked keyed taken; do test -f /tmp/$did || { echo "no $did"; exit 1; }; done
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2

@@ -9,6 +9,8 @@ struct MarkdownEditor: NSViewRepresentable {
     var editable = true
     /// The next text put in is notes that have just been written: they come in line by line.
     var justWritten = false
+    /// Told which view the text is in, for a change made from outside.
+    var place: NotesPlace? = nil
     /// Told the line the cursor is on (counted from 0), or nil when the editor is not focused.
     var onLine: ((Int?) -> Void)? = nil
 
@@ -23,6 +25,7 @@ struct MarkdownEditor: NSViewRepresentable {
         scroll.autohidesScrollers = true
         guard let view = scroll.documentView as? NoteView else { return scroll }
         view.delegate = context.coordinator
+        place?.view = view
         view.setAccessibilityLabel("Notes")
         view.drawsBackground = false
         view.isRichText = false
@@ -200,10 +203,10 @@ struct MarkdownEditor: NSViewRepresentable {
                     let size: CGFloat = [23, 19, 16][hashes - 1]
                     storage.addAttribute(.font, value: NSFont.systemFont(ofSize: size, weight: .bold), range: line)
                     marker(NSRange(location: line.location, length: hashes + 1), in: line)
-                } else if s.hasPrefix("> ") {
+                } else if case let indent = s.prefix(while: { $0 == " " }).utf16.count, s.dropFirst(indent).hasPrefix("> ") {
                     storage.addAttribute(.font, value: NSFontManager.shared.convert(base, toHaveTrait: .italicFontMask), range: line)
-                    storage.addAttribute(.foregroundColor, value: grey, range: line)
-                    marker(NSRange(location: line.location, length: 2), in: line)
+                    marker(NSRange(location: line.location + indent, length: 2), in: line)
+                    NoteMark.noted(storage, line, s, grey: grey)
                 } else {
                     let here = NSIntersectionRange(line, cursor).length > 0 || line.location == cursor.location
                     NoteMark.style(storage, line, s, base: base, grey: grey, here: here)

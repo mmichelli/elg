@@ -110,6 +110,8 @@ public sealed partial class MainWindow
         if (e.Key == VirtualKey.Back && !Held(VirtualKey.Control) && !Held(VirtualKey.Shift) && !Held(VirtualKey.Menu)) e.Handled = box.RemoveBox();
         if (e.Key != VirtualKey.Enter) return;
         if (!Held(VirtualKey.Control)) { e.Handled = !Held(VirtualKey.Shift) && box.GoOnWithTheList(); return; }
+        // With Shift it adds what was said, which is the keymap's to say.
+        if (Held(VirtualKey.Shift)) return;
         e.Handled = true;
         var (start, end) = box.LineAt(box.SelectionStart);
         Tick(box, start, end);
