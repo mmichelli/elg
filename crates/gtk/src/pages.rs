@@ -50,7 +50,12 @@ toastoverlay.answering toast { margin-bottom: 170px; }
 .said-row { border-radius: 10px; }
 .said-row label { font-weight: normal; font-variant-numeric: tabular-nums; }
 .answer-row.chosen { background: alpha(@accent_bg_color, 0.14); }
-.key { font-size: 0.833em; font-weight: 400; opacity: 0.55; }
+/* Quiet text is the ink at seven tenths: the design system's muted, in any palette, and easy enough to read. */
+.dim-label { opacity: 0.7; }
+.key { font-size: 0.833em; font-weight: 400; opacity: 0.7; }
+.suggested-action .key, .stop .key { opacity: 0.9; }
+/* The edge of an empty box is what shows it is one. */
+checkbutton check:not(:checked):not(:indeterminate) { box-shadow: inset 0 0 0 2px alpha(currentColor, 0.55); }
 .stop { color: @destructive_color; }
 .transcript { border-left: 1px solid alpha(currentColor, 0.1); }
 .glow { background: alpha(@accent_bg_color, 0.14); border-radius: 8px; }

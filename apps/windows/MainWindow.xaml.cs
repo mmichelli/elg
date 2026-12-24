@@ -1157,7 +1157,8 @@ public sealed partial class MainWindow : Window
             ask.Opened += (_, _) => naming = true;
             ask.Closed += (_, _) => { naming = false; peopleKey = ""; FillPeople(); };
             var who = Pill(now ? "Who's this?" : "Who was that?", () => { });
-            who.Foreground = accent; who.FontWeight = FontWeights.SemiBold; who.Flyout = ask;
+            // The colour for accent text: the fill's colour is a background, and in a contrast theme it is the button's own.
+            who.Foreground = (Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"]; who.FontWeight = FontWeights.SemiBold; who.Flyout = ask;
             people.Children.Add(who);
         }
         var box = new TextBox { PlaceholderText = "Names, separated by commas", Width = 260 };
