@@ -134,7 +134,7 @@ h1 { font-size: clamp(2.6rem, 5.4vw, 4.6rem); line-height: 1; letter-spacing: -.
 .entry.navy { background: var(--sky-night) var(--bg-night) center bottom / var(--scenery) no-repeat; color: var(--on-navy); padding-block: clamp(4.5rem, 8vw, 7rem) clamp(7rem, 13vw, 11rem); }
 .entry.navy .entry-text p { color: var(--navy-muted); }
 .entry.navy .more-link a { color: var(--on-navy); }
-.entry.antler { background: var(--sky-birch) var(--bg-birch) center bottom / var(--scenery) no-repeat; color: var(--antler-ink); padding-block: clamp(4.5rem, 8vw, 7rem) var(--birch-room, clamp(8rem, 15vw, 12rem)); }
+.entry.antler { background: var(--sky-birch) var(--bg-birch) center bottom / var(--scenery) no-repeat; color: var(--antler-ink); padding-block: clamp(4.5rem, 8vw, 7rem) clamp(6rem, 10vw, 9rem); }
 .entry.antler .entry-text p { color: inherit; }
 .entry h2, .more h2, .steps h2, .download h2 { font-size: clamp(1.8rem, 3vw, 2.5rem); line-height: 1.08; letter-spacing: -.035em; text-wrap: balance; }
 .entry h2 { margin-bottom: 1.2rem; }
@@ -363,7 +363,7 @@ kbd { font: 600 .84em/1 var(--body, inherit); padding: .22em .5em; border: 1px s
 .heard li { display: grid; grid-template-columns: 3.4rem 1fr; gap: .8rem; }
 .heard li:first-child { color: var(--muted); }
 /* The key that adds what was said, played in an app window. */
-.keep .sheet { height: 23rem; }
+.keep .sheet { height: 22.5rem; }
 .keep .notes { position: relative; }
 .keep .q { margin: 0; font-size: 1.05rem; font-weight: 600; min-height: 1.6em; }
 .keep .q.typing::after { content: ""; display: inline-block; width: 2px; height: 1.1em; margin-left: 1px; background: var(--tick); vertical-align: text-bottom; animation: pulse 1s steps(1) infinite; }
