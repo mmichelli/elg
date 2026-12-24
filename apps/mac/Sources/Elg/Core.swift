@@ -132,11 +132,7 @@ struct Reply: Decodable {
 }
 
 final class Core: ObservableObject {
-    @Published var state = AppState() { willSet { Theme.elg = newValue.colours != "computer"; if state.said != nil && newValue.said == nil { saidGone = Date() } } }
-    /// When the list of things said last went away.  A number pressed just after was meant for it,
-    /// and names nobody: the list goes by itself, and a second press follows the first quickly.
-    private var saidGone = Date.distantPast
-    var saidJustGone: Bool { Date().timeIntervalSince(saidGone) < 4 }
+    @Published var state = AppState() { willSet { Theme.elg = newValue.colours != "computer" }
     @Published var message: String?
     /// An offer, shown lightly in the corner of the meeting; it goes away by itself.
     @Published var tip: String?

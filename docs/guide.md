@@ -211,7 +211,7 @@ Your microphone is always "Me". People on the call are told apart by voice.
 Under the meeting title is a row with the people in the meeting: add their
 names once with **+** (several at a time, separated by commas). While someone
 talks, their name lights up. When a voice the app does not know yet is
-talking, click that person's name (or press Ctrl 1 to 9, ⌘ 1 to 9 on a Mac): their
+talking, click that person's name: their
 lines get the name for the rest of the meeting, and the app keeps their voice
 signature in `voices.json` in its data folder, so next time it lights up their
 name by itself about a second and a half after they start talking. Naming a

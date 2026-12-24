@@ -218,16 +218,6 @@ public sealed partial class MainWindow : Window
 
         // Shortcuts work wherever the focus is.
         ListenForKeys();
-        // Ctrl+1..9: the person at that place in the row is the one talking.
-        for (var n = 0; n < 9; n++)
-        {
-            var at = n;
-            Accelerator(VirtualKey.Number1 + n, VirtualKeyModifiers.Control, () =>
-            {
-                var list = core.State["people"]?.AsArray();
-                if (screen == "meeting" && !SaidJustGone && list is not null && at < list.Count) core.Send("name_speaking", new JsonObject { ["name"] = list[at]!.GetValue<string>() });
-            });
-        }
         Accelerator(VirtualKey.Escape, VirtualKeyModifiers.None, () => { if (screen == "summary") { screen = "meeting"; Render(); } });
         Root.KeyDown += (_, e) =>
         {
@@ -1132,7 +1122,7 @@ public sealed partial class MainWindow : Window
         {
             var name = names[i];
             var b = Pill(name, () => core.Send("name_speaking", new JsonObject { ["name"] = name }));
-            ToolTipService.SetToolTip(b, i < 9 ? $"Click while they talk (Ctrl {i + 1}). Right-click to remove." : "Click while they talk. Right-click to remove.");
+            ToolTipService.SetToolTip(b, "Click while they talk. Right-click to remove.");
             if (name == lit && now) { b.Background = accent; b.Foreground = (Brush)Application.Current.Resources["TextOnAccentFillColorPrimaryBrush"]; }
             else if (name == lit) { b.BorderBrush = accent; b.BorderThickness = new Thickness(1.5); }
             var remove = new MenuFlyoutItem { Text = $"Remove {name}" };
@@ -1240,8 +1230,6 @@ public sealed partial class MainWindow : Window
         var recording = core.Phase == "recording";
         var up = screen == "saved" ? null : SaidUp;
         if (up?["due"]?.GetValue<bool>() == true) { PutSaid(null); up = null; }
-        if (saidWasUp && up is null) saidGone = DateTime.UtcNow;
-        saidWasUp = up is not null;
         var list = recording && up is null ? core.State["answers"] : null;
         var one = recording && up is null && list is null ? core.State["answer"] : null;
         answer.Visibility = up is null && list is null && one is null ? Visibility.Collapsed : Visibility.Visible;

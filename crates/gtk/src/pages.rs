@@ -1076,9 +1076,9 @@ pub fn fill_people(ui: &Rc<Ui>) {
     while let Some(c) = ui.people.first_child() { ui.people.remove(&c) }
     let lit = speaking.as_ref().map(|s| s.0.clone()).unwrap_or_default();
     let now = speaking.as_ref().is_some_and(|s| s.1);
-    for (i, name) in people.iter().enumerate() {
+    for name in people.iter() {
         let b = gtk::Button::builder().label(name).css_classes(["flat", "person"]).build();
-        b.set_tooltip_text(Some(&if i < 9 { fill("Click while they talk (Ctrl {n}). Right-click to remove.", &[("n", &(i + 1))]) } else { t("Click while they talk. Right-click to remove.") }));
+        b.set_tooltip_text(Some(&t("Click while they talk. Right-click to remove.")));
         if *name == lit { b.add_css_class(if now { "talking" } else { "last" }) }
         let (u, n) = (ui.clone(), name.clone());
         b.connect_clicked(move |_| name_speaking(&u, &n));

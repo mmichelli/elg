@@ -27,11 +27,6 @@ public sealed partial class MainWindow
     private MarkdownBox SaidBox => OnSavedNote ? savedText : notes;
     private JsonNode? SaidUp => core.State["said"] is { } up && (OnSavedNote ? up["path"]?.GetValue<string>() == savedPath : IsOpen && screen != "saved" && up["path"] is null) ? up : null;
     private int SaidRows => SaidUp?["rows"]?.AsArray().Count ?? 0;
-    /// When the list last went away.  A number pressed just after was meant for it, and names
-    /// nobody: the list goes by itself, and a second press follows the first quickly.
-    private DateTime saidGone = DateTime.MinValue;
-    private bool saidWasUp;
-    private bool SaidJustGone => (DateTime.UtcNow - saidGone).TotalSeconds < 4;
 
     // A tip is not a message: small and light, in the corner of the notes, and it takes no clicks.
     private readonly Border tip = new() { Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 300,

@@ -1118,18 +1118,6 @@ fn main() -> glib::ExitCode {
         choose.connect_activate(move |_, n| if let Some(n) = n.and_then(|n| n.get::<u32>()) { answer::choose(&u, n as usize) });
         ui.win.add_action(&choose);
         add("load", |u| { if u.phase() == Phase::Idle { u.toast(&t("Start a meeting first")) } else { lookup::open(u, lookup::Mode::Load) } });
-        // Ctrl+1..9: the person at that place in the row is the one talking.
-        for n in 1..=9usize {
-            let a = gio::SimpleAction::new(&format!("person{n}"), None);
-            let u = ui.clone();
-            a.connect_activate(move |_, _| {
-                let name = u.store.borrow().as_ref().and_then(|s| s.meeting.people.get(n - 1).cloned());
-                if u.said.just_gone() { return }
-                if let (Some(name), Some("meeting")) = (name, u.stack.visible_child_name().as_deref()) { pages::name_speaking(&u, &name) }
-            });
-            ui.win.add_action(&a);
-            app.set_accels_for_action(&format!("win.person{n}"), &[&format!("<Ctrl>{n}")]);
-        }
         gtk::Window::set_default_icon_name("com.github.mmichelli.Elg");
         add("vault", |u| u.choose_vault());
         add("models", |u| u.get_models());

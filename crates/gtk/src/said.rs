@@ -7,7 +7,7 @@ use crate::{motion, Ui};
 use adw::prelude::*;
 use elg_core::{asking::Shows, checker::{Asked, Checker, Verdict}, keys::Key, later::{self, Later}, page::{self, Edit, Piece}, words::{fill, t}, Phase};
 use gtk::{glib, pango};
-use std::{cell::{Cell, RefCell}, path::PathBuf, rc::Rc, time::{Duration, Instant}};
+use std::{cell::{Cell, RefCell}, path::PathBuf, rc::Rc};
 
 /// One thing somebody said: a button, with the key that picks it.
 struct Row { all: gtk::Button, text: gtk::Label, from: gtk::Label }
@@ -16,14 +16,6 @@ pub struct List {
     pub all: gtk::Revealer, title: gtk::Label, rows: Vec<Row>,
     /// What was last said aloud, to somebody who does not see the list.
     aloud: RefCell<String>,
-    /// When it last went away.
-    gone: Cell<Option<Instant>>,
-}
-
-impl List {
-    /// It was up a moment ago.  A number pressed now was meant for it, and names nobody: the list
-    /// goes by itself, and a second press follows the first quickly.
-    pub fn just_gone(&self) -> bool { self.gone.get().is_some_and(|at| at.elapsed() < Duration::from_secs(4)) }
 }
 
 /// As many as the core lists.
@@ -54,7 +46,7 @@ pub fn list() -> List {
     let card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).css_classes(["floatbar", "answer", "said"]).halign(gtk::Align::Center).width_request(460).build();
     card.append(&head);
     for row in &rows { card.append(&row.all) }
-    List { all: motion::over(&card), title, rows, aloud: RefCell::default(), gone: Cell::default() }
+    List { all: motion::over(&card), title, rows, aloud: RefCell::default() }
 }
 
 /// What a saved meeting's page has for the key: the list, the line above the bar, and what is looked for.
@@ -118,7 +110,6 @@ impl List {
                 row.from.set_text(&p.byline());
             }
         }
-        if !up && self.all.reveals_child() { self.gone.set(Some(Instant::now())) }
         motion::bring(&self.all, up);
         // The keyboard stays in the notes, so a screen reader would not come upon it.
         let aloud = shows.aloud();

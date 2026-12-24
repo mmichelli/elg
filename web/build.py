@@ -1102,7 +1102,6 @@ def guide(lang):
     [t("Summary so far", "Sammendrag så langt"), "Ctrl M", "⌘ M"],
     [t("Look up in your vault", "Søk i hvelvet"), "Ctrl Shift Space", "⌘ Shift Space"],
     [t("Start from an existing note", "Start fra et notat du har"), "Ctrl L", "⌘ L"],
-    [t("Name the person talking", "Sett navn på den som snakker"), "Ctrl 1–9", "⌘ 1–9"],
     [t("Start and stop", "Start, og stopp"), "Ctrl Shift S", "⌘ Shift S"],
     [t("Undo a stop", "Angre stoppen"), "Ctrl Z", "⌘ Z"],
     [t("Move a list item in or out", "Rykk et listepunkt inn, og ut"), "Tab, Shift Tab", "Tab, Shift Tab"],

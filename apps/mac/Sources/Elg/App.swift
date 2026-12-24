@@ -440,9 +440,8 @@ struct PeopleRow: View {
                             .overlay(Capsule().strokeBorder(Theme.accent, lineWidth: lit && !talking ? 1.5 : 0))
                     }
                     .buttonStyle(.plain)
-                    .help(i < 9 ? "Click while they talk (⌘\(i + 1))" : "Click while they talk")
+                    .help("Click while they talk")
                     .contextMenu { Button("Remove \(name)") { core.send("remove_person", ["name": name]) } }
-                    .background { if i < 9 { Button("") { if !core.saidJustGone { core.send("name_speaking", ["name": name]) } }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)"))).opacity(0) } }
                 }
                 if naming || speaking?.name.isEmpty == true {
                     Button { since = speaking?.since; voice = ""; naming = true } label: {

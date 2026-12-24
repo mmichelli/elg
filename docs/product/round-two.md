@@ -51,6 +51,21 @@ longer ours alone either.
 The product manager also differs from the first report on the mark: asked aloud, a question
 would light up at the asking, and a wrong mark can cost the answer, not just a glance.
 
+## Decided
+
+The owner left the open questions to the two of them. Each decided alone; this is where
+they landed.
+
+| | Decision | Both? |
+|---|---|---|
+| Headline | "When you hear the answer, keep it." leads the site and README, the agenda supports it, and the motto becomes "All ears." This replaces the launch order of 16 December, which had the agenda first. On release day. | Yes |
+| A mark on a question by itself | Not in 0.5.0, and never as "answered". Later, as "this came up", only if it passes on paper: three marks in four in the right place, at most one in ten on a question nobody touched, none for asking it aloud. | Yes |
+| The key on a question | The list of three stays in 0.5.0. Right after the release, one press puts the last thing said in at once, with the others offered. If the first line is kept in fewer than 6 of 10 presses in real meetings, the list comes first again. | The product manager changed to the designer's way; the designer would have measured first, and yields. |
+| After the meeting | Your own page stays on top, with Elg's write-up under "Also from the meeting"; whoever wrote nothing gets Elg's part first. After the release, tried on five real notes. | Yes |
+| Pages running code | Never, also for a widget an AI makes. Elg draws it from fixed shapes. | Yes |
+| Ctrl+1 to 9 names a person | Removed. Clicking the name does it. If somebody who cannot use a mouse misses it, it comes back on a key of its own. | Yes |
+| Release 0.5.0 | Yes, once: the sorting model's licence allows passing it on and it comes with the download; a recorded half-hour meeting runs on the small laptop with ten presses and a list every time; the same with a Norwegian recording; the steps of the two bugs end well on all three systems. The release notes say what is untried. | Yes; the designer adds a fresh install on each system. |
+
 ## Done from this round
 
 - The key works from the empty line under an open question.
@@ -58,6 +73,7 @@ would light up at the asking, and a wrong mark can cost the answer, not just a g
 - Rows show the whole key (Ctrl 1, ⌘1), and a number pressed just after the list has gone
   names nobody.
 - Mac and Windows give the tip after a first question, small and in the corner.
+- Ctrl+1 to 9 no longer names a person.
 - Windows: bullets and boxes sit on their lines on a scrolled page. Seen in pictures.
 
 ## Next, in order
