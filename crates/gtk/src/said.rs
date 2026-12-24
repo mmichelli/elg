@@ -45,7 +45,7 @@ pub fn list() -> List {
     let card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).css_classes(["floatbar", "answer", "said"]).halign(gtk::Align::Center).width_request(460).build();
     card.append(&head);
     for row in &rows { card.append(&row.all) }
-    List { all: gtk::Revealer::builder().child(&card).transition_type(gtk::RevealerTransitionType::Crossfade).can_target(false).build(), title, rows, aloud: RefCell::default() }
+    List { all: motion::over(&card), title, rows, aloud: RefCell::default() }
 }
 
 /// What a saved meeting's page has for the key: the list, the line above the bar, and what is looked for.
@@ -66,7 +66,7 @@ pub fn saved(above: &gtk::Box) -> Saved {
     let away = gtk::Button::builder().icon_name("window-close-symbolic").tooltip_text(t("Close")).action_name("win.said-leave").can_focus(false).css_classes(["flat"]).build();
     let row = gtk::Box::builder().spacing(4).css_classes(["floatbar"]).halign(gtk::Align::Center).build();
     row.append(&open_text); row.append(&open_go); row.append(&away);
-    let open = gtk::Revealer::builder().child(&row).transition_type(gtk::RevealerTransitionType::Crossfade).can_target(false).build();
+    let open = motion::over(&row);
     let list = list();
     above.append(&list.all); above.append(&open);
     Saved { list, open, open_text, open_go, later: RefCell::default(), checker: RefCell::default(), at: Cell::new(None) }
@@ -90,6 +90,7 @@ pub fn show(ui: &Ui) {
     };
     if ui.store.borrow_mut().as_mut().is_some_and(|s| s.page_due()) { change(&ui.notes, |notes| ui.store.borrow_mut().as_mut()?.page_put(notes)) }
     if ui.said.fill(&shows, &ui.notes) { ui.toasts.add_css_class("answering") }
+    motion::clear_of(&ui.notes, [&ui.answer.all, &ui.said.all]);
 }
 
 impl List {
@@ -108,14 +109,7 @@ impl List {
                 row.from.set_text(&p.byline());
             }
         }
-        self.all.set_reveal_child(up);
-        self.all.set_can_target(up);
-        // It never lies over the line it is about.
-        if up {
-            let (list, notes) = (self.all.clone(), notes.clone());
-            // Once it has its height, unless it is gone again by then.
-            glib::idle_add_local_once(move || if list.reveals_child() { motion::make_room(&notes, list.height()) });
-        } else { motion::make_room(notes, 0) }
+        motion::bring(&self.all, up);
         // The keyboard stays in the notes, so a screen reader would not come upon it.
         let aloud = shows.aloud();
         if self.aloud.replace(aloud.clone()) != aloud && up { say_aloud(notes, &aloud) }
@@ -153,9 +147,10 @@ pub fn show_saved(ui: &Ui) {
         let on = s.at.get().is_some() && open.iter().any(|n| Some(*n) != s.at.get());
         s.open_go.set_label(&if on { t("Next question") } else { t("Look for answers") });
     }
-    s.open.set_visible(!up);
-    s.open.set_reveal_child(!open.is_empty());
-    s.open.set_can_target(!open.is_empty());
+    motion::bring(&s.open, !open.is_empty());
+    // The list takes its place at once.
+    if up { s.open.set_visible(false) }
+    motion::clear_of(&ui.saved_text, [&s.list.all, &s.open]);
 }
 
 /// The checker's answer, if it was to what is looked for in a saved meeting.

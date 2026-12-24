@@ -137,11 +137,19 @@ struct OpenQuestions: View {
     }
 }
 
+extension View {
+    /// Stands over the lower edge of these notes, above the bar; the line that is written on stays clear of it.
+    func over(_ place: NotesPlace) -> some View {
+        background(GeometryReader { room in
+            Color.clear.onAppear { place.makeRoom(room.size.height) }.onChange(of: room.size.height) { _, tall in place.makeRoom(tall) }
+        })
+        .frame(maxWidth: 640).padding(.horizontal, 24).padding(.bottom, NotesPlace.belowTheList)
+    }
+}
+
 struct SaidList: View {
     @EnvironmentObject var core: Core
     let said: Said
-    /// The notes it lies over.
-    let place: NotesPlace
     let pick: (Int) -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -167,10 +175,6 @@ struct SaidList: View {
         .focusable(false)
         .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 8)
         .floats(in: RoundedRectangle(cornerRadius: 12))
-        .background(GeometryReader { room in
-            Color.clear.onAppear { place.makeRoom(room.size.height) }.onChange(of: room.size.height) { _, tall in place.makeRoom(tall) }
-        })
-        .onDisappear { place.makeRoom(0) }
         .onAppear { speak() }
         .onChange(of: said.title) { speak() }
     }

@@ -59,6 +59,30 @@ thread_local! {
     static FOLLOWS: RefCell<Vec<(gtk::TextView, Follow)>> = const { RefCell::new(vec![]) };
 }
 
+/// What comes up over the page and fades away again.  Once gone it takes no room there.
+pub fn over(child: &impl IsA<gtk::Widget>) -> gtk::Revealer {
+    let all = gtk::Revealer::builder().child(child).transition_type(gtk::RevealerTransitionType::Crossfade).can_target(false).visible(false).build();
+    all.connect_child_revealed_notify(|all| all.set_visible(all.reveals_child() || all.is_child_revealed()));
+    all
+}
+
+/// Bring what lies over the page up, or let it go.
+pub fn bring(over: &gtk::Revealer, up: bool) {
+    if up { over.set_visible(true) }
+    over.set_reveal_child(up);
+    over.set_can_target(up);
+}
+
+/// The cursor's line in `view` stays in sight while any of these is up.
+pub fn clear_of(view: &gtk::TextView, all: [&gtk::Revealer; 2]) {
+    let (v, all) = (view.clone(), all.map(Clone::clone));
+    // Once what came up has its height.
+    glib::idle_add_local_once(move || {
+        let tall = all.iter().filter(|over| over.reveals_child()).map(|over| over.height()).max();
+        make_room(&v, tall.unwrap_or(0));
+    });
+}
+
 /// How far `view` is to be scrolled for the cursor's line to stand above what floats over it.
 pub fn cursor_in_sight(view: &gtk::TextView, adj: &gtk::Adjustment) -> f64 {
     let b = view.buffer();
@@ -70,7 +94,7 @@ pub fn cursor_in_sight(view: &gtk::TextView, adj: &gtk::Adjustment) -> f64 {
 
 /// Something `tall` stands above the bar now, or nothing any more (0): the page glides just far
 /// enough for the cursor's line to stay in sight, and settles when it is gone.
-pub fn make_room(view: &gtk::TextView, tall: i32) {
+fn make_room(view: &gtk::TextView, tall: i32) {
     let margin = BELOW + tall;
     let old = GLIDES.with_borrow_mut(|all| {
         let n = all.iter().position(|(v, ..)| v == view).unwrap_or_else(|| { all.push((view.clone(), BELOW, None)); all.len() - 1 });

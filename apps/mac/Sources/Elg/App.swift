@@ -322,7 +322,7 @@ struct ContentView: View {
         // the notes do not move and keep the keyboard.
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
-                if let said = core.state.said, !said.due, said.path == nil { SaidList(said: said, place: place, pick: { putSaid($0) }) }
+                if let said = core.state.said, !said.due, said.path == nil { SaidList(said: said, pick: { putSaid($0) }) }
                 else if phase == "recording", let list = core.state.answers { AnswerList(list: list, run: run) }
                 else if phase == "recording", let answer = core.state.answer { AnswerLine(answer: answer, run: run) }
                 CallEndedBanner { push(); core.send("stop") }
@@ -335,7 +335,7 @@ struct ContentView: View {
                     .floats(in: RoundedRectangle(cornerRadius: 12))
                 }
             }
-            .frame(maxWidth: 640).padding(.horizontal, 24).padding(.bottom, NotesPlace.belowTheList)
+            .over(place)
         }
         .floatBar {
             if phase == "stopped" {
