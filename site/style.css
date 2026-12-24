@@ -370,7 +370,7 @@ kbd { font: 600 .84em/1 var(--body, inherit); padding: .22em .5em; border: 1px s
 .keep .kept { margin: .45rem 0 0; padding-left: 1.1rem; font-style: italic; border-radius: 8px; transition: opacity .35s, background-color 1.2s .5s; }
 .keep .kept span { font-style: normal; font-weight: 600; font-size: .85rem; color: var(--tick); white-space: nowrap; }
 .keep .pick { position: absolute; inset: 7.4rem 1.2rem auto; padding: .9rem 1rem; border-radius: 14px; background: var(--paper);
-  box-shadow: 0 0 0 1px var(--line), 0 18px 34px -20px rgb(0 0 0 / .55); transition: opacity .25s, transform .25s; }
+  box-shadow: 0 0 0 1px var(--line); transition: opacity .25s, transform .25s; }
 .keep .pick > p { margin: 0 0 .5rem; color: var(--muted); font-size: .85rem; }
 .keep .pick ol { margin: 0; padding: 0; list-style: none; counter-reset: row; display: grid; gap: .15rem; font-size: .92rem; line-height: 1.4; }
 .keep .pick li { counter-increment: row; display: grid; grid-template-columns: 1.2rem 1fr; padding: .35rem .5rem; border-radius: 9px; transition: background-color .2s; }
