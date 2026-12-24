@@ -88,6 +88,39 @@ function note(panel, m) {
   panel.querySelector(".note-name").textContent = m.title;
 }
 
+// The key that adds what was said: the question is written, people talk, the
+// key goes down, the list comes up, and the pick lands under the question.
+// The page holds the end of it; this only plays the way there.
+document.querySelectorAll(".keep").forEach(keep => {
+  const q = keep.querySelector(".q"), kept = keep.querySelector(".kept"), pick = keep.querySelector(".pick");
+  const turns = [...keep.querySelectorAll(".transcript li")], keys = keep.querySelector(".keys");
+  const first = pick.querySelector("li"), question = q.textContent;
+  if (/Mac/.test(navigator.userAgent)) keys.querySelectorAll("kbd").forEach((k, i) => k.textContent = ["⇧", "⌘", "Return"][i]);
+  pick.classList.add("wait");
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { keep.querySelector(".replay").hidden = true; return; }
+  let timers = [];
+  const at = (ms, f) => timers.push(setTimeout(f, ms));
+  function play() {
+    timers.forEach(clearTimeout); timers = [];
+    [kept, pick, ...turns].forEach(e => e.classList.add("wait"));
+    kept.classList.remove("new"); first.classList.remove("chosen"); keys.classList.remove("down");
+    q.textContent = ""; q.classList.add("typing");
+    let t = 500;
+    for (let i = 1; i <= question.length; i++) at(t += 55, () => q.textContent = question.slice(0, i));
+    at(t += 400, () => q.classList.remove("typing"));
+    for (const turn of turns) at(t += 1500, () => turn.classList.remove("wait"));
+    at(t += 1300, () => keys.classList.add("down"));
+    at(t += 260, () => { keys.classList.remove("down"); pick.classList.remove("wait"); });
+    at(t += 1700, () => first.classList.add("chosen"));
+    at(t += 800, () => { pick.classList.add("wait"); kept.classList.remove("wait"); kept.classList.add("new"); });
+    at(t += 900, () => kept.classList.remove("new"));
+  }
+  keep.querySelector(".replay").addEventListener("click", play);
+  new IntersectionObserver((entries, seen) => {
+    if (entries.some(e => e.isIntersecting)) { seen.disconnect(); play(); }
+  }, { threshold: 0.5 }).observe(keep);
+});
+
 // The two-language transcript shows its lines one by one, once, when seen.
 document.querySelectorAll(".lang").forEach(lang => {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) { lang.classList.add("shown"); return; }

@@ -362,15 +362,31 @@ kbd { font: 600 .84em/1 var(--body, inherit); padding: .22em .5em; border: 1px s
 .heard { list-style: none; margin: 0; padding: 1.4rem 1.5rem .6rem; display: grid; gap: .9rem; }
 .heard li { display: grid; grid-template-columns: 3.4rem 1fr; gap: .8rem; }
 .heard li:first-child { color: var(--muted); }
-.asked { padding: 1.4rem 1.5rem 1.5rem; }
-.asked .q { margin: 0; font-weight: 600; }
-.asked .said { margin: .35rem 0 0; padding-left: 1.1rem; font-style: italic; }
-.asked .when { opacity: 1; font-style: normal; white-space: nowrap; }
-.asked .pick { margin-top: 1.5rem; padding: 1rem 1.1rem; border-radius: 14px; box-shadow: 0 0 0 1px var(--line), 0 14px 30px -22px rgb(0 0 0 / .5); }
-.asked .pick > p { margin: 0 0 .6rem; color: var(--muted); font-size: .9rem; }
-.asked ol { margin: 0; padding-left: 1.3rem; display: grid; gap: .6rem; font-size: .95rem; }
-.asked li::marker { color: var(--muted); }
-.asked small { display: block; color: var(--muted); }
+/* The key that adds what was said, played in an app window. */
+.keep .sheet { height: 23rem; }
+.keep .notes { position: relative; }
+.keep .q { margin: 0; font-size: 1.05rem; font-weight: 600; min-height: 1.6em; }
+.keep .q.typing::after { content: ""; display: inline-block; width: 2px; height: 1.1em; margin-left: 1px; background: var(--tick); vertical-align: text-bottom; animation: pulse 1s steps(1) infinite; }
+.keep .kept { margin: .45rem 0 0; padding-left: 1.1rem; font-style: italic; border-radius: 8px; transition: opacity .35s, background-color 1.2s .5s; }
+.keep .kept span { font-style: normal; font-weight: 600; font-size: .85rem; color: var(--tick); white-space: nowrap; }
+.keep .pick { position: absolute; inset: 7.4rem 1.2rem auto; padding: .9rem 1rem; border-radius: 14px; background: var(--paper);
+  box-shadow: 0 0 0 1px var(--line), 0 18px 34px -20px rgb(0 0 0 / .55); transition: opacity .25s, transform .25s; }
+.keep .pick > p { margin: 0 0 .5rem; color: var(--muted); font-size: .85rem; }
+.keep .pick ol { margin: 0; padding: 0; list-style: none; counter-reset: row; display: grid; gap: .15rem; font-size: .92rem; line-height: 1.4; }
+.keep .pick li { counter-increment: row; display: grid; grid-template-columns: 1.2rem 1fr; padding: .35rem .5rem; border-radius: 9px; transition: background-color .2s; }
+.keep .pick li::before { content: counter(row); color: var(--muted); font-variant-numeric: tabular-nums; }
+.keep .pick small { grid-column: 2; color: var(--muted); }
+.keep .pick .chosen { background: var(--tick-wash); }
+.keep .transcript li { transition: opacity .35s, transform .35s, background-color .4s; }
+.keep .keys { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; color: var(--muted); font-size: .9rem; }
+.keep .keys span { margin-left: .4rem; }
+kbd { font: 600 .8rem var(--body); color: var(--ink); background: var(--paper); padding: .25rem .55rem; border-radius: 7px;
+  box-shadow: 0 0 0 1px var(--line), 0 2px 0 var(--line); transition: transform .12s, box-shadow .12s, background-color .12s; }
+.keep .down kbd { transform: translateY(2px); background: var(--tick-wash); box-shadow: 0 0 0 1px var(--tick); }
+/* What has not happened yet in the play.  Without the script, everything shows as it ends. */
+.keep .wait { opacity: 0; transform: translateY(6px); }
+.keep .kept.new { background: var(--tick-wash); }
+@media (max-width: 60rem) { .keep .sheet { height: auto; } .keep .notes { min-height: 25.5rem; } .keep .talk { height: auto; padding-bottom: 1rem; } }
 .came-up { margin: .8rem; padding: 1.1rem 1.2rem; border-radius: 14px; background: var(--tick-wash); }
 .came-up p { margin: 0 0 .5rem; }
 .came-up .q { font: 700 1.15rem/1.3 var(--display); }

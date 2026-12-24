@@ -10,7 +10,7 @@ import os
 import shutil
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site")
-V = "27"  # bump when style.css or demo.js changes, so browsers fetch them again
+V = "28"  # bump when style.css or demo.js changes, so browsers fetch them again
 REL = "https://github.com/mmichelli/elg/releases/latest/download/"
 
 SLUG = {
@@ -262,18 +262,34 @@ def answer_panel(lang):
   </figure>"""
 
 
-def asked_panel(lang):
-    """A question in the notes, what the key brings up, and what was picked."""
+def keep(lang):
+    """The key that adds what was said, played: a question in the notes, the talk
+    beside it, the list the key brings up, and the answer under the question."""
     t = (lambda en, no: en if lang == "en" else no)
-    rows = [(t("We go live on the twelfth of January, if the tests are green.", "Vi lanserer tolvte januar, hvis testene er grønne."), "Kari 14:31"),
+    talk = [("Lena", "14:18", t("The last two fixes are in review.", "De to siste feilene er til gjennomgang.")),
+            ("Sam", "14:24", t("Marketing still wants a date from us.", "Markedsavdelingen vil fortsatt ha en dato.")),
+            ("Kari", "14:31", t("We go live on the twelfth of January, if the tests are green.", "Vi lanserer tolvte januar, hvis testene er grønne."))]
+    rows = [(talk[2][2], "Kari 14:31"),
             (t("Marketing would like it before Christmas.", "Markedsavdelingen vil helst ha det før jul."), "Sam 08:12"),
-            (t("Then we have three weeks for the last fixes.", "Da har vi tre uker på de siste feilene."), "Lena 15:02")]
-    li = "".join(f"<li><span>{said}</span><small>{who}</small></li>" for said, who in rows)
-    return f"""<figure class="panel asked" role="img" aria-label="{t('The question “When do we go live?” in the notes, with the answer Kari gave under it, and a list of three things people said to pick from', 'Spørsmålet «Når lanserer vi?» i notatene, med svaret fra Kari under, og en liste med tre ting folk sa, å velge fra')}">
+            (t("Then we have three weeks for the last fixes.", "Da har vi tre uker på de siste feilene."), "Lena 11:40")]
+    said = "".join(f'<li><span class="who">{who}</span><span class="at">{at}</span><span class="said">{text}</span></li>' for who, at, text in talk)
+    li = "".join(f"<li><span>{text}</span><small>{who}</small></li>" for text, who in rows)
+    return f"""<section class="keep window" aria-label="{t('The question “When do we go live?” in the notes. Kari answers, a key brings up three things people said, and her answer goes under the question.', 'Spørsmålet «Når lanserer vi?» i notatene. Kari svarer, en tast henter fram tre ting folk sa, og svaret hennes havner under spørsmålet.')}">
+  <p class="chrome"><span class="dots"><i></i><i></i><i></i></span><span class="rec"><span class="dot"></span>{t('Listening', 'Lytter')}</span></p>
+  <div class="sheet notes">
+    <p class="sheet-title">{t("Launch plan", "Lanseringsplan")}</p>
     <p class="q">{t("When do we go live?", "Når lanserer vi?")}</p>
-    <p class="said">{rows[0][0]} <span class="when">💬 {rows[0][1]}</span></p>
+    <p class="kept">{rows[0][0]} <span>💬 {rows[0][1]}</span></p>
     <div class="pick"><p>{t("Is it one of these?", "Er det en av disse?")}</p><ol>{li}</ol></div>
-  </figure>"""
+  </div>
+  <div class="sheet talk">
+    <ol class="transcript">{said}</ol>
+  </div>
+  <div class="demo-foot">
+    <p class="keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Enter</kbd><span>{t("adds what was said", "legger til det som ble sagt")}</span></p>
+    <button class="replay" type="button">{t('Replay', 'Spill av igjen')}</button>
+  </div>
+</section>"""
 
 
 def qa_file(lang):
@@ -390,19 +406,10 @@ def home(lang):
   </div>
 </section>
 
-<section class="entry flip">
-  <div class="entry-text">
-    <h2>{t("I came to find out one thing, and I left without it.", "Jeg kom for å få vite én ting, og gikk uten svar.")}</h2>
-    <p>{t("Write your question in the notes. When you hear the answer, press one key, and Elg shows you up to three things people said. Pick the right one, and it goes under your question, word for word, with who said it and when.", "Skriv spørsmålet i notatene. Når du hører svaret, trykker du på én tast, og Elg viser deg inntil tre ting folk sa. Velg den riktige, så havner den under spørsmålet, ordrett, med hvem som sa det og når.")}</p>
-    {more(lang, 'agenda', t('More about your questions', 'Mer om spørsmålene dine'), "questions")}
-  </div>
-  {asked_panel(lang)}
-</section>
-
 <section class="watch">
-  <p class="watch-quote">{t("“I've got five things to get through in half an hour.”", "«Vi har fem ting å rekke på en halvtime.»")}</p>
-  <div class="stage">{replay(lang)}</div>
-  {more(lang, 'agenda', t('How the agenda works', 'Slik virker agendaen'))}
+  <p class="watch-quote">{t("“I came to find out one thing, and I left without it.”", "«Jeg kom for å få vite én ting, og gikk uten svar.»")}</p>
+  <div class="stage">{keep(lang)}</div>
+  {more(lang, 'agenda', t('More about your questions', 'Mer om spørsmålene dine'), "questions")}
 </section>
 
 <section class="entry navy">
@@ -413,6 +420,12 @@ def home(lang):
     {more(lang, 'languages', t('Languages and voices', 'Språk og stemmer'))}
   </div>
   {lang_panel(lang)}
+</section>
+
+<section class="watch">
+  <p class="watch-quote">{t("“I've got five things to get through in half an hour.”", "«Vi har fem ting å rekke på en halvtime.»")}</p>
+  <div class="stage">{replay(lang)}</div>
+  {more(lang, 'agenda', t('How the agenda works', 'Slik virker agendaen'))}
 </section>
 
 <section class="entry flip">
