@@ -89,11 +89,12 @@ const DOWNLOADS: &[(&str, &[(&str, u64)])] = &[
     ("sherpa-onnx-whisper-tiny/tiny-tokens.txt", &[("sherpa-onnx-whisper-tiny.tar.bz2", 116_204_861)]),
     ("nb-whisper-small/nb-whisper-small-tokens.txt", &[("nb-whisper-small/nb-whisper-small-encoder.int8.onnx", 112_445_311), ("nb-whisper-small/nb-whisper-small-decoder.int8.onnx", 262_210_171), ("nb-whisper-small/nb-whisper-small-tokens.txt", 816_730)]),
     ("meaning-1/heads.json", &[("meaning-1/tokenizer.json", 17_082_889), ("meaning-1/talk.onnx", 278_582_471), ("meaning-1/ask.onnx", 278_582_471), ("meaning-1/heads.json", 29_351)]),
+    ("meaning-1/sort.onnx", &[("meaning-1/sort.onnx", 118_620_016)]),
     ("writer-gemma4/gemma-4-E2B-it-Q4_K_M.gguf", &[("writer-gemma4/gemma-4-E2B-it-Q4_K_M.gguf", 3_106_738_272)]),
 ];
 
 /// The models that are not for speech: they come after it.
-const LATER: &[&str] = &["meaning-1/heads.json", "writer-gemma4/gemma-4-E2B-it-Q4_K_M.gguf"];
+const LATER: &[&str] = &["meaning-1/heads.json", "meaning-1/sort.onnx", "writer-gemma4/gemma-4-E2B-it-Q4_K_M.gguf"];
 
 /// Whether a model is for speech.
 pub fn for_speech(file: &str) -> bool { !LATER.contains(&file) }

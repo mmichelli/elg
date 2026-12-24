@@ -88,6 +88,7 @@ pub fn models(data: &Path) -> Vec<Model> {
     [("Finding speech", "silero_vad.onnx", true),
      ("Telling voices apart", "speaker.onnx", true),
      ("Agenda and questions", "meaning-1/heads.json", true),
+     ("Finding answers", "meaning-1/sort.onnx", true),
      ("Telling languages apart", "lang-id/lang-id.onnx", true),
      ("Speech", "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/tokens.txt", here),
      ("Other languages", "sherpa-onnx-whisper-tiny/tiny-tokens.txt", here),
@@ -351,6 +352,18 @@ mod tests {
     }
     fn touch(p: &Path) { std::fs::create_dir_all(p.parent().unwrap()).unwrap(); std::fs::write(p, "x").unwrap() }
     fn install_programs(p: &Place) { for f in ["elg-engine", crate::ONNX_RUNTIME] { touch(&p.programs.join(f)) } }
+    #[test]
+    fn the_model_that_sorts_answers_is_fetched_by_whoever_updated_without_it() {
+        let t = tempfile::tempdir().unwrap();
+        let p = place(&t);
+        install_models(&p);
+        assert_eq!(to_fetch(&p.data, false), None);
+        std::fs::remove_file(p.data.join("models/meaning-1/sort.onnx")).unwrap();
+        assert_eq!(to_fetch(&p.data, false).as_deref(), Some("Finish setting up"));
+        assert_eq!(crate::welcome::size("meaning-1/sort.onnx"), 118_620_016);
+        assert!(!crate::welcome::for_speech("meaning-1/sort.onnx"));
+    }
+
     fn install_models(p: &Place) { for m in models(&p.data) { touch(&p.data.join("models").join(m.file)) } }
     fn elg(args: &[&str], p: &Place) -> (i32, String) {
         let mut out = Vec::new();
