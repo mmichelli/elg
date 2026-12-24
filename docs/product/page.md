@@ -14,7 +14,8 @@ yours from the first word, and what people said comes to it.
 ## Decided
 
 1. **One key.** On a question or a label: a few things to pick from. On any other line:
-   the last thing said. No new button, page, or setting.
+   the last thing said. No new button, page, or setting. In a saved meeting the same key
+   looks through all of it, and a line says how many of your questions are still open.
 2. **Quotes, never a rewritten answer.** What stands on the page is what was said, word
    for word, with a way back to the transcript.
 3. **Nothing by itself.** Elg offers and you pick. The numbers below say why: a list of
@@ -34,11 +35,15 @@ rows were measured with the program that Elg ships.
 
 | Asked | Words only | Words, then a small model that sorts |
 |---|---|---|
-| A few sentences after it was said | 56% | 62% |
-| Long afterwards | 42% | 57% |
+| A few sentences after it was said | 56% | 63% |
+| Long afterwards | 42% | 58% |
 | Norwegian, long afterwards (written text, not meetings) | 86% | 92% |
 
-- Sorting takes about a second on a fast laptop, and the model is let go of afterwards.
+- The first of the three is right 43% of the time in the meeting, and 38% long afterwards.
+- On a fast laptop sorting usually takes 1.0 s in the meeting (1.6 s at most), and 1.3 s
+  long afterwards (4.3 s at most). It needs up to 600 MB of memory, and the model is let
+  go of afterwards.
+- The Norwegian row is older: since then the best eight are read a second time.
 - Picking by meaning as well as by words found about 3% more long afterwards, for some
   seconds of work. Left out.
 - Local models that write the answer themselves were right about half the times they
@@ -49,9 +54,7 @@ said is the one people wanted, and a small laptop.
 
 ## What comes next
 
-1. The same key on a saved meeting, and a line that says how many of your questions are
-   still open.
-2. A connected AI marks the row it would pick, if it is right at least three times in
+1. A connected AI marks the row it would pick, if it is right at least three times in
    four.
-3. Later: pages to start from, questions that look in earlier meetings, and answers that
+2. Later: pages to start from, questions that look in earlier meetings, and answers that
    come up by themselves, in grey, once they are right often enough.

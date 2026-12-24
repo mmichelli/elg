@@ -196,6 +196,11 @@ it, or take it back with Ctrl+Z. A voice nobody has named gets only the time. In
 saved note the time is a link to the line in the transcript, and a name you give
 afterwards is put beside the quotes too.
 
+**When the meeting is over**, the note says how many of your questions are still open.
+**Look for answers** goes to the first one and searches the whole meeting; **Next
+question** takes you on. × leaves the rest, and that note doesn't bring them up again.
+The key works there too, on any question or label you put the cursor on.
+
 All of this happens on your own computer.
 
 ## Who said what
