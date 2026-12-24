@@ -52,7 +52,7 @@ public sealed partial class MarkdownBox : RichEditBox
             Edited?.Invoke();
         };
         ActualThemeChanged += (_, _) => Restyle();
-        SizeChanged += (_, _) => PlaceMarksAgain();
+        SizeChanged += (_, _) => PlaceMarks();
         // Sizes set before the box is on screen are lost when its template is applied, so style again once it is.
         Loaded += (_, _) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Restyle);
         // Moving to another line shows that line's markers and hides the old line's.

@@ -2,6 +2,7 @@
 // the notes' lower edge, and the change in the notes.  The core says what
 // changes; it is made as if the user had typed it, so Ctrl+Z takes it back.
 using System.Text.Json.Nodes;
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -94,7 +95,7 @@ public sealed partial class MainWindow
         if (box.Margin.Bottom == tall) return;
         box.Margin = new Thickness(0, 0, 0, tall);
         // Once they have their new height.
-        if (tall > 0) box.DispatcherQueue.TryEnqueue(box.ShowCursor);
+        if (tall > 0) box.DispatcherQueue.TryEnqueue(() => box.Document.Selection.ScrollIntoView(PointOptions.None));
     }
 
     /// The keys of the list while it is up: a number picks, Escape puts it away.

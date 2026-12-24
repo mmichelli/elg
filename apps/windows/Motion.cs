@@ -104,7 +104,7 @@ public static class Motion
             var clip = visual.Compositor.CreateInsetClip();
             visual.Clip = clip;
             var wipe = visual.Compositor.CreateScalarKeyFrameAnimation();
-            wipe.InsertKeyFrame(0, (float)Math.Max(box.ActualHeight - box.Padding.Top - place.Bottom, 0));
+            wipe.InsertKeyFrame(0, (float)Math.Max(box.ActualHeight - box.Padding.Top - place.Bottom + box.Scrolled, 0));
             wipe.InsertKeyFrame(1, 0, visual.Compositor.CreateCubicBezierEasingFunction(new Vector2(0.3f, 0.6f), new Vector2(0.4f, 1)));
             wipe.Duration = TimeSpan.FromMilliseconds(700);
             var batch = visual.Compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
@@ -141,13 +141,16 @@ public static class Motion
     private static void Glow(MarkdownBox box, int start, int end)
     {
         if (box.XamlRoot is null) return;
-        box.Document.GetRange(start, end).GetRect(PointOptions.ClientCoordinates, out var place, out _);
+        box.Document.GetRange(start, end).GetRect(PointOptions.ClientCoordinates | PointOptions.AllowOffClient, out var place, out _);
         if (place.Width <= 0 || place.Height <= 0) return;
+        var top = box.Padding.Top + place.Y - box.Scrolled;
+        // Not on screen: there is nothing to light up.
+        if (top < 0 || top + place.Height > box.ActualHeight) return;
         var accent = ((SolidColorBrush)Application.Current.Resources["AccentFillColorDefaultBrush"]).Color;
         var light = new Border { Width = place.Width + 14, Height = place.Height + 4, CornerRadius = new CornerRadius(6), IsHitTestVisible = false,
             Background = new SolidColorBrush(accent) { Opacity = 0.16 } };
         var over = new Popup { XamlRoot = box.XamlRoot, IsHitTestVisible = false, Child = light };
-        var at = box.TransformToVisual(null).TransformPoint(new Windows.Foundation.Point(box.Padding.Left + place.X - 7, box.Padding.Top + place.Y - 2));
+        var at = box.TransformToVisual(null).TransformPoint(new Windows.Foundation.Point(box.Padding.Left + place.X - 7, top - 2));
         (over.HorizontalOffset, over.VerticalOffset) = (at.X, at.Y);
         over.IsOpen = true;
         var visual = ElementCompositionPreview.GetElementVisual(light);
