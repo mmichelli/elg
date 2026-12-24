@@ -50,6 +50,8 @@ meeting all three are the likeliest.
   long afterwards (4.3 s at most). It needs up to 600 MB of memory, and the model is let
   go of afterwards.
 - The Norwegian row is older: since then the best eight are read a second time.
+- The wait hardly grows with the meeting. For two hours of talk or so (600 pieces), with the model
+  loaded first: about a second on four fast cores, under three on two slow ones, under five on one.
 - Picking by meaning as well as by words found about 3% more long afterwards, for some
   seconds of work. Left out.
 - Local models that write the answer themselves were right about half the times they
