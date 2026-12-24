@@ -73,6 +73,9 @@ pub struct Key { pub ctrl: bool, pub alt: bool, pub shift: bool, pub cmd: bool, 
 const NAMES: &[&str] = &["enter", "space", "tab", "escape", "backspace", "delete", "up", "down", "left", "right", "home", "end", "pageup", "pagedown",
     "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12"];
 
+/// Shift, off the Mac.  Windows' own font draws the arrow as a speck, so there it is spelled out.
+const SHIFT: &str = if cfg!(windows) { "Shift" } else { "\u{21e7}" };
+
 impl Key {
     /// `ctrl+shift+p`, in any order.  None when there is no such key.
     pub fn parse(text: &str, mac: bool) -> Option<Key> {
@@ -103,14 +106,14 @@ impl Key {
         !self.ctrl && !self.alt && !self.cmd && !function_key
     }
 
-    /// As the buttons show it: `Ctrl ⇧ P`, or `⇧⌘P` on a Mac.
+    /// As the buttons show it: `Ctrl ⇧ P`, `Ctrl Shift P` on Windows, or `⇧⌘P` on a Mac.
     fn shown(&self, mac: bool) -> String {
         let mut name = self.name.clone();
         if let Some(first) = name.get_mut(0..1) { first.make_ascii_uppercase() }
         let signs = if mac {
             [(self.ctrl, "\u{2303}"), (self.alt, "\u{2325}"), (self.shift, "\u{21e7}"), (self.cmd, "\u{2318}")]
         } else {
-            [(self.ctrl, "Ctrl"), (self.alt, "Alt"), (self.cmd, "Super"), (self.shift, "\u{21e7}")]
+            [(self.ctrl, "Ctrl"), (self.alt, "Alt"), (self.cmd, "Super"), (self.shift, SHIFT)]
         };
         let mut parts: Vec<&str> = signs.iter().filter(|(held, _)| *held).map(|(_, sign)| *sign).collect();
         parts.push(&name);
@@ -305,7 +308,7 @@ mod tests {
         assert_eq!(m.press(&key("ctrl+n")), Press::Run("new"));
         assert_eq!(m.press(&key("ctrl+j")), Press::Nothing);
         assert_eq!(m.shown("new"), "Ctrl N");
-        assert_eq!(m.shown("palette"), "Ctrl \u{21e7} P");
+        assert_eq!(m.shown("palette"), format!("Ctrl {SHIFT} P"));
         assert_eq!(m.shown("save"), "");
     }
 
