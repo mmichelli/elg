@@ -23,6 +23,7 @@ impl Later {
     /// The key, on line `line` of the note as the page shows it.  Nothing was "just said" here, so
     /// on a line that asks nothing it only says what it is for.
     pub fn press(&mut self, text: &str, line: usize) {
+        let line = page::meant(text, line);
         if page::asked(text, line).is_none() { self.asking.away(); return self.asking.tell(Why::OnAQuestion) }
         self.asking.press(&self.m, text, line)
     }

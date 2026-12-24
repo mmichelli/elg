@@ -127,13 +127,20 @@ struct Reply: Decodable {
     var id: Int?; var ok: Bool?; var error: String?; var event: String?; var state: AppState?; var result: ReplyResult?
     /// With the event "welcome": the welcome page as it is now, or nothing once it has been left.
     var welcome: Welcome?
-    /// With the event "said": something to tell the user once.
+    /// With the event "said": something to tell the user once.  With "tip": an offer to show lightly.
     var text: String?
 }
 
 final class Core: ObservableObject {
-    @Published var state = AppState() { willSet { Theme.elg = newValue.colours != "computer" } }
+    @Published var state = AppState() { willSet { Theme.elg = newValue.colours != "computer"; if state.said != nil && newValue.said == nil { saidGone = Date() } } }
+    /// When the list of things said last went away.  A number pressed just after was meant for it,
+    /// and names nobody: the list goes by itself, and a second press follows the first quickly.
+    private var saidGone = Date.distantPast
+    var saidJustGone: Bool { Date().timeIntervalSince(saidGone) < 4 }
     @Published var message: String?
+    /// An offer, shown lightly in the corner of the meeting; it goes away by itself.
+    @Published var tip: String?
+    private var tipTurn = 0
     /// The key that adds what was said, and the list's own, for the page of a saved meeting.
     let saidKey = PassthroughSubject<String, Never>()
     /// The welcome page, while it is the one to show; `welcoming` before it is first told.
@@ -227,6 +234,12 @@ final class Core: ObservableObject {
             if reply.ok == false, let e = reply.error { message = e }
             if reply.event == "welcome" { welcome = reply.welcome; welcoming = reply.welcome != nil }
             if reply.event == "said", let text = reply.text { message = text }
+            if reply.event == "tip", let text = reply.text {
+                tip = text
+                tipTurn += 1
+                let turn = tipTurn
+                DispatchQueue.main.asyncAfter(deadline: .now() + 9) { [weak self] in if self?.tipTurn == turn { self?.tip = nil } }
+            }
             // The update is downloaded and checked; it installs once this app has quit.
             if reply.event == "update_installing" { NSApplication.shared.terminate(nil) }
             if state.cut_off == true && !cutOffSaid {
@@ -250,6 +263,8 @@ final class Core: ObservableObject {
     func send(_ cmd: String, _ args: [String: Any] = [:], then: ((Reply) -> Void)? = nil) {
         var body = args
         body["cmd"] = cmd
+        // The tip is about this key: once it is pressed, the tip has done its work.
+        if cmd == "add_said", tip != nil { tip = nil }
         body["id"] = nextId
         if let then { waiting[nextId] = then }
         nextId += 1

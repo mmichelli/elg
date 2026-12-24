@@ -318,6 +318,10 @@ struct ContentView: View {
         }
         .frame(maxWidth: 720).padding(.horizontal, 24).padding(.top, 28)
         .frame(maxWidth: .infinity)
+        .overlay(alignment: .topTrailing) {
+            if let tip = core.tip { Tip(text: tip).padding(.top, 10).padding(.trailing, 14).transition(.opacity) }
+        }
+        .animation(.easeOut(duration: 0.35), value: core.tip)
         // Anything the app has to say during a meeting floats over the lower edge:
         // the notes do not move and keep the keyboard.
         .overlay(alignment: .bottom) {
@@ -438,7 +442,7 @@ struct PeopleRow: View {
                     .buttonStyle(.plain)
                     .help(i < 9 ? "Click while they talk (⌘\(i + 1))" : "Click while they talk")
                     .contextMenu { Button("Remove \(name)") { core.send("remove_person", ["name": name]) } }
-                    .background { if i < 9 { Button("") { core.send("name_speaking", ["name": name]) }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)"))).opacity(0) } }
+                    .background { if i < 9 { Button("") { if !core.saidJustGone { core.send("name_speaking", ["name": name]) } }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)"))).opacity(0) } }
                 }
                 if naming || speaking?.name.isEmpty == true {
                     Button { since = speaking?.since; voice = ""; naming = true } label: {
@@ -497,6 +501,23 @@ extension View {
         background(Theme.raised, in: shape)
             .overlay(shape.strokeBorder(.primary.opacity(0.08)))
             .shadow(color: .black.opacity(0.16), radius: 12, y: 5)
+    }
+}
+
+/// A tip is not a message: small and light, in the corner, out of the way of the notes, and it
+/// takes no clicks.
+struct Tip: View {
+    let text: String
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(Theme.accent).accessibilityHidden(true)
+            Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.leading, 10).padding(.trailing, 13).padding(.vertical, 8)
+        .frame(maxWidth: 290, alignment: .leading)
+        .floats(in: RoundedRectangle(cornerRadius: 12))
+        .allowsHitTesting(false)
+        .onAppear { sayAloud(text) }
     }
 }
 

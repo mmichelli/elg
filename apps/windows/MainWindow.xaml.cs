@@ -131,6 +131,7 @@ public sealed partial class MainWindow : Window
         core.WelcomeMoved += () => { if (core.Welcome is { } page) welcome.Update(page); if (core.Welcome is not null != (shownScreen == "welcome")) Render(); };
         core.Failed += message => _ = Tell(message);
         core.Said += message => _ = Tell(message);
+        core.Tip += GiveTip;
         core.UpdateInstalling += () => Application.Current.Exit();
         AppWindow.Closing += (_, e) => { if (!ReadyToClose()) e.Cancel = true; };
         trouble.CloseButtonClick += (_, _) => trouble.IsOpen = false;
@@ -224,7 +225,7 @@ public sealed partial class MainWindow : Window
             Accelerator(VirtualKey.Number1 + n, VirtualKeyModifiers.Control, () =>
             {
                 var list = core.State["people"]?.AsArray();
-                if (screen == "meeting" && list is not null && at < list.Count) core.Send("name_speaking", new JsonObject { ["name"] = list[at]!.GetValue<string>() });
+                if (screen == "meeting" && !SaidJustGone && list is not null && at < list.Count) core.Send("name_speaking", new JsonObject { ["name"] = list[at]!.GetValue<string>() });
             });
         }
         Accelerator(VirtualKey.Escape, VirtualKeyModifiers.None, () => { if (screen == "summary") { screen = "meeting"; Render(); } });
@@ -1003,6 +1004,7 @@ public sealed partial class MainWindow : Window
         if (bars.Children.Count == 0) { bars.Children.Add(ended); bars.Children.Add(trouble); }
         Detach(bars); Grid.SetRow(bars, 4); g.Children.Add(bars); held[bars] = g;
         Detach(answer); Grid.SetRow(answer, 3); Canvas.SetZIndex(answer, 1); g.Children.Add(answer); held[answer] = g;
+        Detach(tip); Grid.SetRow(tip, 3); Canvas.SetZIndex(tip, 1); g.Children.Add(tip); held[tip] = g;
         Detach(title); g.Children.Add(title); held[title] = g;
         Detach(peopleScroll); Grid.SetRow(peopleScroll, 1); g.Children.Add(peopleScroll); held[peopleScroll] = g;
         Detach(notes); Grid.SetRow(notes, 3); g.Children.Add(notes); held[notes] = g;
@@ -1237,6 +1239,8 @@ public sealed partial class MainWindow : Window
         var recording = core.Phase == "recording";
         var up = screen == "saved" ? null : SaidUp;
         if (up?["due"]?.GetValue<bool>() == true) { PutSaid(null); up = null; }
+        if (saidWasUp && up is null) saidGone = DateTime.UtcNow;
+        saidWasUp = up is not null;
         var list = recording && up is null ? core.State["answers"] : null;
         var one = recording && up is null && list is null ? core.State["answer"] : null;
         answer.Visibility = up is null && list is null && one is null ? Visibility.Collapsed : Visibility.Visible;

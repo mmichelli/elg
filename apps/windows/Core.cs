@@ -29,6 +29,8 @@ public sealed class Core
     public event Action<string>? Failed;
     /// Something to tell the user once: what came of reading a calendar they gave.
     public event Action<string>? Said;
+    /// An offer, to show lightly in the corner of the meeting and let go of.
+    public event Action<string>? Tip;
     /// The update is downloaded and checked; its installer closes this app and starts the new one.
     public event Action? UpdateInstalling;
 
@@ -80,6 +82,7 @@ public sealed class Core
         }
         if (reply["ok"]?.GetValue<bool>() == false) Failed?.Invoke(reply["error"]?.GetValue<string>() ?? "Something went wrong");
         if (reply["event"]?.GetValue<string>() == "said" && reply["text"]?.GetValue<string>() is { } said) Said?.Invoke(said);
+        if (reply["event"]?.GetValue<string>() == "tip" && reply["text"]?.GetValue<string>() is { } tip) Tip?.Invoke(tip);
         if (reply["event"]?.GetValue<string>() == "welcome") { Welcome = reply["welcome"]?.DeepClone(); WelcomeMoved?.Invoke(); }
         if (reply["event"]?.GetValue<string>() == "update_installing") UpdateInstalling?.Invoke();
         if (reply["id"] is { } idNode && waiting.Remove(idNode.GetValue<int>(), out var done)) done(reply);

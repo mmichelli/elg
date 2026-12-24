@@ -160,7 +160,8 @@ struct SaidList: View {
             ForEach(Array(said.rows.enumerated()), id: \.offset) { n, row in
                 Button { pick(n) } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text("\(n + 1)").font(.caption).monospacedDigit().foregroundStyle(.secondary)
+// The whole key: a bare number would be typed.
+                        Text("\u{2318}\(n + 1)").font(.caption).monospacedDigit().foregroundStyle(.secondary)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(row.text).lineLimit(3).multilineTextAlignment(.leading)
                             Text(row.from).font(.caption).foregroundStyle(.secondary)

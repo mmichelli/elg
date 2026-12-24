@@ -1124,6 +1124,7 @@ fn main() -> glib::ExitCode {
             let u = ui.clone();
             a.connect_activate(move |_, _| {
                 let name = u.store.borrow().as_ref().and_then(|s| s.meeting.people.get(n - 1).cloned());
+                if u.said.just_gone() { return }
                 if let (Some(name), Some("meeting")) = (name, u.stack.visible_child_name().as_deref()) { pages::name_speaking(&u, &name) }
             });
             ui.win.add_action(&a);

@@ -70,9 +70,19 @@ impl Wait {
 struct Place { line: usize, text: String }
 impl Place {
     fn at(notes: &str, line: usize) -> Place { Place { line, text: notes.split('\n').nth(line).unwrap_or_default().into() } }
-    /// The line now: the nearest one that says the same, or none.
+    /// The line now: the nearest one that says the same, or else the nearest that says nearly
+    /// the same, as after a slip of the keys or a word put right.  None when it is gone.
     fn find(&self, notes: &str) -> Option<usize> {
-        notes.split('\n').enumerate().filter(|(_, l)| *l == self.text).map(|(n, _)| n).min_by_key(|n| n.abs_diff(self.line))
+        let nearest = |same: &dyn Fn(&str) -> bool| notes.split('\n').enumerate().filter(|(_, l)| same(l)).map(|(n, _)| n).min_by_key(|n| n.abs_diff(self.line));
+        nearest(&|l| l == self.text).or_else(|| nearest(&|l| self.nearly(l)))
+    }
+    /// Most of the line is as it was: its start and its end together make up at least two thirds of both.
+    fn nearly(&self, now: &str) -> bool {
+        let (was, now): (Vec<char>, Vec<char>) = (self.text.chars().collect(), now.chars().collect());
+        let most = was.len().min(now.len());
+        let head = was.iter().zip(&now).take_while(|(a, b)| a == b).count();
+        let tail = was.iter().rev().zip(now.iter().rev()).take(most - head).take_while(|(a, b)| a == b).count();
+        most > 0 && 3 * (head + tail) >= 2 * was.len().max(now.len())
     }
 }
 
@@ -154,6 +164,7 @@ pub struct Asking {
 impl Asking {
     /// The key, on line `line` of the notes as the editor has them (spec: Press, Back).
     pub fn press(&mut self, m: &Meeting, notes: &str, line: usize) {
+        let line = page::meant(notes, line);
         self.say = None;
         if !matches!(m.phase, Phase::Recording | Phase::Stopped) { return self.tell(Why::PressStart) }
         let here = |place: &Place| place.find(notes) == Some(line);
@@ -466,6 +477,39 @@ mod tests {
         assert!(edited("New\nWho signs?", a.pick(&m, 0, "New\nWho signs?")).starts_with("New\nWho signs?\n> Lina"));
         a.press(&m, "Who signs?", 0); finds(&mut a, &m, &[1]);
         assert_eq!(a.pick(&m, 0, "Something else"), None);
+    }
+
+    #[test]
+    fn on_the_empty_line_under_an_open_question_the_key_is_for_the_question() {
+        let (m, notes) = (meeting(&TALK), "Who signs?\n");
+        let mut a = Asking::default();
+        a.press(&m, notes, 1);
+        assert_eq!(finds(&mut a, &m, &[1]), ["Lina signs the contract.", "Then we meet on Friday."]);
+        assert_eq!(edited(notes, a.pick(&m, 0, notes)), "Who signs?\n> Lina signs the contract. \u{1F4AC} Kari 01:00\n");
+        // Once it has its answer, or with a line between, the empty line is a line like any other.
+        for notes in ["Who signs?\n> Lina signs. \u{1F4AC} Kari 01:00\n", "Who signs?\n\n", "Budget is fine.\n"] {
+            let mut a = Asking::default();
+            a.press(&m, notes, notes.split('\n').count() - 1);
+            assert!(a.due(&m), "{notes:?}");
+        }
+    }
+
+    #[test]
+    fn a_pick_finds_the_line_after_a_slip_of_the_keys_on_it() {
+        let m = meeting(&TALK);
+        for now in ["Who signs?1\nNext", "Who signs it?\nNext", "Above\nWho signs?1\nNext"] {
+            let mut a = Asking::default();
+            a.press(&m, "Who signs?\nNext", 0);
+            finds(&mut a, &m, &[1]);
+            let question = now.split('\n').position(|l| l.starts_with("Who")).unwrap();
+            let after = edited(now, a.pick(&m, 0, now));
+            assert_eq!(after.split('\n').nth(question + 1), Some("> Lina signs the contract. \u{1F4AC} Kari 01:00"), "{now:?}");
+        }
+        // Another line altogether is not it.
+        let mut a = Asking::default();
+        a.press(&m, "Who signs?\nNext", 0);
+        finds(&mut a, &m, &[1]);
+        assert!(a.pick(&m, 0, "Budget\nNext").is_none());
     }
 
     #[test]

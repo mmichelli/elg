@@ -49,6 +49,14 @@ pub fn asked(notes: &str, line: usize) -> Option<String> {
 
 /// Whether something stands under a line that asks: a quote, a line further in, or the next line
 /// of a question that is no list item.
+/// The line the key is for when pressed on `line`.  Somebody who wrote a question and pressed
+/// Enter is on the empty line under it, and still means the question.
+pub fn meant(notes: &str, line: usize) -> usize {
+    let lines: Vec<&str> = notes.split('\n').collect();
+    let under = line > 0 && lines.get(line).is_some_and(|l| l.trim().is_empty());
+    if under && asked(notes, line - 1).is_some() && !answered(&lines, line - 1) { line - 1 } else { line }
+}
+
 pub(crate) fn answered(lines: &[&str], line: usize) -> bool {
     let whole = lines[line];
     let depth = |l: &str| l.len() - l.trim_start().len();

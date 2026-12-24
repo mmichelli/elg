@@ -27,11 +27,49 @@ public sealed partial class MainWindow
     private MarkdownBox SaidBox => OnSavedNote ? savedText : notes;
     private JsonNode? SaidUp => core.State["said"] is { } up && (OnSavedNote ? up["path"]?.GetValue<string>() == savedPath : IsOpen && screen != "saved" && up["path"] is null) ? up : null;
     private int SaidRows => SaidUp?["rows"]?.AsArray().Count ?? 0;
+    /// When the list last went away.  A number pressed just after was meant for it, and names
+    /// nobody: the list goes by itself, and a second press follows the first quickly.
+    private DateTime saidGone = DateTime.MinValue;
+    private bool saidWasUp;
+    private bool SaidJustGone => (DateTime.UtcNow - saidGone).TotalSeconds < 4;
+
+    // A tip is not a message: small and light, in the corner of the notes, and it takes no clicks.
+    private readonly Border tip = new() { Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 300,
+        CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Padding = new Thickness(10, 8, 13, 8), Margin = new Thickness(0, 2, 0, 0), IsHitTestVisible = false };
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? tipStays;
+
+    /// Show an offer for a few seconds.  One at a time, the newest.
+    private void GiveTip(string text)
+    {
+        if (!(IsOpen && screen == "meeting")) return;
+        var row = new Grid { ColumnSpacing = 8 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition());
+        row.Children.Add(new FontIcon { Glyph = "\uE735", FontSize = 11, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 4, 0, 0), Foreground = (Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"] });
+        var words = new TextBlock { Text = text, FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] };
+        Grid.SetColumn(words, 1);
+        row.Children.Add(words);
+        Raise(tip);
+        tip.Child = row;
+        tip.Visibility = Visibility.Visible;
+        SayAloud(text);
+        if (tipStays is null)
+        {
+            tipStays = DispatcherQueue.CreateTimer();
+            tipStays.Interval = TimeSpan.FromSeconds(9);
+            tipStays.IsRepeating = false;
+            tipStays.Tick += (_, _) => tip.Visibility = Visibility.Collapsed;
+        }
+        // Started again while it runs, it waits from the start.
+        tipStays.Start();
+    }
 
     /// The key, on the line the cursor is on.
     private void AddSaid()
     {
         if (!OnSavedNote && !(IsOpen && screen == "meeting")) return;
+        // The tip is about this key: once it is pressed, the tip has done its work.
+        tip.Visibility = Visibility.Collapsed;
         var box = SaidBox;
         var (line, _) = LineAndColumn(box.Text, box.SelectionStart);
         if (OnSavedNote) savedLooked = line;
@@ -191,9 +229,10 @@ public sealed partial class MainWindow
             words.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis });
             words.Children.Add(new TextBlock { Text = from, FontSize = 12, Opacity = 0.7 });
             var line = new Grid { ColumnSpacing = 10 };
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             line.ColumnDefinitions.Add(new ColumnDefinition());
-            line.Children.Add(new TextBlock { Text = $"{n + 1}", FontSize = 12, Opacity = 0.7, Margin = new Thickness(0, 2, 0, 0) });
+            // The whole key: a bare number would be typed.
+            line.Children.Add(new TextBlock { Text = $"Ctrl {n + 1}", FontSize = 12, Opacity = 0.7, Margin = new Thickness(0, 2, 0, 0) });
             Grid.SetColumn(words, 1);
             line.Children.Add(words);
             // A click leaves the cursor where it is, in the notes.
