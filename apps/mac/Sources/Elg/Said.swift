@@ -10,6 +10,8 @@ struct Said: Decodable {
     let title: String
     let due: Bool
     let rows: [Row]
+    /// The saved meeting it is for; nil for the one that is open.
+    let path: String?
 }
 
 /// The change in the notes: the text from `from` to `to` becomes `with`.
@@ -47,7 +49,55 @@ struct SaidEdit: Decodable {
 }
 
 /// The notes' own view, for a change that is made in them from outside.
-final class NotesPlace { weak var view: NSTextView? }
+final class NotesPlace {
+    weak var view: NSTextView?
+
+    /// The key that adds what was said, on the line the cursor is on; `path` is that of a saved meeting.
+    func ask(_ core: Core, path: String = "") {
+        guard let view else { return }
+        let line = MarkdownEditor.Coordinator.lineAndColumn(view.string, view.selectedRange().location).0
+        core.send("add_said", ["text": view.string, "line": line, "path": path])
+    }
+
+    /// Make the change the core asks for: for the row that was picked, or else for the last thing said.
+    /// `reread` is for a saved note that another program changed meanwhile.
+    func put(_ core: Core, row: Int?, path: String = "", reread: (() -> Void)? = nil) {
+        guard let view else { return }
+        let was = view.string
+        core.send("said_edit", ["text": was, "index": row ?? 0, "on": row != nil, "path": path]) { [weak view] reply in
+            if reply.result?.reread == true { reread?() }
+            if let view, let edit = reply.result?.said { edit.put(in: view, asked: was) }
+        }
+    }
+
+    /// The cursor to the end of a line, and the line into sight.
+    func go(to line: Int) {
+        guard let view else { return }
+        let text = view.string as NSString
+        var at = 0
+        for _ in 0..<line { at = NSMaxRange(text.lineRange(for: NSRange(location: at, length: 0))) }
+        var end = 0
+        text.getLineStart(nil, end: nil, contentsEnd: &end, for: NSRange(location: at, length: 0))
+        view.setSelectedRange(NSRange(location: end, length: 0))
+        view.scrollRangeToVisible(NSRange(location: end, length: 0))
+        view.window?.makeFirstResponder(view)
+    }
+}
+
+/// How many of the user's own questions in a saved meeting are open, and the way to their answers.
+struct OpenQuestions: View {
+    let count: Int, more: Bool
+    let look: () -> Void, leave: () -> Void
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(count == 1 ? "One of your questions is still open." : "\(count) of your questions are still open.")
+            Button(more ? "Next question" : "Look for answers", action: look).buttonStyle(.borderless)
+            Button(action: leave) { Image(systemName: "xmark") }.buttonStyle(.borderless).help("Close").accessibilityLabel("Close")
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+    }
+}
 
 struct SaidList: View {
     @EnvironmentObject var core: Core

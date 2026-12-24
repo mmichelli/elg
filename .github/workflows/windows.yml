@@ -124,6 +124,15 @@ jobs:
               [System.Windows.Forms.SendKeys]::SendWait("{BACKSPACE}"); Start-Sleep -Seconds 1
               [System.Windows.Forms.SendKeys]::SendWait("plain"); Start-Sleep -Seconds 4
               if ([IO.File]::ReadAllText($note) -match "legal\r?\nplain\r?\n") { "box taken away"; New-Item taken.txt | Out-Null }
+              # A question in a saved meeting: it is said to be open, and the key looks for its answer.
+              foreach ($keys in "{ENTER}{ENTER}", "Who drafts the email?", "{ENTER}", "{UP}{END}") { [System.Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep -Seconds 1 }
+              Start-Sleep -Seconds 2
+              Shot "saved-open"
+              [System.Windows.Forms.SendKeys]::SendWait("^+{ENTER}"); Start-Sleep -Seconds 5
+              Shot "saved-said"
+              [System.Windows.Forms.SendKeys]::SendWait("^1"); Start-Sleep -Seconds 4
+              Shot "saved-picked"
+              if ([IO.File]::ReadAllText($note) -match "drafts the email\?\r?\n> ") { "answered in a saved meeting"; New-Item answered.txt | Out-Null }
             }
             Stop-Process -Id $p.Id
             if ($screen -eq "saved") { Start-Sleep -Seconds 1; [IO.File]::WriteAllBytes($note, $untouched) }
@@ -215,7 +224,7 @@ jobs:
             win-trace.jsonl
       - name: A click on a box ticked it, and so did the key, and Backspace takes one away
         shell: pwsh
-        run: foreach ($did in "live-keyed.txt", "live-ticked.txt", "said.txt", "ticked.txt", "keyed.txt", "taken.txt") { if (-not (Test-Path $did)) { throw "no $did" } }
+        run: foreach ($did in "live-keyed.txt", "live-ticked.txt", "said.txt", "ticked.txt", "keyed.txt", "taken.txt", "answered.txt") { if (-not (Test-Path $did)) { throw "no $did" } }
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2

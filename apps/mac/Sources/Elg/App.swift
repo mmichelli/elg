@@ -120,7 +120,7 @@ struct ContentView: View {
             LookupView(mode: mode, typing: open && screen == .meeting, show: { screen = .saved($0, said: $1) }) { text in notes += (notes.isEmpty || notes.hasSuffix("\n") ? "" : "\n") + text }.raisedSheet()
         }
         .sheet(isPresented: $settings) { SettingsView().raisedSheet() }
-        .sheet(isPresented: $palette, onDismiss: { if let id = chosen { chosen = nil; run(id) } }) { PaletteView { chosen = $0 }.raisedSheet() }
+        .sheet(isPresented: $palette, onDismiss: { if let id = chosen { chosen = nil; run(id) } }) { PaletteView(saved: onSaved) { chosen = $0 }.raisedSheet() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in core.loadKeys() }
         // Never a dialog over an open meeting: it would take the keyboard from the notes.
         .alert("Elg", isPresented: Binding(get: { core.message != nil && !open }, set: { if !$0 { core.message = nil } })) {
@@ -190,6 +190,8 @@ struct ContentView: View {
         }
     }
 
+    private var onSaved: Bool { if case .saved = screen { true } else { false } }
+
     /// Do what a key or the palette asks for, if it can be done now.
     func run(_ command: String) {
         switch command {
@@ -203,8 +205,11 @@ struct ContentView: View {
         case "answer-open": if let answer = core.state.answer { openNote(answer.path); core.send("put_away") }
         case "answer-link": if let answer = core.state.answer { insert("[[\(answer.link)]]"); core.send("put_away") }
         case "answer-find": if phase == "recording" { core.send("find_answer") }
-        case "said": if open { screen = .meeting; addSaid() }
-        case "said-1", "said-2", "said-3": putSaid(Int(command.suffix(1)).map { $0 - 1 })
+        // A saved meeting's page does this itself.
+        case "said", "said-1", "said-2", "said-3":
+            if onSaved { core.saidKey.send(command) }
+            else if command != "said" { putSaid(Int(command.suffix(1)).map { $0 - 1 }) }
+            else if open { screen = .meeting; place.ask(core) }
         case "said-away": core.send("put_away")
         case "load": if open { screen = .meeting; lookup = .load }
         case "summary": if open { summarize() }
@@ -228,20 +233,7 @@ struct ContentView: View {
             notes += (notes.isEmpty || notes.hasSuffix("\n") ? "" : "\n") + words
         }
     }
-    /// The key that adds what was said, on the line the cursor is on.
-    func addSaid() {
-        guard let view = place.view else { return }
-        let line = MarkdownEditor.Coordinator.lineAndColumn(view.string, view.selectedRange().location).0
-        core.send("add_said", ["text": view.string, "line": line])
-    }
-    /// Make the change the core asks for: for the row that was picked, or else for the last thing said.
-    func putSaid(_ row: Int? = nil) {
-        guard let view = place.view else { return }
-        let was = view.string
-        core.send("said_edit", ["text": was, "index": row ?? 0, "on": row != nil]) { [weak view] reply in
-            if let view, let edit = reply.result?.said { edit.put(in: view, asked: was) }
-        }
-    }
+    func putSaid(_ row: Int? = nil) { place.put(core, row: row) }
     func begin() { push(); core.send("begin") }
     func stop() { push(); core.send("stop") }
     func resume() { countdown = 0; core.send("resume") }
@@ -329,7 +321,7 @@ struct ContentView: View {
         // the notes do not move and keep the keyboard.
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
-                if let said = core.state.said, !said.due { SaidList(said: said, pick: { putSaid($0) }) }
+                if let said = core.state.said, !said.due, said.path == nil { SaidList(said: said, pick: { putSaid($0) }) }
                 else if phase == "recording", let list = core.state.answers { AnswerList(list: list, run: run) }
                 else if phase == "recording", let answer = core.state.answer { AnswerLine(answer: answer, run: run) }
                 CallEndedBanner { push(); core.send("stop") }

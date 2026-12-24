@@ -117,7 +117,7 @@ public sealed partial class MainWindow
         var box = new TextBox { PlaceholderText = "What do you want to do?" };
         var list = new ListView { Height = 320, SelectionMode = ListViewSelectionMode.Single, IsItemClickEnabled = true };
         var found = new List<string>();
-        void Search() => core.Send("commands", new JsonObject { ["query"] = box.Text }, reply =>
+        void Search() => core.Send("commands", new JsonObject { ["query"] = box.Text, ["on"] = OnSavedNote }, reply =>
         {
             found.Clear();
             list.Items.Clear();

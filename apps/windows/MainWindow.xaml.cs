@@ -518,6 +518,7 @@ public sealed partial class MainWindow : Window
         core.Send("write_saved", new JsonObject { ["path"] = path, ["text"] = savedText.Text }, reply =>
         {
             if (savedPath != path || screen != "saved") return;
+            TakeOpen(reply);
             if (reply["result"]?["reread"]?.GetValue<bool>() == true)
             {
                 OpenSaved(path);
@@ -531,10 +532,11 @@ public sealed partial class MainWindow : Window
         });
 
     /// Another page comes up: a note that is still being read in stays away.
-    private void LeaveSaved() { savedPath = null; opened++; opening = null; saving = false; }
+    private void LeaveSaved() { if (core.State["said"]?["path"] is not null) core.Send("put_away"); savedOpen.Clear(); savedLooked = null; savedPath = null; opened++; opening = null; saving = false; }
 
-    private void OpenSaved(string path)
+    private void OpenSaved(string path, Action? then = null)
     {
+        if (path != savedPath) savedLooked = null;
         var turn = ++opened;
         opening = path;
         core.Send("read_saved", new JsonObject { ["path"] = path }, reply =>
@@ -548,6 +550,7 @@ public sealed partial class MainWindow : Window
             var note = reply["result"]?["note"]?.GetValue<string>() ?? "";
             savedNote = note.Length > 0 ? note : path;
             savedTranscript = reply["result"]?["transcript"]?.GetValue<string>() ?? "";
+            savedOpen = (reply["result"]?["open"]?.AsArray() ?? new JsonArray()).Select(l => l!.GetValue<int>()).ToList();
             savedSpeakers = (reply["result"]?["speakers"]?.AsArray() ?? new JsonArray()).Select(x => x!.GetValue<string>()).ToList();
             savedUnnamed = reply["result"]?["unnamed"]?.DeepClone().AsArray() ?? new JsonArray();
             savedNames = reply["result"]?["names"]?.DeepClone().AsArray() ?? new JsonArray();
@@ -559,6 +562,7 @@ public sealed partial class MainWindow : Window
                 keepsAnswers = r["result"]?["keeps"]?.GetValue<bool>() == true;
                 savedPath = path; screen = "saved"; shownScreen = ""; Render();
                 if (justWritten) { justWritten = false; Motion.Written(savedText); }
+                then?.Invoke();
             });
         });
     }
@@ -750,6 +754,7 @@ public sealed partial class MainWindow : Window
             savedWhere.Text = waits && nowWriting != savedPath ? core.State["waiting"]!["said"]!.GetValue<string>() : nowWriting != savedPath && unwritten?["path"]?.GetValue<string>() == savedPath ? $"No written notes. {unwritten!["why"]!.GetValue<string>()}"
                 : nowWriting != savedPath ? "" : words == 0 ? "Writing the notes: reading the meeting…" : $"Writing the notes: {words} words so far…";
             savedWhere.Visibility = savedWhere.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            FillSavedLine();
         }
 
         FillAnswer();
@@ -1227,7 +1232,7 @@ public sealed partial class MainWindow : Window
     private void FillAnswer()
     {
         var recording = core.Phase == "recording";
-        var up = IsOpen ? core.State["said"] : null;
+        var up = screen == "saved" ? null : SaidUp;
         if (up?["due"]?.GetValue<bool>() == true) { PutSaid(null); up = null; }
         var list = recording && up is null ? core.State["answers"] : null;
         var one = recording && up is null && list is null ? core.State["answer"] : null;
@@ -1379,6 +1384,7 @@ public sealed partial class MainWindow : Window
         if (pills.Children.Count > 0) where.Children.Add(pills);
         Grid.SetRow(where, 1); g.Children.Add(where);
         Detach(savedText); Grid.SetRow(savedText, 2); g.Children.Add(savedText); held[savedText] = g;
+        Detach(savedLine); Grid.SetRow(savedLine, 2); Canvas.SetZIndex(savedLine, 1); g.Children.Add(savedLine); held[savedLine] = g;
         return Column(g, 760);
     }
 

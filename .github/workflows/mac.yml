@@ -84,6 +84,14 @@ jobs:
               osascript -e 'tell application "System Events"' -e 'key code 36' -e 'delay 1' -e 'key code 51' -e 'delay 1' -e 'keystroke "plain"' -e 'end tell' || true; sleep 3
               if grep -qx 'plain' /tmp/vault/Meetings/*"Pricing sync.md"; then echo "box taken away"; touch /tmp/taken; fi
               shot keyed
+              # A question in a saved meeting: it is said to be open, and the key looks for its answer.
+              osascript -e 'tell application "System Events"' -e 'key code 36' -e 'key code 36' -e 'keystroke "Who drafts the email?"' -e 'key code 36' -e 'key code 126' -e 'key code 124 using command down' -e 'end tell' || true; sleep 3
+              shot saved-open
+              osascript -e 'tell application "System Events" to key code 36 using {command down, shift down}' || true; sleep 5
+              shot saved-said
+              osascript -e 'tell application "System Events" to keystroke "1" using command down' || true; sleep 4
+              shot saved-picked
+              if grep -A1 'drafts the email?' /tmp/vault/Meetings/*"Pricing sync.md" | grep -q '^> '; then echo "answered in a saved meeting"; touch /tmp/answered; fi
             fi
             # The Actions menu, opened the way a person does.
             if [ $screen = saved ]; then osascript -e 'tell application "System Events" to click at {547, 664}' & sleep 3; shot actions; fi
@@ -128,7 +136,7 @@ jobs:
             mac-motion.mov
             mac-trace.jsonl
       - name: A click on a box ticked it, and so did the key, and Backspace takes one away
-        run: for did in live-keyed live-ticked said ticked keyed taken; do test -f /tmp/$did || { echo "no $did"; exit 1; }; done
+        run: for did in live-keyed live-ticked said ticked keyed taken answered; do test -f /tmp/$did || { echo "no $did"; exit 1; }; done
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2

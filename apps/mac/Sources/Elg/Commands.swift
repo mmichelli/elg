@@ -83,6 +83,8 @@ final class Keys: ObservableObject {
 struct PaletteView: View {
     @EnvironmentObject var core: Core
     @Environment(\.dismiss) var dismiss
+    /// A saved meeting is on screen: the key that adds what was said works there too.
+    let saved: Bool
     let pick: (String) -> Void
     @State private var query = ""
     @State private var found: [Command] = []
@@ -121,7 +123,7 @@ struct PaletteView: View {
     }
 
     private func search() {
-        core.send("commands", ["query": query]) { reply in
+        core.send("commands", ["query": query, "on": saved]) { reply in
             found = reply.result?.commands ?? []
             selected = 0
         }

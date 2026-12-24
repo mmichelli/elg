@@ -10,7 +10,7 @@
 //!   <- {"event":"changed","state":{...}}            (unasked, after engine output)
 #![recursion_limit = "256"]   // the state is one big json! literal
 use elg_core::editing::{Editing, Style};
-use elg_core::{asking::Shows, clock, keys, Asked, Checker, EngineEvent, Hit, Kept, Kind, Phase, Store, Verdict, VaultIndex};
+use elg_core::{asking::Shows, clock, keys, later::{self, Later}, Asked, Checker, EngineEvent, Hit, Kept, Kind, Phase, Store, Verdict, VaultIndex};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{io::{BufRead, BufReader, Write}, path::PathBuf, process::{Child, Stdio}, sync::{mpsc, Arc}, thread, time::{Duration, Instant, UNIX_EPOCH}};
@@ -99,6 +99,9 @@ struct App {
     from_file: Vec<elg_core::calendar::Event>, from_system: Vec<elg_core::calendar::Event>,
     /// The checklist checker, while a meeting is being recorded and one is installed.
     checker: Option<Checker>,
+    /// The saved meeting whose questions the key looks into, what it has up there, and the checker
+    /// while it is asked: its model is large.
+    later: Option<Later>, later_shows: Shows, later_checker: Option<Checker>,
     /// The answers above the bar, as the app was last told of them.
     answers_told: Value,
     /// A newer version of Elg, when there is one, and whether it is being downloaded.
@@ -149,7 +152,7 @@ impl App {
     fn new(tx: mpsc::Sender<Msg>) -> App {
         App { reading: 0, looking: false, store: None, index: Arc::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0,
               data_dir: PathBuf::new(), engine_given: false, models: "missing", writing: None, to_write: Default::default(), unwritten: None, known: Default::default(), welcome: None, offered: PathBuf::new(), welcome_told: Value::Null, restarts: 0, job: 0, notes_from: 0, notes_rev: 0,
-              editing: Editing::default(), events: vec![], events_age: 0, from_file: vec![], from_system: vec![], checker: None, answers_told: Value::Null, newer: None, updating: false,
+              editing: Editing::default(), events: vec![], events_age: 0, from_file: vec![], from_system: vec![], checker: None, later: None, later_shows: Shows::Nothing, later_checker: None, answers_told: Value::Null, newer: None, updating: false,
               draining: None, lag: 0.0, waiting: vec![], engine_in: None, engines: 0, watching: false }
     }
 
@@ -188,12 +191,18 @@ impl App {
             "listening": s.looking(), "chosen": s.chosen(),
             "found": s.found().unwrap_or_default().iter().map(|e| json!({"question": e.questions[0], "text": e.first_line()})).collect::<Vec<_>>(),
         }));
-        let page = s.page_shows();
+        // What is up for a saved meeting is told with its path, and what is up in the open one without.
+        let saved = self.later.as_ref().filter(|_| self.later_shows != Shows::Nothing);
+        let page = if saved.is_some() { self.later_shows.clone() } else { s.page_shows() };
         let rows: &[elg_core::page::Piece] = if let Shows::Rows(rows) = &page { rows } else { &[] };
-        let said = (page != Shows::Nothing).then(|| json!({
-            "title": page.title(), "due": page == Shows::Ready,
-            "rows": rows.iter().map(|p| json!({"text": p.text, "from": p.cited})).collect::<Vec<_>>(),
-        }));
+        let said = (page != Shows::Nothing).then(|| {
+            let mut said = json!({
+                "title": page.title(), "due": page == Shows::Ready,
+                "rows": rows.iter().map(|p| json!({"text": p.text, "from": p.cited})).collect::<Vec<_>>(),
+            });
+            if let Some(l) = saved { said["path"] = json!(l.note()) }
+            said
+        });
         json!([s.answer_up().map(shown), list, said])
     }
 
@@ -212,8 +221,37 @@ impl App {
             }
             s.page_due();
         }
+        self.look_in_saved();
         let now = self.answers();
         std::mem::replace(&mut self.answers_told, now.clone()) != now
+    }
+
+    /// Go on with what the key was pressed for in a saved meeting.
+    fn look_in_saved(&mut self) {
+        let Some(l) = self.later.as_mut() else { (self.later_shows, self.later_checker) = (Shows::Nothing, None); return };
+        if let Some((question, pieces)) = l.sought() {
+            let tx = self.tx.clone();
+            self.later_checker = elg_core::checker::for_answers(&self.data_dir.join("models")).and_then(|c| Checker::start(c, move |a, v| { let _ = tx.send(Msg::Checked(a, v)); }).ok());
+            if !self.later_checker.as_mut().is_some_and(|c| c.answers(&question, &pieces, false)) { l.no_checker() }
+        }
+        self.later_shows = l.shows();
+        if self.later_shows != Shows::Writing { self.later_checker = None }
+    }
+
+    /// The key, on a line of a saved meeting's note.
+    fn press_saved(&mut self, note: PathBuf, text: &str, line: usize) -> Result<(), String> {
+        // Read again unless something is up: a name may have been given since.
+        if self.later_shows == Shows::Nothing || self.later.as_ref().is_none_or(|l| l.note() != note) { self.later = Later::open(&note) }
+        self.later.as_mut().ok_or("This meeting has no transcript")?.press(text, line);
+        Ok(())
+    }
+
+    /// The lines of a saved note with a question of the user's that is still open, unless they put
+    /// those away, or its written notes are on their way.
+    fn open_questions(&self, note: &std::path::Path, text: &str) -> Vec<usize> {
+        let coming = self.writing.as_ref().is_some_and(|j| j.path == note) || self.to_write.iter().any(|p| p == note);
+        if coming || elg_core::meeting::note_of(note).is_some() || !elg_core::meeting::transcript_path(note).exists() || later::is_left(&self.data_dir, note) { return vec![] }
+        later::open_questions(text)
     }
 
     /// Read the vault again, now: what was just written there is to be found at once.
@@ -255,6 +293,7 @@ impl App {
     /// The checker's answer about one turn.  True if the app has something new to show:
     /// changed notes, or the answer to a question that was just asked.
     fn on_checked(&mut self, asked: Asked, verdict: Verdict) -> bool {
+        if self.later.as_mut().is_some_and(|l| l.found(&asked, &verdict)) { return self.answers_moved() }
         let Some(s) = self.store.as_mut() else { return false };
         let noted = s.checked(&asked, &verdict).map(|t| !t.is_empty()).unwrap_or(false);
         if noted { self.notes_rev += 1 }
@@ -674,7 +713,7 @@ impl App {
             let map = self.keymap().0;
             let phase = self.store.as_ref().map_or(Phase::Idle, |s| s.meeting.phase);
             let answer = self.store.as_ref().is_some_and(|s| s.answer_up().is_some());
-            let found = keys::find(&r.query).into_iter().filter(|a| keys::can(a.id, phase, answer));
+            let found = keys::find(&r.query).into_iter().filter(|a| keys::can(a.id, phase, answer) || (r.on && a.id == "said"));
             return Ok(json!({"commands": found.map(|a| json!({"id": a.id, "title": a.title, "key": map.shown(a.id)})).collect::<Vec<_>>()}));
         }
         if r.cmd == "keymap_file" {
@@ -778,17 +817,29 @@ impl App {
             "set_title" => s.set_title(&r.title).map_err(e)?,
             "set_in_room" => s.set_in_room(r.on).map_err(e)?,
             // The user has seen the answer, opened it or linked to it.
-            "put_away" => { s.put_away(); self.answers_moved(); }
+            "put_away" => {
+                if self.later_shows != Shows::Nothing { if let Some(l) = self.later.as_mut() { l.away() } } else { s.put_away() }
+                self.answers_moved();
+            }
             // The key: find the answers to what was just said, or go to the next one in the list.
             "find_answer" => { s.find_answers().map_err(e)?; self.answers_moved(); }
             // The key that puts what was said on the page, on line "line" of "text", the notes as the editor has them.
-            "add_said" => { s.press_page(&text, r.line.unwrap_or_default()); self.answers_moved(); }
+            // With "path" it is that saved meeting's note.
+            "add_said" => {
+                let line = r.line.unwrap_or_default();
+                if r.path.is_empty() { self.later = None; s.press_page(&text, line) } else { self.press_saved(PathBuf::from(&r.path), &text, line)? }
+                self.answers_moved();
+            }
             // The change in the notes: for the row picked with "on", and else for the last thing said.
+            // Another program may have changed a saved note while the list was up: then it is to be read first.
+            "said_edit" if !r.path.is_empty() && self.known.get(std::path::Path::new(&r.path)).is_none_or(|known| std::fs::read_to_string(&r.path).ok().as_ref() != Some(known)) => extra = json!({"reread": true}),
             "said_edit" => {
-                let edit = if r.on { s.page_pick(r.index, &text) } else { s.page_put(&text) };
+                let edit = if !r.path.is_empty() { self.later.as_mut().filter(|l| l.note() == std::path::Path::new(&r.path)).and_then(|l| l.pick(r.index, &text)) }
+                    else if r.on { s.page_pick(r.index, &text) } else { s.page_put(&text) };
                 extra = json!({"said": edit.map(|e| { let (from, to) = e.utf16(&text); json!({"from": from, "to": to, "with": e.text}) })});
                 self.answers_moved();
             }
+            "leave_questions" => { later::leave(&self.data_dir, std::path::Path::new(&r.path)).map_err(io)?; extra = json!({"open": []}) }
             "choose_answer" => { s.choose(r.index); self.answers_moved(); }
             "load_note" => { s.load_note(&PathBuf::from(&r.path)).map_err(e)?; }
             "follow_up" => {
@@ -819,11 +870,15 @@ impl App {
                 let note = of.clone().unwrap_or_else(|| path.clone());
                 let transcript = elg_core::meeting::transcript_path(&note);
                 let whole = elg_core::meeting::whole(&note).unwrap_or_else(|_| text.clone());
+                let names = s.names_for(&note);
+                if self.later.as_ref().is_some_and(|l| l.note() != path) { self.later = None; self.answers_moved(); }
                 extra = json!({
+                    // The lines with a question the user wrote that nothing is written under yet; "write_saved" tells them too.
+                    "open": self.open_questions(&path, &text),
                     "text": text,
                     "speakers": elg_core::meeting::speakers_in(&whole),
                     // The voices nobody has named, each with something it said, and names they may have.
-                    "unnamed": elg_core::meeting::unnamed(&whole), "names": s.names_for(&note),
+                    "unnamed": elg_core::meeting::unnamed(&whole), "names": names,
                     "note": of.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
                     "transcript": if transcript.exists() { transcript.to_string_lossy().into_owned() } else { String::new() },
                 })
@@ -841,7 +896,7 @@ impl App {
                     Some(known) => {
                         let new = elg_core::for_file(&text, known);
                         match elg_core::write_unless_changed(&path, known, &new).map_err(io)? {
-                            Kept::Written => { self.known.insert(path, new); }
+                            Kept::Written => { extra = json!({"open": self.open_questions(&path, &text)}); self.known.insert(path, new); }
                             Kept::Changed(_) => extra = json!({"reread": true}),
                             Kept::Gone => extra = json!({"gone": true}),
                         }
@@ -1001,7 +1056,7 @@ fn main() {
             Msg::Control => {
                 if app.speech_came() { told.due = true }
                 // Every second: answers the user asked for may have waited long enough for a speaker or the checker.
-                if app.store.as_ref().is_some_and(|s| s.looking() || s.page_shows() != Shows::Nothing) && app.answers_moved() { told.due = true }
+                if app.store.as_ref().is_some_and(|s| s.looking() || s.page_shows() != Shows::Nothing || app.later_shows != Shows::Nothing) && app.answers_moved() { told.due = true }
                 let Some(asked) = (if app.store.is_some() { elg_core::control::take(&app.data_dir) } else { None }) else { continue };
                 let phase = app.store.as_ref().map(|s| s.meeting.phase);
                 let run = |app: &mut App, cmd: &str, title: &str| serde_json::from_value::<Req>(json!({"cmd": cmd, "title": title, "now": true})).map_err(|e| e.to_string()).and_then(|r| app.handle(r));
@@ -1634,6 +1689,54 @@ mod tests {
         app.handle(req(json!({"cmd": "add_said", "text": "Who signs?", "line": 0}))).unwrap();
         app.handle(req(json!({"cmd": "put_away"}))).unwrap();
         assert_eq!(app.state()["said"], Value::Null);
+    }
+
+    #[test]
+    fn the_key_looks_for_the_answers_in_a_saved_meeting_too() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        let meetings = t.path().join("vault").join("Meetings");
+        std::fs::create_dir_all(meetings.join("Transcripts")).unwrap();
+        let (note, transcript) = (meetings.join("Sync.md"), meetings.join("Transcripts").join("Sync transcript.md"));
+        let text = "# Sync\n\n2026-12-24 · 9 min\n\nTranscript: [[Sync transcript]]\n\n## Notes\n\nWho signs?\n\nNext\n\nWhen do we meet?\n";
+        std::fs::write(&note, text).unwrap();
+        std::fs::write(&transcript, "# Sync – transcript\n\nNotes: [[Sync]]\n\n## Transcript\n\n**Lina** (02:00): Lina signs the contract.\n\n**Kari** (03:00): Then we meet on Friday.\n").unwrap();
+        assert_eq!(elg_core::meeting::transcript_path(&note), transcript);
+        let say = |app: &mut App, cmd: &str, more: Value| {
+            let mut all = json!({"cmd": cmd, "path": note});
+            all.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            app.handle(req(all))
+        };
+        assert_eq!(say(&mut app, "read_saved", json!({})).unwrap()["open"], json!([8, 12]));
+        say(&mut app, "add_said", json!({"text": text, "line": 8})).unwrap();
+        // Without a checker, what shares a word with the question, or was said right after.
+        assert_eq!(app.state()["said"], json!({"title": "Is it one of these?", "due": false, "path": note, "rows": [
+            {"text": "Lina signs the contract.", "from": "Lina 02:00"}, {"text": "Then we meet on Friday.", "from": "Kari 03:00"}]}));
+        // Another program changed the note meanwhile: the app reads it again, and asks again.
+        let theirs = text.replace("Next", "Next, in Obsidian");
+        std::fs::write(&note, &theirs).unwrap();
+        assert_eq!(say(&mut app, "said_edit", json!({"text": text, "on": true})).unwrap(), json!({"reread": true}));
+        assert_eq!(say(&mut app, "read_saved", json!({})).unwrap()["text"], json!(theirs));
+        let edit = say(&mut app, "said_edit", json!({"text": theirs, "on": true})).unwrap()["said"].clone();
+        assert_eq!(edit["with"], "> Lina signs the contract. \u{1F4AC} [[Sync transcript#^t-0200|Lina 02:00]]\n");
+        assert!(std::fs::read_to_string(&transcript).unwrap().contains("the contract. ^t-0200\n"));
+        assert_eq!(app.state()["said"], Value::Null);
+        // With the quote in, one is left; on a line that asks nothing the key says what it is for.
+        let now = theirs.replace("Who signs?\n", &format!("Who signs?\n{}", edit["with"].as_str().unwrap()));
+        assert_eq!(say(&mut app, "write_saved", json!({"text": now})).unwrap(), json!({"open": [13]}));
+        say(&mut app, "add_said", json!({"text": now, "line": 11})).unwrap();
+        assert_eq!(app.state()["said"]["title"], "Put the cursor on a question, and I'll look for the answer.");
+        say(&mut app, "put_away", json!({})).unwrap();
+        assert_eq!(app.state()["said"], Value::Null);
+        // Put away, the open ones are not told of again; the key goes on working, until another note is read.
+        assert_eq!(say(&mut app, "leave_questions", json!({})).unwrap(), json!({"open": []}));
+        assert_eq!(say(&mut app, "read_saved", json!({})).unwrap()["open"], json!([]));
+        say(&mut app, "add_said", json!({"text": now, "line": 13})).unwrap();
+        assert_eq!(app.state()["said"]["rows"][0]["text"], "Then we meet on Friday.");
+        app.handle(req(json!({"cmd": "read_saved", "path": transcript}))).unwrap();
+        assert_eq!(app.state()["said"], Value::Null);
+        std::fs::remove_file(&transcript).unwrap();
+        assert_eq!(say(&mut app, "add_said", json!({"text": now, "line": 13})).unwrap_err(), "This meeting has no transcript");
     }
 
     #[test]

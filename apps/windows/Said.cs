@@ -12,20 +12,76 @@ namespace Elg;
 
 public sealed partial class MainWindow
 {
-    private int SaidRows => IsOpen ? core.State["said"]?["rows"]?.AsArray().Count ?? 0 : 0;
+    // The lines of the saved note with a question of the user's that is still open, and the one looked at last.
+    private List<int> savedOpen = new();
+    private int? savedLooked;
+    private string savedLineShown = "";
+    /// What stands over a saved note's lower edge: the list, or how many of the user's questions are open.
+    private readonly Border savedLine = new() { Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Bottom, MaxWidth = 640,
+        CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Padding = new Thickness(14, 8, 8, 8), Margin = new Thickness(0, 0, 0, 16) };
+
+    /// The note of a saved meeting is on screen, and not being written by the model.
+    private bool OnSavedNote => screen == "saved" && savedPath is not null && savedPath == savedNote && !savedText.IsReadOnly;
+    /// The notes the key works in, and the list that is up for them.
+    private MarkdownBox SaidBox => OnSavedNote ? savedText : notes;
+    private JsonNode? SaidUp => core.State["said"] is { } up && (OnSavedNote ? up["path"]?.GetValue<string>() == savedPath : IsOpen && screen != "saved" && up["path"] is null) ? up : null;
+    private int SaidRows => SaidUp?["rows"]?.AsArray().Count ?? 0;
 
     /// The key, on the line the cursor is on.
     private void AddSaid()
     {
-        if (!IsOpen || screen != "meeting") return;
-        var (line, _) = LineAndColumn(notes.Text, notes.SelectionStart);
-        core.Send("add_said", new JsonObject { ["text"] = notes.Text, ["line"] = line });
+        if (!OnSavedNote && !(IsOpen && screen == "meeting")) return;
+        var box = SaidBox;
+        var (line, _) = LineAndColumn(box.Text, box.SelectionStart);
+        if (OnSavedNote) savedLooked = line;
+        core.Send("add_said", new JsonObject { ["text"] = box.Text, ["line"] = line, ["path"] = OnSavedNote ? savedPath : "" });
+    }
+
+    /// Go to the next question that is still open in the saved note, and look for its answer.
+    private void NextOpen()
+    {
+        if (!OnSavedNote || savedOpen.Count == 0) return;
+        var line = savedOpen.Where(l => l > (savedLooked ?? -1)).DefaultIfEmpty(savedOpen[0]).First();
+        var text = savedText.Text;
+        var at = 0;
+        for (var n = 0; n < line && text.IndexOf('\r', at) is >= 0 and var end; n++) at = end + 1;
+        savedText.SelectionStart = text.IndexOf('\r', at) is >= 0 and var stop ? stop : text.Length;
+        savedText.Focus(FocusState.Programmatic);
+        AddSaid();
+    }
+
+    /// The questions of the saved note that are open, as the core says after it was read or written.
+    private void TakeOpen(JsonNode reply)
+    {
+        if (reply["result"]?["open"]?.AsArray() is { } open) savedOpen = open.Select(l => l!.GetValue<int>()).ToList();
+        FillSavedLine();
+    }
+
+    private void FillSavedLine()
+    {
+        var up = OnSavedNote ? SaidUp : null;
+        var count = OnSavedNote ? savedOpen.Count : 0;
+        var more = savedLooked is { } looked && savedOpen.Any(l => l != looked);
+        savedLine.Visibility = up is null && count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        var shows = up?.ToJsonString() ?? (count == 0 ? "" : $"{count}|{more}");
+        if (shows == savedLineShown) return;
+        savedLineShown = shows;
+        if (shows.Length == 0) return;
+        savedLine.Background = (Brush)Application.Current.Resources["AcrylicInAppFillColorDefaultBrush"];
+        savedLine.BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"];
+        savedLine.HorizontalAlignment = up is null ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+        if (up is not null) { savedLine.Child = SaidList(up); return; }
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        row.Children.Add(new TextBlock { Text = count == 1 ? "One of your questions is still open." : $"{count} of your questions are still open.", VerticalAlignment = VerticalAlignment.Center });
+        row.Children.Add(Plain(more ? "Next question" : "Look for answers", "", NextOpen));
+        row.Children.Add(Plain("×", "Close", () => core.Send("leave_questions", new JsonObject { ["path"] = savedPath }, TakeOpen)));
+        savedLine.Child = row;
     }
 
     /// The keys of the list while it is up: a number picks, Escape puts it away.
     private bool SaidKey(string key)
     {
-        if (!IsOpen || core.State["said"] is null) return false;
+        if (SaidUp is null) return false;
         if (key == "escape") { core.Send("put_away"); return true; }
         if (key.Length != 6 || !key.StartsWith("ctrl+") || key[5] < '1' || key[5] >= '1' + SaidRows) return false;
         PutSaid(key[5] - '1');
@@ -33,12 +89,15 @@ public sealed partial class MainWindow
     }
 
     /// Make the change the core asks for: for the row that was picked, or else for the last thing said.
-    private void PutSaid(int? row)
+    private void PutSaid(int? row, bool again = true)
     {
+        var (notes, path) = (SaidBox, OnSavedNote ? savedPath : null);
         var was = notes.Text;
-        core.Send("said_edit", new JsonObject { ["text"] = was, ["index"] = row ?? 0, ["on"] = row is not null }, reply =>
+        core.Send("said_edit", new JsonObject { ["text"] = was, ["index"] = row ?? 0, ["on"] = row is not null, ["path"] = path ?? "" }, reply =>
         {
-            if (reply["result"]?["said"] is not { } edit) return;
+            // Another program changed the saved note meanwhile: it is read in again first.
+            if (reply["result"]?["reread"]?.GetValue<bool>() == true && path is not null) { if (again) OpenSaved(path, () => PutSaid(row, false)); return; }
+            if (reply["result"]?["said"] is not { } edit || (path is not null && path != savedPath)) return;
             var (from, to) = (edit["from"]!.GetValue<int>(), edit["to"]!.GetValue<int>());
             var with = edit["with"]!.GetValue<string>().Replace('\n', '\r');
             var now = notes.Text;
@@ -103,7 +162,7 @@ public sealed partial class MainWindow
             aloud += $" {n + 1}: {text} {from}";
         }
         // The keyboard stays in the notes, so what came up is said aloud to somebody who does not see it.
-        FrameworkElementAutomationPeer.CreatePeerForElement(notes)?.RaiseNotificationEvent(AutomationNotificationKind.Other, AutomationNotificationProcessing.ImportantMostRecent, aloud, "said");
+        FrameworkElementAutomationPeer.CreatePeerForElement(SaidBox)?.RaiseNotificationEvent(AutomationNotificationKind.Other, AutomationNotificationProcessing.ImportantMostRecent, aloud, "said");
         return all;
     }
 }

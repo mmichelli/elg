@@ -121,7 +121,7 @@ struct Hit: Decodable, Identifiable {
     var id: String { path + link }
 }
 struct HeardWord: Decodable, Identifiable { let heard: String; let right: String; var id: String { heard } }
-struct ReplyResult: Decodable { var times: Int?; var keeps: Bool?; var unnamed: [Unnamed]?; var names: [String]?; var welcome: Bool?; var reread: Bool?; var gone: Bool?; var hits: [Hit]?; var questions: [AskedQuestion]?; var text: String?; var saved: String?; var renamed: Int?; var writer: WrittenBy?; var has_key: Bool?; var has_speech_key: Bool?; var speakers: [String]?; var transcript: String?; var transcriber: Transcriber?; var inputs: [String]?; var keys: [KeyBinding]?; var shown: [String: String]?; var wrong: [String]?; var commands: [Command]?; var path: String?; var edit: KeyEdit?; var said: SaidEdit? }
+struct ReplyResult: Decodable { var times: Int?; var keeps: Bool?; var unnamed: [Unnamed]?; var names: [String]?; var welcome: Bool?; var reread: Bool?; var gone: Bool?; var hits: [Hit]?; var questions: [AskedQuestion]?; var text: String?; var saved: String?; var renamed: Int?; var writer: WrittenBy?; var has_key: Bool?; var has_speech_key: Bool?; var speakers: [String]?; var transcript: String?; var transcriber: Transcriber?; var inputs: [String]?; var keys: [KeyBinding]?; var shown: [String: String]?; var wrong: [String]?; var commands: [Command]?; var path: String?; var edit: KeyEdit?; var said: SaidEdit?; var open: [Int]? }
 struct Reply: Decodable {
     var id: Int?; var ok: Bool?; var error: String?; var event: String?; var state: AppState?; var result: ReplyResult?
     /// With the event "welcome": the welcome page as it is now, or nothing once it has been left.
@@ -133,6 +133,8 @@ struct Reply: Decodable {
 final class Core: ObservableObject {
     @Published var state = AppState() { willSet { Theme.elg = newValue.colours != "computer" } }
     @Published var message: String?
+    /// The key that adds what was said, and the list's own, for the page of a saved meeting.
+    let saidKey = PassthroughSubject<String, Never>()
     /// The welcome page, while it is the one to show; `welcoming` before it is first told.
     @Published var welcome: Welcome?
     @Published var welcoming = false
