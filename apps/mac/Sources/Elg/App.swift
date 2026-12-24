@@ -526,7 +526,7 @@ struct WithKey: View {
     let name: String, key: String
     init(_ name: String, _ key: String?) { self.name = name; self.key = key ?? "" }
     var body: some View {
-        HStack(spacing: 6) { Text(name); Text(key).font(.caption).opacity(0.75).accessibilityHidden(true) }
+        HStack(spacing: 6) { Text(name); Text(key).font(.caption).opacity(0.9).accessibilityHidden(true) }
     }
 }
 
