@@ -98,30 +98,30 @@ MUTANTS = [
   "          /\\ library' = [x \\in 1..Len(library) |-> [library[x] EXCEPT !.ai = w]]",
   {"WrittenFromTheMeeting"}),
  ("the notes go to a provider the user never chose", "Library",
-  "    /\\ sent' = IF On(\"provider\") THEN sent \\cup {<<\"notes\", m, Given(library[m])>>} ELSE sent",
-  "    /\\ sent' = sent \\cup {<<\"notes\", m, Given(library[m])>>}", {"NoEgress"}),
+  "    /\\ sent' = IF On(\"provider\") THEN sent \\cup {<<\"notes\", m, Given(library[m]), library[m].gaps>>} ELSE sent",
+  "    /\\ sent' = sent \\cup {<<\"notes\", m, Given(library[m]), library[m].gaps>>}", {"NoEgress"}),
  ("the provider is sent dropped lines too", "Provider",
-  "    /\\ sent' = IF On(\"provider\") THEN sent \\cup {<<\"notes\", m, Given(library[m])>>} ELSE sent",
-  "    /\\ sent' = IF On(\"provider\") THEN sent \\cup {<<\"notes\", m, {library[m].transcript[i].topic : i \\in 1..Len(library[m].transcript)}>>} ELSE sent",
+  "    /\\ sent' = IF On(\"provider\") THEN sent \\cup {<<\"notes\", m, Given(library[m]), library[m].gaps>>} ELSE sent",
+  "    /\\ sent' = IF On(\"provider\") THEN sent \\cup {<<\"notes\", m, {library[m].transcript[i].topic : i \\in 1..Len(library[m].transcript)}, library[m].gaps>>} ELSE sent",
   {"OnlyWritingSends"}),
  ("the provider is sent another meeting as well", "Provider",
-  "    /\\ sent' = IF On(\"provider\") THEN sent \\cup {<<\"notes\", m, Given(library[m])>>} ELSE sent",
+  "    /\\ sent' = IF On(\"provider\") THEN sent \\cup {<<\"notes\", m, Given(library[m]), library[m].gaps>>} ELSE sent",
   "    /\\ sent' = IF On(\"provider\") THEN sent \\cup {<<\"notes\", x, Given(library[x])>> : x \\in 1..Len(library)} ELSE sent",
   {"OnlyWritingSends"}),
  ("a meeting is read by an assistant the user never connected", "Library",
   "AssistantReads(m) ==\n    /\\ On(\"assistant\")",
   "AssistantReads(m) ==\n    /\\ TRUE", {"NoEgress"}),
  ("the assistant is given dropped lines too", "Assistant",
-  "    /\\ sent' = sent \\cup {<<\"read\", m, Given(library[m])>>}\n",
-  "    /\\ sent' = sent \\cup {<<\"read\", m, {library[m].transcript[i].topic : i \\in 1..Len(library[m].transcript)}>>}\n",
+  "    /\\ sent' = sent \\cup {<<\"read\", m, Given(library[m]), library[m].gaps>>}\n",
+  "    /\\ sent' = sent \\cup {<<\"read\", m, {library[m].transcript[i].topic : i \\in 1..Len(library[m].transcript)}, library[m].gaps>>}\n",
   {"OnlyWritingSends"}),
  ("the assistant is given every meeting when it reads one", "Assistant",
-  "    /\\ sent' = sent \\cup {<<\"read\", m, Given(library[m])>>}\n",
+  "    /\\ sent' = sent \\cup {<<\"read\", m, Given(library[m]), library[m].gaps>>}\n",
   "    /\\ sent' = sent \\cup {<<\"read\", x, Given(library[x])>> : x \\in 1..Len(library)}\n",
   {"OnlyWritingSends"}),
  ("saving a summary sends the meeting somewhere", "Assistant",
   "people, known, panel, sent, editor, inflight, dialog>>\n\n\\* Edit the vault in Obsidian",
-  "people, known, panel, editor, inflight, dialog>>\n    /\\ sent' = sent \\cup {<<\"notes\", m, Given(library[m])>>}\n\n\\* Edit the vault in Obsidian",
+  "people, known, panel, editor, inflight, dialog>>\n    /\\ sent' = sent \\cup {<<\"notes\", m, Given(library[m]), library[m].gaps>>}\n\n\\* Edit the vault in Obsidian",
   {"NoEgress"}),
  ("the assistant's summary says what was not in the meeting", "Assistant",
   "    /\\ \\E w \\in SUBSET Given(library[m]), o \\in SUBSET Topics :",
@@ -316,13 +316,41 @@ MUTANTS = [
  ("an answer found for the user counts as one that came up", "Questions",
   "    /\\ seek' = None\n    /\\ UNCHANGED <<vars, qa, hint, offered, speaking>>\n\n\\* (20) Nobody",
   "    /\\ seek' = None /\\ offered' = Topics\n    /\\ UNCHANGED <<vars, qa, hint, speaking>>\n\n\\* (20) Nobody", {"ListIsQuiet", "HintOnce"}),
+ ("the list offers a line the user has dropped", "Page",
+  "Quotable(n) == {i \\in 1..Len(transcript) : transcript[i].from <= n /\\ transcript[i].keep}", "Quotable(n) == {i \\in 1..Len(transcript) : transcript[i].from <= n}", {"RowsWereSaid", "KeptIsUsers", "AiOnlyWhenAsked"}),
+ ("a line dropped while the list is up can still be picked", "Page",
+  "ELSE [rows EXCEPT !.segs = {i \\in @ : transcript'[i].keep}]", "ELSE rows", {"RowsWereSaid"}),
+ ("the question is offered as its own answer", "Page",
+  "    /\\ \\E s \\in SUBSET Offered(want.on, want.upto) :\n          rows'", "    /\\ \\E s \\in SUBSET Quotable(want.upto) :\n          rows'", {"RowsWereSaid"}),
+ ("the list is filled before the talk is written out", "Page",
+  "Written2 == want.upto \\in 0..MaxChunks /\\ heard >= want.upto", "Written2 == want.upto \\in 0..MaxChunks", {"RowsWereSaid", "KeptIsUsers"}),
+ ("the best line is added without being picked", "Page",
+  "    /\\ want' = NoWant\n    /\\ UNCHANGED <<qvars, kept, ai>>", "    /\\ want' = NoWant /\\ kept' = kept \\cup {[on |-> want.on, seg |-> i] : i \\in rows'.segs}\n    /\\ UNCHANGED <<qvars, ai>>", {"KeptIsUsers"}),
+ ("the answers from the folder stay up under the list", "Page",
+  "    /\\ seek' = None /\\ list' = Closed /\\ hint' = NoQuery\n    /\\ UNCHANGED <<vars, qa, offered, speaking, kept, ai, told>>", "    /\\ UNCHANGED <<qvars, kept, ai, told>>", {"OneList"}),
+ ("an answer from the folder comes up over the list", "Page",
+  "    /\\ (hint' # hint /\\ hint' # NoQuery) => ~Up /\\ ~Wanted\n", "", {"OneList"}),
+ ("the provider is asked though the switch is off", "Page",
+  "    /\\ IF ai /\\ Offered", "    /\\ IF Offered", {"AiOnlyWhenAsked", "OffMeansOff"}),
+ ("the provider is sent the dropped lines too", "Page",
+  "THEN \\E s \\in (SUBSET Offered(want.on, want.upto)) \\ {{}} :", "THEN \\E s \\in (SUBSET {i \\in 1..Len(transcript) : transcript[i].from <= want.upto}) \\ {{}} :", {"AiOnlyWhenAsked", "RowsWereSaid"}),
+ ("an answer on its way still counts after switching off", "Page",
+  "    /\\ ai' = ~ai /\\ asking' = NoAsk\n    /\\ UNCHANGED <<qvars, want, rows, kept, told>>", "    /\\ ai' = ~ai\n    /\\ UNCHANGED <<qvars, want, rows, kept, asking, told>>", {"OffMeansOff"}),
+ ("the provider points at something it was not sent", "Page",
+  "{{i} : i \\in asking.segs} :", "{{i} : i \\in 1..Len(transcript)} :", {"ReplyOnlyPoints", "RowsWereSaid"}),
+ ("the provider's line takes the place of the others", "Page",
+  "rows' = [rows EXCEPT !.segs = @ \\cup {i \\in s : transcript[i].keep}]", "rows' = [rows EXCEPT !.segs = {i \\in s : transcript[i].keep}]", {"RowsStay"}),
+ ("the key waits for ever when nobody stops talking", "Page",
+  " /\\ WF_pvars(Enough)", "", {"KeyEnds"}),
+ ("the key is forgotten though the talk is written out", "Page",
+  " /\\ WF_pvars(Show \\/ Add)", "", {"KeyEnds"}),
+ ("what is said later gets into the list", "Page",
+  "               ELSE want\n", "               ELSE IF want.upto \\in 0..MaxChunks THEN [want EXCEPT !.upto = Len(audio')] ELSE want\n", {"WantStays"}),
 ]
 
 
 def module_of(cfg):
-    return "Questions" if cfg == "Questions" else "MeetingNotes"
-
-
+    return cfg if cfg in ("Questions", "Page") else "MeetingNotes"
 
 def run(jar, workdir, cfg):
     out = subprocess.run(
@@ -348,7 +376,7 @@ def main():
         if spec.count(old) != 1:
             print(f"BROKEN   {what}: pattern found {spec.count(old)} times"); survived += 1; continue
         with tempfile.TemporaryDirectory() as d:
-            shutil.copy(os.path.join(HERE, "MeetingNotes.tla"), d)
+            for below in ("MeetingNotes.tla", "Questions.tla"): shutil.copy(os.path.join(HERE, below), d)
             open(os.path.join(d, module), "w").write(spec.replace(old, new))
             shutil.copy(os.path.join(HERE, cfg + ".cfg"), d)
             hit = run(jar, d, cfg)
