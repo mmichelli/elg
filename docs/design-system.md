@@ -117,6 +117,8 @@ Good service is hardly noticed. Something moves only to show what just happened:
   the words. A few seconds later the row folds away and is counted as done, to be brought back.
 - **The notes are written:** they come in line by line, once they have been checked. What the
   model is still writing is never shown: a line that is taken out again would do harm.
+- **A list opens over the page:** the page glides just far enough for the line it is about to
+  stay in sight, and settles again when the list is gone.
 
 The rules: a change takes 150 to 250 milliseconds and nobody waits for it; one thing moves at a
 time, and never the line being typed on; a page that is opened stands still. No bouncing and no

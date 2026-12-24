@@ -119,6 +119,8 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        answer.SizeChanged += (_, _) => MakeRoom(notes, answer);
+        savedLine.SizeChanged += (_, _) => MakeRoom(savedText, savedLine);
         SystemBackdrop = new MicaBackdrop();
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1200, 820));
         var icon = Path.Combine(AppContext.BaseDirectory, "elg.ico");
@@ -1238,13 +1240,13 @@ public sealed partial class MainWindow : Window
         var list = recording && up is null ? core.State["answers"] : null;
         var one = recording && up is null && list is null ? core.State["answer"] : null;
         answer.Visibility = up is null && list is null && one is null ? Visibility.Collapsed : Visibility.Visible;
+        MakeRoom(notes, answer);
         var key = (up ?? list ?? one)?.ToJsonString() ?? "";
         // What comes up again after it was gone is said aloud again.
         if (key.Length == 0) answerShown = "";
         if (key.Length == 0 || key == answerShown) return;
         answerShown = key;
-        answer.Background = (Brush)Application.Current.Resources["AcrylicInAppFillColorDefaultBrush"];
-        answer.BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"];
+        Raise(answer);
         if (up is not null) { answer.Child = SaidList(up); return; }
         var said = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 4 };
         var found = list?["found"]?.AsArray() ?? (one is null ? new JsonArray() : new JsonArray(one.DeepClone()));

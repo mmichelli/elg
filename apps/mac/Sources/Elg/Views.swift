@@ -241,14 +241,14 @@ struct SavedView: View {
         }
         .overlay(alignment: .bottom) {
             Group {
-                if let up = core.state.said, up.path == path, !said { SaidList(said: up, pick: { pick($0) }) }
+                if let up = core.state.said, up.path == path, !said { SaidList(said: up, place: place, pick: { pick($0) }) }
                 else if !said, writingWords == nil, !unanswered.isEmpty {
                     OpenQuestions(count: unanswered.count, more: looked != nil && unanswered.contains { $0 != looked }, look: next) {
                         core.send("leave_questions", ["path": path]) { _ in unanswered = [] }
                     }
                 }
             }
-            .frame(maxWidth: 640).padding(.horizontal, 24).padding(.bottom, 84)
+            .frame(maxWidth: 640).padding(.horizontal, 24).padding(.bottom, NotesPlace.belowTheList)
         }
         .onReceive(core.saidKey) { key in
             guard !said, writingWords == nil else { return }

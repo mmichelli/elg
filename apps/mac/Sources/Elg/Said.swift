@@ -79,6 +79,35 @@ final class NotesPlace {
         }
     }
 
+    /// Something `tall` lies over the notes' lower edge now, or nothing any more (0): the page
+    /// glides just far enough for the cursor's line to stay in sight.
+    func makeRoom(_ tall: CGFloat) {
+        guard let view, let scroll = view.enclosingScrollView, let layout = view.layoutManager, let container = view.textContainer else { return }
+        let room = tall == 0 ? 0 : tall + Self.belowTheList
+        guard scroll.contentInsets.bottom != room else { return }
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.contentInsets.bottom = room
+        let clip = scroll.contentView
+        var top = clip.bounds.origin.y
+        if room > 0 {
+            let text = view.string as NSString
+            let at = min(view.selectedRange().location, text.length)
+            let glyphs = layout.glyphRange(forCharacterRange: text.lineRange(for: NSRange(location: at, length: 0)), actualCharacterRange: nil)
+            // An empty last line has no letters to measure.
+            let line = glyphs.length == 0 ? layout.extraLineFragmentRect : layout.boundingRect(forGlyphRange: glyphs, in: container)
+            top = max(top, line.maxY + view.textContainerOrigin.y + 8 - (clip.bounds.height - room))
+        } else {
+            top = max(0, min(top, view.frame.height - clip.bounds.height))
+        }
+        guard top != clip.bounds.origin.y else { return }
+        NSAnimationContext.runAnimationGroup { how in
+            how.duration = Motion.moves ? 0.22 : 0
+            clip.animator().setBoundsOrigin(NSPoint(x: clip.bounds.origin.x, y: top))
+        } completionHandler: { scroll.reflectScrolledClipView(clip) }
+    }
+    /// From the list to the window's lower edge: the bar, and the air around it.
+    static let belowTheList: CGFloat = 84
+
     /// The cursor to the end of a line, and the line into sight.
     func go(to line: Int) {
         guard let view else { return }
@@ -111,6 +140,8 @@ struct OpenQuestions: View {
 struct SaidList: View {
     @EnvironmentObject var core: Core
     let said: Said
+    /// The notes it lies over.
+    let place: NotesPlace
     let pick: (Int) -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -136,6 +167,10 @@ struct SaidList: View {
         .focusable(false)
         .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 8)
         .floats(in: RoundedRectangle(cornerRadius: 12))
+        .background(GeometryReader { room in
+            Color.clear.onAppear { place.makeRoom(room.size.height) }.onChange(of: room.size.height) { _, tall in place.makeRoom(tall) }
+        })
+        .onDisappear { place.makeRoom(0) }
         .onAppear { speak() }
         .onChange(of: said.title) { speak() }
     }

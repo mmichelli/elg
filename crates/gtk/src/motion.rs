@@ -1,8 +1,9 @@
 //! The little that moves (docs/design-system.md, Motion): an item that came up,
 //! something ticked off, and notes that have just been written.  Nothing here changes
 //! any text, and with the desktop set to less motion nothing moves.
+use adw::prelude::*;
 use elg_core::checklist::moment_span;
-use gtk::{gdk, glib, pango, prelude::*};
+use gtk::{gdk, glib, pango};
 use std::{cell::RefCell, rc::Rc, time::{Duration, Instant}};
 
 /// How long a change takes.
@@ -12,6 +13,10 @@ const GLOW: Duration = Duration::from_millis(1400);
 /// The time between one line of written notes and the next, and the most all of them take.
 const LINE: Duration = Duration::from_millis(45);
 const ALL: Duration = Duration::from_millis(1100);
+
+/// The room under the last line of the notes, for the bar that floats there; and how much of it is air.
+pub const BELOW: i32 = 110;
+const AIR: i32 = 10;
 
 /// Whether anything may move.
 pub fn moves(on: &impl IsA<gtk::Widget>) -> bool { on.is_mapped() && on.settings().is_gtk_enable_animations() }
@@ -43,12 +48,54 @@ enum What {
 }
 struct Moving { view: gtk::TextView, what: What, since: Instant, letters: i32 }
 
+/// The room a text view has under its last line, or is getting, and what moves it there.
+type Glide = (gtk::TextView, i32, Option<adw::TimedAnimation>);
 /// Puts what stands over a text view in its place again.
 type Follow = Rc<dyn Fn()>;
 thread_local! {
     static MOVING: RefCell<Vec<Moving>> = const { RefCell::new(vec![]) };
     static LIGHTS: RefCell<Vec<(gtk::TextView, gtk::Box)>> = const { RefCell::new(vec![]) };
+    static GLIDES: RefCell<Vec<Glide>> = const { RefCell::new(vec![]) };
     static FOLLOWS: RefCell<Vec<(gtk::TextView, Follow)>> = const { RefCell::new(vec![]) };
+}
+
+/// How far `view` is to be scrolled for the cursor's line to stand above what floats over it.
+pub fn cursor_in_sight(view: &gtk::TextView, adj: &gtk::Adjustment) -> f64 {
+    let b = view.buffer();
+    let at = view.iter_location(&b.iter_at_mark(&b.get_insert()));
+    let bottom = (at.y() + at.height() + view.top_margin()) as f64;
+    let floor = adj.value() + adj.page_size() - (view.bottom_margin() - AIR) as f64;
+    (adj.value() + (bottom - floor).max(0.0)).min(adj.upper() - adj.page_size())
+}
+
+/// Something `tall` stands above the bar now, or nothing any more (0): the page glides just far
+/// enough for the cursor's line to stay in sight, and settles when it is gone.
+pub fn make_room(view: &gtk::TextView, tall: i32) {
+    let margin = BELOW + tall;
+    let old = GLIDES.with_borrow_mut(|all| {
+        let n = all.iter().position(|(v, ..)| v == view).unwrap_or_else(|| { all.push((view.clone(), BELOW, None)); all.len() - 1 });
+        if all[n].1 == margin { return None }
+        all[n].1 = margin;
+        Some(all[n].2.take())
+    });
+    let Some(old) = old else { return };
+    if let Some(glide) = old { glide.skip() }
+    let more = margin > view.bottom_margin();
+    if more { view.set_bottom_margin(margin) }
+    let v = view.clone();
+    // Once the page has its new height.
+    glib::idle_add_local_once(move || {
+        let wanted = GLIDES.with_borrow(|all| all.iter().any(|(o, to, _)| *o == v && *to == margin));
+        if !wanted { return }
+        let Some(adj) = v.vadjustment() else { return v.set_bottom_margin(margin) };
+        let last = adj.upper() - adj.page_size() - (v.bottom_margin() - margin) as f64;
+        let to = if more { cursor_in_sight(&v, &adj) } else { adj.value().min(last).max(0.0) };
+        let glide = adw::TimedAnimation::new(&v, adj.value(), to, CHANGE.as_millis() as u32, adw::CallbackAnimationTarget::new(move |at| adj.set_value(at)));
+        let w = v.clone();
+        glide.connect_done(move |_| w.set_bottom_margin(margin));
+        glide.play();
+        GLIDES.with_borrow_mut(|all| if let Some(mine) = all.iter_mut().find(|(o, to, _)| *o == v && *to == margin) { mine.2 = Some(glide) });
+    });
 }
 
 /// The boxes, bullets and icons over `view` move with its text.

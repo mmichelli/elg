@@ -1,4 +1,4 @@
-use crate::{commands, load_config, lookup, Ui};
+use crate::{motion, commands, load_config, lookup, Ui};
 use adw::prelude::*;
 use gtk::{glib, pango};
 use elg_core::words::{fill, t};
@@ -265,7 +265,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         .tooltip_text(t("Tells apart the voices around this computer, not only those on the call. Name your own voice once.")).build();
     people_row.append(&in_room);
     let people_scroll = gtk::ScrolledWindow::builder().child(&people_row).vscrollbar_policy(gtk::PolicyType::Never).build();
-    let notes = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(110).css_classes(["notepad"]).build();
+    let notes = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(motion::BELOW).css_classes(["notepad"]).build();
     say(&notes, &t("Your notes"));
     let pad = gtk::Box::new(gtk::Orientation::Vertical, 10);
     pad.set_margin_top(36);
@@ -337,7 +337,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let summary = floating(&gtk::ScrolledWindow::builder().child(&column(&sum_page, READING)).hscrollbar_policy(gtk::PolicyType::Never).build(), &[&back, &copy, &summary_more]);
 
     // --- saved meeting: the file itself, editable ---
-    let saved_text = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(110).css_classes(["notepad"]).build();
+    let saved_text = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(motion::BELOW).css_classes(["notepad"]).build();
     say(&saved_text, &t("Notes"));
     let saved_title = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::End).css_classes(["doc-title"]).build();
     let saved_where = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).wrap(true).lines(2).css_classes(["dim-label"]).build();
@@ -1310,19 +1310,12 @@ fn put_word_right(ui: &Rc<Ui>) {
 /// edge, which is behind the bar: the line being typed, or the last one after Ctrl+End, is then
 /// hidden.  When the cursor moves, the page is scrolled on until its line is above the bar.
 fn clear_of_the_bar(view: &gtk::TextView) {
-    const BAR: f64 = 100.0;
     let buffer = view.buffer();
     let v = view.clone();
     buffer.connect_mark_set(move |b, _, mark| {
         if *mark != b.get_insert() || !v.has_focus() { return }
         let v = v.clone();
         // After the view has done its own scrolling.
-        glib::idle_add_local_once(move || {
-            let (Some(adj), b) = (v.vadjustment(), v.buffer()) else { return };
-            let at = v.iter_location(&b.iter_at_mark(&b.get_insert()));
-            let bottom = (at.y() + at.height()) as f64 + v.top_margin() as f64;
-            let room = adj.value() + adj.page_size() - BAR;
-            if bottom > room { adj.set_value((adj.value() + bottom - room).min(adj.upper() - adj.page_size())) }
-        });
+        glib::idle_add_local_once(move || if let Some(adj) = v.vadjustment() { adj.set_value(motion::cursor_in_sight(&v, &adj)) });
     });
 }

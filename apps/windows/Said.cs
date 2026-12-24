@@ -2,6 +2,7 @@
 // the notes' lower edge, and the change in the notes.  The core says what
 // changes; it is made as if the user had typed it, so Ctrl+Z takes it back.
 using System.Text.Json.Nodes;
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -63,12 +64,12 @@ public sealed partial class MainWindow
         var count = OnSavedNote ? savedOpen.Count : 0;
         var more = savedLooked is { } looked && savedOpen.Any(l => l != looked);
         savedLine.Visibility = up is null && count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        MakeRoom(savedText, savedLine);
         var shows = up?.ToJsonString() ?? (count == 0 ? "" : $"{count}|{more}");
         if (shows == savedLineShown) return;
         savedLineShown = shows;
         if (shows.Length == 0) return;
-        savedLine.Background = (Brush)Application.Current.Resources["AcrylicInAppFillColorDefaultBrush"];
-        savedLine.BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"];
+        Raise(savedLine);
         savedLine.HorizontalAlignment = up is null ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
         if (up is not null) { savedLine.Child = SaidList(up); return; }
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -76,6 +77,25 @@ public sealed partial class MainWindow
         row.Children.Add(Plain(more ? "Next question" : "Look for answers", "", NextOpen));
         row.Children.Add(Plain("×", "Close", () => core.Send("leave_questions", new JsonObject { ["path"] = savedPath }, TakeOpen)));
         savedLine.Child = row;
+    }
+
+    /// What lies over the page looks like a sheet of its own, a little above it.
+    private static void Raise(Border over)
+    {
+        over.Background = (Brush)Application.Current.Resources["SolidBackgroundFillColorQuarternaryBrush"];
+        over.BorderBrush = (Brush)Application.Current.Resources["SurfaceStrokeColorFlyoutBrush"];
+        over.Shadow ??= new ThemeShadow();
+        over.Translation = new System.Numerics.Vector3(0, 0, 24);
+    }
+
+    /// The notes end above what lies over them, so the line it is about stays in sight.
+    private static void MakeRoom(MarkdownBox box, Border over)
+    {
+        var tall = over.Visibility == Visibility.Visible ? over.ActualHeight + over.Margin.Bottom : 0;
+        if (box.Margin.Bottom == tall) return;
+        box.Margin = new Thickness(0, 0, 0, tall);
+        // Once they have their new height.
+        if (tall > 0) box.DispatcherQueue.TryEnqueue(() => box.Document.Selection.ScrollIntoView(PointOptions.None));
     }
 
     /// The keys of the list while it is up: a number picks, Escape puts it away.

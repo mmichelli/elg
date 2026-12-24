@@ -1,5 +1,5 @@
 //! What was said, put on the page with a key: the short list above the bar,
-//! and the change in the notes (spec: Page.tla).  The list moves nothing in
+//! and the change in the notes (spec: Page.tla).  The list changes nothing in
 //! the notes and leaves the keyboard there; the change is made as if the user
 //! had typed it, so Ctrl+Z takes it back.  On a saved meeting the same key
 //! looks in its transcript, and a line says how many questions are still open.
@@ -110,6 +110,12 @@ impl List {
         }
         self.all.set_reveal_child(up);
         self.all.set_can_target(up);
+        // It never lies over the line it is about.
+        if up {
+            let (list, notes) = (self.all.clone(), notes.clone());
+            // Once it has its height, unless it is gone again by then.
+            glib::idle_add_local_once(move || if list.reveals_child() { motion::make_room(&notes, list.height()) });
+        } else { motion::make_room(notes, 0) }
         // The keyboard stays in the notes, so a screen reader would not come upon it.
         let aloud = shows.aloud();
         if self.aloud.replace(aloud.clone()) != aloud && up { say_aloud(notes, &aloud) }
@@ -147,6 +153,7 @@ pub fn show_saved(ui: &Ui) {
         let on = s.at.get().is_some() && open.iter().any(|n| Some(*n) != s.at.get());
         s.open_go.set_label(&if on { t("Next question") } else { t("Look for answers") });
     }
+    s.open.set_visible(!up);
     s.open.set_reveal_child(!open.is_empty());
     s.open.set_can_target(!open.is_empty());
 }
