@@ -20,12 +20,13 @@
   /* Backgrounds: one landscape per mood, the scenery kept to the edges so
      text sits on plain sky.  Snow for light, night for navy, birch for
      antler, fjord for the closing call to action. */
-  --bg-night: url(img/bg-night.webp?v=2); --sky-night: #1A3256;
-  --bg-birch: url(img/bg-birch.webp?v=2); --sky-birch: #EBD4AC;
-  --bg-fjord: url(img/bg-fjord.webp?v=2); --sky-fjord: #163460;
-  /* The scenery is the bottom fifth of each image; never narrower than this,
-     so it still reads on a phone. */
-  --scenery: max(100%, 56rem) auto;
+  --bg-night: url(img/bg-night.svg?v=3); --sky-night: #1A3256;
+  --bg-birch: url(img/bg-birch.svg?v=3); --sky-birch: #EBD4AC;
+  --bg-fjord: url(img/bg-fjord.svg?v=3); --sky-fjord: #163460;
+  /* Each landscape is far wider than it is tall, and is shown at one size from
+     a laptop up: a wider screen sees more of it, not bigger trees.  On a phone
+     it is smaller, and on a screen wider than the drawing it fills the width. */
+  --scenery: max(100%, clamp(135.7rem, 242.3vw, 205.7rem)) auto;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -36,7 +37,7 @@
     --tick: #8FB1EA; --tick-wash: #22314D;
     --antler: #2A2219; --antler-ink: #F1E3CB; --brown: #D9A27A;
     --line: #2B3446;
-      --bg-birch: url(img/bg-birch-dusk.webp?v=2); --sky-birch: #271D15; --birch-room: clamp(12rem, 24vw, 20rem);
+      --bg-birch: url(img/bg-birch-dusk.svg?v=3); --sky-birch: #271D15;
   }
 }
 

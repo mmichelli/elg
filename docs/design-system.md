@@ -68,12 +68,14 @@ What gives them their charm, so a new one belongs:
 
 ## Backgrounds
 
-Three landscapes drawn in the mascot's flat style, for bands further down:
+Three landscapes for bands further down. `web/scenery.py` draws them as SVG, 3840 wide, and the
+stylesheet shows them at one size from a laptop up, so a wide screen sees more landscape and
+nothing is enlarged:
 
 | Background | Sky colour | Band |
 |---|---|---|
 | `bg-night` | `#1A3256` | navy bands (two languages) |
-| `bg-birch` (dark mode: `bg-birch-dusk`) | `#EBD4AC` / `#271D15` | warm bands (privacy) |
+| `bg-birch` (dark mode: `bg-birch-dusk`): low hills a shade from the band's colour, no trees | `#EBD4AC` / `#271D15` | warm bands (privacy) |
 | `bg-fjord` | `#163460` | the closing call to action |
 
 The rule every background follows, so it works at any size:

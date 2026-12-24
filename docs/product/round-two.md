@@ -66,6 +66,22 @@ they landed.
 | Ctrl+1 to 9 names a person | Removed. Clicking the name does it. If somebody who cannot use a mouse misses it, it comes back on a key of its own. | Yes |
 | Release 0.5.0 | Yes, once: the sorting model's licence allows passing it on and it comes with the download; a recorded half-hour meeting runs on the small laptop with ten presses and a list every time; the same with a Norwegian recording; the steps of the two bugs end well on all three systems. The release notes say what is untried. | Yes; the designer adds a fresh install on each system. |
 
+## Where the release stands
+
+| Condition | |
+|---|---|
+| The sorting model may be passed on, and comes with the download | Yes. It is mmarco-mMiniLMv2-L12-H384-v1, Apache 2.0, fetched from its makers at a pinned version and checked against the file Elg was measured with. Whoever updates is offered it under Finish setting up. Its training data, MS MARCO, is offered by Microsoft for non-commercial research; the guide says so. |
+| A recorded meeting in English, ten presses | Yes, on the big laptop: 21 minutes of a real recorded meeting (AMI, ES2002a), 205 turns, a list at all ten presses, saved with its transcript. |
+| The same in Norwegian | Yes, on the big laptop: 30 minutes of a novel read aloud (one voice, so not a meeting), 257 turns, a list at all ten presses, saved. |
+| The same on the small laptop | Not yet: it has been off the network all day. |
+| The two bugs' steps on all three systems | The key from the empty line: seen on Linux, and passed in the click tests on Mac and Windows. The pick that survives an edit: a test in the shared code. |
+
+**How long a list takes.** Pressed at a pause, under a second. Pressed while somebody is in
+the middle of a long sentence, Elg waits for the sentence, at most twenty seconds: the
+slowest were 15 seconds in English and 14 in Norwegian, and "Listening…" shows meanwhile.
+That wait is the best argument yet for the one-press change: put in what is there at once,
+and offer the sentence that was still being said when it lands.
+
 ## Done from this round
 
 - The key works from the empty line under an open question.
