@@ -144,7 +144,7 @@ public sealed partial class MainWindow
             case "redo": box.Document.Redo(); break;
             case "palette": _ = Palette(); break;
             // The first place is where the selection began, the second where the cursor is.
-            default: box.Document.Selection.SetRange(edit["anchor"]!.GetValue<int>(), edit["at"]!.GetValue<int>()); box.Document.Selection.ScrollIntoView(PointOptions.None); break;
+            default: box.Document.Selection.SetRange(edit["anchor"]!.GetValue<int>(), edit["at"]!.GetValue<int>()); box.ShowCursor(); break;
         }
     }
 }

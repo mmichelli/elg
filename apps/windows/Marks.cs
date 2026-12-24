@@ -76,8 +76,32 @@ public sealed partial class MarkdownBox
         if (root.RowDefinitions.Count > 0) Grid.SetRowSpan(over, root.RowDefinitions.Count);
         if (root.ColumnDefinitions.Count > 0) Grid.SetColumnSpan(over, root.ColumnDefinitions.Count);
         root.Children.Add(over);
-        if (GetTemplateChild("ContentElement") is ScrollViewer scroll) scroll.ViewChanged += (_, _) => PlaceMarks();
+        if (GetTemplateChild("ContentElement") is ScrollViewer scroll) scroll.ViewChanged += (_, _) => PlaceMarksAgain();
         PlaceMarks();
+    }
+
+    /// The page moved.  When it was not the user who moved it, the text can still tell its old
+    /// place for a moment: the marks are laid now, and once more when it has come to rest.
+    private void PlaceMarksAgain()
+    {
+        PlaceMarks();
+        if (atRest is null)
+        {
+            atRest = DispatcherQueue.CreateTimer();
+            atRest.Interval = TimeSpan.FromMilliseconds(150);
+            atRest.IsRepeating = false;
+            atRest.Tick += (_, _) => PlaceMarks();
+        }
+        // Started again while it runs, it waits from the start.
+        atRest.Start();
+    }
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? atRest;
+
+    /// Scroll just far enough for the cursor's line to be seen.
+    internal void ShowCursor()
+    {
+        Document.Selection.ScrollIntoView(PointOptions.None);
+        PlaceMarksAgain();
     }
 
     /// Lay the marks where their lines are now, once the text has its place on the page.
