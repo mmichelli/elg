@@ -132,7 +132,7 @@ struct Reply: Decodable {
 }
 
 final class Core: ObservableObject {
-    @Published var state = AppState() { willSet { Theme.elg = newValue.colours != "computer" }
+    @Published var state = AppState() { willSet { Theme.elg = newValue.colours != "computer" } }
     @Published var message: String?
     /// An offer, shown lightly in the corner of the meeting; it goes away by itself.
     @Published var tip: String?
