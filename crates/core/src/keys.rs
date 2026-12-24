@@ -34,6 +34,7 @@ pub const ACTIONS: &[Action] = &[
     action("load", "Start from a note", "mod+l"),
     action("summary", "Summary so far", "mod+m"),
     action("transcript", "Show or hide the transcript", "mod+t"),
+    action("said", "Add what was said", "mod+shift+enter"),
     action("answer-open", "Open the answer that came up", "mod+shift+o"),
     action("answer-link", "Link the answer in your notes", "mod+shift+l"),
     action("answer-find", "Find the answer to what was just asked", "mod+shift+a"),
@@ -236,7 +237,7 @@ pub fn can(id: &str, phase: Phase, answer: bool) -> bool {
         "resume" | "save" => phase == Phase::Stopped,
         "close-meeting" => phase == Phase::Ready,
         "start-stop" => matches!(phase, Phase::Ready | Phase::Recording),
-        "load" | "transcript" | "summary" => phase != Phase::Idle,
+        "load" | "transcript" | "summary" | "said" => phase != Phase::Idle,
         "new" | "home" => phase == Phase::Idle,
         id if of_the_note(id) => phase == Phase::Idle,
         "answer-open" | "answer-link" => answer,
@@ -387,6 +388,7 @@ mod tests {
             }
         }
         assert!(can("answer-open", Phase::Recording, true) && !can("answer-open", Phase::Recording, false));
+        assert!(can("said", Phase::Stopped, false) && !can("said", Phase::Idle, false));
         assert!(can("answer-find", Phase::Recording, false) && !can("answer-find", Phase::Stopped, false));
     }
 

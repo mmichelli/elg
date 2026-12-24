@@ -10,6 +10,7 @@ mod look;
 mod lookup;
 mod pages;
 mod questions;
+mod said;
 mod settings;
 mod welcome;
 #[cfg(test)]
@@ -180,6 +181,7 @@ pub struct Ui {
     pub verdicts: RefCell<Option<async_channel::Sender<(Asked, Verdict)>>>,
     /// The line for the answer to a question that was just asked.
     pub answer: answer::Line,
+    pub said: said::List,
     /// The notepad line the cursor was last on, as the store was told.
     pub on_line: Cell<Option<usize>>,
     /// How often the engine was started again after falling over, in this meeting.
@@ -1096,6 +1098,12 @@ fn main() -> glib::ExitCode {
         add("answer-link", answer::link);
         add("answer-away", |u| { answer::take(u); });
         add("answer-find", answer::find);
+        add("said", said::press);
+        add("said-away", |u| said::away(u));
+        let pick = gio::SimpleAction::new("said-pick", Some(glib::VariantTy::UINT32));
+        let u = ui.clone();
+        pick.connect_activate(move |_, n| if let Some(n) = n.and_then(|n| n.get::<u32>()) { said::pick(&u, n as usize) });
+        ui.win.add_action(&pick);
         let choose = gio::SimpleAction::new("answer-choose", Some(glib::VariantTy::UINT32));
         let u = ui.clone();
         choose.connect_activate(move |_, n| if let Some(n) = n.and_then(|n| n.get::<u32>()) { answer::choose(&u, n as usize) });

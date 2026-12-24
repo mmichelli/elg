@@ -15,6 +15,7 @@ mod heads;
 mod model;
 mod pieces;
 mod questions;
+mod said;
 mod talk;
 
 use serde::{Deserialize, Serialize};
@@ -26,6 +27,7 @@ enum Line {
     Questions { questions: Vec<Vec<String>> },
     Turn { id: u64, #[serde(default)] before: String, turn: String, #[serde(default)] items: Vec<String> },
     Find { id: u64, find: Vec<String> },
+    Answers { id: u64, answers: String, said: Vec<said::Said>, #[serde(default)] live: bool },
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -33,6 +35,9 @@ struct Found { id: u64, found: Vec<usize> }
 
 #[derive(Serialize, Debug, PartialEq)]
 struct Answer { id: u64, about: Vec<usize>, kind: &'static str, answer: Option<usize> }
+
+/// The model that reads a question and an answer together, when it has been downloaded.
+const SORTER: &str = "sort.onnx";
 
 struct Checker {
     dir: std::path::PathBuf,
@@ -76,6 +81,14 @@ impl Checker {
         let meanings = read_as(said).iter().map(|t| model.meaning(t)).collect::<Result<Vec<_>, _>>()?;
         Ok(known.fits(&meanings))
     }
+
+    /// What was said that may answer `question`.  The model that sorts is read for this and let
+    /// go of again: it is needed only when the user presses a key.
+    fn answers(&self, question: &str, said: &[said::Said], live: bool) -> Result<Vec<usize>, String> {
+        if !self.dir.join(SORTER).exists() { return said::answers(question, said, live, None) }
+        let mut sorter = model::Model::open(&self.dir, SORTER, self.pieces.clone())?;
+        said::answers(question, said, live, Some(&mut |question, text| sorter.fits(question, text)))
+    }
 }
 
 fn main() {
@@ -100,6 +113,11 @@ fn main() {
             Ok(Line::Find { id, find }) => {
                 // It always answers: the app is waiting to show the list.
                 let reply = serde_json::to_string(&Found { id, found: checker.find(&find).unwrap_or_default() }).expect("a list serialises");
+                if writeln!(out, "{reply}").and_then(|_| out.flush()).is_err() { return }
+            }
+            Ok(Line::Answers { id, answers, said, live }) => {
+                let found = checker.answers(&answers, &said, live).unwrap_or_else(|e| { eprintln!("elg-checker: {e}"); vec![] });
+                let reply = serde_json::to_string(&Found { id, found }).expect("a list serialises");
                 if writeln!(out, "{reply}").and_then(|_| out.flush()).is_err() { return }
             }
             Err(_) => {}

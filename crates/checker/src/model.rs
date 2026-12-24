@@ -51,4 +51,16 @@ impl Model {
         let (_, vector) = out["vector"].try_extract_tensor::<f32>().map_err(failed("reading"))?;
         Ok(vector.to_vec())
     }
+
+    /// How well `text` answers `question`: higher is better.  For the model that reads both together.
+    pub fn fits(&mut self, question: &str, text: &str) -> Result<f64, String> {
+        let cut = self.pieces.encode((question, text), true).map_err(failed("reading"))?;
+        let ids: Vec<i64> = cut.get_ids().iter().map(|&i| i64::from(i)).collect();
+        let shape = (1, ids.len());
+        let mask = Tensor::from_array(ndarray::Array2::<i64>::ones(shape)).map_err(failed("reading"))?;
+        let ids = Tensor::from_array(ndarray::Array2::from_shape_vec(shape, ids).map_err(failed("reading"))?).map_err(failed("reading"))?;
+        let out = self.session.run(ort::inputs!["input_ids" => ids, "attention_mask" => mask]).map_err(failed("reading"))?;
+        let (_, score) = out[0].try_extract_tensor::<f32>().map_err(failed("reading"))?;
+        score.first().map(|&s| f64::from(s)).ok_or_else(|| "reading: no score".into())
+    }
 }

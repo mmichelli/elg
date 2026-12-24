@@ -379,6 +379,7 @@ for Ctrl in this table.
 | Start from a note | `load` | Ctrl+L |
 | Summary so far | `summary` | Ctrl+M |
 | Show or hide the transcript | `transcript` | Ctrl+T |
+| Add what was said | `said` | Ctrl+Shift+Enter |
 | Open the answer that came up | `answer-open` | Ctrl+Shift+O |
 | Link the answer in your notes | `answer-link` | Ctrl+Shift+L |
 | Find the answer to what was just asked | `answer-find` | Ctrl+Shift+A |

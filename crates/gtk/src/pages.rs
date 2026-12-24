@@ -45,6 +45,10 @@ toastoverlay.answering toast { margin-bottom: 170px; }
 .answer { border-radius: 18px; padding: 8px 8px 8px 18px; }
 .answer button { padding: 4px 10px; }
 .answer-row { padding: 3px 8px; margin-left: -8px; border-radius: 10px; }
+.said { padding: 8px; }
+.said > box:first-child > label { padding-left: 10px; }
+.said-row { border-radius: 10px; }
+.said-row label { font-weight: normal; font-variant-numeric: tabular-nums; }
 .answer-row.chosen { background: alpha(@accent_bg_color, 0.14); }
 .key { font-size: 0.833em; font-weight: 400; opacity: 0.55; }
 .stop { color: @destructive_color; }
@@ -292,9 +296,9 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     footer.add_named(&rec_bar, Some("recording"));
     footer.add_named(&stopped_bar, Some("stopped"));
     let notes_side = gtk::Overlay::builder().child(&column(&pad, READING)).hexpand(true).build();
-    let answer = crate::answer::line();
+    let (answer, said_list) = (crate::answer::line(), crate::said::list());
     let below = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).valign(gtk::Align::End).halign(gtk::Align::Center).margin_bottom(22).build();
-    below.append(&answer.all); below.append(&footer);
+    below.append(&answer.all); below.append(&said_list.all); below.append(&footer);
     notes_side.add_overlay(&below);
     // The live transcript, beside the notes when asked for.
     let transcript = gtk::Box::new(gtk::Orientation::Vertical, 14);
@@ -453,7 +457,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         after_drain: Cell::new(crate::AfterDrain::Nothing), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
         countdown: Cell::new(0), countdown_timer: RefCell::new(None), summary_upto: Cell::new(0),
         said_btn: said.clone(), saved_path: RefCell::new(None), unwritten: RefCell::new(None), saved_known: RefCell::new(String::new()), sidebar_paths: RefCell::new(vec![]), loading: Cell::new(false),
-        checker: RefCell::new(None), verdicts: RefCell::new(None), answer, on_line: Cell::new(None), restarts: Cell::new(0), told_unkept: Cell::new(false),
+        checker: RefCell::new(None), verdicts: RefCell::new(None), answer, said: said_list, on_line: Cell::new(None), restarts: Cell::new(0), told_unkept: Cell::new(false),
     });
     {
         let u = ui.clone();
@@ -513,7 +517,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         if on_moment { show_moment(&u, at.line() as usize) }
     });
     ui.notes.add_controller(click);
-    crate::markdown::hint(&ui.notes, &t("Type your notes, or what you want to get through.\nCtrl+Enter turns a line into a checkbox.\nWhen it comes up, Elg adds who and when."));
+    crate::markdown::hint(&ui.notes, &t("Type your notes, or what you want to find out.\nCtrl+Enter turns a line into a checkbox. When it comes up, Elg adds who and when.\nCtrl+Shift+Enter adds what was just said."));
     // Tab in the title goes to the notes, like Enter: what is typed next must land there.
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -1160,8 +1164,9 @@ pub fn fill_transcript(ui: &Rc<Ui>) {
 /// Open the transcript at the line the item on this line of the notes came up in.
 fn show_moment(ui: &Rc<Ui>, line: usize) {
     let seg = ui.store.borrow().as_ref().and_then(|s| {
-        let item = elg_core::checklist::items(&s.meeting.notes).into_iter().find(|i| i.line == line)?;
-        s.meeting.ticks.get(&item.words).copied()
+        let m = &s.meeting;
+        let item = elg_core::checklist::items(&m.notes).into_iter().find(|i| i.line == line);
+        item.and_then(|i| m.ticks.get(&i.words).copied()).or_else(|| elg_core::page::quoted(&m.notes, &m.segments).get(&line).copied())
     });
     let Some(seg) = seg else { return };
     if !ui.transcript_rev.reveals_child() { ui.transcript_rev.set_reveal_child(true); ui.watch() }

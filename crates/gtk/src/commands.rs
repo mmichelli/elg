@@ -75,8 +75,11 @@ pub fn listen(ui: &Rc<Ui>) {
         // Ctrl or Shift on its way down is not the second key of two.
         if on.current_event().and_then(|e| e.downcast::<gdk::KeyEvent>().ok()).is_some_and(|e| e.is_modifier()) { return glib::Propagation::Proceed }
         let Some(named) = pressed(key, code, on.group() as i32, held) else { return glib::Propagation::Proceed };
+        // The list that is up has its numbers; Escape is for Vim first.
+        if named.name != "escape" && crate::said::key(&u, &named) { return glib::Propagation::Stop }
         // In the notes, the keys of the chosen editor come before the app's own.
         if !KEYMAP.with_borrow(Keymap::waits) && crate::editing::press(&u, &named, key) { return glib::Propagation::Stop }
+        if crate::said::key(&u, &named) { return glib::Propagation::Stop }
         match KEYMAP.with_borrow_mut(|map| map.press(&named)) {
             Press::Run(action) => { run(&u, action); glib::Propagation::Stop }
             Press::Wait | Press::Broken => glib::Propagation::Stop,
