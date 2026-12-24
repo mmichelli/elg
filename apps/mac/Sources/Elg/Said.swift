@@ -45,12 +45,21 @@ struct SaidEdit: Decodable {
         let added = (with as NSString).length
         view.setSelectedRange(follows ? NSRange(location: max(range.location, cursor.location + added - range.length), length: cursor.length) : cursor)
         Motion.added(view, NSRange(location: range.location, length: added))
+        sayAloud("Added")
     }
+}
+
+/// For somebody who does not see it: the keyboard stays in the notes, so a screen reader would not come upon it.
+func sayAloud(_ words: String) {
+    guard let window = NSApp.mainWindow else { return }
+    NSAccessibility.post(element: window, notification: .announcementRequested, userInfo: [.announcement: words, .priority: NSAccessibilityPriorityLevel.high.rawValue])
 }
 
 /// The notes' own view, for a change that is made in them from outside.
 final class NotesPlace {
     weak var view: NSTextView?
+    /// "Add what was said", chosen in the menu of a right click.
+    var said: (() -> Void)?
 
     /// The key that adds what was said, on the line the cursor is on; `path` is that of a saved meeting.
     func ask(_ core: Core, path: String = "") {
@@ -131,10 +140,7 @@ struct SaidList: View {
         .onChange(of: said.title) { speak() }
     }
 
-    /// The keyboard stays in the notes, so what came up is said aloud to somebody who does not see it.
     private func speak() {
-        guard let window = NSApp.mainWindow else { return }
-        let words = ([said.title] + said.rows.enumerated().map { "\($0 + 1): \($1.text) \($1.from)" }).joined(separator: " ")
-        NSAccessibility.post(element: window, notification: .announcementRequested, userInfo: [.announcement: words, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        sayAloud(([said.title] + said.rows.enumerated().map { "\($0 + 1): \($1.text) \($1.from)" }).joined(separator: " "))
     }
 }

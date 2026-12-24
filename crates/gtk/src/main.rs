@@ -1107,6 +1107,7 @@ fn main() -> glib::ExitCode {
         add("answer-away", |u| { answer::take(u); });
         add("answer-find", answer::find);
         add("said", said::press);
+        for view in [&ui.notes, &ui.saved_text] { said::in_menu(view) }
         add("said-away", |u| said::away(u));
         add("said-next", said::next);
         add("said-leave", |u| said::leave(u));

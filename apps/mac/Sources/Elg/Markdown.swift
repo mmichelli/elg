@@ -26,6 +26,7 @@ struct MarkdownEditor: NSViewRepresentable {
         guard let view = scroll.documentView as? NoteView else { return scroll }
         view.delegate = context.coordinator
         place?.view = view
+        view.place = place
         view.setAccessibilityLabel("Notes")
         view.drawsBackground = false
         view.isRichText = false

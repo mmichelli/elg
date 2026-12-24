@@ -257,6 +257,7 @@ struct SavedView: View {
         // Another page: what was looked for is no longer wanted.
         .onDisappear { if core.state.said?.path == path { core.send("put_away") } }
         .onAppear {
+            place.said = { if !said { look() } }
             transcript = opensOn; said = !opensOn.isEmpty
             load()
         }

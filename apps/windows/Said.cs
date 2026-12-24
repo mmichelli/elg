@@ -110,6 +110,7 @@ public sealed partial class MainWindow
             notes.Replace(from, to, with);
             notes.SelectionStart = Math.Min(cursor, notes.Text.Length);
             Motion.Added(notes, from, from + with.Length);
+            SayAloud("Added");
         });
     }
 
@@ -123,6 +124,29 @@ public sealed partial class MainWindow
         while (tail < most - head && was[^(tail + 1)] == now[^(tail + 1)]) tail++;
         if (from >= was.Length - tail) return now.Length - was.Length;
         return to <= head ? 0 : null;
+    }
+
+    /// For somebody who does not see it: the keyboard stays in the notes, so a screen reader would not come upon it.
+    private void SayAloud(string words) =>
+        FrameworkElementAutomationPeer.CreatePeerForElement(SaidBox)?.RaiseNotificationEvent(AutomationNotificationKind.Other, AutomationNotificationProcessing.ImportantMostRecent, words, "said");
+
+    /// The key's command, in the menu of a right click in the notes.
+    private void SaidInMenu(MarkdownBox box)
+    {
+        var there = false;
+        box.Loaded += (_, _) =>
+        {
+            if (there || box.ContextFlyout is null) return;
+            there = true;
+            // The box fills its menu again each time it opens.
+            box.ContextFlyout.Opening += (menu, _) =>
+            {
+                if (menu is not TextCommandBarFlyout items || box.IsReadOnly) return;
+                var add = new AppBarButton { Label = "Add what was said" };
+                add.Click += (_, _) => { items.Hide(); AddSaid(); };
+                items.SecondaryCommands.Add(add);
+            };
+        };
     }
 
     private FrameworkElement SaidList(JsonNode said)
@@ -161,8 +185,7 @@ public sealed partial class MainWindow
             all.Children.Add(row);
             aloud += $" {n + 1}: {text} {from}";
         }
-        // The keyboard stays in the notes, so what came up is said aloud to somebody who does not see it.
-        FrameworkElementAutomationPeer.CreatePeerForElement(SaidBox)?.RaiseNotificationEvent(AutomationNotificationKind.Other, AutomationNotificationProcessing.ImportantMostRecent, aloud, "said");
+        SayAloud(aloud);
         return all;
     }
 }

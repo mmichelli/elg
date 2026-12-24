@@ -12,7 +12,11 @@ use std::{cell::{Cell, RefCell}, path::PathBuf, rc::Rc};
 /// One thing somebody said: a button, with the key that picks it.
 struct Row { all: gtk::Button, text: gtk::Label, from: gtk::Label }
 
-pub struct List { pub all: gtk::Revealer, title: gtk::Label, rows: Vec<Row> }
+pub struct List {
+    pub all: gtk::Revealer, title: gtk::Label, rows: Vec<Row>,
+    /// What was last said aloud, to somebody who does not see the list.
+    aloud: RefCell<String>,
+}
 
 /// As many as the core lists.
 const ROWS: usize = 3;
@@ -41,7 +45,7 @@ pub fn list() -> List {
     let card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).css_classes(["floatbar", "answer", "said"]).halign(gtk::Align::Center).width_request(460).build();
     card.append(&head);
     for row in &rows { card.append(&row.all) }
-    List { all: gtk::Revealer::builder().child(&card).transition_type(gtk::RevealerTransitionType::Crossfade).can_target(false).build(), title, rows }
+    List { all: gtk::Revealer::builder().child(&card).transition_type(gtk::RevealerTransitionType::Crossfade).can_target(false).build(), title, rows, aloud: RefCell::default() }
 }
 
 /// What a saved meeting's page has for the key: the list, the line above the bar, and what is looked for.
@@ -85,12 +89,12 @@ pub fn show(ui: &Ui) {
         s.page_shows()
     };
     if ui.store.borrow_mut().as_mut().is_some_and(|s| s.page_due()) { change(&ui.notes, |notes| ui.store.borrow_mut().as_mut()?.page_put(notes)) }
-    if ui.said.fill(&shows) { ui.toasts.add_css_class("answering") }
+    if ui.said.fill(&shows, &ui.notes) { ui.toasts.add_css_class("answering") }
 }
 
 impl List {
-    /// Show this.  True when something is up.
-    fn fill(&self, shows: &Shows) -> bool {
+    /// Show this over `notes`.  True when something is up.
+    fn fill(&self, shows: &Shows, notes: &gtk::TextView) -> bool {
         let rows: &[Piece] = if let Shows::Rows(rows) = shows { rows } else { &[] };
         let title = shows.title();
         let up = !title.is_empty();
@@ -106,6 +110,9 @@ impl List {
         }
         self.all.set_reveal_child(up);
         self.all.set_can_target(up);
+        // The keyboard stays in the notes, so a screen reader would not come upon it.
+        let aloud = shows.aloud();
+        if self.aloud.replace(aloud.clone()) != aloud && up { say_aloud(notes, &aloud) }
         up
     }
 }
@@ -129,7 +136,7 @@ pub fn show_saved(ui: &Ui) {
         }
         l.shows()
     });
-    let up = s.list.fill(&shows);
+    let up = s.list.fill(&shows, &ui.saved_text);
     if !matches!(shows, Shows::Writing) { *s.checker.borrow_mut() = None }
     // While its notes are being written, or are next, the page is about to change.
     let note = ui.saved_note().filter(|note| here && !up && !ui.will_write(note) && !later::is_left(&data(), note) && elg_core::meeting::transcript_path(note).exists());
@@ -173,6 +180,21 @@ pub fn leave(ui: &Ui) {
         if let Err(e) = later::leave(&data(), &note) { ui.toast(&elg_core::Error::Io(e).to_string()) }
     }
     show_saved(ui);
+}
+
+/// For somebody who does not see it.  Without an accessibility service GTK has a stand-in here
+/// that crashes on an announcement, or nothing at all when GTK_A11Y turns it off: asked only
+/// when it is the real one.
+fn say_aloud(from: &gtk::TextView, words: &str) {
+    let on = std::env::var("GTK_A11Y").map_or(true, |chosen| chosen == "atspi");
+    if on && from.at_context().type_().name() == "GtkAtSpiContext" { from.announce(words, gtk::AccessibleAnnouncementPriority::Medium) }
+}
+
+/// The key's command, in the menu of a right click in the notes.
+pub fn in_menu(view: &gtk::TextView) {
+    let menu = gtk::gio::Menu::new();
+    menu.append(Some(&t("Add what was said")), Some("win.said"));
+    view.set_extra_menu(Some(&menu));
 }
 
 /// The key, on the line the cursor is on.
@@ -256,5 +278,6 @@ fn change(view: &gtk::TextView, asks: impl FnOnce(&str) -> Option<Edit>) {
     b.end_user_action();
     if let Some(at) = rests { b.place_cursor(&b.iter_at_offset(at)) }
     let line = b.iter_at_offset(from).line();
+    say_aloud(view, &t("Added"));
     motion::arrives(view, if edit.text.starts_with('\n') { line + 1 } else { line });
 }

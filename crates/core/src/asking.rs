@@ -101,6 +101,12 @@ pub enum Shows {
 }
 
 impl Shows {
+    /// All of it as one line, for a screen reader: each thing said after the number that picks it.
+    pub fn aloud(&self) -> String {
+        let rows: &[Piece] = if let Shows::Rows(rows) = self { rows } else { &[] };
+        rows.iter().enumerate().fold(self.title(), |all, (n, p)| format!("{all} {}: {} {}", n + 1, p.text, p.cited))
+    }
+
     /// What stands above the list, or alone; empty when nothing is up.
     pub fn title(&self) -> String {
         match self {
@@ -290,6 +296,13 @@ impl Added {
 mod tests {
     use super::*;
     use crate::meeting::{Kind, Segment};
+
+    #[test]
+    fn what_comes_up_can_be_said_aloud_with_the_number_that_picks_it() {
+        let piece = |text: &str, cited: &str| Piece { seg: 0, text: text.into(), cited: cited.into() };
+        assert_eq!(Shows::Rows(vec![piece("Lina signs.", "Kari 12:04"), piece("On Friday.", "12:09")]).aloud(), "Is it one of these? 1: Lina signs. Kari 12:04 2: On Friday. 12:09");
+        assert_eq!((Shows::Listening.aloud(), Shows::Nothing.aloud()), ("Listening\u{2026}".to_string(), String::new()));
+    }
 
     fn meeting(said: &[&str]) -> Meeting {
         let mut m = Meeting { phase: Phase::Recording, ..Meeting::idle() };

@@ -141,6 +141,19 @@ final class NoteView: NSTextView {
         return scroll
     }
 
+    /// Where the key that adds what was said works, a right click has it too.
+    weak var place: NotesPlace?
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event)
+        guard isEditable, place?.said != nil, let menu else { return menu }
+        let item = NSMenuItem(title: "Add what was said", action: #selector(addWhatWasSaid), keyEquivalent: "")
+        item.target = self
+        menu.insertItem(item, at: 0)
+        menu.insertItem(.separator(), at: 1)
+        return menu
+    }
+    @objc private func addWhatWasSaid() { place?.said?() }
+
     /// ⌘Return ticks or unticks the cursor's line.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let held = event.modifierFlags.intersection([.command, .shift, .option, .control])

@@ -207,6 +207,7 @@ public sealed partial class MainWindow : Window
             cursorLine = null;
             core.Send("set_line", new JsonObject { ["line"] = null });
         };
+        SaidInMenu(notes); SaidInMenu(savedText);
         ListKeys(notes, () => IsOpen);
         ListKeys(savedText, () => !savedText.IsReadOnly);
         // While the notes are being written the file is the model's to finish.

@@ -313,6 +313,7 @@ struct ContentView: View {
                     }
                 }
                 .onChange(of: notes) { _, new in if new != sentNotes { push() } }
+                .onAppear { place.said = { place.ask(core) } }
                 .onChange(of: core.state.said?.due) { _, due in if due == true { putSaid() } }
         }
         .frame(maxWidth: 720).padding(.horizontal, 24).padding(.top, 28)

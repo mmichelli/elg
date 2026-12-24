@@ -211,7 +211,7 @@ can also right-click the app and choose Open.
 **Windows** (10 or 11, 64-bit). Run `Elg-Setup.exe`. It installs for you alone,
 with no administrator needed. It isn't code-signed, so Windows asks you to confirm.
 
-**Linux** (x86-64, with GTK 4.12 and libadwaita 1.5 or later, such as Ubuntu
+**Linux** (x86-64, with GTK 4.14 and libadwaita 1.5 or later, such as Ubuntu
 24.04). Unpack `elg-linux-x86_64.tar.gz` and run `./install.sh`; root isn't needed.
 
 **Arch Linux.** This builds the newest code, which can be ahead of the release:
