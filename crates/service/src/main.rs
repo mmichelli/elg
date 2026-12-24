@@ -612,7 +612,7 @@ impl App {
     fn question_tip(&mut self) -> Option<String> {
         let key = self.keymap().0.shown("said");
         if key.is_empty() || !elg_core::look::Look::load(&self.data_dir).0.tips { return None }
-        self.store.as_mut()?.question_tip().then(|| format!("Good question. When you hear the answer, press {key} and I'll put it here."))
+        self.store.as_mut()?.question_tip().then(|| format!("Good question. When you hear the answer, press {key} and I'll put it under your question."))
     }
 
     /// The keys, and what is wrong in the user's keymap file.
@@ -1122,7 +1122,7 @@ mod tests {
         // As the buttons show a key on this system.
         let key = app.keymap().0.shown("said");
         assert!(key.contains("Enter") || key.contains('\u{21a9}') || key.contains("Return"), "{key}");
-        assert_eq!(app.question_tip(), Some(format!("Good question. When you hear the answer, press {key} and I'll put it here.")));
+        assert_eq!(app.question_tip(), Some(format!("Good question. When you hear the answer, press {key} and I'll put it under your question.")));
         assert_eq!(app.question_tip(), None, "once is enough");
         // Tips turned off: none is given, and none is counted as given.
         app.handle(req(json!({"cmd": "stop"}))).unwrap();

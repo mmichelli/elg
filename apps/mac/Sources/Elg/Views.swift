@@ -55,7 +55,7 @@ struct LookupView: View {
             Divider()
             HStack(spacing: 18) {
                 Text("↑ ↓ move")
-                Text(mode == .load ? "Return copy the note into your notes" : typing ? "Return insert the line into your notes" : "Return open the note")
+                Text(mode == .load ? "Return copies the note into your notes" : typing ? "Return inserts the line into your notes" : "Return opens the note")
                 if mode == .lookup && typing { Button("Open") { if hits.indices.contains(selected) { openNote(hits[selected].path) } }.keyboardShortcut("o").buttonStyle(.link) }
             }.font(.caption).padding(.horizontal, 14).padding(.vertical, 8)
         }
@@ -207,7 +207,7 @@ struct SavedView: View {
                     }
                     if count > 0 {
                         Button { loadQuestions { questions = true } } label: {
-                            Text(count == 1 ? "One question asked" : "\(count) questions asked").padding(.horizontal, 12).padding(.vertical, 5).background(Color.primary.opacity(0.07), in: Capsule())
+                            Text(count == 1 ? "One question from the meeting" : "\(count) questions from the meeting").padding(.horizontal, 12).padding(.vertical, 5).background(Color.primary.opacity(0.07), in: Capsule())
                         }.buttonStyle(.plain).help("See what was asked, and keep the answers")
                     }
                 }

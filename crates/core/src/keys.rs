@@ -110,6 +110,8 @@ impl Key {
     fn shown(&self, mac: bool) -> String {
         let mut name = self.name.clone();
         if let Some(first) = name.get_mut(0..1) { first.make_ascii_uppercase() }
+        // A Mac's keyboard calls it Return.
+        if mac && name == "Enter" { name = "Return".into() }
         let signs = if mac {
             [(self.ctrl, "\u{2303}"), (self.alt, "\u{2325}"), (self.shift, "\u{21e7}"), (self.cmd, "\u{2318}")]
         } else {
@@ -371,6 +373,7 @@ mod tests {
     fn mac_keys_show_as_on_a_mac() {
         let (m, _) = Keymap::read("", true);
         assert_eq!(m.shown("palette"), "\u{21e7}\u{2318}P");
+        assert_eq!(m.shown("said"), "\u{21e7}\u{2318}Return");
         assert_eq!(m.shown("lookup"), "\u{21e7}\u{2318}Space");
     }
 

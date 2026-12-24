@@ -27,7 +27,7 @@ pub fn show_count(ui: &Ui, note: Option<&Path>) {
     // answers; for everyone else the questions are in the list of actions.
     ui.asked_open.set_visible(n > 0 && folder(ui).is_some_and(|dir| dir.is_dir()));
     ui.asked_open.set_sensitive(n > 0);
-    ui.asked_open.set_label(&if n == 1 { t("One question asked") } else { fill("{n} questions asked", &[("n", &n)]) });
+    ui.asked_open.set_label(&if n == 1 { t("One question from the meeting") } else { fill("{n} questions from the meeting", &[("n", &n)]) });
 }
 
 fn label(text: &str, classes: &[&str]) -> gtk::Label {

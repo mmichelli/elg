@@ -1230,7 +1230,7 @@ fn main() -> glib::ExitCode {
             if let Some(said) = unheard { u.tip(&t(said), None) }
             let key = commands::key_of("said");
             if look::now().tips && !key.is_empty() && u.store.borrow_mut().as_mut().is_some_and(Store::question_tip) {
-                u.tip(&fill("Good question. When you hear the answer, press {key} and I'll put it here.", &[("key", &key)]), None)
+                u.tip(&fill("Good question. When you hear the answer, press {key} and I'll put it under your question.", &[("key", &key)]), None)
             }
             u.asked_from_outside();
             ticks.set(ticks.get() + 1);

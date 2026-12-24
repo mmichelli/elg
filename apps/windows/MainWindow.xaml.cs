@@ -1385,7 +1385,7 @@ public sealed partial class MainWindow : Window
         if (core.State["writing"]?["path"]?.GetValue<string>() != savedNote) foreach (var voice in savedUnnamed) pills.Children.Add(WhoIs(path, voice!));
         if (path == savedNote && keepsAnswers && savedAsked.Count > 0)
         {
-            var look = Pill(savedAsked.Count == 1 ? "One question asked" : $"{savedAsked.Count} questions asked", () => _ = Questions(path));
+            var look = Pill(savedAsked.Count == 1 ? "One question from the meeting" : $"{savedAsked.Count} questions from the meeting", () => _ = Questions(path));
             ToolTipService.SetToolTip(look, "See what was asked, and keep the answers");
             pills.Children.Add(look);
         }
@@ -1676,7 +1676,7 @@ public sealed partial class MainWindow : Window
     private async Task Lookup(bool load)
     {
         if (core.Phase == "none" || Root.XamlRoot is null) return;
-        if (load && !IsOpen) { await Tell("Start a meeting first."); return; }
+        if (load && !IsOpen) { await Tell("Start a meeting first"); return; }
         // Only while the meeting's notes are on screen is there somewhere to put a line.
         var typing = IsOpen && screen == "meeting";
         var box = new TextBox { PlaceholderText = load ? "Find a note to load" : "Search your notes" };
@@ -1709,8 +1709,8 @@ public sealed partial class MainWindow : Window
         box.TextChanged += (_, _) => Search();
         var panel = new StackPanel { Spacing = 8, Width = 560 };
         panel.Children.Add(box); panel.Children.Add(count); panel.Children.Add(list);
-        panel.Children.Add(new TextBlock { FontSize = 12, Text = load ? "↑ ↓ move    Enter copy the note into your notes    Esc close"
-            : typing ? "↑ ↓ move    Enter insert the line at your cursor    Esc close" : "↑ ↓ move    Enter open the note    Esc close" });
+        panel.Children.Add(new TextBlock { FontSize = 12, Text = load ? "↑ ↓ move    Enter copies the note into your notes    Esc closes"
+            : typing ? "↑ ↓ move    Enter inserts the line into your notes    Esc closes" : "↑ ↓ move    Enter opens the note    Esc closes" });
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot, Title = load ? "Start from one of your notes" : "Look up in your notes", Content = panel,
@@ -1817,7 +1817,7 @@ public sealed partial class MainWindow : Window
     private async Task RenameSpeaker(string path)
     {
         var names = savedSpeakers;
-        if (names.Count == 0) { await Tell("This meeting has no transcript."); return; }
+        if (names.Count == 0) { await Tell("This meeting has no transcript"); return; }
         var who = new ComboBox { ItemsSource = names, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var name = new TextBox { PlaceholderText = "Their name" };
         var panel = new StackPanel { Spacing = 8, Width = 320 };
