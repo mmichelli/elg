@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ask Claude about your meetings with MCP | Elg</title>
-<meta name="description" content="Elg comes with an MCP server. Connect Claude, or a model on your own computer, and you can ask what was decided, find a meeting or start the next one.">
+<title>Ask your assistant about your meetings | Elg</title>
+<meta name="description" content="Connect Claude, or a model on your own computer, over MCP, and you can ask what was decided, find a meeting or start the next one.">
 <link rel="canonical" href="https://elg.michelli.no/assistant/">
 <link rel="alternate" hreflang="en" href="https://elg.michelli.no/assistant/">
 <link rel="alternate" hreflang="no" href="https://elg.michelli.no/no/assistent/">
@@ -13,8 +13,8 @@
 <meta property="og:site_name" content="Elg">
 <meta property="og:locale" content="en_GB">
 <meta property="og:locale:alternate" content="nb_NO">
-<meta property="og:title" content="Ask Claude about your meetings with MCP | Elg">
-<meta property="og:description" content="Elg comes with an MCP server. Connect Claude, or a model on your own computer, and you can ask what was decided, find a meeting or start the next one.">
+<meta property="og:title" content="Ask your assistant about your meetings | Elg">
+<meta property="og:description" content="Connect Claude, or a model on your own computer, over MCP, and you can ask what was decided, find a meeting or start the next one.">
 <meta property="og:url" content="https://elg.michelli.no/assistant/">
 <meta property="og:image" content="https://elg.michelli.no/img/share/assistant-en.jpg?v=6">
 <meta property="og:image:type" content="image/jpeg">
@@ -28,21 +28,21 @@
 <link rel="alternate icon" href="/img/favicon.png?v=3" sizes="32x32">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png?v=3">
 <link rel="preload" href="/fonts/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=31">
+<link rel="stylesheet" href="/style.css?v=32">
 </head>
 <body>
 
 <header class="bar">
   <a class="brand" href="/"><img src="/img/elg-mark.svg?v=3" alt="" width="40" height="40"><span>Elg</span></a>
   <nav>
-    <a href="/use-cases/">Use cases</a><a href="/guide/">Guide</a><a href="/assistant/" aria-current="page">MCP</a><a href="/private/">Privacy</a><a href="/faq/">Questions</a>
+    <a href="/use-cases/">Use cases</a><a href="/guide/">Guide</a><a href="/assistant/" aria-current="page">Assistant</a><a href="/private/">Privacy</a><a href="/faq/">Questions</a>
     <a class="nav-get" href="/download/">Download</a>
     <a class="lang-switch" href="/no/assistent/" hreflang="no" lang="no"><img class="flag" src="/img/flag-no.svg" alt="" width="22" height="16">Norsk</a>
   </nav>
 </header>
 
 <main>
-<section class="page-head"><div><h1>Ask your assistant what was decided</h1><p class="lede">Elg includes an MCP server, which lets Claude, or a model running on your own computer, search and read your meetings.</p></div><picture class="scene"><source srcset="/img/scene-assistant-evening-moving.webp?v=5" media="(prefers-reduced-motion: no-preference) and (prefers-color-scheme: dark)"><source srcset="/img/scene-assistant-day-moving.webp?v=5" media="(prefers-reduced-motion: no-preference)"><source srcset="/img/scene-assistant-evening.webp?v=5" media="(prefers-color-scheme: dark)"><img src="/img/scene-assistant-day.webp?v=5" alt="Elg at its desk while a squirrel with a satchel brings over a notebook" width="1200" height="896"></picture></section><p class="job">When someone asks what we agreed three weeks ago, I would rather ask once and get the answer than dig through six sets of notes.</p>
+<section class="page-head"><div><h1>Ask your assistant what was decided</h1><p class="lede">Connect Claude, or a model on your own computer, and it can search and read your meetings.</p></div><picture class="scene"><source srcset="/img/scene-assistant-evening-moving.webp?v=5" media="(prefers-reduced-motion: no-preference) and (prefers-color-scheme: dark)"><source srcset="/img/scene-assistant-day-moving.webp?v=5" media="(prefers-reduced-motion: no-preference)"><source srcset="/img/scene-assistant-evening.webp?v=5" media="(prefers-color-scheme: dark)"><img src="/img/scene-assistant-day.webp?v=5" alt="Elg at its desk while a squirrel with a satchel brings over a notebook" width="1200" height="896"></picture></section><p class="job">When someone asks what we agreed three weeks ago, I'd rather ask once and get the answer than dig through six sets of notes.</p>
 <section class="entry navy">
   <div class="entry-text">
     <h2>You don't need to remember which meeting it was</h2>
@@ -56,11 +56,11 @@
 </section>
 <section class="more">
   <h2>What you can ask it to do</h2>
-  <dl class="facts"><div><dt>Find a meeting</dt><dd>It can list meetings by person or by title, open a meeting's notes or transcript, and search your whole vault.</dd></div><div><dt>Start and stop a meeting</dt><dd>It can start a meeting in the Elg app, as long as the app is open, and stop it again. Elg's window shows when it is listening, but telling the other people in the meeting is still up to you.</dd></div><div><dt>Write the summary</dt><dd>Ask it to summarise a meeting and it writes the decisions, the action items and the open questions into the note, each with the words from the meeting it is based on. Elg rejects any point whose words cannot be found in the meeting, and never touches your own notes or the transcript.</dd></div><div><dt>Check the summary</dt><dd>Elg checks three more things. A decision cannot be based on something that was only asked as a question. A number or a date must appear in the line it quotes. And an action item must belong to someone who was at the meeting. If any check fails, nothing is saved, and the assistant is told what to correct.</dd></div><div><dt>Pick up from last time</dt><dd>It also reads the previous meeting, and tells you which of its action items came up again and which nobody mentioned. Anything it adds from outside the meeting goes under a heading of its own, so you can always tell what was said from what it already knew.</dd></div><div><dt>Use your own templates</dt><dd>Write a note describing how a particular kind of meeting should be summarised, and put it in your vault's <code>Templates</code> folder. Any meeting with that note's name in its title, such as "One-to-one with Lena", will be summarised that way. Decisions and action items are still checked against the meeting.</dd></div><div><dt>Tidy up</dt><dd>It can put a name to a speaker for the whole of a meeting, have the notes rewritten, or forget a voice altogether.</dd></div><div><dt>Change settings</dt><dd>It can change the languages, the microphone, whether Elg tells voices apart, and whether it offers to take notes when a call starts.</dd></div><div><dt>Change how Elg looks</dt><dd>Ask for larger text, a narrower column, or a different typeface or colour, and the open app changes within a second or two. For now, this only works on Linux.</dd></div></dl>
+  <dl class="facts"><div><dt>Find a meeting</dt><dd>It can list meetings by person or by title, open a meeting's notes or transcript, and search your whole vault.</dd></div><div><dt>Start and stop a meeting</dt><dd>It can start a meeting in the Elg app, as long as the app is open, and stop it again. Elg's window shows when it is listening, but telling the other people in the meeting is still up to you.</dd></div><div><dt>Write the summary</dt><dd>Ask it to summarise a meeting and it writes the decisions, the action items and the open questions into the note, each with the words from the meeting it is based on. Elg turns down any point whose words aren't in the meeting, and never touches your own notes or the transcript.</dd></div><div><dt>Check the summary</dt><dd>Elg checks three more things. A decision can't rest on something that was only asked as a question. A number or a date has to be in the line it quotes. And an action item has to belong to someone who was there. If any check fails, nothing is saved, and the assistant is told what to correct.</dd></div><div><dt>Pick up from last time</dt><dd>It also reads the previous meeting, and tells you which of its action items came up again and which nobody mentioned. Anything it adds from outside the meeting goes under a heading of its own, so you can always tell what was said from what it already knew.</dd></div><div><dt>Use your own templates</dt><dd>Write a note describing how a particular kind of meeting should be summarised, and put it in your vault's <code>Templates</code> folder. Any meeting with that note's name in its title, such as "One-to-one with Lena", will be summarised that way. Decisions and action items are still checked against the meeting.</dd></div><div><dt>Tidy up</dt><dd>It can put a name to a speaker for the whole of a meeting, have the notes rewritten, or forget a voice altogether.</dd></div><div><dt>Change settings</dt><dd>It can change the languages, the microphone, whether Elg tells voices apart, and whether it offers to take notes when a call starts.</dd></div><div><dt>Change how Elg looks</dt><dd>Ask for larger text, a narrower column, or a different typeface or colour, and the open app changes within a second or two. For now, this only works on Linux.</dd></div></dl>
 </section>
 <section class="more">
   <h2>Worth knowing before you rely on it</h2>
-  <dl class="facts"><div><dt>A cloud assistant sends what it reads</dt><dd>When a cloud assistant such as Claude looks something up or writes a summary, the meeting it reads is sent to its provider. For meetings that must not leave your computer, use a model that runs on it. Lines you have removed from a transcript are never passed on.</dd></div><div><dt>A quotation is not a guarantee</dt><dd>The quotation proves that something was said, and the checks will catch a wrong number or a question dressed up as a decision. What they cannot judge is whether a point fairly reflects what people meant, so read a summary before you send it on.</dd></div><div><dt>Four settings only you can change</dt><dd>The assistant cannot set an API key, a service's address, the calendar or a command to run. A transcript holds whatever anyone in the meeting said, and nobody should be able to talk your assistant into sending your meetings somewhere new.</dd></div><div><dt>It only uses services you have set up</dt><dd>If you have already set up a cloud service in Settings, the assistant can switch to it. If you have not, there is nothing for it to switch to.</dd></div></dl>
+  <dl class="facts"><div><dt>A cloud assistant sends what it reads</dt><dd>When a cloud assistant such as Claude looks something up or writes a summary, the meeting it reads is sent to its provider. For meetings that must not leave your computer, use a model that runs on it. Lines you have removed from a transcript are never passed on.</dd></div><div><dt>A quotation is not a guarantee</dt><dd>The quotation proves that something was said, and the checks will catch a wrong number or a question dressed up as a decision. What they can't judge is whether a point is fair to what people meant, so read a summary before you pass it on.</dd></div><div><dt>Four settings only you can change</dt><dd>The assistant cannot set an API key, a service's address, the calendar or a command to run. A transcript holds whatever anyone in the meeting said, and nobody should be able to talk your assistant into sending your meetings somewhere new.</dd></div><div><dt>It only uses services you have set up</dt><dd>If you've already set up a cloud service in Settings, the assistant can switch to it. If you haven't, there's nothing for it to switch to.</dd></div></dl>
 </section>
 <section class="more wide">
   <h2>Letting it set Elg up</h2>
@@ -93,12 +93,12 @@
   <p class="motto">All ears. <span lang="no">Alle ører.</span></p>
   <div class="footer-cols">
     <div><p class="footer-h">What Elg is for</p><a href="/agenda/">Get through the agenda</a><a href="/languages/">Meetings in two languages</a><a href="/notes/">Notes beside your own</a><a href="/private/">No bot in the call</a><a href="/answers/">Have the answer ready</a><a href="/assistant/">Ask Claude about your meetings</a></div>
-    <div><p class="footer-h">Elg</p><a href="/use-cases/">Use cases</a><a href="/guide/">Guide</a><a href="/assistant/">MCP</a><a href="/private/">Privacy</a><a href="/faq/">Questions</a><a href="/how-it-works/">How it works</a><a href="/summaries/">Summaries</a><a href="/download/">Download</a></div>
+    <div><p class="footer-h">Elg</p><a href="/use-cases/">Use cases</a><a href="/guide/">Guide</a><a href="/assistant/">Assistant</a><a href="/private/">Privacy</a><a href="/faq/">Questions</a><a href="/how-it-works/">How it works</a><a href="/summaries/">Summaries</a><a href="/download/">Download</a></div>
     <div><p class="footer-h">Fine print</p><a href="/credits/">Credits</a><a href="/ethics/">Taking notes fairly</a><a href="/terms/">Terms</a><a href="https://github.com/mmichelli/elg">Source</a></div>
   </div>
-  <p class="fine">Elg is free and open source under the MIT licence. This site sets no cookies and runs no analytics.</p>
+  <p class="fine">Elg is free and open source, under the MIT licence. No cookies and no tracking on this site.</p>
 </footer>
 
-<script src="/demo.js?v=31"></script>
+<script src="/demo.js?v=32"></script>
 </body>
 </html>
