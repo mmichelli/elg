@@ -193,6 +193,17 @@ const PROGRAM: &str = if cfg!(windows) { "elg-checker.exe" } else { "elg-checker
 /// are never used.
 const MODEL: &str = "meaning-1";
 
+/// Told this, the checker only looks for answers in what was said, and reads no model it does not
+/// need for that.
+pub const ANSWERS: &str = "--answers";
+
+/// The checker for a saved meeting, where there is nothing else to judge.
+pub fn for_answers(models: &std::path::Path) -> Option<Command> {
+    let mut c = find(models)?;
+    c.arg(ANSWERS);
+    Some(c)
+}
+
 /// Whether the checker's models still have to be downloaded.  The weights are fetched last.
 pub fn missing(models: &std::path::Path) -> bool { !models.join(MODEL).join("heads.json").exists() }
 

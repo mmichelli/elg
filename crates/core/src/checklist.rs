@@ -66,6 +66,9 @@ pub(crate) fn moment(rest: &str) -> Option<(usize, &str)> {
     (clock || link).then_some((start, at))
 }
 
+/// Whether a line is an item that is done.
+pub(crate) fn ticked(line: &str) -> bool { boxed(line).is_some_and(|t| t.done) }
+
 /// What a quoted line says: the words after `> `.
 pub(crate) fn quoted(line: &str) -> Option<&str> { line.trim_start().strip_prefix("> ") }
 

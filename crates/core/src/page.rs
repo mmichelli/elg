@@ -39,6 +39,18 @@ pub fn asked(notes: &str, line: usize) -> Option<String> {
     (!filled).then(|| label.into())
 }
 
+/// Whether something stands under a line that asks: a quote, a line further in, or the next line
+/// of a question that is no list item.
+pub(crate) fn answered(lines: &[&str], line: usize) -> bool {
+    let whole = lines[line];
+    let depth = |l: &str| l.len() - l.trim_start().len();
+    let next = lines.get(line + 1).copied().unwrap_or_default();
+    let first = lines[line + 1..].iter().find(|l| !l.trim().is_empty()).copied().unwrap_or_default();
+    let told = if whole.trim_start().starts_with('#') { first } else { next };
+    first.trim_start().starts_with('>') || (!first.is_empty() && depth(first) > depth(whole))
+        || (marker(whole).is_empty() && !told.trim().is_empty() && !told.starts_with('#') && !told.trim_end().ends_with(['?', ':']))
+}
+
 /// The line without the number of a list: "2. Who signs?".
 fn without_number(text: &str) -> &str {
     text.split_once(". ").filter(|(n, _)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).map_or(text, |(_, rest)| rest.trim_start())

@@ -10,7 +10,6 @@
 //! when asked a few sentences after it was said, and to 57% long after;
 //! without the model that sorts, to about half and 45%.  Picking by meaning
 //! as well found 3% more long after, for some seconds of work.
-use crate::stems;
 use std::collections::{BTreeSet, HashMap};
 
 /// One thing somebody said.
@@ -23,11 +22,20 @@ const MAY: usize = 20;
 const MAY_LATER: usize = 40;
 /// How many of the last things said count as just said.
 const JUST: usize = 12;
+/// How many of the best are read again, alone.
+const TWICE: usize = 8;
 /// How many are listed.
 const LISTED: usize = 3;
 
 /// Reads a question and something that was said, and says how well the one answers the other.
 pub type Sorts<'a> = &'a mut dyn FnMut(&str, &str) -> Result<f64, String>;
+
+/// The first six letters of every word of at least `shortest`, in small
+/// letters: enough to see that "prisene" and "prisen" are the same word.
+pub fn stems(text: &str, shortest: usize) -> std::collections::BTreeSet<String> {
+    text.to_lowercase().split(|c: char| !c.is_alphanumeric() && c != '_')
+        .filter(|w| w.chars().count() >= shortest).map(|w| w.chars().take(6).collect()).collect()
+}
 
 /// How much of the question's words each thing said shares, counting the two before it: a reply
 /// alone says little.  A word that is said all the time counts for less.
@@ -56,12 +64,22 @@ pub fn answers(question: &str, said: &[Said], live: bool, sorts: Option<Sorts>) 
     let just = said.len() - said.len().min(JUST);
     let may: BTreeSet<usize> = best_first(&likely).into_iter().take(if live { MAY } else { MAY_LATER }).chain(if live { just..said.len() } else { 0..0 }).collect();
     let scores = match sorts {
-        // Read with what was said just before it.
-        Some(sorts) => may.iter().map(|&n| {
-            let read: Vec<String> = said[n.saturating_sub(1)..=n].iter().map(|s| format!("{}: {}", s.who, s.text)).collect();
-            sorts(question, &read.join(" "))
-        }).collect::<Result<Vec<f64>, String>>()?,
-        None => may.iter().map(|&n| likely[n]).collect(),
+        // Read with what was said just before it, and the best of them alone as well: the reply
+        // after the right one holds the answer too when read with it.
+        Some(sorts) => {
+            let read = |from: usize, n: usize| said[from..=n].iter().map(|s| format!("{}: {}", s.who, s.text)).collect::<Vec<_>>().join(" ");
+            let places: Vec<usize> = may.iter().copied().collect();
+            let mut scores = places.iter().map(|&n| sorts(question, &read(n.saturating_sub(1), n))).collect::<Result<Vec<f64>, String>>()?;
+            let order = best_first(&scores);
+            let (best, rest) = order.split_at(order.len().min(TWICE));
+            let alone = best.iter().map(|&i| sorts(question, &read(places[i], places[i]))).collect::<Result<Vec<f64>, String>>()?;
+            for (&i, alone) in best.iter().zip(alone) { scores[i] = 2.0 * scores[i] + alone }
+            // Those read once stay behind, in their own order.
+            let least = best.iter().map(|&i| scores[i]).fold(f64::INFINITY, f64::min);
+            for (behind, &i) in (1u32..).zip(rest) { scores[i] = least - f64::from(behind) }
+            scores
+        }
+        None => return Ok(by_words(&likely, may, just, live)),
     };
     let may: Vec<usize> = may.into_iter().collect();
     let sorted: Vec<usize> = best_first(&scores).into_iter().map(|i| may[i]).collect();
@@ -71,6 +89,17 @@ pub fn answers(question: &str, said: &[Said], live: bool, sorts: Option<Sorts>) 
         listed.extend(sorted.into_iter().find(|&n| n >= just));
     }
     Ok(listed)
+}
+
+/// With nothing to sort them: those that share a word with the question.  While the meeting is
+/// on, the last things said make up the number; long after, they answer nothing.
+fn by_words(likely: &[f64], may: BTreeSet<usize>, just: usize, live: bool) -> Vec<usize> {
+    let mut listed: Vec<usize> = best_first(likely).into_iter().filter(|n| likely[*n] > 0.0 && may.contains(n)).take(LISTED).collect();
+    if live {
+        if !listed.iter().any(|&n| n >= just) { listed.truncate(LISTED - 1) }
+        for n in (just..likely.len()).rev() { if listed.len() < LISTED && !listed.contains(&n) { listed.push(n) } }
+    }
+    listed
 }
 
 #[cfg(test)]
@@ -97,6 +126,14 @@ mod tests {
     }
 
     #[test]
+    fn with_nothing_to_sort_them_no_shared_word_is_no_answer_but_what_was_just_said_may_be() {
+        let t = talk(60);
+        let t: Vec<&str> = t.iter().map(String::as_str).collect();
+        assert!(list("Hvem signerer?", &said(&t), false, false).is_empty());
+        assert_eq!(list("Hvem signerer?", &said(&t), true, false), [59, 58, 57]);
+    }
+
+    #[test]
     fn a_reply_is_found_by_the_words_before_it() {
         let mut t = talk(60); t[20] = "And who takes the minutes?".into(); t[21] = "Lina does.".into();
         let t: Vec<&str> = t.iter().map(String::as_str).collect();
@@ -109,6 +146,14 @@ mod tests {
         let t: Vec<&str> = t.iter().map(String::as_str).collect();
         assert!(list("Who takes the minutes?", &said(&t), true, true).iter().any(|&n| n >= 60 - JUST));
         assert!(list("Who takes the minutes?", &said(&t), false, true).iter().all(|&n| n < 60 - JUST), "afterwards nothing is");
+    }
+
+    #[test]
+    fn the_reply_after_the_right_one_does_not_come_before_it() {
+        let t = said(&["Who takes the minutes?", "Lina does.", "Fine by me then."]);
+        // Read with what came before, both hold the answer, and the later one a little more.
+        let mut sorts = |_: &str, text: &str| Ok(if !text.contains("Lina does.") { 0.0 } else if text.contains("Fine") { 1.1 } else { 1.0 });
+        assert_eq!(answers("Who takes the minutes?", &t, true, Some(&mut sorts)).unwrap()[0], 1);
     }
 
     #[test]

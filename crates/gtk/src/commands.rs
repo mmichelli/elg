@@ -127,7 +127,7 @@ pub fn palette(ui: &Rc<Ui>) {
             let saved = ui.stack.visible_child_name().as_deref() == Some("saved");
             let answer = ui.store.borrow().as_ref().is_some_and(|s| s.answer_up().is_some());
             let mut now: Vec<&Action> = keys::find(typed).into_iter()
-                .filter(|a| keys::can(a.id, phase, answer) && ui.win.lookup_action(a.id).is_some_and(|action| action.is_enabled()) && (saved || !keys::of_the_note(a.id))).collect();
+                .filter(|a| (keys::can(a.id, phase, answer) || (saved && a.id == "said")) && ui.win.lookup_action(a.id).is_some_and(|action| action.is_enabled()) && (saved || !keys::of_the_note(a.id))).collect();
             // What is done with the note on screen comes first; `sort_by_key` keeps the order within each.
             now.sort_by_key(|a| !keys::of_the_note(a.id));
             let rest = now.iter().position(|a| !keys::of_the_note(a.id)).filter(|at| *at > 0);

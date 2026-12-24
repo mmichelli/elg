@@ -182,6 +182,7 @@ pub struct Ui {
     /// The line for the answer to a question that was just asked.
     pub answer: answer::Line,
     pub said: said::List,
+    pub said_saved: said::Saved,
     /// The notepad line the cursor was last on, as the store was told.
     pub on_line: Cell<Option<usize>>,
     /// How often the engine was started again after falling over, in this meeting.
@@ -338,6 +339,12 @@ impl Ui {
         };
         self.saved_where.set_visible(!said.is_empty());
         self.saved_where.set_text(&said);
+        said::show_saved(self);
+    }
+
+    /// This meeting's notes are being written, or will be next.
+    pub fn will_write(&self, note: &std::path::Path) -> bool {
+        self.writing.borrow().as_ref().is_some_and(|j| j.path == note) || self.to_write.borrow().iter().any(|p| p == note)
     }
 
     /// A message.  Its words are shown as they are: a name with `&` or `<` in it is a name, not markup.
@@ -985,6 +992,7 @@ impl Ui {
         self.show_writing();
         self.stack.set_visible_child_name("saved");
         self.refresh();
+        said::show(self);
     }
 
     /// Rebuild the vault index off the main thread; lookups keep using the old
@@ -1100,6 +1108,8 @@ fn main() -> glib::ExitCode {
         add("answer-find", answer::find);
         add("said", said::press);
         add("said-away", |u| said::away(u));
+        add("said-next", said::next);
+        add("said-leave", |u| said::leave(u));
         let pick = gio::SimpleAction::new("said-pick", Some(glib::VariantTy::UINT32));
         let u = ui.clone();
         pick.connect_activate(move |_, n| if let Some(n) = n.and_then(|n| n.get::<u32>()) { said::pick(&u, n as usize) });
@@ -1195,6 +1205,7 @@ fn main() -> glib::ExitCode {
         let u = ui.clone();
         glib::spawn_future_local(async move {
             while let Ok((asked, verdict)) = vrx.recv().await {
+                if said::found(&u, &asked, &verdict) { continue }
                 u.flush_notes();
                 let noted = u.store.borrow_mut().as_mut().and_then(|s| s.checked(&asked, &verdict).ok()).unwrap_or_default();
                 u.show_noted(noted);

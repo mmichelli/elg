@@ -1620,10 +1620,10 @@ mod tests {
         // As the Windows editor has it: lines end in one sign, and an emoji counts for two.
         let notes = "\u{1F600} hello\rWho signs?";
         app.handle(req(json!({"cmd": "add_said", "text": notes, "line": 1}))).unwrap();
-        // Without a checker, the last things said.
+        // Without a checker, what shares a word with the question comes first, then the last things said.
         assert_eq!(app.state()["said"], json!({"title": "Is it one of these?", "due": false, "rows": [
-            {"text": "Then we meet on Friday.", "from": "00:02"}, {"text": "Lina signs the contract.", "from": "00:02"}]}));
-        let edit = app.handle(req(json!({"cmd": "said_edit", "text": notes, "index": 1, "on": true}))).unwrap()["said"].clone();
+            {"text": "Lina signs the contract.", "from": "00:02"}, {"text": "Then we meet on Friday.", "from": "00:02"}]}));
+        let edit = app.handle(req(json!({"cmd": "said_edit", "text": notes, "index": 0, "on": true}))).unwrap()["said"].clone();
         assert_eq!(edit, json!({"from": 19, "to": 19, "with": "\n> Lina signs the contract. \u{1F4AC} 00:02"}));
         assert_eq!(app.state()["said"], Value::Null);
         // On a plain line the last thing said is ready at once, and handed out once.

@@ -378,6 +378,9 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     }
     let more = gtk::MenuButton::builder().label(t("Actions")).menu_model(&does).direction(gtk::ArrowType::Up).css_classes(["flat", "in-bar"]).build();
     let saved = floating(&column(&saved_page, READING), &[&all, &said, &more, &new_btn]);
+    let above = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).valign(gtk::Align::End).halign(gtk::Align::Center).margin_bottom(78).build();
+    let said_saved = crate::said::saved(&above);
+    saved.add_overlay(&above);
     for (id, button) in [("note-transcript", &said), ("note-rename", &rename), ("note-word", &word), ("note-open", &open), ("note-download", &export), ("note-questions", &asked_open), ("note-follow-up", &new_btn)] {
         let action = gtk::gio::SimpleAction::new(id, None);
         let b = button.clone();
@@ -457,7 +460,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         after_drain: Cell::new(crate::AfterDrain::Nothing), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
         countdown: Cell::new(0), countdown_timer: RefCell::new(None), summary_upto: Cell::new(0),
         said_btn: said.clone(), saved_path: RefCell::new(None), unwritten: RefCell::new(None), saved_known: RefCell::new(String::new()), sidebar_paths: RefCell::new(vec![]), loading: Cell::new(false),
-        checker: RefCell::new(None), verdicts: RefCell::new(None), answer, said: said_list, on_line: Cell::new(None), restarts: Cell::new(0), told_unkept: Cell::new(false),
+        checker: RefCell::new(None), verdicts: RefCell::new(None), answer, said: said_list, said_saved, on_line: Cell::new(None), restarts: Cell::new(0), told_unkept: Cell::new(false),
     });
     {
         let u = ui.clone();

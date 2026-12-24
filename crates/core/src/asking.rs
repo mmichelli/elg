@@ -5,7 +5,7 @@
 //!
 //! The editor makes the change, as if the user had typed it, so it is theirs
 //! to undo: this says what to change.
-use crate::{meeting::{Channel, Meeting, Phase}, page::{self, Edit, Piece}, words::t};
+use crate::{likely::{self, Said}, meeting::{Channel, Meeting, Phase}, page::{self, Edit, Piece}, words::t};
 use std::time::{Duration, Instant};
 
 /// How long it waits for somebody who talks on (spec: Enough), and for the piece of speech of
@@ -22,8 +22,6 @@ const SAYS: Duration = Duration::from_secs(8);
 const STAYS: Duration = Duration::from_secs(60);
 /// How far back the key goes on a plain line.
 const STEPS_BACK: usize = 5;
-/// How many things said are listed when nothing can sort them.
-const LISTED: usize = 3;
 
 /// Waiting for the talk up to the moment a key was pressed to be written out.
 pub struct Wait { since: Instant, quiet: Option<Instant>, upto: Upto }
@@ -83,7 +81,7 @@ struct Want {
     waited: Waited,
     /// How many lines of the transcript there were when all of it was written out: nothing later gets in.
     upto: usize,
-    /// The quotes on the page already: none is offered twice.
+    /// The quotes under that line already: none is offered twice.
     kept: String,
     /// What the checker was given to choose from, and when.
     asked: Option<(Vec<Piece>, Instant)>,
@@ -118,7 +116,7 @@ impl Shows {
 
 /// Why there is nothing to add.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Why { NothingSaid, NotHeard, Behind, PressStart, AsFarBack }
+pub enum Why { NothingSaid, NotHeard, Behind, PressStart, AsFarBack, OnAQuestion }
 
 impl Why {
     pub fn text(self) -> String {
@@ -127,6 +125,7 @@ impl Why {
             Why::NotHeard => t("I haven't heard an answer to that yet."),
             Why::Behind => t("I'm a bit behind. Try again in a moment."),
             Why::PressStart => t("Press Start, and I can add what people say."),
+            Why::OnAQuestion => t("Put the cursor on a question, and I'll look for the answer."),
             Why::AsFarBack => t("That's as far back as I go. The rest is in the transcript."),
         }
     }
@@ -159,13 +158,13 @@ impl Asking {
             return
         }
         self.added = None;
-        let kept = notes.lines().filter(|l| l.trim_start().starts_with('>')).collect::<Vec<_>>().join("\n");
+        let kept = notes.split('\n').skip(line + 1).take_while(|l| l.trim().is_empty() || l.trim_start().starts_with('>')).collect::<Vec<_>>().join("\n");
         let (mut wait, question) = (Wait::start(m), page::asked(notes, line));
         let waited = wait.now(m);
         self.want = Some(Want { place: Place::at(notes, line), question, wait, waited, upto: m.segments.len(), kept, asked: None });
     }
 
-    fn tell(&mut self, why: Why) { (self.want, self.say) = (None, Some((why, Instant::now()))) }
+    pub(crate) fn tell(&mut self, why: Why) { (self.want, self.say) = (None, Some((why, Instant::now()))) }
 
     /// Somebody began or stopped talking.
     pub fn talking(&mut self, chan: Channel, on: bool) { if let Some(w) = &mut self.want { w.wait.talking(chan, on) } }
@@ -202,10 +201,13 @@ impl Asking {
         self.list(m, found.iter().filter_map(|&n| pieces.get(n)).cloned().collect());
     }
 
-    /// There is no checker to ask, or it does not answer: the last things said are the list.
+    /// There is no checker to ask, or it does not answer: the words the question shares with what was said decide.
     pub fn no_checker(&mut self, m: &Meeting) {
-        let Some((pieces, _)) = self.want.as_mut().and_then(|w| w.asked.take()) else { return };
-        self.list(m, pieces.into_iter().rev().take(LISTED).collect());
+        let Some(w) = &mut self.want else { return };
+        let Some(((pieces, _), question)) = w.asked.take().zip(w.question.as_ref()) else { return };
+        let said: Vec<Said> = pieces.iter().map(|p| Said { who: p.who().into(), text: p.text.clone() }).collect();
+        let found = likely::answers(question, &said, m.phase == Phase::Recording, None).unwrap_or_default();
+        self.list(m, found.into_iter().map(|n| pieces[n].clone()).collect());
     }
 
     fn list(&mut self, m: &Meeting, rows: Vec<Piece>) {
@@ -243,12 +245,16 @@ impl Asking {
     }
 
     /// The user picked this row (spec: Pick): the change that puts it under the line it was asked for.
-    pub fn pick(&mut self, m: &Meeting, row: usize, notes: &str) -> Option<Edit> {
+    pub fn pick(&mut self, m: &Meeting, row: usize, notes: &str) -> Option<Edit> { self.pick_as(m, row, notes, |p| p.cited.clone()) }
+    /// The same, with who and when written as `cited` has it.
+    pub(crate) fn pick_as(&mut self, m: &Meeting, row: usize, notes: &str, cited: impl FnOnce(&Piece) -> String) -> Option<Edit> {
         self.follow(m);
         self.up().filter(|r| row < r.rows.len())?;
         let mut up = self.rows.take()?;
         let line = up.place.find(notes)?;
-        Some(page::change(notes, &page::put(&up.rows.swap_remove(row), notes, line)))
+        let mut piece = up.rows.swap_remove(row);
+        piece.cited = cited(&piece);
+        Some(page::change(notes, &page::put(&piece, notes, line)))
     }
 
     /// Put the list away, or stop waiting (spec: Close).
@@ -436,6 +442,14 @@ mod tests {
     }
 
     #[test]
+    fn a_quote_under_one_question_can_answer_another() {
+        let m = meeting(&TALK);
+        let mut a = Asking::default();
+        a.press(&m, "Who?\n> Lina signs the contract. 💬 Kari 01:00\n\nWhat does Lina do?", 3);
+        assert_eq!(finds(&mut a, &m, &[1]), ["Lina signs the contract."]);
+    }
+
+    #[test]
     fn a_question_is_not_offered_as_its_own_answer_and_a_kept_quote_not_twice() {
         let m = meeting(&["Who signs it, then?", "Lina signs the contract.", "Ask the board first."]);
         let mut a = Asking::default();
@@ -472,11 +486,11 @@ mod tests {
     }
 
     #[test]
-    fn without_a_checker_the_last_three_things_said_are_the_list() {
+    fn without_a_checker_what_shares_a_word_comes_first_and_then_the_last_things_said() {
         let m = meeting(&["One thing was said here.", TALK[0], TALK[1], TALK[2]]);
         let mut a = Asking::default();
         a.press(&m, "Who signs?", 0); a.sought(&m).unwrap(); a.no_checker(&m);
-        assert!(matches!(a.shows(), Shows::Rows(r) if r.iter().map(|p| p.seg).collect::<Vec<_>>() == [3, 2, 1]));
+        assert!(matches!(a.shows(), Shows::Rows(r) if r.iter().map(|p| p.seg).collect::<Vec<_>>() == [2, 3, 1]));
     }
 
     #[test]

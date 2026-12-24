@@ -389,6 +389,13 @@ fn own_notes(saved: &str) -> String {
     if text.trim() == "_No notes typed._" { String::new() } else { text.to_string() }
 }
 
+/// Where in a saved meeting, in English, what the user typed stands, by line.
+pub(crate) fn own_lines(saved: &str) -> std::ops::Range<usize> {
+    let typed = parts(saved).typed;
+    let from = typed.first().map_or(0, |l| saved[..l.as_ptr() as usize - saved.as_ptr() as usize].matches('\n').count());
+    from..from + typed.len()
+}
+
 /// What to ask the model about a saved meeting.  `None` when nothing was transcribed.
 pub fn request(saved: &str) -> Option<String> {
     let said: Vec<String> = section(saved, "## Transcript")?.iter().filter(|l| l.starts_with("**") || pause(l)).map(|l| {

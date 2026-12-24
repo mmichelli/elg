@@ -1,12 +1,13 @@
 //! What was said, put on the page with a key: the short list above the bar,
 //! and the change in the notes (spec: Page.tla).  The list moves nothing in
 //! the notes and leaves the keyboard there; the change is made as if the user
-//! had typed it, so Ctrl+Z takes it back.
+//! had typed it, so Ctrl+Z takes it back.  On a saved meeting the same key
+//! looks in its transcript, and a line says how many questions are still open.
 use crate::{motion, Ui};
 use adw::prelude::*;
-use elg_core::{asking::Shows, keys::Key, page::{self, Edit, Piece}, words::t, Phase};
-use gtk::pango;
-use std::rc::Rc;
+use elg_core::{asking::Shows, checker::{Asked, Checker, Verdict}, keys::Key, later::{self, Later}, page::{self, Edit, Piece}, words::{fill, t}, Phase};
+use gtk::{glib, pango};
+use std::{cell::{Cell, RefCell}, path::PathBuf, rc::Rc};
 
 /// One thing somebody said: a button, with the key that picks it.
 struct Row { all: gtk::Button, text: gtk::Label, from: gtk::Label }
@@ -43,8 +44,38 @@ pub fn list() -> List {
     List { all: gtk::Revealer::builder().child(&card).transition_type(gtk::RevealerTransitionType::Crossfade).can_target(false).build(), title, rows }
 }
 
+/// What a saved meeting's page has for the key: the list, the line above the bar, and what is looked for.
+pub struct Saved {
+    list: List,
+    open: gtk::Revealer, open_text: gtk::Label, open_go: gtk::Button,
+    later: RefCell<Option<Later>>,
+    /// Runs only while something is looked for: its model is large.
+    checker: RefCell<Option<Checker>>,
+    /// The line of the question looked at last.
+    at: Cell<Option<usize>>,
+}
+
+/// The list and the line for a saved meeting, to stand above its bar.
+pub fn saved(above: &gtk::Box) -> Saved {
+    let open_text = gtk::Label::builder().xalign(0.0).margin_start(14).margin_end(8).build();
+    let open_go = gtk::Button::builder().css_classes(["flat"]).action_name("win.said-next").can_focus(false).build();
+    let away = gtk::Button::builder().icon_name("window-close-symbolic").tooltip_text(t("Close")).action_name("win.said-leave").can_focus(false).css_classes(["flat"]).build();
+    let row = gtk::Box::builder().spacing(4).css_classes(["floatbar"]).halign(gtk::Align::Center).build();
+    row.append(&open_text); row.append(&open_go); row.append(&away);
+    let open = gtk::Revealer::builder().child(&row).transition_type(gtk::RevealerTransitionType::Crossfade).can_target(false).build();
+    let list = list();
+    above.append(&list.all); above.append(&open);
+    Saved { list, open, open_text, open_go, later: RefCell::default(), checker: RefCell::default(), at: Cell::new(None) }
+}
+
+/// The note of a saved meeting is on screen, and can be written in.
+fn on_saved(ui: &Ui) -> bool {
+    ui.stack.visible_child_name().as_deref() == Some("saved") && ui.saved_text.is_editable() && *ui.saved_path.borrow() == ui.saved_note()
+}
+
 /// Go on with what the key was pressed for, and show what is up now.
 pub fn show(ui: &Ui) {
+    show_saved(ui);
     let shows = {
         let mut store = ui.store.borrow_mut();
         let Some(s) = store.as_mut() else { return };
@@ -53,27 +84,100 @@ pub fn show(ui: &Ui) {
         }
         s.page_shows()
     };
-    if ui.store.borrow_mut().as_mut().is_some_and(|s| s.page_due()) { change(ui, |s, notes| s.page_put(notes)) }
-    let rows: &[Piece] = if let Shows::Rows(rows) = &shows { rows } else { &[] };
-    let title = shows.title();
-    let up = !title.is_empty();
-    // What fades out keeps its words until it is gone.
-    if up {
-        ui.said.title.set_text(&title);
-        for (n, row) in ui.said.rows.iter().enumerate() {
-            row.all.set_visible(n < rows.len());
-            let Some(p) = rows.get(n) else { continue };
-            row.text.set_text(&p.text);
-            row.from.set_text(&p.cited);
+    if ui.store.borrow_mut().as_mut().is_some_and(|s| s.page_due()) { change(&ui.notes, |notes| ui.store.borrow_mut().as_mut()?.page_put(notes)) }
+    if ui.said.fill(&shows) { ui.toasts.add_css_class("answering") }
+}
+
+impl List {
+    /// Show this.  True when something is up.
+    fn fill(&self, shows: &Shows) -> bool {
+        let rows: &[Piece] = if let Shows::Rows(rows) = shows { rows } else { &[] };
+        let title = shows.title();
+        let up = !title.is_empty();
+        // What fades out keeps its words until it is gone.
+        if up {
+            self.title.set_text(&title);
+            for (n, row) in self.rows.iter().enumerate() {
+                row.all.set_visible(n < rows.len());
+                let Some(p) = rows.get(n) else { continue };
+                row.text.set_text(&p.text);
+                row.from.set_text(&p.cited);
+            }
         }
+        self.all.set_reveal_child(up);
+        self.all.set_can_target(up);
+        up
     }
-    ui.said.all.set_reveal_child(up);
-    ui.said.all.set_can_target(up);
-    if up { ui.toasts.add_css_class("answering") }
+}
+
+pub fn show_saved(ui: &Ui) {
+    let s = &ui.said_saved;
+    let here = on_saved(ui);
+    // Another page, or another note: what was looked for is no longer wanted.
+    if !here || s.later.borrow().as_ref().is_some_and(|l| Some(l.note()) != ui.saved_note().as_deref()) {
+        (*s.later.borrow_mut(), *s.checker.borrow_mut()) = (None, None);
+        s.at.set(None);
+    }
+    let shows = s.later.borrow_mut().as_mut().map_or(Shows::Nothing, |l| {
+        if let Some((question, pieces)) = l.sought() {
+            let started = ui.verdicts.borrow().clone().and_then(|tx| {
+                let models = data().join("models");
+                Checker::start(elg_core::checker::for_answers(&models)?, move |a, v| { let _ = tx.send_blocking((a, v)); }).ok()
+            });
+            *s.checker.borrow_mut() = started;
+            if !s.checker.borrow_mut().as_mut().is_some_and(|c| c.answers(&question, &pieces, false)) { l.no_checker() }
+        }
+        l.shows()
+    });
+    let up = s.list.fill(&shows);
+    if !matches!(shows, Shows::Writing) { *s.checker.borrow_mut() = None }
+    // While its notes are being written, or are next, the page is about to change.
+    let note = ui.saved_note().filter(|note| here && !up && !ui.will_write(note) && !later::is_left(&data(), note) && elg_core::meeting::transcript_path(note).exists());
+    let open = if note.is_some() { later::open_questions(&text(&ui.saved_text.buffer())) } else { vec![] };
+    if !open.is_empty() {
+        s.open_text.set_text(&if open.len() == 1 { t("One of your questions is still open.") } else { fill("{n} of your questions are still open.", &[("n", &open.len())]) });
+        // The one looked at last is still open: there has to be another to go on to.
+        let on = s.at.get().is_some() && open.iter().any(|n| Some(*n) != s.at.get());
+        s.open_go.set_label(&if on { t("Next question") } else { t("Look for answers") });
+    }
+    s.open.set_reveal_child(!open.is_empty());
+    s.open.set_can_target(!open.is_empty());
+}
+
+/// The checker's answer, if it was to what is looked for in a saved meeting.
+pub fn found(ui: &Ui, asked: &Asked, verdict: &Verdict) -> bool {
+    let to_it = ui.said_saved.later.borrow_mut().as_mut().is_some_and(|l| l.found(asked, verdict));
+    if to_it { show_saved(ui) }
+    to_it
+}
+
+/// Go to the next question of the saved meeting that is still open, and look for its answer.
+pub fn next(ui: &Rc<Ui>) {
+    if !on_saved(ui) { return }
+    let b = ui.saved_text.buffer();
+    let open = later::open_questions(&text(&b));
+    let after = ui.said_saved.at.get();
+    let Some(&line) = open.iter().find(|n| after.is_none_or(|at| **n > at)).or(open.first()) else { return };
+    if let Some(mut at) = b.iter_at_line(line as i32) {
+        if !at.ends_line() { at.forward_to_line_end(); }
+        b.place_cursor(&at);
+        ui.saved_text.scroll_to_iter(&mut at, 0.0, true, 0.0, 0.3);
+    }
+    ui.saved_text.grab_focus();
+    press(ui);
+}
+
+/// The line on open questions is put away: it does not come back for this meeting.
+pub fn leave(ui: &Ui) {
+    if let Some(note) = ui.saved_note() {
+        if let Err(e) = later::leave(&data(), &note) { ui.toast(&elg_core::Error::Io(e).to_string()) }
+    }
+    show_saved(ui);
 }
 
 /// The key, on the line the cursor is on.
 pub fn press(ui: &Rc<Ui>) {
+    if on_saved(ui) { return press_saved(ui) }
     if ui.phase() == Phase::Idle { return }
     let b = ui.notes.buffer();
     let line = b.iter_at_mark(&b.get_insert()).line() as usize;
@@ -81,9 +185,22 @@ pub fn press(ui: &Rc<Ui>) {
     crate::answer::show(ui);
 }
 
+fn press_saved(ui: &Rc<Ui>) {
+    let (s, b) = (&ui.said_saved, ui.saved_text.buffer());
+    let line = b.iter_at_mark(&b.get_insert()).line() as usize;
+    // Read again unless something is up: a name may have been given since.
+    if saved_shows(ui) == Shows::Nothing { *s.later.borrow_mut() = ui.saved_note().and_then(|note| Later::open(&note)) }
+    let there = s.later.borrow_mut().as_mut().map(|l| l.press(&text(&b), line)).is_some();
+    if !there { return ui.toast(&t("This meeting has no transcript")) }
+    s.at.set(Some(line));
+    show_saved(ui);
+}
+
+fn saved_shows(ui: &Ui) -> Shows { ui.said_saved.later.borrow_mut().as_mut().map_or(Shows::Nothing, Later::shows) }
+
 /// The keys of the list, while it is up: a number picks, Escape puts it away.
-pub fn key(ui: &Ui, key: &Key) -> bool {
-    let up = ui.store.borrow().as_ref().map_or(Shows::Nothing, |s| s.page_shows());
+pub fn key(ui: &Rc<Ui>, key: &Key) -> bool {
+    let up = if on_saved(ui) { saved_shows(ui) } else { ui.store.borrow().as_ref().map_or(Shows::Nothing, |s| s.page_shows()) };
     if up == Shows::Nothing || key.alt || key.shift || key.cmd { return false }
     if key.name == "escape" && !key.ctrl { away(ui); return true }
     let Shows::Rows(rows) = up else { return false };
@@ -92,23 +209,34 @@ pub fn key(ui: &Ui, key: &Key) -> bool {
     true
 }
 
-pub fn pick(ui: &Ui, row: usize) {
-    change(ui, |s, notes| s.page_pick(row, notes));
+pub fn pick(ui: &Rc<Ui>, row: usize) {
+    if on_saved(ui) {
+        // Another program may have changed the note while the list was up.
+        ui.refresh_saved();
+        change(&ui.saved_text, |notes| ui.said_saved.later.borrow_mut().as_mut()?.pick(row, notes));
+        return show_saved(ui)
+    }
+    change(&ui.notes, |notes| ui.store.borrow_mut().as_mut()?.page_pick(row, notes));
     crate::answer::show(ui);
 }
 
 pub fn away(ui: &Ui) {
+    if on_saved(ui) {
+        if let Some(l) = ui.said_saved.later.borrow_mut().as_mut() { l.away() }
+        return show_saved(ui)
+    }
     if let Some(s) = ui.store.borrow_mut().as_mut() { s.put_away() }
     crate::answer::show(ui);
 }
 
+fn data() -> PathBuf { glib::user_data_dir().join("elg") }
 fn text(b: &gtk::TextBuffer) -> String { b.text(&b.start_iter(), &b.end_iter(), true).to_string() }
 
 /// Make the change the core asks for, as one step to undo.
-fn change(ui: &Ui, asks: impl FnOnce(&mut elg_core::Store, &str) -> Option<Edit>) {
-    let b = ui.notes.buffer();
+fn change(view: &gtk::TextView, asks: impl FnOnce(&str) -> Option<Edit>) {
+    let b = view.buffer();
     let mut now = text(&b);
-    let Some(mut edit) = ui.store.borrow_mut().as_mut().and_then(|s| asks(s, &now)) else { return };
+    let Some(mut edit) = asks(&now) else { return };
     // Going back puts another thing said in place of the last: that is still one step to undo.
     if edit.to > edit.from && b.can_undo() {
         let after = format!("{}{}{}", &now[..edit.from], edit.text, &now[edit.to..]);
@@ -128,5 +256,5 @@ fn change(ui: &Ui, asks: impl FnOnce(&mut elg_core::Store, &str) -> Option<Edit>
     b.end_user_action();
     if let Some(at) = rests { b.place_cursor(&b.iter_at_offset(at)) }
     let line = b.iter_at_offset(from).line();
-    motion::arrives(&ui.notes, if edit.text.starts_with('\n') { line + 1 } else { line });
+    motion::arrives(view, if edit.text.starts_with('\n') { line + 1 } else { line });
 }

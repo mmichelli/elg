@@ -5,7 +5,10 @@
 //! not a language model: it never writes, only scores.  It opens no network
 //! connection and writes no file.
 //!
-//!     elg-checker --models DIR
+//!     elg-checker --models DIR [--answers]
+//!
+//! With --answers it only looks for answers to the user's own questions in what was said, as on a
+//! saved meeting: it takes no other line, and reads none of the models the others need.
 //!
 //! DIR holds talk.onnx and ask.onnx (the two models), tokenizer.json (they
 //! share one) and heads.json (the weights; crates/checker/train/fit.py).
@@ -15,9 +18,9 @@ mod heads;
 mod model;
 mod pieces;
 mod questions;
-mod said;
 mod talk;
 
+use elg_core::likely::{self, stems};
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, Write};
 
@@ -27,7 +30,7 @@ enum Line {
     Questions { questions: Vec<Vec<String>> },
     Turn { id: u64, #[serde(default)] before: String, turn: String, #[serde(default)] items: Vec<String> },
     Find { id: u64, find: Vec<String> },
-    Answers { id: u64, answers: String, said: Vec<said::Said>, #[serde(default)] live: bool },
+    Answers { id: u64, answers: String, said: Vec<likely::Said>, #[serde(default)] live: bool },
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -82,54 +85,50 @@ impl Checker {
         Ok(known.fits(&meanings))
     }
 
-    /// What was said that may answer `question`.  The model that sorts is read for this and let
-    /// go of again: it is needed only when the user presses a key.
-    fn answers(&self, question: &str, said: &[said::Said], live: bool) -> Result<Vec<usize>, String> {
-        if !self.dir.join(SORTER).exists() { return said::answers(question, said, live, None) }
-        let mut sorter = model::Model::open(&self.dir, SORTER, self.pieces.clone())?;
-        said::answers(question, said, live, Some(&mut |question, text| sorter.fits(question, text)))
-    }
+}
+
+/// What was said that may answer `question`.  The model that sorts is read for this and let
+/// go of again: it is needed only when the user presses a key.
+fn answers(dir: &std::path::Path, question: &str, said: &[likely::Said], live: bool) -> Result<Vec<usize>, String> {
+    if !dir.join(SORTER).exists() { return likely::answers(question, said, live, None) }
+    let mut sorter = model::Model::open(dir, SORTER, model::reader(dir)?)?;
+    likely::answers(question, said, live, Some(&mut |question, text| sorter.fits(question, text)))
 }
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let Some(dir) = args.iter().position(|a| a == "--models").and_then(|i| args.get(i + 1)) else {
-        eprintln!("usage: elg-checker --models DIR"); std::process::exit(2)
+        eprintln!("usage: elg-checker --models DIR [--answers]"); std::process::exit(2)
     };
-    let mut checker = match Checker::open(std::path::Path::new(dir)) {
+    let dir = std::path::Path::new(dir);
+    let only_answers = args.iter().any(|a| a == elg_core::checker::ANSWERS);
+    let mut checker = match (!only_answers).then(|| Checker::open(dir)).transpose() {
         Ok(c) => c,
         Err(e) => { eprintln!("elg-checker: {e}"); std::process::exit(1) }
     };
     let mut out = std::io::stdout();
     for line in std::io::stdin().lock().lines().map_while(Result::ok) {
         match serde_json::from_str(&line) {
-            Ok(Line::Questions { questions }) => if let Err(e) = checker.know(questions) { eprintln!("elg-checker: {e}") },
+            Ok(Line::Questions { questions }) => if let Some(Err(e)) = checker.as_mut().map(|c| c.know(questions)) { eprintln!("elg-checker: {e}") },
             Ok(Line::Turn { id, before, turn, items }) => {
                 // A turn it could not judge is left unanswered: nothing is noted, the meeting goes on.
-                let Ok(a) = checker.judge(id, &before, &turn, &items) else { continue };
+                let Some(Ok(a)) = checker.as_mut().map(|c| c.judge(id, &before, &turn, &items)) else { continue };
                 let reply = serde_json::to_string(&a).expect("an answer serialises");
                 if writeln!(out, "{reply}").and_then(|_| out.flush()).is_err() { return }
             }
             Ok(Line::Find { id, find }) => {
                 // It always answers: the app is waiting to show the list.
-                let reply = serde_json::to_string(&Found { id, found: checker.find(&find).unwrap_or_default() }).expect("a list serialises");
+                let reply = serde_json::to_string(&Found { id, found: checker.as_mut().and_then(|c| c.find(&find).ok()).unwrap_or_default() }).expect("a list serialises");
                 if writeln!(out, "{reply}").and_then(|_| out.flush()).is_err() { return }
             }
             Ok(Line::Answers { id, answers, said, live }) => {
-                let found = checker.answers(&answers, &said, live).unwrap_or_else(|e| { eprintln!("elg-checker: {e}"); vec![] });
+                let found = self::answers(dir, &answers, &said, live).unwrap_or_else(|e| { eprintln!("elg-checker: {e}"); vec![] });
                 let reply = serde_json::to_string(&Found { id, found }).expect("a list serialises");
                 if writeln!(out, "{reply}").and_then(|_| out.flush()).is_err() { return }
             }
             Err(_) => {}
         }
     }
-}
-
-/// The first six letters of every word of at least `shortest`, in small
-/// letters: enough to see that "prisene" and "prisen" are the same word.
-fn stems(text: &str, shortest: usize) -> std::collections::BTreeSet<String> {
-    text.to_lowercase().split(|c: char| !c.is_alphanumeric() && c != '_')
-        .filter(|w| w.chars().count() >= shortest).map(|w| w.chars().take(6).collect()).collect()
 }
 
 /// How alike two meanings are: both have length one.

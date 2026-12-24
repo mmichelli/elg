@@ -1488,7 +1488,7 @@ fn instead_of(line: &str, old: &str, new: &str) -> String {
 
 /// Each segment's block id in the transcript file: `t-` and its time, with
 /// `-2`, `-3` for further lines in the same second.
-fn anchors(m: &Meeting) -> Vec<String> {
+pub(crate) fn anchors(m: &Meeting) -> Vec<String> {
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
     m.segments.iter().map(|s| {
         let base = format!("t-{}", clock(s.at).replace(':', ""));
