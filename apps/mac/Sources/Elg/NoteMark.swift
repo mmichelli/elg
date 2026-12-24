@@ -77,7 +77,8 @@ enum NoteMark: String {
             let square = NoteMark.square(in: place)
             let edge = NSBezierPath(roundedRect: square, xRadius: 4, yRadius: 4)
             edge.lineWidth = 1.5
-            guard self == .done else { NSColor.tertiaryLabelColor.setStroke(); edge.stroke(); return }
+            // The edge of an empty box is what shows it is one: the quieter grey was too faint to see.
+            guard self == .done else { NSColor.secondaryLabelColor.setStroke(); edge.stroke(); return }
             Theme.nsAccent.setFill()
             edge.fill()
             // The text view counts downwards.

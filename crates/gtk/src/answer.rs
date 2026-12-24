@@ -1,8 +1,8 @@
 //! Answers from the questions and answers, above the bar: one quiet line for
 //! a question that was just asked, or the short list the user asked for with
-//! a key.  Neither moves the notes or takes the keyboard, and both go away by
+//! a key.  Neither changes the notes or takes the keyboard, and both go away by
 //! themselves (spec: Questions.tla, HintIsQuiet, ListIsQuiet).
-use crate::{commands, lookup, Ui};
+use crate::{commands, lookup, motion, Ui};
 use adw::prelude::*;
 use elg_core::{questions::Entry, words::{fill, t}};
 use gtk::pango;
@@ -44,7 +44,7 @@ pub fn line() -> Line {
     let away = button(gtk::Button::from_icon_name("window-close-symbolic"), &t("Hide this answer"), "win.answer-away");
     let row = gtk::Box::builder().spacing(4).css_classes(["floatbar", "answer"]).halign(gtk::Align::Center).width_request(460).build();
     row.append(&said); row.append(&next); row.append(&open); row.append(&link); row.append(&away);
-    Line { all: gtk::Revealer::builder().child(&row).transition_type(gtk::RevealerTransitionType::Crossfade).can_target(false).build(), status, rows, buttons: [open, link], next }
+    Line { all: motion::over(&row), status, rows, buttons: [open, link], next }
 }
 
 /// Hand what was just said to the checker once it is all written out, and
@@ -83,8 +83,7 @@ fn line_up(ui: &Ui) {
     for b in &ui.answer.buttons { b.set_visible(!shown.is_empty()) }
     ui.answer.next.set_visible(list.is_some() && shown.len() > 1);
     let up = !shown.is_empty() || !status.is_empty();
-    ui.answer.all.set_reveal_child(up);
-    ui.answer.all.set_can_target(up);
+    motion::bring(&ui.answer.all, up);
     // A toast and the answer never share a spot: while the line is up, toasts stand above it.
     if up { ui.toasts.add_css_class("answering") } else { ui.toasts.remove_css_class("answering") }
 }

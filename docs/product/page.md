@@ -33,23 +33,35 @@ The rules are promises 21 and 22 in [Page.tla](../../spec/Page.tla).
 strictly: the piece itself has to hold the answer. The first two
 rows were measured with the program that Elg ships.
 
-| Asked | Words only | Words, then a small model that sorts |
-|---|---|---|
-| A few sentences after it was said | 56% | 63% |
-| Long afterwards | 42% | 58% |
-| Norwegian, long afterwards (written text, not meetings) | 86% | 92% |
+| Asked | Words only | Words, then a small model that sorts | The same, with the last thing said as one of the three |
+|---|---|---|---|
+| Right after it was said | | 66% | 96% |
+| Two sentences later | | 64% | 63% |
+| A few sentences after it was said | 56% | 63% | 59% |
+| Long afterwards | 42% | 58% | |
+| Norwegian, long afterwards (written text, not meetings) | 86% | 92% | |
+
+So in a meeting the last thing said is always in the list: the key is for the moment you
+hear the answer. It costs up to four in a hundred when you press it later. In a saved
+meeting all three are the likeliest.
 
 - The first of the three is right 43% of the time in the meeting, and 38% long afterwards.
 - On a fast laptop sorting usually takes 1.0 s in the meeting (1.6 s at most), and 1.3 s
   long afterwards (4.3 s at most). It needs up to 600 MB of memory, and the model is let
   go of afterwards.
 - The Norwegian row is older: since then the best eight are read a second time.
+- The wait hardly grows with the meeting. For two hours of talk or so (600 pieces), with the model
+  loaded first: about a second on four fast cores, under three on two slow ones, under five on one.
 - Picking by meaning as well as by words found about 3% more long afterwards, for some
   seconds of work. Left out.
 - Local models that write the answer themselves were right about half the times they
   spoke, and too slow for a meeting on most computers.
 
-Not measured yet: Norwegian meetings, labels such as `Budget:`, how often the last thing
+- A label gives less to go on than a question. With labels made from the same questions by
+  rule (their content words), long afterwards: one word 22%, two words 39%, three words
+  42%, against 58% for the question. In a meeting the last thing said is in the list too.
+
+Not measured yet: Norwegian meetings, labels people wrote themselves, how often the last thing
 said is the one people wanted, and a small laptop.
 
 ## What comes next

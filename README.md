@@ -1,6 +1,6 @@
 <h1 align="center">Elg</h1>
 
-<p align="center"><b>Talk through your agenda. Elg notes when you got to each item.</b></p>
+<p align="center"><b>When you hear the answer, keep it.</b></p>
 
 <p align="center">
   <picture>
@@ -17,9 +17,34 @@
   <a href="https://elg.michelli.no/no/">Norsk</a>
 </p>
 
-Elg is a free meeting notepad for Mac, Windows, and Linux. It listens along on
-your own computer, writes down who said what, and saves the meeting as a note
-in your Obsidian vault. Elg is Norwegian for moose.
+Elg is a free meeting notepad for Mac, Windows, and Linux. Write down what you
+want to find out. When somebody answers, press one key and pick what they
+said. It goes into your notes word for word, with who said it and when.
+
+Elg listens on your own computer. No bot joins the call, there is no account,
+and the audio isn't kept. Your notes are plain Markdown files in a folder you
+choose, such as your Obsidian vault. Elg is Norwegian for moose.
+
+## "I came to find out one thing, and I left without it"
+
+Write your question in the notes. When you hear the answer, press
+**Ctrl+Shift+Enter** (**⇧⌘Return** on a Mac) on that line. Elg shows you up to
+three things people said, and the one you pick goes under your question, word for
+word:
+
+```markdown
+When do we go live?
+> We go live on the twelfth of January, if the tests are green. 💬 Kari 14:31
+```
+
+On any other line, the same key puts in the last thing said. A saved meeting tells
+you how many of your questions are still open, and looks through all of it for the
+answers.
+
+It happens on your computer. In our tests on real meetings in English, the answer was
+among the three about six times in ten; the rest is in the transcript.
+
+[More about your questions](https://elg.michelli.no/agenda/#questions)
 
 ## "I've got five things to get through in half an hour"
 
@@ -52,27 +77,6 @@ conversations, sometimes a little early or late. It struggles in a meeting
 where every item is about the same thing.
 
 [How the agenda works](https://elg.michelli.no/agenda/)
-
-## "I came to find out one thing, and I left without it"
-
-Write your question in the notes. When you hear the answer, press
-**Ctrl+Shift+Enter** (**⇧⌘Return** on a Mac) on that line. Elg shows you up to
-three things people said, and the one you pick goes under your question, word for
-word:
-
-```markdown
-When do we go live?
-> We go live on the twelfth of January, if the tests are green. 💬 Kari 14:31
-```
-
-On any other line, the same key puts in the last thing said. A saved meeting tells
-you how many of your questions are still open, and looks through all of it for the
-answers.
-
-It happens on your computer. In our tests on real meetings in English, the answer was
-among the three about six times in ten; the rest is in the transcript.
-
-[More about your questions](https://elg.michelli.no/agenda/#questions)
 
 ## "Half the meeting is in Norwegian"
 

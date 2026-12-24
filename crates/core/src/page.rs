@@ -1,6 +1,6 @@
 //! The key that puts what was said on the page (spec: Page.tla): what a line
 //! asks, what was said cut into short quotes, and where a quote goes.
-use crate::{checklist, meeting::{cite, Kind, Segment}, shown};
+use crate::{words::t, checklist, meeting::{cite, Kind, Segment}, shown};
 use std::collections::BTreeMap;
 
 /// How many words a quote holds at most, unless one sentence is cut by it.  Three quotes of up to
@@ -13,11 +13,19 @@ const FEW: usize = 4;
 /// Something that was said, short enough to read at a glance: the words as they stand in line
 /// `seg` of the transcript.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Piece { pub seg: usize, pub text: String, pub cited: String }
+pub struct Piece {
+    pub seg: usize, pub text: String,
+    /// Who said it and when, as it stands beside the quote.
+    pub cited: String,
+    /// It is the last thing said, and was said just now.
+    pub now: bool,
+}
 
 impl Piece {
     /// Who said it, as beside the quote; empty when nobody has named the voice.
     pub fn who(&self) -> &str { self.cited.rsplit_once(' ').map_or("", |(who, _)| who) }
+    /// Who said it and when, for the list.
+    pub fn byline(&self) -> String { if self.now { format!("{} \u{b7} {}", t("Just now"), self.cited) } else { self.cited.clone() } }
     /// It asks and says nothing else: no answer to anything.
     pub fn only_asks(&self) -> bool { sentences(&self.text).iter().all(|s| s.ends_with('?')) }
 }
@@ -41,6 +49,14 @@ pub fn asked(notes: &str, line: usize) -> Option<String> {
 
 /// Whether something stands under a line that asks: a quote, a line further in, or the next line
 /// of a question that is no list item.
+/// The line the key is for when pressed on `line`.  Somebody who wrote a question and pressed
+/// Enter is on the empty line under it, and still means the question.
+pub fn meant(notes: &str, line: usize) -> usize {
+    let lines: Vec<&str> = notes.split('\n').collect();
+    let under = line > 0 && lines.get(line).is_some_and(|l| l.trim().is_empty());
+    if under && asked(notes, line - 1).is_some() && !answered(&lines, line - 1) { line - 1 } else { line }
+}
+
 pub(crate) fn answered(lines: &[&str], line: usize) -> bool {
     let whole = lines[line];
     let depth = |l: &str| l.len() - l.trim_start().len();
@@ -119,7 +135,7 @@ pub fn pieces(segments: &[Segment], upto: usize) -> Vec<Piece> {
             }
         }
         found.extend(cuts.into_iter().map(|(from, to)| &s.text[from..to]).filter(|t| says_something(t, after_a_question))
-            .map(|t| Piece { seg, text: t.split_whitespace().collect::<Vec<_>>().join(" "), cited: cite(s) }));
+            .map(|t| Piece { seg, text: t.split_whitespace().collect::<Vec<_>>().join(" "), cited: cite(s), now: false }));
         after_a_question = s.kind == Kind::Question || s.text.trim_end().ends_with('?');
     }
     found

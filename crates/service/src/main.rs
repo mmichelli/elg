@@ -8,6 +8,7 @@
 //!   -> {"id":1,"cmd":"open","data_dir":"...","vault":"...","engine":"path --flag"}
 //!   <- {"id":1,"ok":true,"state":{...}}
 //!   <- {"event":"changed","state":{...}}            (unasked, after engine output)
+//!   <- {"event":"tip","text":"..."}                 (an offer, to show lightly and let go of)
 #![recursion_limit = "256"]   // the state is one big json! literal
 use elg_core::editing::{Editing, Style};
 use elg_core::{asking::Shows, clock, keys, later::{self, Later}, Asked, Checker, EngineEvent, Hit, Kept, Kind, Phase, Store, Verdict, VaultIndex};
@@ -198,7 +199,7 @@ impl App {
         let said = (page != Shows::Nothing).then(|| {
             let mut said = json!({
                 "title": page.title(), "due": page == Shows::Ready,
-                "rows": rows.iter().map(|p| json!({"text": p.text, "from": p.cited})).collect::<Vec<_>>(),
+                "rows": rows.iter().map(|p| json!({"text": p.text, "from": p.byline()})).collect::<Vec<_>>(),
             });
             if let Some(l) = saved { said["path"] = json!(l.note()) }
             said
@@ -604,6 +605,14 @@ impl App {
             });
         }
         self.engine = Some(child);
+    }
+
+    /// The tip on the key that adds what was said, when its moment has come: the user wrote a
+    /// question and went on.  None when tips are turned off, or the command has no key.
+    fn question_tip(&mut self) -> Option<String> {
+        let key = self.keymap().0.shown("said");
+        if key.is_empty() || !elg_core::look::Look::load(&self.data_dir).0.tips { return None }
+        self.store.as_mut()?.question_tip().then(|| format!("Good question. When you hear the answer, press {key} and I'll put it under your question."))
     }
 
     /// The keys, and what is wrong in the user's keymap file.
@@ -1045,6 +1054,7 @@ fn main() {
                 let e = app.elapsed();
                 if let Some(s) = app.store.as_mut() { if s.meeting.phase == Phase::Recording { s.set_elapsed(e) } }
                 if let Some(text) = app.store.as_mut().and_then(Store::unheard_side) { send(json!({"event": "said", "text": text})) }
+                if let Some(text) = app.question_tip() { send(json!({"event": "tip", "text": text})) }
                 app.look_at_vault();
                 // Notes that waited for a meeting to end.
                 if app.writing.is_none() && !app.to_write.is_empty() && !app.held() { app.write_next(); told.due = true }
@@ -1096,6 +1106,33 @@ mod tests {
     use super::*;
 
     fn req(v: Value) -> Req { serde_json::from_value(v).unwrap() }
+
+    #[test]
+    fn a_first_question_gets_a_tip_that_names_the_key_unless_tips_are_off() {
+        let t = tempfile::tempdir().unwrap();
+        let ask = |app: &mut App| {
+            app.handle(req(json!({"cmd": "start", "title": "Sync", "now": true}))).unwrap();
+            app.handle(req(json!({"cmd": "set_notes", "text": "Who signs?\n", "line": 0}))).unwrap();
+            app.handle(req(json!({"cmd": "set_line", "line": 1}))).unwrap();
+            app.store.as_mut().unwrap().set_elapsed(30.0);
+        };
+        let mut app = opened(&t);
+        assert_eq!(app.question_tip(), None, "no question yet");
+        ask(&mut app);
+        // As the buttons show a key on this system.
+        let key = app.keymap().0.shown("said");
+        assert!(key.contains("Enter") || key.contains('\u{21a9}') || key.contains("Return"), "{key}");
+        assert_eq!(app.question_tip(), Some(format!("Good question. When you hear the answer, press {key} and I'll put it under your question.")));
+        assert_eq!(app.question_tip(), None, "once is enough");
+        // Tips turned off: none is given, and none is counted as given.
+        app.handle(req(json!({"cmd": "stop"}))).unwrap();
+        app.handle(req(json!({"cmd": "save"}))).unwrap();
+        let mut look = elg_core::look::Look::load(&app.data_dir).0;
+        look.tips = false;
+        look.save(&app.data_dir).unwrap();
+        ask(&mut app);
+        assert_eq!(app.question_tip(), None);
+    }
 
     #[test]
     fn a_large_part_is_told_once_and_again_when_it_is_another() {
@@ -1677,7 +1714,7 @@ mod tests {
         app.handle(req(json!({"cmd": "add_said", "text": notes, "line": 1}))).unwrap();
         // Without a checker, what shares a word with the question comes first, then the last things said.
         assert_eq!(app.state()["said"], json!({"title": "Is it one of these?", "due": false, "rows": [
-            {"text": "Lina signs the contract.", "from": "00:02"}, {"text": "Then we meet on Friday.", "from": "00:02"}]}));
+            {"text": "Lina signs the contract.", "from": "00:02"}, {"text": "Then we meet on Friday.", "from": "Just now \u{b7} 00:02"}]}));
         let edit = app.handle(req(json!({"cmd": "said_edit", "text": notes, "index": 0, "on": true}))).unwrap()["said"].clone();
         assert_eq!(edit, json!({"from": 19, "to": 19, "with": "\n> Lina signs the contract. \u{1F4AC} 00:02"}));
         assert_eq!(app.state()["said"], Value::Null);

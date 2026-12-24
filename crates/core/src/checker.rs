@@ -252,7 +252,7 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         let lister = r#"while read l; do case "$l" in *'"answers":"Who signs?"'*'"said":['*'"text":"Lina does."'*) id=$(echo "$l" | sed -E 's/.*"id":([0-9]+).*/\1/'); echo "{\"id\":$id,\"found\":[0]}";; esac; done"#;
         let mut c = Checker::start(fake(lister), move |a, v| { tx.send((a, v)).unwrap(); }).unwrap();
-        let pieces = [Piece { seg: 4, text: "Lina does.".into(), cited: "Kari 00:09".into() }];
+        let pieces = [Piece { seg: 4, text: "Lina does.".into(), cited: "Kari 00:09".into(), now: false }];
         assert!(c.answers("Who signs?", &pieces, true));
         let (a, v) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!((a.turn, v.found), (page::asked_as("Who signs?", &pieces), Some(vec![0])));

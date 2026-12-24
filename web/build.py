@@ -31,7 +31,7 @@ CHECK = '<svg viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 5"/></svg>'
 # visitor is looking for.
 META = {
     "en": {
-        "home": ("Elg: the meeting notepad that keeps your place in the agenda", "A free meeting notepad for Mac, Windows and Linux. Bring your agenda, and Elg notes beside each item when you reached it and who was speaking. It works in English, Norwegian or both, on your own computer.", "Talk through your agenda. Elg keeps your place."),
+        "home": ("Elg: the meeting notepad that keeps the answers", "A free meeting notepad for Mac, Windows and Linux. Write down what you want to find out. When somebody answers, press one key, and what they said goes into your notes word for word. It works in English, Norwegian or both, on your own computer.", "When you hear the answer, keep it."),
         "agenda": ("A meeting agenda that shows where you are | Elg", "Write the agenda as a checklist and talk as you normally would. As the conversation reaches each item, Elg notes the time and who was speaking, and leaves the ticking to you. Free, and it runs on your own computer.", "The agenda that keeps up with you"),
         "languages": ("Meeting transcripts in Norwegian and English | Elg", "When a meeting moves between Norwegian and English, Elg writes each line in the language it was spoken in. Norwegian is transcribed with the National Library's speech model.", "Norwegian, English, or both at once"),
         "notes": ("Meeting notes straight into Obsidian | Elg", "Every meeting becomes a plain Markdown note in your Obsidian vault. The people are linked, and the time beside each agenda item takes you to the line where it came up.", "Your meetings, already in Obsidian"),
@@ -49,7 +49,7 @@ META = {
         "terms": ("Terms of use | Elg", "Elg's terms in plain English: the MIT licence, the absence of any warranty, the models' licences, your data, and telling people that you are taking notes.", "Terms of use"),
     },
     "no": {
-        "home": ("Elg: møteblokken som følger med i agendaen", "En gratis møteblokk for Mac, Windows og Linux. Ta med agendaen, så noterer Elg hvem som snakket og når dere kom til hvert punkt. Norsk, engelsk eller begge, på din egen maskin.", "Snakk dere gjennom agendaen. Elg følger med."),
+        "home": ("Elg: møteblokken som tar vare på svarene", "En gratis møteblokk for Mac, Windows og Linux. Skriv ned det du vil finne ut. Når noen svarer, trykker du én tast, og det de sa havner i notatene dine, ord for ord. Norsk, engelsk eller begge, på din egen maskin.", "Når du hører svaret, ta vare på det."),
         "agenda": ("En møteagenda som viser hvor dere er | Elg", "Skriv agendaen som en sjekkliste og snakk som vanlig. Elg skriver ved hvert punkt hvem som snakket og når dere kom til det. Du krysser av selv. Gratis, på din egen maskin.", "Agendaen som henger med"),
         "languages": ("Transkribering av møter på norsk og engelsk | Elg", "Når møtet veksler mellom norsk og engelsk, skriver Elg hver linje på språket den ble sagt på. Norsk bruker Nasjonalbibliotekets talemodell.", "Norsk, engelsk eller begge deler"),
         "notes": ("Møtenotater rett i Obsidian | Elg", "Hvert møte blir et vanlig Markdown-notat i Obsidian-hvelvet ditt, med personene lenket. Tidspunktet ved hvert punkt peker til linjen der det kom opp.", "Møtene dine, allerede i Obsidian"),
@@ -134,7 +134,7 @@ def shell(lang, page, body):
 </main>
 
 <footer>
-  <p class="motto">{t('All ears. Nothing missed. <span lang="no">Alle ører. Ingenting går tapt.</span>', 'Alle ører. Ingenting går tapt. <span lang="en">All ears. Nothing missed.</span>')}</p>
+  <p class="motto">{t('All ears. <span lang="no">Alle ører.</span>', 'Alle ører. <span lang="en">All ears.</span>')}</p>
   <div class="footer-cols">
     <div><p class="footer-h">{t("What Elg is for", "Hva Elg er til")}</p>{"".join(f'<a href="{url(lang, p)}">{n}</a>' for p, n in JOBS[lang])}</div>
     <div><p class="footer-h">Elg</p>{"".join(f'<a href="{url(lang, p)}">{n}</a>' for p, n in NAV[lang])}<a href="{url(lang, 'how')}">{t("How it works", "Slik virker det")}</a><a href="{url(lang, 'summaries')}">{t("Summaries", "Sammendrag")}</a><a href="{url(lang, 'download')}">{t("Download", "Last ned")}</a></div>
@@ -382,18 +382,12 @@ def home(lang):
     body = f"""<section class="hero">
   <div class="hero-text">
     <div class="hero-copy">
-    <h1>{t("Talk through your agenda. Elg keeps your&nbsp;place.", "Snakk dere gjennom agendaen. Elg følger&nbsp;med.")}</h1>
-      <p class="lede">{t("Write down what you need to get through. Elg listens with you, and beside each item it notes when you reached it and who was speaking. The ticking is left to you.", "Skriv ned det dere skal gjennom. Elg lytter med og skriver ved hvert punkt hvem som snakket og når dere kom til det. Du krysser av selv.")}</p>
+    <h1>{t("When you hear the answer, keep&nbsp;it.", "Når du hører svaret, ta vare på&nbsp;det.")}</h1>
+      <p class="lede">{t("Write down what you want to find out. When somebody answers, press one key and pick what they said. It goes into your notes word for word, with who said it and when.", "Skriv ned det du vil finne ut. Når noen svarer, trykker du én tast og velger det de sa. Det havner i notatene dine ord for ord, med hvem som sa det og når.")}</p>
       <p class="get"><a class="button get-here" href="{url(lang, 'download')}">{t("Download Elg", "Last ned Elg")}</a><span class="fine">{t("Free, and it runs on your own computer.", "Gratis. Kjører på din egen maskin.")}</span></p>
     </div>
     {scene("cabin", t('Elg the moose at a desk with a paper agenda and a pen, on a video call with a fox, a hare, and an owl', 'Elgen ved et skrivebord med en papiragenda og en penn, i en videosamtale med en rev, en hare og en ugle'), eager=True)}
   </div>
-</section>
-
-<section class="watch">
-  <p class="watch-quote">{t("“I've got five things to get through in half an hour.”", "«Vi har fem ting å rekke på en halvtime.»")}</p>
-  <div class="stage">{replay(lang)}</div>
-  {more(lang, 'agenda', t('How the agenda works', 'Slik virker agendaen'))}
 </section>
 
 <section class="entry flip">
@@ -403,6 +397,12 @@ def home(lang):
     {more(lang, 'agenda', t('More about your questions', 'Mer om spørsmålene dine'), "questions")}
   </div>
   {asked_panel(lang)}
+</section>
+
+<section class="watch">
+  <p class="watch-quote">{t("“I've got five things to get through in half an hour.”", "«Vi har fem ting å rekke på en halvtime.»")}</p>
+  <div class="stage">{replay(lang)}</div>
+  {more(lang, 'agenda', t('How the agenda works', 'Slik virker agendaen'))}
 </section>
 
 <section class="entry navy">
@@ -665,7 +665,7 @@ def download(lang):
 <section class="more">
   <h2>{t("What it needs", "Hva den trenger")}</h2>
   {facts([
-    (t("Disk", "Lagring"), t("About 5 GB for the models: speech and languages, 575 MB for the checklist and questions, and 3.1 GB for notes.", "Rundt 5 GB til modellene: tale og språk, 575 MB til sjekkliste og spørsmål, og 3,1 GB til notater.")),
+    (t("Disk", "Lagring"), t("About 5 GB for the models: speech and languages, 695 MB for the checklist and questions, and 3.1 GB for notes.", "Rundt 5 GB til modellene: tale og språk, 695 MB til sjekkliste og spørsmål, og 3,1 GB til notater.")),
     (t("Memory", "Minne"), t("The notes are written after the meeting and need up to about 5.5 GB of memory while that happens. A computer that can't spare so much still records, transcribes and sums up, and Elg offers to have the notes written instead by a provider of your choice or by your own assistant.", "Notatene skrives etter møtet og trenger opptil rundt 5,5 GB mens de skrives. En datamaskin som ikke har så mye å gi, tar likevel opp, transkriberer og oppsummerer; da tilbyr Elg å la en tjeneste du velger eller din egen assistent skrive notatene.")),
     (t("Mac", "Mac"), t("Apple silicon (M1 or later). The notes are written on the graphics chip, while speech is turned into text on the processor, which proved faster in our tests.", "Apple silicon (M1 eller nyere). Notatene skrives på grafikkbrikken. Talen gjøres om til tekst på prosessoren, som var raskere da vi målte.")),
     (t("Help", "Hjelp"), t('The <a href="/guide/">guide</a> shows you how to use it. Questions and bug reports belong in <a href="https://github.com/mmichelli/elg/issues">GitHub issues</a>.', '<a href="/no/veiledning/">Veiledningen</a> viser hvordan du bruker den. Spørsmål og feil legger du i <a href="https://github.com/mmichelli/elg/issues">GitHub issues</a>.')),
@@ -850,6 +850,7 @@ def credits(lang):
         (a("https://github.com/wenet-e2e/wespeaker", "CAM++ (VoxCeleb)"), "WeSpeaker", t("Telling voices apart", "Skille stemmer"), "Apache 2.0"),
         (a(H + "intfloat/multilingual-e5-base", "multilingual-e5-base"), "Microsoft, Liang Wang et al.", t("Finds the agenda item the conversation has reached", "Finner agendapunktet samtalen har kommet til"), "MIT"),
         (a(H + "sentence-transformers/paraphrase-multilingual-mpnet-base-v2", "paraphrase-multilingual-mpnet-base-v2"), "Nils Reimers et al.", t("Matches a question to one you have answered", "Kobler et spørsmål til ett du har svart på"), "Apache 2.0"),
+        (a(H + "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1", "mmarco-mMiniLMv2-L12-H384-v1"), "Sentence Transformers, Nils Reimers et al.", t("Finds what was said that answers your question", "Finner det som ble sagt som svarer på spørsmålet ditt"), "Apache 2.0"),
         (a(H + "google/gemma-4-E2B-it", "Gemma 4 E2B"), "Google DeepMind", t("Writing the notes, in any language", "Skrive notatene, på alle språk"), "Apache 2.0"),
     ]
     libs = [
@@ -1114,7 +1115,6 @@ def guide(lang):
     [t("Summary so far", "Sammendrag så langt"), "Ctrl M", "⌘ M"],
     [t("Look up in your notes", "Søk i notatene"), "Ctrl Shift Space", "⌘ Shift Space"],
     [t("Start from an existing note", "Start fra et notat du har"), "Ctrl L", "⌘ L"],
-    [t("Name the person talking", "Sett navn på den som snakker"), "Ctrl 1–9", "⌘ 1–9"],
     [t("Start and stop", "Start, og stopp"), "Ctrl Shift S", "⌘ Shift S"],
     [t("Undo a stop", "Angre stoppen"), "Ctrl Z", "⌘ Z"],
     [t("Move a list item in or out", "Rykk et listepunkt inn, og ut"), "Tab, Shift Tab", "Tab, Shift Tab"],

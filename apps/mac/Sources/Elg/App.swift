@@ -318,6 +318,10 @@ struct ContentView: View {
         }
         .frame(maxWidth: 720).padding(.horizontal, 24).padding(.top, 28)
         .frame(maxWidth: .infinity)
+        .overlay(alignment: .topTrailing) {
+            if let tip = core.tip { Tip(text: tip).padding(.top, 10).padding(.trailing, 14).transition(.opacity) }
+        }
+        .animation(.easeOut(duration: 0.35), value: core.tip)
         // Anything the app has to say during a meeting floats over the lower edge:
         // the notes do not move and keep the keyboard.
         .overlay(alignment: .bottom) {
@@ -335,7 +339,7 @@ struct ContentView: View {
                     .floats(in: RoundedRectangle(cornerRadius: 12))
                 }
             }
-            .frame(maxWidth: 640).padding(.horizontal, 24).padding(.bottom, 84)
+            .over(place)
         }
         .floatBar {
             if phase == "stopped" {
@@ -436,9 +440,8 @@ struct PeopleRow: View {
                             .overlay(Capsule().strokeBorder(Theme.accent, lineWidth: lit && !talking ? 1.5 : 0))
                     }
                     .buttonStyle(.plain)
-                    .help(i < 9 ? "Click while they talk (⌘\(i + 1))" : "Click while they talk")
+                    .help("Click while they talk")
                     .contextMenu { Button("Remove \(name)") { core.send("remove_person", ["name": name]) } }
-                    .background { if i < 9 { Button("") { core.send("name_speaking", ["name": name]) }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)"))).opacity(0) } }
                 }
                 if naming || speaking?.name.isEmpty == true {
                     Button { since = speaking?.since; voice = ""; naming = true } label: {
@@ -500,12 +503,29 @@ extension View {
     }
 }
 
+/// A tip is not a message: small and light, in the corner, out of the way of the notes, and it
+/// takes no clicks.
+struct Tip: View {
+    let text: String
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(Theme.accent).accessibilityHidden(true)
+            Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.leading, 10).padding(.trailing, 13).padding(.vertical, 8)
+        .frame(maxWidth: 290, alignment: .leading)
+        .floats(in: RoundedRectangle(cornerRadius: 12))
+        .allowsHitTesting(false)
+        .onAppear { sayAloud(text) }
+    }
+}
+
 /// A button's name with its shortcut beside it.
 struct WithKey: View {
     let name: String, key: String
     init(_ name: String, _ key: String?) { self.name = name; self.key = key ?? "" }
     var body: some View {
-        HStack(spacing: 6) { Text(name); Text(key).font(.caption).opacity(0.75).accessibilityHidden(true) }
+        HStack(spacing: 6) { Text(name); Text(key).font(.caption).opacity(0.9).accessibilityHidden(true) }
     }
 }
 

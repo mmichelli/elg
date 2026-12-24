@@ -1,4 +1,4 @@
-use crate::{commands, load_config, lookup, Ui};
+use crate::{motion, commands, load_config, lookup, Ui};
 use adw::prelude::*;
 use gtk::{glib, pango};
 use elg_core::words::{fill, t};
@@ -50,7 +50,12 @@ toastoverlay.answering toast { margin-bottom: 170px; }
 .said-row { border-radius: 10px; }
 .said-row label { font-weight: normal; font-variant-numeric: tabular-nums; }
 .answer-row.chosen { background: alpha(@accent_bg_color, 0.14); }
-.key { font-size: 0.833em; font-weight: 400; opacity: 0.55; }
+/* Quiet text is the ink at seven tenths: the design system's muted, in any palette, and easy enough to read. */
+.dim-label { opacity: 0.7; }
+.key { font-size: 0.833em; font-weight: 400; opacity: 0.7; }
+.suggested-action .key, .stop .key { opacity: 0.9; }
+/* The edge of an empty box is what shows it is one. */
+checkbutton check:not(:checked):not(:indeterminate) { box-shadow: inset 0 0 0 2px alpha(currentColor, 0.55); }
 .stop { color: @destructive_color; }
 .transcript { border-left: 1px solid alpha(currentColor, 0.1); }
 .glow { background: alpha(@accent_bg_color, 0.14); border-radius: 8px; }
@@ -265,7 +270,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         .tooltip_text(t("Tells apart the voices around this computer, not only those on the call. Name your own voice once.")).build();
     people_row.append(&in_room);
     let people_scroll = gtk::ScrolledWindow::builder().child(&people_row).vscrollbar_policy(gtk::PolicyType::Never).build();
-    let notes = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(110).css_classes(["notepad"]).build();
+    let notes = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(motion::BELOW).css_classes(["notepad"]).build();
     say(&notes, &t("Your notes"));
     let pad = gtk::Box::new(gtk::Orientation::Vertical, 10);
     pad.set_margin_top(36);
@@ -337,7 +342,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let summary = floating(&gtk::ScrolledWindow::builder().child(&column(&sum_page, READING)).hscrollbar_policy(gtk::PolicyType::Never).build(), &[&back, &copy, &summary_more]);
 
     // --- saved meeting: the file itself, editable ---
-    let saved_text = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(110).css_classes(["notepad"]).build();
+    let saved_text = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(motion::BELOW).css_classes(["notepad"]).build();
     say(&saved_text, &t("Notes"));
     let saved_title = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::End).css_classes(["doc-title"]).build();
     let saved_where = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).wrap(true).lines(2).css_classes(["dim-label"]).build();
@@ -1071,9 +1076,9 @@ pub fn fill_people(ui: &Rc<Ui>) {
     while let Some(c) = ui.people.first_child() { ui.people.remove(&c) }
     let lit = speaking.as_ref().map(|s| s.0.clone()).unwrap_or_default();
     let now = speaking.as_ref().is_some_and(|s| s.1);
-    for (i, name) in people.iter().enumerate() {
+    for name in people.iter() {
         let b = gtk::Button::builder().label(name).css_classes(["flat", "person"]).build();
-        b.set_tooltip_text(Some(&if i < 9 { fill("Click while they talk (Ctrl {n}). Right-click to remove.", &[("n", &(i + 1))]) } else { t("Click while they talk. Right-click to remove.") }));
+        b.set_tooltip_text(Some(&t("Click while they talk. Right-click to remove.")));
         if *name == lit { b.add_css_class(if now { "talking" } else { "last" }) }
         let (u, n) = (ui.clone(), name.clone());
         b.connect_clicked(move |_| name_speaking(&u, &n));
@@ -1310,19 +1315,12 @@ fn put_word_right(ui: &Rc<Ui>) {
 /// edge, which is behind the bar: the line being typed, or the last one after Ctrl+End, is then
 /// hidden.  When the cursor moves, the page is scrolled on until its line is above the bar.
 fn clear_of_the_bar(view: &gtk::TextView) {
-    const BAR: f64 = 100.0;
     let buffer = view.buffer();
     let v = view.clone();
     buffer.connect_mark_set(move |b, _, mark| {
         if *mark != b.get_insert() || !v.has_focus() { return }
         let v = v.clone();
         // After the view has done its own scrolling.
-        glib::idle_add_local_once(move || {
-            let (Some(adj), b) = (v.vadjustment(), v.buffer()) else { return };
-            let at = v.iter_location(&b.iter_at_mark(&b.get_insert()));
-            let bottom = (at.y() + at.height()) as f64 + v.top_margin() as f64;
-            let room = adj.value() + adj.page_size() - BAR;
-            if bottom > room { adj.set_value((adj.value() + bottom - room).min(adj.upper() - adj.page_size())) }
-        });
+        glib::idle_add_local_once(move || if let Some(adj) = v.vadjustment() { adj.set_value(motion::cursor_in_sight(&v, &adj)) });
     });
 }

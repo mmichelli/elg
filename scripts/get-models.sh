@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Download the models the app needs, once: speech, with telling languages apart
-# (720 MB), then the checklist and questions (about 575 MB) and the one that
+# (720 MB), then the checklist and questions (about 695 MB) and the one that
 # writes the notes, in every language (3.1 GB).  With "any" as second
 # argument, for meetings in languages other than English, also Norwegian
 # speech (375 MB).  With ELG_NO_WRITER set, the notes model is left out: the
@@ -91,6 +91,9 @@ fetch meaning-1 meaning-1 tokenizer.json 794764476bf529c8802b8153ebf942a8b33998c
 fetch meaning-1 meaning-1 talk.onnx 340c224c4663ca545b0a48cc93731fbcaeca6e167813cb4b4b5e4c7d4088723b
 fetch meaning-1 meaning-1 ask.onnx 791f12d7e5dea7a71d7541604316899da48d1e3fbefed10e5d34d33666004f8b
 fetch meaning-1 meaning-1 heads.json 2e43844b9fd8acb37d326a3931bc04af12978e0fbae36e8ff34b09474c9c8260
+# Finding the answer to a question among what was said: a multilingual MiniLM
+# trained on mMARCO (Apache 2.0), the file Elg was measured with.
+checked "https://huggingface.co/cross-encoder/mmarco-mMiniLMv2-L12-H384-v1/resolve/1427fd652930e4ba29e8149678df786c240d8825/onnx/model_quint8_avx2.onnx" meaning-1 sort.onnx 6c2513767fb63d008a4377bef7a7a3555433d9436342bb53e35a3a72ffc52d4b
 # The models of earlier versions are not used any more.
 rm -rf checker checker-2
 # The model that writes the notes after a meeting, in every language: Gemma 4

@@ -119,6 +119,8 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        answer.SizeChanged += (_, _) => MakeRoom(notes, answer);
+        savedLine.SizeChanged += (_, _) => MakeRoom(savedText, savedLine);
         SystemBackdrop = new MicaBackdrop();
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1200, 820));
         var icon = Path.Combine(AppContext.BaseDirectory, "elg.ico");
@@ -129,6 +131,7 @@ public sealed partial class MainWindow : Window
         core.WelcomeMoved += () => { if (core.Welcome is { } page) welcome.Update(page); if (core.Welcome is not null != (shownScreen == "welcome")) Render(); };
         core.Failed += message => _ = Tell(message);
         core.Said += message => _ = Tell(message);
+        core.Tip += GiveTip;
         core.UpdateInstalling += () => Application.Current.Exit();
         AppWindow.Closing += (_, e) => { if (!ReadyToClose()) e.Cancel = true; };
         trouble.CloseButtonClick += (_, _) => trouble.IsOpen = false;
@@ -215,16 +218,6 @@ public sealed partial class MainWindow : Window
 
         // Shortcuts work wherever the focus is.
         ListenForKeys();
-        // Ctrl+1..9: the person at that place in the row is the one talking.
-        for (var n = 0; n < 9; n++)
-        {
-            var at = n;
-            Accelerator(VirtualKey.Number1 + n, VirtualKeyModifiers.Control, () =>
-            {
-                var list = core.State["people"]?.AsArray();
-                if (screen == "meeting" && list is not null && at < list.Count) core.Send("name_speaking", new JsonObject { ["name"] = list[at]!.GetValue<string>() });
-            });
-        }
         Accelerator(VirtualKey.Escape, VirtualKeyModifiers.None, () => { if (screen == "summary") { screen = "meeting"; Render(); } });
         Root.KeyDown += (_, e) =>
         {
@@ -1001,6 +994,7 @@ public sealed partial class MainWindow : Window
         if (bars.Children.Count == 0) { bars.Children.Add(ended); bars.Children.Add(trouble); }
         Detach(bars); Grid.SetRow(bars, 4); g.Children.Add(bars); held[bars] = g;
         Detach(answer); Grid.SetRow(answer, 3); Canvas.SetZIndex(answer, 1); g.Children.Add(answer); held[answer] = g;
+        Detach(tip); Grid.SetRow(tip, 3); Canvas.SetZIndex(tip, 1); g.Children.Add(tip); held[tip] = g;
         Detach(title); g.Children.Add(title); held[title] = g;
         Detach(peopleScroll); Grid.SetRow(peopleScroll, 1); g.Children.Add(peopleScroll); held[peopleScroll] = g;
         Detach(notes); Grid.SetRow(notes, 3); g.Children.Add(notes); held[notes] = g;
@@ -1128,7 +1122,7 @@ public sealed partial class MainWindow : Window
         {
             var name = names[i];
             var b = Pill(name, () => core.Send("name_speaking", new JsonObject { ["name"] = name }));
-            ToolTipService.SetToolTip(b, i < 9 ? $"Click while they talk (Ctrl {i + 1}). Right-click to remove." : "Click while they talk. Right-click to remove.");
+            ToolTipService.SetToolTip(b, "Click while they talk. Right-click to remove.");
             if (name == lit && now) { b.Background = accent; b.Foreground = (Brush)Application.Current.Resources["TextOnAccentFillColorPrimaryBrush"]; }
             else if (name == lit) { b.BorderBrush = accent; b.BorderThickness = new Thickness(1.5); }
             var remove = new MenuFlyoutItem { Text = $"Remove {name}" };
@@ -1153,7 +1147,8 @@ public sealed partial class MainWindow : Window
             ask.Opened += (_, _) => naming = true;
             ask.Closed += (_, _) => { naming = false; peopleKey = ""; FillPeople(); };
             var who = Pill(now ? "Who's this?" : "Who was that?", () => { });
-            who.Foreground = accent; who.FontWeight = FontWeights.SemiBold; who.Flyout = ask;
+            // The colour for accent text: the fill's colour is a background, and in a contrast theme it is the button's own.
+            who.Foreground = (Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"]; who.FontWeight = FontWeights.SemiBold; who.Flyout = ask;
             people.Children.Add(who);
         }
         var box = new TextBox { PlaceholderText = "Names, separated by commas", Width = 260 };
@@ -1238,13 +1233,13 @@ public sealed partial class MainWindow : Window
         var list = recording && up is null ? core.State["answers"] : null;
         var one = recording && up is null && list is null ? core.State["answer"] : null;
         answer.Visibility = up is null && list is null && one is null ? Visibility.Collapsed : Visibility.Visible;
+        MakeRoom(notes, answer);
         var key = (up ?? list ?? one)?.ToJsonString() ?? "";
         // What comes up again after it was gone is said aloud again.
         if (key.Length == 0) answerShown = "";
         if (key.Length == 0 || key == answerShown) return;
         answerShown = key;
-        answer.Background = (Brush)Application.Current.Resources["AcrylicInAppFillColorDefaultBrush"];
-        answer.BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"];
+        Raise(answer);
         if (up is not null) { answer.Child = SaidList(up); return; }
         var said = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 4 };
         var found = list?["found"]?.AsArray() ?? (one is null ? new JsonArray() : new JsonArray(one.DeepClone()));
@@ -1378,7 +1373,7 @@ public sealed partial class MainWindow : Window
         if (core.State["writing"]?["path"]?.GetValue<string>() != savedNote) foreach (var voice in savedUnnamed) pills.Children.Add(WhoIs(path, voice!));
         if (path == savedNote && keepsAnswers && savedAsked.Count > 0)
         {
-            var look = Pill(savedAsked.Count == 1 ? "One question asked" : $"{savedAsked.Count} questions asked", () => _ = Questions(path));
+            var look = Pill(savedAsked.Count == 1 ? "One question from the meeting" : $"{savedAsked.Count} questions from the meeting", () => _ = Questions(path));
             ToolTipService.SetToolTip(look, "See what was asked, and keep the answers");
             pills.Children.Add(look);
         }
@@ -1669,7 +1664,7 @@ public sealed partial class MainWindow : Window
     private async Task Lookup(bool load)
     {
         if (core.Phase == "none" || Root.XamlRoot is null) return;
-        if (load && !IsOpen) { await Tell("Start a meeting first."); return; }
+        if (load && !IsOpen) { await Tell("Start a meeting first"); return; }
         // Only while the meeting's notes are on screen is there somewhere to put a line.
         var typing = IsOpen && screen == "meeting";
         var box = new TextBox { PlaceholderText = load ? "Find a note to load" : "Search your notes" };
@@ -1702,8 +1697,8 @@ public sealed partial class MainWindow : Window
         box.TextChanged += (_, _) => Search();
         var panel = new StackPanel { Spacing = 8, Width = 560 };
         panel.Children.Add(box); panel.Children.Add(count); panel.Children.Add(list);
-        panel.Children.Add(new TextBlock { FontSize = 12, Text = load ? "↑ ↓ move    Enter copy the note into your notes    Esc close"
-            : typing ? "↑ ↓ move    Enter insert the line at your cursor    Esc close" : "↑ ↓ move    Enter open the note    Esc close" });
+        panel.Children.Add(new TextBlock { FontSize = 12, Text = load ? "↑ ↓ move    Enter copies the note into your notes    Esc closes"
+            : typing ? "↑ ↓ move    Enter inserts the line into your notes    Esc closes" : "↑ ↓ move    Enter opens the note    Esc closes" });
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot, Title = load ? "Start from one of your notes" : "Look up in your notes", Content = panel,
@@ -1810,7 +1805,7 @@ public sealed partial class MainWindow : Window
     private async Task RenameSpeaker(string path)
     {
         var names = savedSpeakers;
-        if (names.Count == 0) { await Tell("This meeting has no transcript."); return; }
+        if (names.Count == 0) { await Tell("This meeting has no transcript"); return; }
         var who = new ComboBox { ItemsSource = names, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var name = new TextBox { PlaceholderText = "Their name" };
         var panel = new StackPanel { Spacing = 8, Width = 320 };

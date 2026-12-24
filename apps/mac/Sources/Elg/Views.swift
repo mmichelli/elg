@@ -55,7 +55,7 @@ struct LookupView: View {
             Divider()
             HStack(spacing: 18) {
                 Text("↑ ↓ move")
-                Text(mode == .load ? "Return copy the note into your notes" : typing ? "Return insert the line into your notes" : "Return open the note")
+                Text(mode == .load ? "Return copies the note into your notes" : typing ? "Return inserts the line into your notes" : "Return opens the note")
                 if mode == .lookup && typing { Button("Open") { if hits.indices.contains(selected) { openNote(hits[selected].path) } }.keyboardShortcut("o").buttonStyle(.link) }
             }.font(.caption).padding(.horizontal, 14).padding(.vertical, 8)
         }
@@ -207,7 +207,7 @@ struct SavedView: View {
                     }
                     if count > 0 {
                         Button { loadQuestions { questions = true } } label: {
-                            Text(count == 1 ? "One question asked" : "\(count) questions asked").padding(.horizontal, 12).padding(.vertical, 5).background(Color.primary.opacity(0.07), in: Capsule())
+                            Text(count == 1 ? "One question from the meeting" : "\(count) questions from the meeting").padding(.horizontal, 12).padding(.vertical, 5).background(Color.primary.opacity(0.07), in: Capsule())
                         }.buttonStyle(.plain).help("See what was asked, and keep the answers")
                     }
                 }
@@ -240,7 +240,7 @@ struct SavedView: View {
             Button("Follow-up", action: followUp).mainButton().help("Start a meeting with the same people, from what was decided here")
         }
         .overlay(alignment: .bottom) {
-            Group {
+            VStack(spacing: 8) {
                 if let up = core.state.said, up.path == path, !said { SaidList(said: up, pick: { pick($0) }) }
                 else if !said, writingWords == nil, !unanswered.isEmpty {
                     OpenQuestions(count: unanswered.count, more: looked != nil && unanswered.contains { $0 != looked }, look: next) {
@@ -248,7 +248,7 @@ struct SavedView: View {
                     }
                 }
             }
-            .frame(maxWidth: 640).padding(.horizontal, 24).padding(.bottom, 84)
+            .over(place)
         }
         .onReceive(core.saidKey) { key in
             guard !said, writingWords == nil else { return }

@@ -22,6 +22,10 @@ const SAYS: Duration = Duration::from_secs(8);
 const STAYS: Duration = Duration::from_secs(60);
 /// How far back the key goes on a plain line.
 const STEPS_BACK: usize = 5;
+/// How many things are in the list at most.
+const LISTED: usize = 3;
+/// How long after it was said something was said just now, in seconds.
+const JUST_NOW: f32 = 60.0;
 
 /// Waiting for the talk up to the moment a key was pressed to be written out.
 pub struct Wait { since: Instant, quiet: Option<Instant>, upto: Upto }
@@ -66,9 +70,19 @@ impl Wait {
 struct Place { line: usize, text: String }
 impl Place {
     fn at(notes: &str, line: usize) -> Place { Place { line, text: notes.split('\n').nth(line).unwrap_or_default().into() } }
-    /// The line now: the nearest one that says the same, or none.
+    /// The line now: the nearest one that says the same, or else the nearest that says nearly
+    /// the same, as after a slip of the keys or a word put right.  None when it is gone.
     fn find(&self, notes: &str) -> Option<usize> {
-        notes.split('\n').enumerate().filter(|(_, l)| *l == self.text).map(|(n, _)| n).min_by_key(|n| n.abs_diff(self.line))
+        let nearest = |same: &dyn Fn(&str) -> bool| notes.split('\n').enumerate().filter(|(_, l)| same(l)).map(|(n, _)| n).min_by_key(|n| n.abs_diff(self.line));
+        nearest(&|l| l == self.text).or_else(|| nearest(&|l| self.nearly(l)))
+    }
+    /// Most of the line is as it was: its start and its end together make up at least two thirds of both.
+    fn nearly(&self, now: &str) -> bool {
+        let (was, now): (Vec<char>, Vec<char>) = (self.text.chars().collect(), now.chars().collect());
+        let most = was.len().min(now.len());
+        let head = was.iter().zip(&now).take_while(|(a, b)| a == b).count();
+        let tail = was.iter().rev().zip(now.iter().rev()).take(most - head).take_while(|(a, b)| a == b).count();
+        most > 0 && 3 * (head + tail) >= 2 * was.len().max(now.len())
     }
 }
 
@@ -104,7 +118,7 @@ impl Shows {
     /// All of it as one line, for a screen reader: each thing said after the number that picks it.
     pub fn aloud(&self) -> String {
         let rows: &[Piece] = if let Shows::Rows(rows) = self { rows } else { &[] };
-        rows.iter().enumerate().fold(self.title(), |all, (n, p)| format!("{all} {}: {} {}", n + 1, p.text, p.cited))
+        rows.iter().enumerate().fold(self.title(), |all, (n, p)| format!("{all} {}: {} {}", n + 1, p.text, p.byline()))
     }
 
     /// What stands above the list, or alone; empty when nothing is up.
@@ -150,6 +164,7 @@ pub struct Asking {
 impl Asking {
     /// The key, on line `line` of the notes as the editor has them (spec: Press, Back).
     pub fn press(&mut self, m: &Meeting, notes: &str, line: usize) {
+        let line = page::meant(notes, line);
         self.say = None;
         if !matches!(m.phase, Phase::Recording | Phase::Stopped) { return self.tell(Why::PressStart) }
         let here = |place: &Place| place.find(notes) == Some(line);
@@ -204,7 +219,7 @@ impl Asking {
         let same = |w: &Want| w.question.as_ref().zip(w.asked.as_ref()).is_some_and(|(q, (p, _))| page::asked_as(q, p) == asked);
         if !self.want.as_ref().is_some_and(same) { return }
         let pieces = self.want.as_mut().and_then(|w| w.asked.take()).map(|a| a.0).unwrap_or_default();
-        self.list(m, found.iter().filter_map(|&n| pieces.get(n)).cloned().collect());
+        self.list(m, &pieces, found);
     }
 
     /// There is no checker to ask, or it does not answer: the words the question shares with what was said decide.
@@ -213,11 +228,19 @@ impl Asking {
         let Some(((pieces, _), question)) = w.asked.take().zip(w.question.as_ref()) else { return };
         let said: Vec<Said> = pieces.iter().map(|p| Said { who: p.who().into(), text: p.text.clone() }).collect();
         let found = likely::answers(question, &said, m.phase == Phase::Recording, None).unwrap_or_default();
-        self.list(m, found.into_iter().map(|n| pieces[n].clone()).collect());
+        self.list(m, &pieces, &found);
     }
 
-    fn list(&mut self, m: &Meeting, rows: Vec<Piece>) {
+    /// Bring up the pieces that were `found`, and in a meeting that runs also the last one: the key
+    /// is mostly pressed when the answer has just been heard (spec: LastIsThere).
+    fn list(&mut self, m: &Meeting, pieces: &[Piece], found: &[usize]) {
         let Some(w) = self.want.take() else { return };
+        let mut rows: Vec<Piece> = found.iter().filter_map(|&n| pieces.get(n)).cloned().collect();
+        if let Some(last) = pieces.last().filter(|_| m.phase == Phase::Recording) {
+            let fresh = m.segments.get(last.seg).is_some_and(|s| m.elapsed - s.at <= JUST_NOW);
+            if !rows.contains(last) && (fresh || !rows.is_empty()) { rows.truncate(LISTED - 1); rows.push(last.clone()) }
+            if let Some(row) = rows.iter_mut().find(|r| *r == last) { row.now = fresh }
+        }
         if rows.is_empty() { return self.tell(Why::NotHeard) }
         self.rows = Some(Rows { place: w.place, rows, since: Instant::now() });
         self.follow(m);
@@ -299,7 +322,7 @@ mod tests {
 
     #[test]
     fn what_comes_up_can_be_said_aloud_with_the_number_that_picks_it() {
-        let piece = |text: &str, cited: &str| Piece { seg: 0, text: text.into(), cited: cited.into() };
+        let piece = |text: &str, cited: &str| Piece { seg: 0, text: text.into(), cited: cited.into(), now: false };
         assert_eq!(Shows::Rows(vec![piece("Lina signs.", "Kari 12:04"), piece("On Friday.", "12:09")]).aloud(), "Is it one of these? 1: Lina signs. Kari 12:04 2: On Friday. 12:09");
         assert_eq!((Shows::Listening.aloud(), Shows::Nothing.aloud()), ("Listening\u{2026}".to_string(), String::new()));
     }
@@ -320,6 +343,30 @@ mod tests {
         a.found(m, &page::asked_as(&question, &pieces), found);
         match a.shows() { Shows::Rows(rows) => rows.into_iter().map(|r| r.text).collect(), other => panic!("{other:?}") }
     }
+    fn listed(a: &Asking) -> Vec<Piece> { match a.shows() { Shows::Rows(rows) => rows, other => panic!("{other:?}") } }
+
+    #[test]
+    fn in_a_meeting_that_runs_the_last_thing_said_is_always_in_the_list() {
+        let mut m = meeting(&["We start with the budget.", "Lina signs the contract.", "Kari has the keys to it.", "The lawyers read it first.", "Then we meet on Friday."]);
+        m.elapsed = 250.0;
+        let press = |m: &Meeting, found: &[usize]| { let mut a = Asking::default(); a.press(m, "Who signs?", 0); (finds(&mut a, m, found), a) };
+        let (texts, a) = press(&m, &[1, 2, 3]);
+        assert_eq!(texts, ["Lina signs the contract.", "Kari has the keys to it.", "Then we meet on Friday."]);
+        assert_eq!(listed(&a).iter().map(Piece::byline).collect::<Vec<_>>(), ["Kari 01:00", "Kari 02:00", "Just now \u{b7} Kari 04:00"]);
+        let mut a = a;
+        assert!(edited("Who signs?", a.pick(&m, 2, "Who signs?")).ends_with("\u{1F4AC} Kari 04:00"), "the page has the time alone");
+        // Among the likeliest already, it keeps its place.
+        assert_eq!(press(&m, &[4, 1, 2]).0, ["Then we meet on Friday.", "Lina signs the contract.", "Kari has the keys to it."]);
+        // Nothing fits: the last thing said may still be it.
+        assert_eq!(press(&m, &[]).0, ["Then we meet on Friday."]);
+        // Nobody has said anything for a while: it is in the list, and not called new.
+        m.elapsed = 400.0;
+        assert_eq!(listed(&press(&m, &[1]).1)[1].byline(), "Kari 04:00");
+        // Afterwards there is no "now".
+        m.phase = Phase::Stopped;
+        assert_eq!(press(&m, &[1, 2, 3]).0, ["Lina signs the contract.", "Kari has the keys to it.", "The lawyers read it first."]);
+    }
+
     fn edited(notes: &str, e: Option<Edit>) -> String { let e = e.expect("a change"); format!("{}{}{}", &notes[..e.from], e.text, &notes[e.to..]) }
 
     #[test]
@@ -433,6 +480,39 @@ mod tests {
     }
 
     #[test]
+    fn on_the_empty_line_under_an_open_question_the_key_is_for_the_question() {
+        let (m, notes) = (meeting(&TALK), "Who signs?\n");
+        let mut a = Asking::default();
+        a.press(&m, notes, 1);
+        assert_eq!(finds(&mut a, &m, &[1]), ["Lina signs the contract.", "Then we meet on Friday."]);
+        assert_eq!(edited(notes, a.pick(&m, 0, notes)), "Who signs?\n> Lina signs the contract. \u{1F4AC} Kari 01:00\n");
+        // Once it has its answer, or with a line between, the empty line is a line like any other.
+        for notes in ["Who signs?\n> Lina signs. \u{1F4AC} Kari 01:00\n", "Who signs?\n\n", "Budget is fine.\n"] {
+            let mut a = Asking::default();
+            a.press(&m, notes, notes.split('\n').count() - 1);
+            assert!(a.due(&m), "{notes:?}");
+        }
+    }
+
+    #[test]
+    fn a_pick_finds_the_line_after_a_slip_of_the_keys_on_it() {
+        let m = meeting(&TALK);
+        for now in ["Who signs?1\nNext", "Who signs it?\nNext", "Above\nWho signs?1\nNext"] {
+            let mut a = Asking::default();
+            a.press(&m, "Who signs?\nNext", 0);
+            finds(&mut a, &m, &[1]);
+            let question = now.split('\n').position(|l| l.starts_with("Who")).unwrap();
+            let after = edited(now, a.pick(&m, 0, now));
+            assert_eq!(after.split('\n').nth(question + 1), Some("> Lina signs the contract. \u{1F4AC} Kari 01:00"), "{now:?}");
+        }
+        // Another line altogether is not it.
+        let mut a = Asking::default();
+        a.press(&m, "Who signs?\nNext", 0);
+        finds(&mut a, &m, &[1]);
+        assert!(a.pick(&m, 0, "Budget\nNext").is_none());
+    }
+
+    #[test]
     fn a_line_dropped_while_the_list_is_up_goes_from_it() {
         let mut m = meeting(&TALK);
         let mut a = Asking::default();
@@ -459,7 +539,7 @@ mod tests {
         let m = meeting(&TALK);
         let mut a = Asking::default();
         a.press(&m, "Who?\n> Lina signs the contract. 💬 Kari 01:00\n\nWhat does Lina do?", 3);
-        assert_eq!(finds(&mut a, &m, &[1]), ["Lina signs the contract."]);
+        assert_eq!(finds(&mut a, &m, &[1])[0], "Lina signs the contract.");
     }
 
     #[test]
@@ -480,7 +560,8 @@ mod tests {
         let ready = Meeting { phase: Phase::Ready, ..Meeting::idle() };
         a.press(&ready, "Who signs?", 0);
         assert_eq!(a.shows(), Shows::Say(Why::PressStart));
-        let m = meeting(&TALK);
+        // Nothing fits, and nobody has spoken for a while.
+        let m = Meeting { elapsed: 400.0, ..meeting(&TALK) };
         a.press(&m, "Who signs?", 0);
         let (q, p) = a.sought(&m).unwrap(); a.found(&m, &page::asked_as(&q, &p), &[]);
         assert_eq!(a.shows(), Shows::Say(Why::NotHeard));

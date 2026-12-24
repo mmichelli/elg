@@ -2007,6 +2007,11 @@ mod tests {
         s.stop().unwrap();
         assert_eq!(s.meeting.notes, "- [ ] budget 💬 00:01");
         assert!(s.meeting.waiting.is_empty());
+        // Carrying on, an app has to say again where the cursor is: this is how it knows.
+        s.resume().unwrap();
+        assert_eq!(s.editing_line(), None);
+        s.set_editing_line(Some(0)).unwrap();
+        assert_eq!(s.editing_line(), Some(0));
     }
 
     #[test]

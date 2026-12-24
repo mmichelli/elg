@@ -123,6 +123,13 @@ and Elg fits a few weights on top.
 [The release that holds them](https://github.com/mmichelli/elg/releases/tag/meaning-1)
 says how well they do.
 
+The key that adds what was said uses a third, 119 MB:
+[mmarco-mMiniLMv2-L12-H384-v1](https://huggingface.co/cross-encoder/mmarco-mMiniLMv2-L12-H384-v1)
+(Apache 2.0), unchanged, in the 8-bit form its makers publish. It reads your
+question and each thing said together, and puts the likeliest first. It was
+trained on mMARCO, a translation of Microsoft's MS MARCO, which Microsoft
+offers for non-commercial research.
+
 ## When the computer falls behind
 
 A slow or busy computer may not transcribe as fast as people talk. Nothing is
@@ -177,13 +184,15 @@ words on your page: **Ctrl+Shift+Enter** (⇧⌘Return on a Mac).
 label such as `Budget:`, Elg brings up as many as three things people said that may
 answer it:
 
+- While the meeting runs, the last thing said is always one of them, marked *Just now*.
 - Ctrl+1, 2, or 3 (⌘1, 2, or 3), or a click, puts the one you pick under the line, word
   for word, with who said it and when. Click the time to read it in the transcript
   (on Linux).
 - × or Escape puts the list away, and so does the same key again. It goes by itself
   after a minute.
 - Nothing goes on your page until you pick. If none of them is right, read on in the
-  transcript: Elg finds the answer often, not always.
+  transcript: Elg finds the answer often, not always. A whole question finds more
+  than a label does.
 
 **On any other line** the last thing said goes in at once. Press again within a minute,
 and the thing said before it goes in instead, up to five steps back.
@@ -211,7 +220,7 @@ Your microphone is always "Me". People on the call are told apart by voice.
 Under the meeting title is a row with the people in the meeting: add their
 names once with **+** (several at a time, separated by commas). While someone
 talks, their name lights up. When a voice the app does not know yet is
-talking, click that person's name (or press Ctrl 1 to 9, ⌘ 1 to 9 on a Mac): their
+talking, click that person's name: their
 lines get the name for the rest of the meeting, and the app keeps their voice
 signature in `voices.json` in its data folder, so next time it lights up their
 name by itself about a second and a half after they start talking. Naming a
