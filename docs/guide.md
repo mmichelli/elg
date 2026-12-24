@@ -166,6 +166,38 @@ During a meeting the notes keep the keyboard and stay where they are:
 - On Mac and Windows, if the app's core stops, the window says so and keeps
   what you type in `unsaved-notes.md` in the app's data folder.
 
+## Adding what was said
+
+You write down what you want to find out, and when you hear it, one key puts the
+words on your page: **Ctrl+Shift+Enter** (⇧⌘Return on a Mac).
+
+**Under a question.** With the cursor on a line that ends in a question mark, or on a
+label such as `Budget:`, Elg brings up as many as three things people said that may
+answer it:
+
+- Ctrl+1, 2, or 3 (⌘1, 2, or 3), or a click, puts the one you pick under the line, word
+  for word, with who said it and when. Click the time to read it in the transcript
+  (on Linux).
+- × or Escape puts the list away, and so does the same key again. It goes by itself
+  after a minute.
+- Nothing goes on your page until you pick. If none of them is right, read on in the
+  transcript: Elg finds the answer often, not always.
+
+**On any other line** the last thing said goes in at once. Press again within a minute,
+and the thing said before it goes in instead, up to five steps back.
+
+You can press the key while somebody is still talking. Elg waits until they have
+finished and the words are written out; meanwhile it says *Listening…* or *Writing it
+down…*, and you can type on. The words go under the line where you pressed the key, also
+when you have moved on. If that line is gone, nothing is added.
+
+What is added is a quote, `> like this 💬 Kari 12:04`, and it is yours: change it, delete
+it, or take it back with Ctrl+Z. A voice nobody has named gets only the time. In the
+saved note the time is a link to the line in the transcript, and a name you give
+afterwards is put beside the quotes too.
+
+All of this happens on your own computer.
+
 ## Who said what
 
 Your microphone is always "Me". People on the call are told apart by voice.
