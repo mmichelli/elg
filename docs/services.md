@@ -36,6 +36,9 @@ silently. The home screen says that speech is being sent while this is on.
 The key is kept like the notes provider's, in a file of its own
 (`speech-key`) that only your user account can read.
 
+Finding the answers to [questions of your own](guide.md) happens on this computer,
+whichever you choose here and below.
+
 ## Having a provider write the notes
 
 If you would rather not run a language model on your computer, **Notes are written

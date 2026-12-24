@@ -15,6 +15,8 @@
 (*      - It is always a quote: a line of this meeting's transcript, never *)
 (*        one the user has dropped, and never a rewritten answer.          *)
 (*      - A question is never offered as its own answer.                    *)
+(*      - While the meeting runs, the last thing said is always in the     *)
+(*        list: you press the key when you have just heard it.             *)
 (*      - It waits until the one who is talking has finished, and until    *)
 (*        what they said is written out.  Nothing said later gets in.      *)
 (*      - Once the list is up, nothing in it moves or goes, unless the     *)
@@ -31,7 +33,8 @@
 (*                                                                         *)
 (* NOT MODELLED: that the lines sent are few (the app sends at most five   *)
 (* parts of the meeting); which lines fit a question, and in what order (a *)
-(* model's judgement, as in A4: how often it is wrong is measured); that a *)
+(* model's judgement, as in A4: how often it is wrong is measured); that   *)
+(* the last thing said is called "Just now" only while it is; that a       *)
 (* line too short to say anything is passed over; that a long line is cut  *)
 (* at the end of a sentence; how long the list stays; undo, which is the   *)
 (* editor's; where on the page a quote goes when its line has moved; that  *)
@@ -64,6 +67,7 @@ Open2    == phase \in {"recording", "stopped"}
 Quotable(n) == {i \in 1..Len(transcript) : transcript[i].from <= n /\ transcript[i].keep}
 \* For a question, without anybody asking it.
 Offered(t, n) == {i \in Quotable(n) : ~(transcript[i].kind = Question /\ transcript[i].topic = t)}
+HasLast(s, all) == \A i \in all : (\A j \in all : j <= i) => i \in s
 
 PInit ==
     /\ QInit
@@ -135,7 +139,8 @@ Written2 == want.upto \in 0..MaxChunks /\ heard >= want.upto
 Show ==
     /\ want.on \in Topics /\ Written2
     /\ \E s \in SUBSET Offered(want.on, want.upto) :
-          rows' = [on |-> want.on, upto |-> want.upto, segs |-> s]
+          /\ phase = "recording" => HasLast(s, Offered(want.on, want.upto))
+          /\ rows' = [on |-> want.on, upto |-> want.upto, segs |-> s]
     /\ IF ai /\ Offered(want.on, want.upto) # {}
        THEN \E s \in (SUBSET Offered(want.on, want.upto)) \ {{}} :
                /\ asking' = [on |-> want.on, segs |-> s]
@@ -190,6 +195,11 @@ PTypeOK ==
 \* written out, never a dropped line, and never the question itself.
 RowsWereSaid == Up => rows.upto <= heard /\ rows.segs \subseteq Offered(rows.on, rows.upto)
 NoRowsWhenClosed == ~Up => rows = NoRows
+
+\* (21) In a meeting that runs, the last thing said is among them.
+LastIsThere ==
+    [][ (phase = "recording" /\ ~Up /\ Up') =>
+          HasLast(rows'.segs, Offered(want.on, want.upto)) ]_pvars
 
 \* (21) A quote on the page is a line of the transcript.
 KeptWasSaid == \A q \in kept : q.seg \in 1..Len(transcript)

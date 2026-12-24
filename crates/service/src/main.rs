@@ -198,7 +198,7 @@ impl App {
         let said = (page != Shows::Nothing).then(|| {
             let mut said = json!({
                 "title": page.title(), "due": page == Shows::Ready,
-                "rows": rows.iter().map(|p| json!({"text": p.text, "from": p.cited})).collect::<Vec<_>>(),
+                "rows": rows.iter().map(|p| json!({"text": p.text, "from": p.byline()})).collect::<Vec<_>>(),
             });
             if let Some(l) = saved { said["path"] = json!(l.note()) }
             said
@@ -1677,7 +1677,7 @@ mod tests {
         app.handle(req(json!({"cmd": "add_said", "text": notes, "line": 1}))).unwrap();
         // Without a checker, what shares a word with the question comes first, then the last things said.
         assert_eq!(app.state()["said"], json!({"title": "Is it one of these?", "due": false, "rows": [
-            {"text": "Lina signs the contract.", "from": "00:02"}, {"text": "Then we meet on Friday.", "from": "00:02"}]}));
+            {"text": "Lina signs the contract.", "from": "00:02"}, {"text": "Then we meet on Friday.", "from": "Just now \u{b7} 00:02"}]}));
         let edit = app.handle(req(json!({"cmd": "said_edit", "text": notes, "index": 0, "on": true}))).unwrap()["said"].clone();
         assert_eq!(edit, json!({"from": 19, "to": 19, "with": "\n> Lina signs the contract. \u{1F4AC} 00:02"}));
         assert_eq!(app.state()["said"], Value::Null);

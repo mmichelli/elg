@@ -175,6 +175,7 @@ words on your page: **Ctrl+Shift+Enter** (⇧⌘Return on a Mac).
 label such as `Budget:`, Elg brings up as many as three things people said that may
 answer it:
 
+- While the meeting runs, the last thing said is always one of them, marked *Just now*.
 - Ctrl+1, 2, or 3 (⌘1, 2, or 3), or a click, puts the one you pick under the line, word
   for word, with who said it and when. Click the time to read it in the transcript
   (on Linux).

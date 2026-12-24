@@ -105,7 +105,7 @@ impl List {
                 row.all.set_visible(n < rows.len());
                 let Some(p) = rows.get(n) else { continue };
                 row.text.set_text(&p.text);
-                row.from.set_text(&p.cited);
+                row.from.set_text(&p.byline());
             }
         }
         self.all.set_reveal_child(up);
