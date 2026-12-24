@@ -332,7 +332,7 @@ struct ContentView: View {
                         Button("OK") { core.message = nil }
                     }
                     .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 10)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                    .floats(in: RoundedRectangle(cornerRadius: 12))
                 }
             }
             .frame(maxWidth: 640).padding(.horizontal, 24).padding(.bottom, 84)
@@ -488,11 +488,15 @@ extension View {
             HStack(spacing: 12) { controls() }
                 .buttonStyle(.borderless).buttonBorderShape(.capsule).controlSize(.large).tint(Theme.accent)
                 .padding(.horizontal, 14).padding(.vertical, 8)
-                .background(Theme.raised, in: Capsule())
-                .overlay(Capsule().strokeBorder(.primary.opacity(0.08)))
-                .shadow(color: .black.opacity(0.16), radius: 12, y: 5)
+                .floats(in: Capsule())
                 .padding(.bottom, 20)
         }
+    }
+    /// What lies over the page: a sheet of its own, a little above it.
+    func floats<Outline: InsettableShape>(in shape: Outline) -> some View {
+        background(Theme.raised, in: shape)
+            .overlay(shape.strokeBorder(.primary.opacity(0.08)))
+            .shadow(color: .black.opacity(0.16), radius: 12, y: 5)
     }
 }
 

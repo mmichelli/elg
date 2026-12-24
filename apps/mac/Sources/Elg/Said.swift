@@ -101,10 +101,10 @@ struct OpenQuestions: View {
         HStack(spacing: 10) {
             Text(count == 1 ? "One of your questions is still open." : "\(count) of your questions are still open.")
             Button(more ? "Next question" : "Look for answers", action: look).buttonStyle(.borderless)
-            Button(action: leave) { Image(systemName: "xmark") }.buttonStyle(.borderless).help("Close").accessibilityLabel("Close")
+            Button(action: leave) { Image(systemName: "xmark").foregroundStyle(.secondary) }.buttonStyle(.borderless).help("Close").accessibilityLabel("Close")
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .floats(in: RoundedRectangle(cornerRadius: 12))
     }
 }
 
@@ -116,7 +116,7 @@ struct SaidList: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(said.title).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                Button { core.send("put_away") } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).help("None of these").accessibilityLabel("None of these")
+                Button { core.send("put_away") } label: { Image(systemName: "xmark").foregroundStyle(.secondary) }.buttonStyle(.borderless).help("None of these").accessibilityLabel("None of these")
             }
             ForEach(Array(said.rows.enumerated()), id: \.offset) { n, row in
                 Button { pick(n) } label: {
@@ -135,7 +135,7 @@ struct SaidList: View {
         }
         .focusable(false)
         .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 8)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .floats(in: RoundedRectangle(cornerRadius: 12))
         .onAppear { speak() }
         .onChange(of: said.title) { speak() }
     }

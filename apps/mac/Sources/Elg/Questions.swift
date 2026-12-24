@@ -128,11 +128,11 @@ struct AnswerList: View {
                 Button("Open") { run("answer-open") }.help("Open the answer \(keys.shown["answer-open"] ?? "")")
                 Button("Link") { run("answer-link") }.help("Link to it in your notes \(keys.shown["answer-link"] ?? "")")
             }
-            Button { core.send("put_away") } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).help("Hide this answer").accessibilityLabel("Hide this answer")
+            Button { core.send("put_away") } label: { Image(systemName: "xmark").foregroundStyle(.secondary) }.buttonStyle(.borderless).help("Hide this answer").accessibilityLabel("Hide this answer")
         }
         .focusable(false)
         .padding(.leading, 6).padding(.trailing, 10).padding(.vertical, 8)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .floats(in: RoundedRectangle(cornerRadius: 12))
     }
 }
 
@@ -152,10 +152,10 @@ struct AnswerLine: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             Button("Open") { run("answer-open") }.help("Open the answer \(keys.shown["answer-open"] ?? "")")
             Button("Link") { run("answer-link") }.help("Link to it in your notes \(keys.shown["answer-link"] ?? "")")
-            Button { core.send("put_away") } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).help("Hide this answer").accessibilityLabel("Hide this answer")
+            Button { core.send("put_away") } label: { Image(systemName: "xmark").foregroundStyle(.secondary) }.buttonStyle(.borderless).help("Hide this answer").accessibilityLabel("Hide this answer")
         }
         .focusable(false)
         .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 8)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .floats(in: RoundedRectangle(cornerRadius: 12))
     }
 }
