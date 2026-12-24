@@ -460,7 +460,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         after_drain: Cell::new(crate::AfterDrain::Nothing), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
         countdown: Cell::new(0), countdown_timer: RefCell::new(None), summary_upto: Cell::new(0),
         said_btn: said.clone(), saved_path: RefCell::new(None), unwritten: RefCell::new(None), saved_known: RefCell::new(String::new()), sidebar_paths: RefCell::new(vec![]), loading: Cell::new(false),
-        checker: RefCell::new(None), verdicts: RefCell::new(None), answer, said: said_list, said_saved, on_line: Cell::new(None), restarts: Cell::new(0), told_unkept: Cell::new(false),
+        checker: RefCell::new(None), verdicts: RefCell::new(None), answer, said: said_list, said_saved, restarts: Cell::new(0), told_unkept: Cell::new(false),
     });
     {
         let u = ui.clone();

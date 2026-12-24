@@ -184,7 +184,6 @@ pub struct Ui {
     pub said: said::List,
     pub said_saved: said::Saved,
     /// The notepad line the cursor was last on, as the store was told.
-    pub on_line: Cell<Option<usize>>,
     /// How often the engine was started again after falling over, in this meeting.
     pub restarts: Cell<u8>,
     /// The user knows that the meeting is not being kept on disk.
@@ -807,8 +806,7 @@ impl Ui {
 
     /// The cursor moved: the store notes nothing on that line, and lets go of the rest.
     pub fn cursor_moved(&self, line: Option<usize>) {
-        if self.on_line.get() == line { return }
-        self.on_line.set(line);
+        if self.store.borrow().as_ref().is_none_or(|s| s.editing_line() == line) { return }
         let noted = self.store.borrow_mut().as_mut().and_then(|s| s.set_editing_line(line).ok()).unwrap_or_default();
         self.show_noted(noted);
     }
@@ -1229,6 +1227,10 @@ fn main() -> glib::ExitCode {
             if !u.told_unkept.replace(unkept.is_some()) { if let Some(why) = unkept { u.toast(&why) } }
             let unheard = u.store.borrow_mut().as_mut().and_then(Store::unheard_side);
             if let Some(said) = unheard { u.tip(&t(said), None) }
+            let key = commands::key_of("said");
+            if look::now().tips && !key.is_empty() && u.store.borrow_mut().as_mut().is_some_and(Store::question_tip) {
+                u.tip(&fill("Good question. When you hear the answer, press {key} and I'll put it here.", &[("key", &key)]), None)
+            }
             u.asked_from_outside();
             ticks.set(ticks.get() + 1);
             if ticks.get().is_multiple_of(3) { u.watch_for_calls(&app2) }

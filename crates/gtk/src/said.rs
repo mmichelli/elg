@@ -201,6 +201,8 @@ pub fn in_menu(view: &gtk::TextView) {
 pub fn press(ui: &Rc<Ui>) {
     if on_saved(ui) { return press_saved(ui) }
     if ui.phase() == Phase::Idle { return }
+    // It may be the one about this key.
+    ui.hide_tip();
     let b = ui.notes.buffer();
     let line = b.iter_at_mark(&b.get_insert()).line() as usize;
     if let Some(s) = ui.store.borrow_mut().as_mut() { s.press_page(&text(&b), line) }

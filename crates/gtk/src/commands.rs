@@ -105,6 +105,9 @@ pub fn edit_keymap(ui: &Rc<Ui>) {
     });
 }
 
+/// The key of a command as a button shows it; empty when it has none.
+pub fn key_of(id: &str) -> String { KEYMAP.with_borrow(|map| map.shown(id)) }
+
 /// Everything that can be done now, found by typing.
 pub fn palette(ui: &Rc<Ui>) {
     let entry = gtk::SearchEntry::builder().placeholder_text(t("What do you want to do?")).hexpand(true).build();
@@ -139,7 +142,7 @@ pub fn palette(ui: &Rc<Ui>) {
                 let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
                 row.set_margin_top(9); row.set_margin_bottom(9); row.set_margin_start(8); row.set_margin_end(8);
                 row.append(&gtk::Label::builder().label(t(a.title)).xalign(0.0).hexpand(true).ellipsize(pango::EllipsizeMode::End).build());
-                row.append(&gtk::Label::builder().label(KEYMAP.with_borrow(|map| map.shown(a.id))).css_classes(["key"]).build());
+                row.append(&gtk::Label::builder().label(key_of(a.id)).css_classes(["key"]).build());
                 list.append(&row);
             }
             // A line between what is for this note and what is for everywhere.

@@ -47,6 +47,7 @@ struct Moving { view: gtk::TextView, what: What, since: Instant, letters: i32 }
 type Follow = Rc<dyn Fn()>;
 thread_local! {
     static MOVING: RefCell<Vec<Moving>> = const { RefCell::new(vec![]) };
+    static LIGHTS: RefCell<Vec<(gtk::TextView, gtk::Box)>> = const { RefCell::new(vec![]) };
     static FOLLOWS: RefCell<Vec<(gtk::TextView, Follow)>> = const { RefCell::new(vec![]) };
 }
 
@@ -134,7 +135,7 @@ fn step(view: &gtk::TextView) -> bool {
                             light.set_opacity(glow(passed));
                         }
                     }
-                    if over { view.remove(light); if !mark.is_deleted() { b.delete_mark(mark) } }
+                    if over { light.set_visible(false); if !mark.is_deleted() { b.delete_mark(mark) } }
                     !over
                 }
                 What::Written(first, last) => {
@@ -160,8 +161,16 @@ pub fn arrives(view: &gtk::TextView, n: i32) {
     if !moves(view) { return }
     let b = view.buffer();
     let Some(at) = b.iter_at_line(n) else { return };
-    let light = gtk::Box::builder().can_target(false).opacity(0.0).css_classes(["glow"]).build();
-    view.add_overlay(&light, 0, 0);
+    // One that has glowed is used again: GTK does not let go of what stands over a text view cleanly.
+    let rests = LIGHTS.with_borrow(|all| all.iter().find(|(of, light)| of == view && !light.is_visible()).map(|(_, light)| light.clone()));
+    let light = rests.unwrap_or_else(|| {
+        let light = gtk::Box::builder().can_target(false).css_classes(["glow"]).build();
+        view.add_overlay(&light, 0, 0);
+        LIGHTS.with_borrow_mut(|all| all.push((view.clone(), light.clone())));
+        light
+    });
+    light.set_opacity(0.0);
+    light.set_visible(true);
     start(view, What::Arrives(b.create_mark(None, &at, true), light));
 }
 

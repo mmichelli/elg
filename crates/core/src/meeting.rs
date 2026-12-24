@@ -215,6 +215,12 @@ fn title_in(notes: &str) -> Option<String> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Saying { pub chan: Channel, pub at: f32, pub speaker: String, pub text: String }
 
+/// In how many meetings the tip on questions was given, in the app's own folder.  Losing count does
+/// no harm.
+const QUESTION_TIPS: u8 = 3;
+fn tips_given(data: &Path) -> u8 { fs::read(data.join("tips.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(0) }
+fn tips_are(data: &Path, given: u8) { let _ = crate::write_atomic(&data.join("tips.json"), given.to_string().as_bytes()); }
+
 /// The meeting in progress, kept on disk after every change so that a crash
 /// loses nothing (promise 7), plus the saved meetings in the vault.
 pub struct Store {
@@ -244,6 +250,8 @@ pub struct Store {
     ears: [Ear; 2],
     /// The call is listened to; and what has been said of a side that is not heard.
     hears_call: bool, unheard_said: bool,
+    /// The tip on questions may still be given in this meeting, and the user has just left a line.
+    tip_due: bool, left_line: bool,
     /// The notepad line the user is on, as the app last said: nothing is noted there.
     editing_line: Option<usize>,
     /// How many moments were noted, and the one for each item, by that count.
@@ -405,7 +413,7 @@ impl Store {
             let last: Option<chrono::DateTime<chrono::Local>> = fs::metadata(&current).and_then(|m| m.modified()).ok().map(Into::into);
             meeting.stopped_at = last.map_or_else(time_of_day, |t| t.format("%H:%M").to_string());
         }
-        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, cut_off, asking: Asking::default(), talking: None, said: None, saying: vec![], pending: None, people_cache: Default::default(), todo_cache: Default::default(), ticked: Default::default(), ears: Default::default(), hears_call: true, unheard_said: false, editing_line: None, made: 0, made_at: Default::default(), hint: None, hint_also: 0, seek: None, found: None, trace: Default::default(), unkept: Default::default(), ev: std::cell::Cell::new("unlabelled") };
+        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, cut_off, asking: Asking::default(), talking: None, said: None, saying: vec![], pending: None, people_cache: Default::default(), todo_cache: Default::default(), ticked: Default::default(), ears: Default::default(), hears_call: true, unheard_said: false, tip_due: false, left_line: false, editing_line: None, made: 0, made_at: Default::default(), hint: None, hint_also: 0, seek: None, found: None, trace: Default::default(), unkept: Default::default(), ev: std::cell::Cell::new("unlabelled") };
         s.persist()?;
         let mut s = s;
         if let Some(path) = std::env::var_os("ELG_TRACE") { let _ = s.trace_to(Path::new(&path)); }
@@ -467,6 +475,7 @@ impl Store {
     fn open_new(&mut self, title: &str, phase: Phase) -> Result<()> {
         if self.meeting.phase != Phase::Idle { return Err(Error::WrongPhase("A meeting is already open")) }
         (self.ears, self.unheard_said) = (Default::default(), false);
+        (self.tip_due, self.left_line) = (tips_given(&self.data_dir) < QUESTION_TIPS, false);
         self.ticked.clear();
         self.meeting = Meeting { phase, title: one_line(title),
             date: today(),
@@ -823,6 +832,8 @@ impl Store {
     /// editor has them (spec: Press).  The answers from the folder make way.
     pub fn press_page(&mut self, notes: &str, line: usize) {
         (self.hint, self.seek, self.found) = (None, None, None);
+        // Who uses the key knows it.
+        if self.tip_due { self.tip_due = false; tips_are(&self.data_dir, QUESTION_TIPS) }
         self.asking.press(&self.meeting, notes, line);
     }
     /// The question and what was said, for the checker: once, when all of it is there.  The apps
@@ -843,7 +854,10 @@ impl Store {
         self.doing("line");
         self.move_to_line(line)
     }
+    /// The line the user is on, as far as is known here: a stop forgets it.
+    pub fn editing_line(&self) -> Option<usize> { self.editing_line }
     fn move_to_line(&mut self, line: Option<usize>) -> Result<Vec<Noted>> {
+        self.left_line |= self.editing_line != line;
         self.editing_line = line;
         if self.meeting.waiting.is_empty() { return Ok(vec![]) }
         let (mut done, mut still) = (vec![], vec![]);
@@ -1254,6 +1268,21 @@ impl Store {
         };
         let room = self.meeting.in_room;
         Hearing { you: side(Channel::Mic), call: (self.hears_call && !(room && side(Channel::System) == Hears::NotYet)).then(|| side(Channel::System)), room }
+    }
+
+    /// The user has written a question and left its line, and may not know of the key that puts the
+    /// answer there: the moment for a tip.  Once in a meeting, in three at most.
+    pub fn question_tip(&mut self) -> bool {
+        // The tips at the start have had their time by then.
+        const SETTLED: f32 = 15.0;
+        if !self.tip_due || !self.left_line || self.meeting.phase != Phase::Recording || self.meeting.elapsed < SETTLED { return false }
+        self.left_line = false;
+        let lines: Vec<&str> = self.meeting.notes.lines().collect();
+        let open = |n: usize| self.editing_line != Some(n) && !page::answered(&lines, n) && page::asked(&self.meeting.notes, n).is_some_and(|q| q.ends_with('?'));
+        if !(0..lines.len()).any(open) { return false }
+        self.tip_due = false;
+        tips_are(&self.data_dir, tips_given(&self.data_dir) + 1);
+        true
     }
 
     /// What to tell the user of a side that is not heard at all.  Once in a meeting, and
@@ -3048,6 +3077,41 @@ mod tests {
 
     fn speaks(s: &mut Store, chan: Channel, times: u32) {
         for on in [true, false].repeat(times as usize) { s.engine_event(talking(chan, on)).unwrap() }
+    }
+
+    #[test]
+    fn the_tip_on_a_question_comes_once_a_meeting_in_three_at_most_and_never_after_the_key() {
+        let t = tempfile::tempdir().unwrap();
+        let data = t.path().join("data");
+        let open = || { let mut s = Store::open(&data, t.path()).unwrap(); s.start("Call").unwrap(); s };
+        let ask = |s: &mut Store| { s.set_editing_line(Some(0)).unwrap(); s.set_notes("Who signs?\n").unwrap(); s.set_elapsed(30.0) };
+        let mut s = open();
+        s.set_elapsed(30.0);
+        assert!(!s.question_tip(), "no question yet");
+        ask(&mut s);
+        assert!(!s.question_tip(), "still on the line");
+        s.set_editing_line(Some(1)).unwrap();
+        assert!(s.question_tip());
+        assert!(!s.question_tip(), "once is enough");
+        for _ in 0..2 {
+            s.stop().unwrap(); s.save().unwrap();
+            s = open();
+            s.set_notes("Who signs?\n> Lina. \u{1F4AC} Kari 00:12\nBudget:\n").unwrap();
+            s.set_elapsed(30.0);
+            assert!(!s.question_tip(), "it has its answer, and a label is no question");
+            ask(&mut s);
+            s.set_editing_line(None).unwrap();
+            assert!(s.question_tip());
+        }
+        s.stop().unwrap(); s.save().unwrap();
+        s = open();
+        ask(&mut s);
+        s.set_editing_line(None).unwrap();
+        assert!(!s.question_tip(), "three meetings are enough");
+        // Somebody who uses the key knows it.
+        fs::remove_file(data.join("tips.json")).unwrap();
+        s.press_page("Who signs?\n", 0);
+        assert!(!s.question_tip());
     }
 
     #[test]
