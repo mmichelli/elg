@@ -31,7 +31,10 @@ final class Editing {
         core.send("edit_key", ["text": view.string, "anchor": anchor, "at": at, "key": name]) { [weak self, weak view] reply in
             guard let self else { return }
             self.asking = false
-            if let view, let edit = reply.result?.edit { self.put(edit, in: view) } else { event.window?.sendEvent(event) }
+            if let view, let edit = reply.result?.edit { self.put(edit, in: view) }
+            // Vim had nothing to leave: it is for the list that is up.  The Mac itself would offer to finish the word.
+            else if key == "escape" { if core.state.said != nil { self.run("said-away") } }
+            else { event.window?.sendEvent(event) }
             // The keys that waited, in the order they were pressed.
             while !self.asking, !self.held.isEmpty { again(self.held.removeFirst()) }
         }

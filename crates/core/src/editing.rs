@@ -408,6 +408,8 @@ impl Editing {
             // What is selected on screen ends after the cursor's character.
             p.at = self.cursor_of(p);
         }
+        // Nothing to leave: then the app may have something up that Escape puts away.
+        if key == "escape" && self.mode == Mode::Normal && self.keys.is_empty() && p.anchor == p.at { return None }
         if key == "escape" { self.keys.clear(); self.mode = Mode::Normal; self.settle(p); return Some(None) }
         self.keys.push(key.to_string());
         let keys = self.keys.clone();
@@ -749,6 +751,19 @@ mod tests {
         out
     }
     fn all(style: Style, cases: &[(&str, &str, &str)]) { for (text, typed, want) in cases { assert_eq!(keys(style, text, typed), *want, "{typed} in {text:?}") } }
+
+    #[test]
+    fn escape_is_the_apps_when_vim_has_nothing_to_leave() {
+        let mut e = Editing::new(Style::Vim);
+        assert!(e.press("one two", 0, 0, "escape").is_none(), "nothing to leave");
+        for before in ["i", "d", "v"] {
+            let did = e.press("one two", 0, 0, before).unwrap();
+            let did = e.press("one two", did.anchor, did.at, "escape").unwrap_or_else(|| panic!("{before} is left"));
+            assert_eq!(e.mode(), Editing::new(Style::Vim).mode());
+            assert!(e.press("one two", did.anchor, did.at, "ctrl+[").is_none());
+        }
+        assert!(e.press("one two", 0, 3, "escape").is_some(), "what the mouse selected is let go of");
+    }
 
     #[test]
     fn tab_moves_a_list_item_in_and_out_in_every_style() {

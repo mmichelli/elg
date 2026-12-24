@@ -76,7 +76,7 @@ public sealed partial class MainWindow
         core.Send("edit_key", new JsonObject { ["text"] = box.Text, ["anchor"] = anchor, ["at"] = at, ["key"] = name }, reply =>
         {
             askingKey = false;
-            if (reply["result"]?["edit"] is { } edit) PutEdit(box, edit); else TypeKey(box, key, typed);
+            if (reply["result"]?["edit"] is { } edit) PutEdit(box, edit); else if (key != "escape" || !SaidKey(key)) TypeKey(box, key, typed);
             // The keys that waited, in the order they were pressed.
             while (!askingKey && heldKeys.Count > 0)
             {
