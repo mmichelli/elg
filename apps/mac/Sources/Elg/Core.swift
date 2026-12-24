@@ -1,6 +1,7 @@
 // The Mac app draws what the shared Rust core tells it.  The core runs as a
 // helper process inside the app bundle and is spoken to over its standard
 // input and output, one JSON object per line.  No network is involved.
+import Combine
 import Foundation
 import SwiftUI
 

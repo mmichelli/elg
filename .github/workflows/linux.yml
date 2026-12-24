@@ -16,6 +16,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - run: python3 spec/mutants.py --there
       - name: Check a real run against the spec
         run: spec/ci-trace.sh target/release/elg-service target/release/elg-engine-demo target/release/elg-checker-demo linux-trace
       - name: Check a real run of the Linux app against the spec

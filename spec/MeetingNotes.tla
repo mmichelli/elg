@@ -1356,8 +1356,10 @@ SaveKeepsPauses ==
     [][ Len(library') > Len(library) => library'[Len(library')].gaps = Placed ]_vars
 
 \* (18) Nothing the app does takes a mark out of a saved meeting.
+\* (That no meeting goes missing is LibraryIsKept's to say.)
 PausesStay ==
-    [][ \A m \in 1..Len(library) : library'[m].gaps = library[m].gaps ]_vars
+    [][ \A m \in 1..Len(library) :
+          m <= Len(library') => library'[m].gaps = library[m].gaps ]_vars
 
 \* (19) On a computer too small for the model, written notes come only from
 \* the provider or the assistant the user set up: with neither, nothing

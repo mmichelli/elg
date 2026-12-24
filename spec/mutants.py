@@ -6,7 +6,8 @@ worth trusting if every such break is caught, so this script applies each
 mutant to a copy of the spec, runs TLC, and checks that one of the expected
 properties is reported as violated.
 
-Usage: ./mutants.py /path/to/tla2tools.jar
+Usage: ./mutants.py /path/to/tla2tools.jar ["part of a name" ...]
+       ./mutants.py --there    only check that each still finds the text it breaks
 """
 import os, re, shutil, subprocess, sys, tempfile
 
@@ -17,12 +18,13 @@ MUTANTS = [
  ("a loaded note comes from the stale index, not the file", "Load",
   "NewLine(Len(audio), vault[n], n)", "NewLine(Len(audio), index[n], n)", {"LoadIsACopy", "TypeOK"}),
  ("loading a note removes the original from the vault", "Load",
-  "vault[n], n))\n    /\\ UNCHANGED <<phase, audio, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>",
-  "vault[n], n))\n    /\\ vault' = [vault EXCEPT ![n] = NoNote]\n    /\\ UNCHANGED <<phase, audio, transcript, heard, library, index, volatile, people, known, panel, sent, editor, inflight, dialog>>", {"VaultReadOnly"}),
+  'vault[n], n))\n    /\\ UNCHANGED <<gaps, phase, audio, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>',
+  "vault[n], n))\n    /\\ vault' = [vault EXCEPT ![n] = NoNote]\n    /\\ UNCHANGED <<gaps, phase, audio, transcript, heard, library, index, volatile, people, known, panel, sent, editor, inflight, dialog>>", {"VaultReadOnly"}),
  ("a missing note can be loaded", "Load",
   "    /\\ vault[n] # NoNote\n", "", {"LoadIsACopy", "TypeOK"}),
  ("diarizer may label mic audio as a remote speaker", "Meeting",
-  '(IF c.chan = "mic" THEN (IF On("room") THEN {Me} \\cup Remote ELSE {Me}) ELSE Remote)', 'Speakers', {"ChannelAttribution"}),
+  '(IF c.chan = "mic" THEN (IF c.room THEN {Me} \\cup Remote ELSE {Me}) ELSE Remote)',
+  'Speakers', {"ChannelAttribution"}),
  ("transcription skips ahead to the newest chunk", "Meeting",
   'LET c == audio[heard + 1] IN', 'LET c == audio[Len(audio)] IN', {"Faithful"}),
  ("diarizer overrides a speaker the user fixed", "Meeting",
@@ -56,17 +58,14 @@ MUTANTS = [
  ("app is not obliged to deliver summaries", "Meeting",
   ' /\\ WF_vars(Summarize)', '', {"SummaryDelivered"}),
  ("crash loses the recording", "Meeting",
-  '    /\\ UNCHANGED <<audio, notes, transcript, heard, library, vault, index, people, known, sent>>',
-  "    /\\ audio' = <<>>\n    /\\ UNCHANGED <<notes, transcript, heard, library, vault, index, people, known, sent>>",
-  {"NothingLost", "Faithful"}),
+  '    /\\ UNCHANGED <<gaps, audio, notes, transcript, heard, library, vault, index, people, known, sent>>',
+  "    /\\ audio' = <<>>\n    /\\ UNCHANGED <<gaps, notes, transcript, heard, library, vault, index, people, known, sent>>", {"Faithful", "NothingLost"}),
  ("crash loses the notepad", "Meeting",
-  '    /\\ UNCHANGED <<audio, notes, transcript, heard, library, vault, index, people, known, sent>>',
-  "    /\\ notes' = <<>>\n    /\\ UNCHANGED <<audio, transcript, heard, library, vault, index, people, known, sent>>",
-  {"NotesAreUsers"}),
+  '    /\\ UNCHANGED <<gaps, audio, notes, transcript, heard, library, vault, index, people, known, sent>>',
+  "    /\\ notes' = <<>>\n    /\\ UNCHANGED <<gaps, audio, transcript, heard, library, vault, index, people, known, sent>>", {"NotesAreUsers"}),
  ("crash wipes the saved meetings", "Meeting",
-  '    /\\ UNCHANGED <<audio, notes, transcript, heard, library, vault, index, people, known, sent>>',
-  "    /\\ library' = <<>>\n    /\\ UNCHANGED <<audio, notes, transcript, heard, vault, index, people, known, sent>>",
-  {"LibraryIsKept"}),
+  '    /\\ UNCHANGED <<gaps, audio, notes, transcript, heard, library, vault, index, people, known, sent>>',
+  "    /\\ library' = <<>>\n    /\\ UNCHANGED <<gaps, audio, notes, transcript, heard, vault, index, people, known, sent>>", {"LibraryIsKept"}),
  ("crash throws the meeting away", "Meeting",
   'IF phase = "recording" THEN "stopped" ELSE phase', '"idle"', {"PhaseOrder", "IdleIsClean"}),
  ("stop skips processing and saving", "Meeting",
@@ -76,17 +75,14 @@ MUTANTS = [
   "    /\\ UNCHANGED <<vault, index, pending, shown, known, sent, dialog>>",
   "    /\\ UNCHANGED <<vault, index, pending, shown, known, dialog>>\n    /\\ sent' = {<<\"notes\", 0, {}>>}", {"NoEgress"}),
  ("saving a meeting drops the earlier ones", "Library",
-  "library' = Append(library,\n                [mine |-> Latest, ai |-> ai, transcript |-> Render(transcript),\n                 people |-> people \\cup Named])",
-  "library' = <<[mine |-> Latest, ai |-> ai, transcript |-> Render(transcript), people |-> people \\cup Named]>>",
-  {"LibraryIsKept", "LibraryIsUsers"}),
+  "library' = Append(library,\n                [mine |-> Latest, ai |-> ai, outside |-> {}, transcript |-> Render(transcript),\n                 people |-> people \\cup Named, gaps |-> Placed])",
+  "library' = <<[mine |-> Latest, ai |-> ai, outside |-> {}, transcript |-> Render(transcript), people |-> people \\cup Named, gaps |-> Placed]>>", {"LibraryIsKept", "LibraryIsUsers"}),
  ("saving a meeting rewrites an earlier one", "Library",
-  "library' = Append(library,\n                [mine |-> Latest, ai |-> ai, transcript |-> Render(transcript),\n                 people |-> people \\cup Named])",
-  "library' = Append([m \\in 1..Len(library) |-> [library[m] EXCEPT !.ai = {}, !.mine = <<>>]],\n                [mine |-> Latest, ai |-> ai, transcript |-> Render(transcript),\n                 people |-> people \\cup Named])",
-  {"LibraryIsKept", "LibraryIsUsers"}),
+  "library' = Append(library,\n                [mine |-> Latest, ai |-> ai, outside |-> {}, transcript |-> Render(transcript),\n                 people |-> people \\cup Named, gaps |-> Placed])",
+  "library' = Append([m \\in 1..Len(library) |-> [library[m] EXCEPT !.ai = {}, !.mine = <<>>]],\n                [mine |-> Latest, ai |-> ai, outside |-> {}, transcript |-> Render(transcript),\n                 people |-> people \\cup Named, gaps |-> Placed])", {"LibraryIsKept", "LibraryIsUsers"}),
  ("re-diarizing reaches into a saved meeting", "Library",
-  "    /\\ transcript' = [transcript EXCEPT ![i].speaker = s]\n    /\\ UNCHANGED <<heard, phase, audio, notes, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>",
-  "    /\\ transcript' = [transcript EXCEPT ![i].speaker = s]\n    /\\ library' = [m \\in 1..Len(library) |-> [library[m] EXCEPT !.mine = <<>>]]\n    /\\ UNCHANGED <<heard, phase, audio, notes, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>",
-  {"LibraryIsUsers"}),
+  "    /\\ transcript' = [transcript EXCEPT ![i].speaker = s]\n    /\\ UNCHANGED <<gaps, heard, phase, audio, notes, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>",
+  "    /\\ transcript' = [transcript EXCEPT ![i].speaker = s]\n    /\\ library' = [m \\in 1..Len(library) |-> [library[m] EXCEPT !.mine = <<>>]]\n    /\\ UNCHANGED <<gaps, heard, phase, audio, notes, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>", {"LibraryIsUsers"}),
  ("writing the notes wipes what the user typed", "Library",
   "          /\\ library' = [library EXCEPT ![m].ai = w, ![m].outside = {}]",
   "          /\\ library' = [library EXCEPT ![m].ai = w, ![m].outside = {}, ![m].mine = <<>>]",
@@ -145,26 +141,25 @@ MUTANTS = [
   "    /\\ sent' = IF On(\"speech\") THEN sent \\cup {<<\"audio\", audio[heard + 1]>>} ELSE sent",
   "    /\\ sent' = IF On(\"speech\") THEN sent \\cup {<<\"audio\", audio[i]>> : i \\in 1..Len(audio)} ELSE sent", {"OnlyWritingSends"}),
  ("audio is sent as it is captured, before it is transcribed", "Speech",
-  "    /\\ audio' = Append(audio, c)\n    /\\ UNCHANGED <<phase, notes, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>",
-  "    /\\ audio' = Append(audio, c)\n    /\\ sent' = sent \\cup {<<\"audio\", c>>}\n    /\\ UNCHANGED <<phase, notes, transcript, heard, library, vault, index, volatile, people, known, panel, editor, inflight, dialog>>", {"OnlyWritingSends"}),
+  "    /\\ audio' = Append(audio, c)\n    /\\ UNCHANGED <<gaps, phase, notes, transcript, heard, library, vault, index, volatile, people, known, panel, sent, editor, inflight, dialog>>",
+  "    /\\ audio' = Append(audio, c)\n    /\\ sent' = sent \\cup {<<\"audio\", c>>}\n    /\\ UNCHANGED <<gaps, phase, notes, transcript, heard, library, vault, index, volatile, people, known, panel, editor, inflight, dialog>>", {"OnlyWritingSends"}),
  ("starting from the calendar sends the event somewhere", "Calendar",
-  "    /\\ people' = ps \\cup (IF m = 0 THEN {} ELSE library[m].people)\n    /\\ UNCHANGED <<audio, transcript, heard, library, vault, index, known, volatile, sent, editor, inflight, dialog>>",
-  "    /\\ people' = ps \\cup (IF m = 0 THEN {} ELSE library[m].people)\n    /\\ sent' = {<<\"notes\", 0, {}>>}\n    /\\ UNCHANGED <<audio, transcript, heard, library, vault, index, known, volatile, editor, inflight, dialog>>",
-  {"NoEgress"}),
+  "    /\\ people' = ps \\cup (IF m = 0 THEN {} ELSE library[m].people)\n    /\\ UNCHANGED <<gaps, audio, transcript, heard, library, vault, index, known, volatile, sent, editor, inflight, dialog>>",
+  "    /\\ people' = ps \\cup (IF m = 0 THEN {} ELSE library[m].people)\n    /\\ sent' = {<<\"notes\", 0, {}>>}\n    /\\ UNCHANGED <<gaps, audio, transcript, heard, library, vault, index, known, volatile, editor, inflight, dialog>>", {"NoEgress"}),
  ("a calendar follow-up carries small talk and dropped lines", "Calendar",
   "    /\\ notes' = IF m = 0 THEN <<>> ELSE Carry(m)\n    /\\ people' = ps",
   "    /\\ notes' = IF m = 0 THEN <<>> ELSE [i \\in 1..(IF Len(library[m].transcript) < MaxNotes THEN Len(library[m].transcript) ELSE MaxNotes) |-> NewLine(0, library[m].transcript[i].topic, Carried)]\n    /\\ people' = ps",
   {"FollowUpIsACopy"}),
  ("a calendar start changes a saved meeting", "Calendar",
-  "    /\\ people' = ps \\cup (IF m = 0 THEN {} ELSE library[m].people)\n    /\\ UNCHANGED <<audio, transcript, heard, library, vault, index, known, volatile, sent, editor, inflight, dialog>>",
-  "    /\\ people' = ps \\cup (IF m = 0 THEN {} ELSE library[m].people)\n    /\\ library' = [x \\in 1..Len(library) |-> [library[x] EXCEPT !.people = ps]]\n    /\\ UNCHANGED <<audio, transcript, heard, vault, index, known, volatile, sent, editor, inflight, dialog>>",
-  {"LibraryIsUsers"}),
+  "    /\\ people' = ps \\cup (IF m = 0 THEN {} ELSE library[m].people)\n    /\\ UNCHANGED <<gaps, audio, transcript, heard, library, vault, index, known, volatile, sent, editor, inflight, dialog>>",
+  "    /\\ people' = ps \\cup (IF m = 0 THEN {} ELSE library[m].people)\n    /\\ library' = [x \\in 1..Len(library) |-> [library[x] EXCEPT !.people = ps]]\n    /\\ UNCHANGED <<gaps, audio, transcript, heard, vault, index, known, volatile, sent, editor, inflight, dialog>>", {"LibraryIsUsers"}),
  ("a reply to an earlier key press puts older text back", "Editor",
   "    /\\ inflight = <<>> /\\ editor # notes\n", "    /\\ editor # notes\n", {"TypedStays", "EditorIsUsers", "InFlightIsTyped"}),
  ("a loaded note is wiped by what was typed around it", "Editor",
   "    /\\ Len(editor) < MaxNotes /\\ inflight = <<>> /\\ editor = notes\n    /\\ editor' = Append(", "    /\\ Len(editor) < MaxNotes /\\ inflight = <<>>\n    /\\ editor' = Append(", {"DeliverOnlyAdds"}),
  ("the meeting is saved without the last key presses", "Editor",
-  "                [mine |-> Latest, ai |-> ai, transcript |-> Render(transcript),", "                [mine |-> notes, ai |-> ai, transcript |-> Render(transcript),", {"SaveIsComplete"}),
+  '                [mine |-> Latest, ai |-> ai, outside |-> {}, transcript |-> Render(transcript),',
+  '                [mine |-> notes, ai |-> ai, outside |-> {}, transcript |-> Render(transcript),', {"SaveIsComplete"}),
  ("typed text shows but is never sent to the core", "Editor",
   "NewLine(Len(audio), t, Keyed))\n    /\\ inflight' = <<editor'>>\n", "NewLine(Len(audio), t, Keyed))\n    /\\ inflight' = <<>>\n", {"TypedStays", "EditorIsUsers"}),
  ("the core receives something other than what was typed", "Editor",
@@ -200,30 +195,33 @@ MUTANTS = [
  ("a voice nobody named shows up as a person", "People",
   's \\in known THEN people \\cup {s} ELSE people', 's \\in Remote THEN people \\cup {s} ELSE people', {"PeopleAreNamed"}),
  ("listing a person makes the app remember a voice", "People",
-  "    /\\ people' = people \\cup {p}\n    /\\ UNCHANGED <<phase, audio, notes, transcript, heard, library, vault, index, known, volatile, sent, editor, inflight, dialog>>",
-  "    /\\ people' = people \\cup {p}\n    /\\ known' = known \\cup {p}\n    /\\ UNCHANGED <<phase, audio, notes, transcript, heard, library, vault, index, volatile, sent, editor, inflight, dialog>>", {"KnownIsUsers"}),
+  "    /\\ people' = people \\cup {p}\n    /\\ UNCHANGED <<gaps, phase, audio, notes, transcript, heard, library, vault, index, known, volatile, sent, editor, inflight, dialog>>",
+  "    /\\ people' = people \\cup {p}\n    /\\ known' = known \\cup {p}\n    /\\ UNCHANGED <<gaps, phase, audio, notes, transcript, heard, library, vault, index, volatile, sent, editor, inflight, dialog>>", {"KnownIsUsers"}),
  ("a crash forgets the voices the app knew", "People",
   "library, vault, index, people, known, sent>>", "library, vault, index, people, sent>>\n    /\\ known' = {}", {"KnownIsUsers"}),
  ("the saved meeting does not list its people", "People",
-  'people |-> people \\cup Named])', 'people |-> {}])', {"SaveListsPeople"}),
+  'people |-> people \\cup Named, gaps |-> Placed])',
+  'people |-> {}, gaps |-> Placed])', {"SaveListsPeople"}),
  ("the saved meeting leaves out a speaker the user named", "People",
-  'people |-> people \\cup Named])', 'people |-> people])', {"SaveListsPeople"}),
+  'people |-> people \\cup Named, gaps |-> Placed])',
+  'people |-> people, gaps |-> Placed])', {"SaveListsPeople"}),
  ("renaming a speaker in a saved meeting does not update its people", "People",
   'THEN @ \\cup {s} ELSE @]', 'THEN @ ELSE @]', {"RenameListsPerson"}),
  ("a follow-up carries over small talk", "People",
   'LAMBDA l : l.keep /\\ l.kind # Other)', 'LAMBDA l : l.keep)', {"FollowUpIsACopy"}),
  ("a follow-up brings people who were not in the earlier meeting", "People",
-  "    /\\ people' = library[m].people\n    /\\ UNCHANGED <<audio,", "    /\\ people' = Remote\n    /\\ UNCHANGED <<audio,", {"FollowUpIsACopy"}),
+  "    /\\ people' = library[m].people\n    /\\ UNCHANGED <<gaps, audio,",
+  "    /\\ people' = Remote\n    /\\ UNCHANGED <<gaps, audio,", {"FollowUpIsACopy"}),
  ("a follow-up empties the notes of the earlier meeting", "People",
-  "    /\\ people' = library[m].people\n    /\\ UNCHANGED <<audio, transcript, heard, library, vault,",
-  "    /\\ people' = library[m].people\n    /\\ library' = [library EXCEPT ![m].mine = <<>>]\n    /\\ UNCHANGED <<audio, transcript, heard, vault,", {"LibraryIsUsers"}),
+  "    /\\ people' = library[m].people\n    /\\ UNCHANGED <<gaps, audio, transcript, heard, library, vault,",
+  "    /\\ people' = library[m].people\n    /\\ library' = [library EXCEPT ![m].mine = <<>>]\n    /\\ UNCHANGED <<gaps, audio, transcript, heard, vault,", {"LibraryIsUsers"}),
  ("bringing in an earlier meeting wipes the notes already written", "People",
   "    /\\ notes' = notes \\o Carry(m)\n", "    /\\ notes' = Carry(m)\n", {"BringInIsACopy"}),
  ("bringing in an earlier meeting drops the people already listed", "People",
   "    /\\ people' = people \\cup library[m].people\n", "    /\\ people' = library[m].people\n", {"BringInIsACopy"}),
  ("bringing in an earlier meeting changes it", "People",
-  "    /\\ people' = people \\cup library[m].people\n    /\\ UNCHANGED <<phase, audio, transcript, heard, library, vault,",
-  "    /\\ people' = people \\cup library[m].people\n    /\\ library' = [library EXCEPT ![m].mine = <<>>]\n    /\\ UNCHANGED <<phase, audio, transcript, heard, vault,", {"LibraryIsUsers"}),
+  "    /\\ people' = people \\cup library[m].people\n    /\\ UNCHANGED <<gaps, phase, audio, transcript, heard, library, vault,",
+  "    /\\ people' = people \\cup library[m].people\n    /\\ library' = [library EXCEPT ![m].mine = <<>>]\n    /\\ UNCHANGED <<gaps, phase, audio, transcript, heard, vault,", {"LibraryIsUsers"}),
  ("opening the transcript panel stops the recording", "People",
   "    /\\ panel' = ~panel\n    /\\ UNCHANGED <<durable, facts, pending, shown, ask, summary, sent, editor, inflight, dialog>>",
   "    /\\ panel' = ~panel /\\ phase' = \"stopped\"\n    /\\ UNCHANGED <<audio, notes, transcript, heard, library, vault, index, people, known, facts, pending, shown, ask, summary, sent, editor, inflight, dialog>>", {"PanelIsAView", "OnlyYouStart"}),
@@ -242,9 +240,8 @@ MUTANTS = [
   "    /\\ editor' = SubSeq(editor, 1, i - 1) \\o SubSeq(editor, i + 1, Len(editor))\n    /\\ inflight' = <<editor>>\n    /\\ UNCHANGED <<durable, volatile, sent, dialog>>\n",
   {"InFlightIsTyped"}),
  ("stopping throws away audio the transcriber has not dealt with", "Meeting",
-  "    /\\ phase' = \"stopped\"\n    /\\ UNCHANGED <<audio, ",
-  "    /\\ phase' = \"stopped\"\n    /\\ audio' = SubSeq(audio, 1, heard)\n    /\\ UNCHANGED <<",
-  {"NothingLost"}),
+  "    /\\ phase' = \"stopped\"\n    /\\ UNCHANGED <<gaps, audio, ",
+  "    /\\ phase' = \"stopped\"\n    /\\ audio' = SubSeq(audio, 1, heard)\n    /\\ UNCHANGED <<gaps, ", {"NothingLost"}),
  ("a meeting is saved before every captured chunk was dealt with", "Meeting",
   "    /\\ phase = \"stopped\"\n    /\\ AllTranscribed\n", "    /\\ phase = \"stopped\"\n", {"SaveIsComplete"}),
  ("a suggestion cites a turn the checker did not judge to settle it", "Checklist",
@@ -261,7 +258,8 @@ MUTANTS = [
  ("a meeting that waits starts by itself after a crash", "Meeting",
   'IF phase = "recording" THEN "stopped" ELSE phase', 'IF phase = "recording" THEN "stopped" ELSE IF phase = "ready" THEN "recording" ELSE phase', {"OnlyYouStart"}),
  ("closing a meeting that never started throws its notes away", "Meeting",
-  '/\\ phase = "ready" /\\ Latest = <<>> /\\ notes = <<>>\n', '/\\ phase = "ready"\n', {"OnlyYouStart", "IdleIsClean"}),
+  '/\\ phase = "ready" /\\ OnlyCarried(Latest) /\\ OnlyCarried(notes)\n',
+  '/\\ phase = "ready"\n', {"IdleIsClean", "OnlyYouStart"}),
  ("an unanswered question comes up as if it had an answer", "Questions",
   "         /\\ Answered(l.topic)\n", "         /\\ qa[l.topic] # Missing\n", {"HintIsAnAnswer"}),
  ("any remark brings up an answer, not only a question", "Questions",
@@ -346,6 +344,9 @@ MUTANTS = [
   " /\\ WF_pvars(Show \\/ Add)", "", {"KeyEnds"}),
  ("what is said later gets into the list", "Page",
   "               ELSE want\n", "               ELSE IF want.upto \\in 0..MaxChunks THEN [want EXCEPT !.upto = Len(audio')] ELSE want\n", {"WantStays"}),
+ ("writing the notes takes the pause marks out of the meeting", "PauseWrite",
+  "library' = [library EXCEPT ![m].ai = w, ![m].outside = {}]",
+  "library' = [library EXCEPT ![m].ai = w, ![m].outside = {}, ![m].gaps = <<>>]", {"PausesStay"}),
 ]
 
 
@@ -364,7 +365,18 @@ def run(jar, workdir, cfg):
         hit.add("TLC-ERROR: " + " | ".join(l for l in out.splitlines() if "rror" in l)[:300])
     return hit
 
+def text_of(cfg):
+    return open(os.path.join(HERE, module_of(cfg) + ".tla")).read()
+
+def there():
+    """A mutant whose text is no longer in the spec breaks nothing, and so tests nothing."""
+    stale = [(what, cfg, text_of(cfg).count(old)) for what, cfg, old, _, _ in MUTANTS if text_of(cfg).count(old) != 1]
+    for what, cfg, times in stale: print(f"STALE    {what}  [{cfg}]: its text is there {times} times")
+    print(f"{len(MUTANTS) - len(stale)} of {len(MUTANTS)} mutants find their text")
+    sys.exit(1 if stale else 0)
+
 def main():
+    if sys.argv[1] == "--there": there()
     jar = os.path.abspath(sys.argv[1])
     only = sys.argv[2:]
     survived = 0
@@ -372,7 +384,7 @@ def main():
         if only and not any(o in what for o in only):
             continue
         module = module_of(cfg) + ".tla"
-        spec = open(os.path.join(HERE, module)).read()
+        spec = text_of(cfg)
         if spec.count(old) != 1:
             print(f"BROKEN   {what}: pattern found {spec.count(old)} times"); survived += 1; continue
         with tempfile.TemporaryDirectory() as d:

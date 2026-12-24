@@ -213,7 +213,7 @@ struct SavedView: View {
                 }
             }
             // While the notes are being written the file is the model's to finish.
-            MarkdownEditor(text: $text, place: place, editable: writingWords == nil, justWritten: justWritten)
+            MarkdownEditor(text: $text, editable: writingWords == nil, justWritten: justWritten, place: place)
                 .onChange(of: text) { _, new in if loaded && writingWords == nil { write(new) } }
         }
         .frame(maxWidth: 720).padding(.horizontal, 24).padding(.top, 28).frame(maxWidth: .infinity)
