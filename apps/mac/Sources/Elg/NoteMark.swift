@@ -3,12 +3,17 @@
 import AppKit
 
 enum NoteMark: String {
-    case bullet, open, done
+    case bullet, open, done, talked
 
     static let key = NSAttributedString.Key("elg.mark")
     /// Room for a box before its words, and for each space a line is indented by, as on Linux.
     static let room: CGFloat = 26, step: CGFloat = 7
-    static let list = try! NSRegularExpression(pattern: "^([ \\t]*)((?:[-*+]|\\d{1,3}\\.) \\[([ xX])\\] |[-*+] )")
+    /// Between one line and the next.
+    static let air: CGFloat = 5
+    static let list = try! NSRegularExpression(pattern: "^([ \\t]*)(?:\\d{1,3}\\. (?=\\[))?((?:(?<=\\d\\. )|[-*+] )\\[([ xX])\\] |[-*+] )")
+
+    /// Who and when, noted beside an item the talk came to (the core's `moment_span`).
+    static let moment = try! NSRegularExpression(pattern: " (💬|✓\\??) [^💬✓]*(?:\\d:\\d\\d|\\]\\])\\s*$")
 
     /// Style the start of a line, if it is a point or an item: `here` when the cursor is on it.
     static func style(_ storage: NSTextStorage, _ line: NSRange, _ s: String, base: NSFont, grey: NSColor, here: Bool) {
@@ -22,6 +27,8 @@ enum NoteMark: String {
             from += tab ? 4 * step : step
             if !tab { storage.addAttribute(.kern, value: step - width(" ", base), range: inText(NSRange(location: i, length: 1))) }
         }
+        // An item's number stays, before its box.
+        from += width(words.substring(with: NSRange(location: NSMaxRange(indent), length: marker.location - NSMaxRange(indent))), base)
         let wide = width(words.substring(with: marker), base)
         let isBox = tick.location != NSNotFound
         if isBox {
@@ -34,10 +41,24 @@ enum NoteMark: String {
         } else {
             storage.addAttribute(.foregroundColor, value: grey, range: inText(marker))
         }
+        if isBox { noted(storage, line, s, grey: grey) }
         // Lines that go on start below the words, not below the mark.
         let hanging = NSMutableParagraphStyle()
+        hanging.lineSpacing = air
         hanging.headIndent = from + (isBox ? room : wide)
         storage.addAttribute(.paragraphStyle, value: hanging, range: line)
+    }
+
+    /// Who and when at the end of a line are set apart from its words.
+    static func noted(_ storage: NSTextStorage, _ line: NSRange, _ s: String, grey: NSColor) {
+        let words = s as NSString
+        guard let noted = moment.firstMatch(in: s, range: NSRange(location: 0, length: words.length)) else { return }
+        func inText(_ r: NSRange) -> NSRange { NSRange(location: line.location + r.location, length: r.length) }
+        storage.addAttributes([.font: NSFont.systemFont(ofSize: 13), .foregroundColor: grey], range: inText(noted.range))
+        // The speech bubble gives way to an icon, in the room it leaves.
+        let bubble = noted.range(at: 1), sign = words.substring(with: bubble)
+        guard sign != "✓" else { return }
+        storage.addAttributes([key: NoteMark.talked.rawValue, .font: NSFont.systemFont(ofSize: 0.01), .foregroundColor: NSColor.clear, .kern: 14 / CGFloat(sign.count)], range: inText(bubble))
     }
 
     private static func width(_ s: String, _ font: NSFont) -> CGFloat { (s as NSString).size(withAttributes: [.font: font]).width }
@@ -48,6 +69,10 @@ enum NoteMark: String {
         case .bullet:
             NSColor.secondaryLabelColor.setFill()
             NSBezierPath(ovalIn: NSRect(x: place.minX + 1.5, y: place.midY - 2, width: 4.5, height: 4.5)).fill()
+        case .talked:
+            let size = NSImage.SymbolConfiguration(pointSize: 11, weight: .regular).applying(.init(hierarchicalColor: .secondaryLabelColor))
+            guard let icon = NSImage(systemSymbolName: "bubble.left", accessibilityDescription: nil)?.withSymbolConfiguration(size) else { return }
+            icon.draw(in: NSRect(x: place.minX, y: place.midY - icon.size.height / 2, width: icon.size.width, height: icon.size.height), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         case .open, .done:
             let square = NoteMark.square(in: place)
             let edge = NSBezierPath(roundedRect: square, xRadius: 4, yRadius: 4)
@@ -85,7 +110,13 @@ private final class MarkLayout: NSLayoutManager {
         guard let storage = textStorage, let container = textContainers.first else { return nil }
         var whole = NSRange()
         guard storage.attribute(NoteMark.key, at: at, longestEffectiveRange: &whole, in: NSRange(location: 0, length: storage.length)) != nil else { return nil }
-        return boundingRect(forGlyphRange: glyphRange(forCharacterRange: whole, actualCharacterRange: nil), in: container)
+        let glyphs = glyphRange(forCharacterRange: whole, actualCharacterRange: nil)
+        var place = boundingRect(forGlyphRange: glyphs, in: container)
+        // In the middle of the capitals, whatever air there is below the line.
+        let capitals = NSFont.systemFont(ofSize: 15).capHeight
+        let baseline = lineFragmentRect(forGlyphAt: glyphs.location, effectiveRange: nil).minY + location(forGlyphAt: glyphs.location).y
+        place.origin.y = baseline - capitals / 2 - place.height / 2
+        return place
     }
 }
 
@@ -110,16 +141,41 @@ final class NoteView: NSTextView {
         return scroll
     }
 
+    /// Where the key that adds what was said works, a right click has it too.
+    weak var place: NotesPlace?
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event)
+        guard isEditable, place?.said != nil, let menu else { return menu }
+        let item = NSMenuItem(title: "Add what was said", action: #selector(addWhatWasSaid), keyEquivalent: "")
+        item.target = self
+        menu.insertItem(item, at: 0)
+        menu.insertItem(.separator(), at: 1)
+        return menu
+    }
+    @objc private func addWhatWasSaid() { place?.said?() }
+
+    /// ⌘Return ticks or unticks the cursor's line.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let held = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        guard isEditable, window?.firstResponder === self, held == .command, [36, 76].contains(event.keyCode) else { return super.performKeyEquivalent(with: event) }
+        tick(line(at: selectedRange().location))
+        return true
+    }
+
+    private func line(at place: Int) -> NSRange {
+        var start = 0, end = 0
+        (string as NSString).getLineStart(&start, end: nil, contentsEnd: &end, for: NSRange(location: place, length: 0))
+        return NSRange(location: start, length: end - start)
+    }
+
     /// The line whose box is at a point of the view.
     private func item(at point: NSPoint) -> NSRange? {
         guard let storage = textStorage, let layout = layoutManager as? MarkLayout, let container = textContainer, storage.length > 0 else { return nil }
         let inside = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
         let at = layout.characterIndexForGlyph(at: layout.glyphIndex(for: inside, in: container))
-        guard at < storage.length, let mark = storage.attribute(NoteMark.key, at: at, effectiveRange: nil) as? String, mark != NoteMark.bullet.rawValue,
+        guard at < storage.length, let mark = storage.attribute(NoteMark.key, at: at, effectiveRange: nil) as? String, [NoteMark.open.rawValue, NoteMark.done.rawValue].contains(mark),
               let place = layout.place(ofMarkAt: at), NoteMark.square(in: place).insetBy(dx: -4, dy: -4).contains(inside) else { return nil }
-        var start = 0, end = 0
-        (string as NSString).getLineStart(&start, end: nil, contentsEnd: &end, for: NSRange(location: at, length: 0))
-        return NSRange(location: start, length: end - start)
+        return self.line(at: at)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -138,7 +194,9 @@ final class NoteView: NSTextView {
             self.didChangeText()
             let grown = (now as NSString).length - line.length, length = (self.string as NSString).length
             // The cursor stays by the same words.
-            let at = cursor.location >= NSMaxRange(line) ? cursor.location + grown : cursor.location
+            let moves = cursor.location >= NSMaxRange(line)
+                || (cursor.location >= line.location && now.hasSuffix((was as NSString).substring(from: cursor.location - line.location)))
+            let at = moves ? cursor.location + grown : cursor.location
             self.setSelectedRange(NSRange(location: min(max(at, 0), length), length: 0))
         }
     }

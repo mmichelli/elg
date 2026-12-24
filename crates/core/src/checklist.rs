@@ -52,13 +52,13 @@ fn is_clock(s: &str) -> bool {
 
 /// What stands before the moment of an item the user ticked, and of one that was only talked about.
 const SETTLED: &str = " ✓ ";
-const TALKED: &str = " 💬 ";
+pub(crate) const TALKED: &str = " 💬 ";
 /// How Elg 0.2 wrote that: notes written then still read the same.
 const TALKED_BEFORE: &str = " ✓? ";
 
 /// The moment noted at the end of a line (` 💬 12:40`, ` ✓ Lina 12:40` or
 /// ` ✓ [[...]]`), if any: where it starts, and the moment itself.
-fn moment(rest: &str) -> Option<(usize, &str)> {
+pub(crate) fn moment(rest: &str) -> Option<(usize, &str)> {
     let (start, mark) = [SETTLED, TALKED, TALKED_BEFORE].into_iter().filter_map(|m| Some((rest.rfind(m)?, m))).max()?;
     let at = rest[start + mark.len()..].trim_end();
     let clock = at.rsplit(' ').next().is_some_and(is_clock);
@@ -66,12 +66,18 @@ fn moment(rest: &str) -> Option<(usize, &str)> {
     (clock || link).then_some((start, at))
 }
 
+/// Whether a line is an item that is done.
+pub(crate) fn ticked(line: &str) -> bool { boxed(line).is_some_and(|t| t.done) }
+
+/// What a quoted line says: the words after `> `.
+pub(crate) fn quoted(line: &str) -> Option<&str> { line.trim_start().strip_prefix("> ") }
+
 /// Where in a line the moment noted at its end stands, mark and all (` 💬
 /// Lina 12:40`), for an editor that sets it apart from the words: the bytes
 /// `from..to`.
 pub fn moment_span(line: &str) -> Option<(usize, usize)> {
-    let t = boxed(line)?;
-    let from = line.len() - t.rest.len() + moment(t.rest)?.0;
+    let rest = boxed(line).map(|t| t.rest).or_else(|| quoted(line))?;
+    let from = line.len() - rest.len() + moment(rest)?.0;
     Some((from, line.trim_end().len()))
 }
 
@@ -220,8 +226,10 @@ pub fn next_line(line: &str) -> Option<NextLine> {
 pub fn name_ticks(note: &str, said: &BTreeMap<String, String>) -> String {
     let mut out = String::with_capacity(note.len());
     for (content, end) in lines(note) {
-        let named = task(content).and_then(|t| {
-            let cited = moment(t.rest)?.1;
+        // Beside an item, and after something quoted from the talk.
+        let rest = task(content).map(|t| t.rest).or_else(|| quoted(content));
+        let named = rest.and_then(|rest| {
+            let cited = moment(rest)?.1;
             let (target, shown) = cited.strip_suffix("]]")?.split_once('|')?;
             let who = said.get(target.rsplit_once("#^")?.1)?;
             let at = shown.rsplit(' ').next().filter(|at| is_clock(at))?;
@@ -292,6 +300,7 @@ mod tests {
         assert_eq!(moment_span("- [x] done ✓ Me 01:11").map(|(a, _)| a), Some("- [x] done".len()));
         assert_eq!(moment_span("- [ ] nothing yet"), None);
         assert_eq!(moment_span("plain 💬 12:40"), None);
+        assert_eq!(moment_span("  > what Lina said 💬 Lina 12:40").map(|(a, _)| a), Some("  > what Lina said".len()));
     }
 
     #[test]

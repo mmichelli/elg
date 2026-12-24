@@ -229,7 +229,7 @@ pub fn status(place: &Place) -> Value {
     })
 }
 
-const COMMANDS: &[&str] = &["status", "doctor", "config", "models", "help", "--help", "-h"];
+const COMMANDS: &[&str] = &["status", "doctor", "hear", "config", "models", "help", "--help", "-h"];
 
 /// Whether `elg ARG` is one of these commands, not something for the window.
 pub fn is_command(arg: &str) -> bool { COMMANDS.contains(&arg) }
@@ -239,6 +239,8 @@ const HELP: &str = "Elg: meeting notes on your own computer.
   elg                         open the app
   elg status                  how Elg is set up here
   elg doctor                  check everything, and say how to put each problem right
+  elg hear                    listen for 5 seconds, then play back what came in from
+                              the microphone and the call; elg hear 20 listens for longer
   elg config                  every setting; elg config NAME shows one
   elg config NAME VALUE       change one, e.g. elg config languages nb,en
   elg models                  the models, which are installed and which these settings use
@@ -277,6 +279,14 @@ pub fn run(args: &[String], place: &Place, out: &mut dyn std::io::Write) -> i32 
                     c.fix.as_ref().map_or(String::new(), |f| format!("\n    fix: {f}")))).collect()
             });
             if ok { 0 } else { 1 }
+        }
+        ["hear"] | ["hear", _] => {
+            let how = crate::Transcriber::load(&place.data);
+            match std::process::Command::new(place.programs.join(ENGINE)).args([crate::engine::HEAR, words.get(1).unwrap_or(&"5")]).args(how.args()).status() {
+                Ok(s) if s.success() => 0,
+                Ok(_) => 2,
+                Err(e) => { say(format!("Elg could not listen: {e}\n")); 2 }
+            }
         }
         ["models"] => {
             let all = models(&place.data);
@@ -370,7 +380,7 @@ mod tests {
 
     #[test]
     fn the_commands_are_told_apart_from_what_the_window_is_given() {
-        for c in ["status", "doctor", "config", "models", "help", "--help"] { assert!(is_command(c), "{c}") }
+        for c in ["status", "doctor", "hear", "config", "models", "help", "--help"] { assert!(is_command(c), "{c}") }
         for c in ["", "--gapplication-service", "notes.md"] { assert!(!is_command(c), "{c}") }
     }
 

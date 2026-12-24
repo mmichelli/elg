@@ -11,11 +11,15 @@
 //! questions that fit, the best first:
 //!   asked:   {"id": 8, "find": ["Right, the contract.", "How much warning do you need"]}
 //!   answer:  {"id": 8, "found": [1, 4]}
-//! `answer` and `found` count in the last list of questions it was told, each with all
+//! Asked what people said that may answer a question the user wrote, it lists
+//! their places in `said`, the likeliest first; `live` while the meeting is on:
+//!   asked:   {"id": 9, "answers": "Who signs?", "said": [{"who": "Kari", "text": "Lina does."}], "live": true}
+//!   answer:  {"id": 9, "found": [0]}
+//! Otherwise `answer` and `found` count in the last list of questions it was told, each with all
 //! its wordings; nothing comes back for that line:
 //!   told:    {"questions": [["Can we run it ourselves?", "Is self hosting possible?"]]}
 
-use crate::{questions::Entry, Kind};
+use crate::{page::{self, Piece}, questions::Entry, Kind};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, io::{self, BufRead, BufReader, Write}, process::{Child, ChildStdin, Command, Stdio}, sync::{mpsc, Arc, Mutex}};
 
@@ -139,13 +143,25 @@ impl Checker {
     /// Ask which questions fit what was said in `turns`.  The answer comes
     /// to `done` with `Verdict::found` set, and `Asked::turn` the turns, a
     /// line each.  False when it could not be asked.
-    pub fn find(&mut self, turns: &[String]) -> bool {
+    pub fn find(&mut self, turns: &[String]) -> bool { self.list(serde_json::json!({ "find": turns }), turns.join("\n")) }
+}
+
+impl Checker {
+    /// Ask which of the things people said may answer `question`.  The answer comes to `done` with
+    /// `Verdict::found` set to their places in `pieces`, and `Asked::turn` what `page::asked_as` makes of them.
+    pub fn answers(&mut self, question: &str, pieces: &[Piece], live: bool) -> bool {
+        let said: Vec<_> = pieces.iter().map(|p| serde_json::json!({ "who": p.who(), "text": p.text })).collect();
+        self.list(serde_json::json!({ "answers": question, "said": said, "live": live }), page::asked_as(question, pieces))
+    }
+
+    /// Ask for a list.  `turn` tells its answer from another's.
+    fn list(&mut self, mut line: serde_json::Value, turn: String) -> bool {
         let Some(questions) = self.questions.as_ref() else { return false };
         self.next += 1;
         let id = self.next;
-        let line = format!("{}\n", serde_json::json!({ "id": id, "find": turns }));
-        self.asked.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Asked { seg: usize::MAX, turn: turns.join("\n"), items: vec![], known: self.known.clone() });
-        let sent = questions.try_send((id, line));
+        line["id"] = id.into();
+        self.asked.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Asked { seg: usize::MAX, turn, items: vec![], known: self.known.clone() });
+        let sent = questions.try_send((id, format!("{line}\n")));
         if let Err(e) = &sent {
             self.asked.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
             if matches!(e, mpsc::TrySendError::Disconnected(_)) { self.questions = None }
@@ -176,6 +192,17 @@ const PROGRAM: &str = if cfg!(windows) { "elg-checker.exe" } else { "elg-checker
 /// them (get-models.sh fetches them there): models made for another question
 /// are never used.
 const MODEL: &str = "meaning-1";
+
+/// Told this, the checker only looks for answers in what was said, and reads no model it does not
+/// need for that.
+pub const ANSWERS: &str = "--answers";
+
+/// The checker for a saved meeting, where there is nothing else to judge.
+pub fn for_answers(models: &std::path::Path) -> Option<Command> {
+    let mut c = find(models)?;
+    c.arg(ANSWERS);
+    Some(c)
+}
 
 /// Whether the checker's models still have to be downloaded.  The weights are fetched last.
 pub fn missing(models: &std::path::Path) -> bool { !models.join(MODEL).join("heads.json").exists() }
@@ -218,6 +245,17 @@ mod tests {
         assert!(c.find(&["Right.".into(), "How much warning?".into()]));
         let (a, v) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!((a.turn.as_str(), v.found), ("Right.\nHow much warning?", Some(vec![1, 0])));
+    }
+
+    #[test]
+    fn asked_what_people_said_that_answers_a_question_it_names_their_places() {
+        let (tx, rx) = mpsc::channel();
+        let lister = r#"while read l; do case "$l" in *'"answers":"Who signs?"'*'"said":['*'"text":"Lina does."'*) id=$(echo "$l" | sed -E 's/.*"id":([0-9]+).*/\1/'); echo "{\"id\":$id,\"found\":[0]}";; esac; done"#;
+        let mut c = Checker::start(fake(lister), move |a, v| { tx.send((a, v)).unwrap(); }).unwrap();
+        let pieces = [Piece { seg: 4, text: "Lina does.".into(), cited: "Kari 00:09".into() }];
+        assert!(c.answers("Who signs?", &pieces, true));
+        let (a, v) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!((a.turn, v.found), (page::asked_as("Who signs?", &pieces), Some(vec![0])));
     }
 
     #[test]

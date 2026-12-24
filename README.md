@@ -53,6 +53,27 @@ where every item is about the same thing.
 
 [How the agenda works](https://elg.michelli.no/agenda/)
 
+## "I came to find out one thing, and I left without it"
+
+Write your question in the notes. When you hear the answer, press
+**Ctrl+Shift+Enter** (**⇧⌘Return** on a Mac) on that line. Elg shows you up to
+three things people said, and the one you pick goes under your question, word for
+word:
+
+```markdown
+When do we go live?
+> We go live on the twelfth of January, if the tests are green. 💬 Kari 14:31
+```
+
+On any other line, the same key puts in the last thing said. A saved meeting tells
+you how many of your questions are still open, and looks through all of it for the
+answers.
+
+It happens on your computer. In our tests on real meetings in English, the answer was
+among the three about six times in ten; the rest is in the transcript.
+
+[More about your questions](https://elg.michelli.no/agenda/#questions)
+
 ## "Half the meeting is in Norwegian"
 
 <p align="center">
@@ -219,7 +240,7 @@ can also right-click the app and choose Open.
 **Windows** (10 or 11, 64-bit). Run `Elg-Setup.exe`. It installs for you alone,
 with no administrator needed. It isn't code-signed, so Windows asks you to confirm.
 
-**Linux** (x86-64, with GTK 4.12 and libadwaita 1.5 or later, such as Ubuntu
+**Linux** (x86-64, with GTK 4.14 and libadwaita 1.5 or later, such as Ubuntu
 24.04). Unpack `elg-linux-x86_64.tar.gz` and run `./install.sh`; root isn't needed.
 
 **Arch Linux.** This builds the newest code, which can be ahead of the release:

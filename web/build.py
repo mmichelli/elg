@@ -262,6 +262,20 @@ def answer_panel(lang):
   </figure>"""
 
 
+def asked_panel(lang):
+    """A question in the notes, what the key brings up, and what was picked."""
+    t = (lambda en, no: en if lang == "en" else no)
+    rows = [(t("We go live on the twelfth of January, if the tests are green.", "Vi lanserer tolvte januar, hvis testene er grønne."), "Kari 14:31"),
+            (t("Marketing would like it before Christmas.", "Markedsavdelingen vil helst ha det før jul."), "Sam 08:12"),
+            (t("Then we have three weeks for the last fixes.", "Da har vi tre uker på de siste feilene."), "Lena 15:02")]
+    li = "".join(f"<li><span>{said}</span><small>{who}</small></li>" for said, who in rows)
+    return f"""<figure class="panel asked" role="img" aria-label="{t('The question “When do we go live?” in the notes, with the answer Kari gave under it, and a list of three things people said to pick from', 'Spørsmålet «Når lanserer vi?» i notatene, med svaret fra Kari under, og en liste med tre ting folk sa, å velge fra')}">
+    <p class="q">{t("When do we go live?", "Når lanserer vi?")}</p>
+    <p class="said">{rows[0][0]} <span class="when">💬 {rows[0][1]}</span></p>
+    <div class="pick"><p>{t("Is it one of these?", "Er det en av disse?")}</p><ol>{li}</ol></div>
+  </figure>"""
+
+
 def qa_file(lang):
     """One question and its answer, as a file in the vault."""
     t = (lambda en, no: en if lang == "en" else no)
@@ -331,8 +345,8 @@ def rows(items):
     return '<ul class="rows">' + "".join(f'<li><h3>{h}</h3><p>{p}</p><p class="row-note">{n}</p></li>' for h, p, n in items) + "</ul>"
 
 
-def more(lang, page, label):
-    return f'<p class="more-link"><a href="{url(lang, page)}">{label}</a></p>'
+def more(lang, page, label, part=""):
+    return f'<p class="more-link"><a href="{url(lang, page)}{"#" + part if part else ""}">{label}</a></p>'
 
 
 def job(text):
@@ -380,6 +394,15 @@ def home(lang):
   <p class="watch-quote">{t("“I've got five things to get through in half an hour.”", "«Vi har fem ting å rekke på en halvtime.»")}</p>
   <div class="stage">{replay(lang)}</div>
   {more(lang, 'agenda', t('How the agenda works', 'Slik virker agendaen'))}
+</section>
+
+<section class="entry flip">
+  <div class="entry-text">
+    <h2>{t("I came to find out one thing, and I left without it.", "Jeg kom for å få vite én ting, og gikk uten svar.")}</h2>
+    <p>{t("Write your question in the notes. When you hear the answer, press one key, and Elg shows you up to three things people said. Pick the right one, and it goes under your question, word for word, with who said it and when.", "Skriv spørsmålet i notatene. Når du hører svaret, trykker du på én tast, og Elg viser deg inntil tre ting folk sa. Velg den riktige, så havner den under spørsmålet, ordrett, med hvem som sa det og når.")}</p>
+    {more(lang, 'agenda', t('More about your questions', 'Mer om spørsmålene dine'), "questions")}
+  </div>
+  {asked_panel(lang)}
 </section>
 
 <section class="entry navy">
@@ -457,6 +480,17 @@ def agenda(lang):
     <li><h3>{t("While you talk", "Mens dere snakker")}</h3><p>{t("When the conversation reaches an item, Elg writes beside it who was speaking and when, like this: <code>💬 Lena 00:34</code>. You tick the box once it's done.", "Når dere kommer til et punkt, skriver Elg ved siden av hvem som snakket og når, slik: <code>💬 Lena 00:34</code>. Du krysser av når det er ferdig.")}</p></li>
     <li><h3>{t("Afterwards", "Etterpå")}</h3><p>{t("In the saved note, the time beside an item takes you to that moment in the transcript.", "I det lagrede notatet tar tidspunktet ved et punkt deg til det øyeblikket i transkripsjonen.")}</p></li>
   </ol>
+</section>
+<section class="more" id="questions">
+  <h2>{t("Get the answers you came for", "Få svarene du kom for")}</h2>
+  {facts([
+    (t("Write what you want to find out", "Skriv det du vil ha svar på"), t("A question of your own goes on a line of its own, before the meeting or in the middle of it.", "Sett spørsmålet på en egen linje, før møtet eller midt i det.")),
+    (t("One key when you hear it", "Én tast når du hører svaret"), t("Put the cursor on the question and press Ctrl+Shift+Enter (⇧⌘Return on a Mac). Pick one of the three with Ctrl and its number (⌘ on a Mac), or click it.", "Sett markøren på spørsmålet og trykk Ctrl+Shift+Enter (⇧⌘Retur på Mac). Velg en av de tre med Ctrl og tallet (⌘ på Mac), eller klikk på den.")),
+    (t("The last thing said", "Det siste som ble sagt"), t("On any other line, the same key puts in what was just said. Press it again to go one further back.", "På en vanlig linje setter den samme tasten inn det som nettopp ble sagt. Trykk en gang til for å gå ett hakk lenger tilbake.")),
+    (t("In their own words", "Med deres egne ord"), t("What goes in is what was said, never a summary of it. It's a line of your notes, so you can change it, or undo it.", "Det som settes inn, er det som ble sagt, aldri et sammendrag. Det er en linje i notatene dine, så du kan endre den eller angre.")),
+    (t("After the meeting too", "Etter møtet også"), t("The saved meeting tells you how many of your questions are still open, and looks through all that was said for the answers.", "Det lagrede møtet sier hvor mange av spørsmålene dine som står åpne, og leter gjennom alt som ble sagt etter svarene.")),
+    (t("It won't always be there", "Svaret er ikke alltid med"), t("In our tests on real meetings in English, the answer was among the three about six times in ten. The rest is in the transcript.", "I testene våre på ekte møter på engelsk var svaret blant de tre omtrent seks av ti ganger. Resten står i transkripsjonen.")),
+  ])}
 </section>
 <section class="more">
   <h2>{t("Good to know", "Greit å vite")}</h2>
@@ -538,7 +572,7 @@ def private(lang):
 <section class="more">
   <h2>{t("The details", "Detaljene")}</h2>
   {facts([
-    (t("Audio stays in memory", "Lyden blir i minnet"), t("Sound is held only until it's turned into text. It's never written to disk.", "Lyden holdes bare til den er gjort om til tekst. Den skrives aldri til disk.")),
+    (t("No recording", "Ingen opptak"), t("Sound is held only until it's turned into text. If your computer falls behind, what's waiting is encrypted on your disk, and deleted as soon as it's transcribed.", "Lyden holdes bare til den er gjort om til tekst. Henger maskinen etter, ligger det som venter kryptert på disken din, og slettes så snart det er transkribert.")),
     (t("Barely any network", "Nettet, knapt"), t("Elg goes online to download its models, and once a day to ask GitHub whether there is a newer version. That request carries nothing of yours, and you can turn it off in Settings. Otherwise it works offline.", "Elg går på nett for å laste ned modellene, og én gang om dagen for å spørre GitHub om det finnes en nyere versjon. Spørsmålet tar ikke med noe av ditt, og du kan slå det av i Innstillinger. Ellers virker den uten nett.")),
     (t("The cloud is your choice", "Skyen er ditt valg"), t("You can have a service do the transcribing or write the notes. It stays off until you switch it on, and the home screen tells you whenever it is on.", "Du kan la en tjeneste ta transkriberingen eller notatene. Det er av til du slår det på, og hjemskjermen sier fra så lenge det er på.")),
     (t("Runs alongside your call", "Går ved siden av samtalen"), t("It is built to run alongside Zoom, Teams or Google Meet on an ordinary laptop without slowing the call down.", "Den er laget for å gå ved siden av Zoom, Teams eller Google Meet på en vanlig bærbar uten å gjøre samtalen treg.")),
@@ -780,7 +814,7 @@ def faq(lang):
         (t("How do I update?", "Hvordan oppdaterer jeg?"),
          t("When the home screen says a newer version is available, press Update now. Elg downloads it, checks that we signed it, installs it once no meeting is open, and then restarts. Nothing of yours is changed. If the installation fails, the old version is left as it was and the home screen points you here. You can also download the new version from this site and install it over the old one.", "Når hjemskjermen sier at en nyere versjon er ute, trykker du Oppdater nå. Elg laster den ned, sjekker at vi har signert den, og installerer den når ingen møter er åpne, før den starter igjen. Ingenting av ditt endres. Hvis installasjonen ikke går gjennom, blir den gamle versjonen stående som den var, og hjemskjermen sender deg hit. Du kan også laste den ned fra denne siden og installere den over den gamle.")),
         (t("Is the audio saved?", "Lagres lyden?"),
-         t("No. It is held in memory until it has been turned into text, and then discarded.", "Nei. Den holdes i minnet til den er gjort om til tekst, og så forkastes den.")),
+         t("No. It is held until it has been turned into text, and then discarded. If your computer falls behind, what's waiting is encrypted on your disk until its turn comes.", "Nei. Den holdes til den er gjort om til tekst, og så forkastes den. Henger maskinen etter, ligger det som venter kryptert på disken din til det blir dets tur.")),
         (t("Where do my meetings end up?", "Hvor havner møtene mine?"),
          t("In your vault, in a Meetings folder: one note per meeting, with the transcript in a Transcripts folder beside it.", "I hvelvet ditt, i en Meetings-mappe: ett notat per møte, med transkripsjonen i en Transcripts-mappe ved siden av.")),
         (t("Which languages does it understand?", "Hvilke språk forstår den?"),
@@ -920,7 +954,7 @@ def ethics(lang):
         (t("United States", "USA"), t("Some states, California among them, require everyone's consent before a private conversation is recorded. Illinois treats voiceprints as biometric data. Follow the strictest rule that applies to anyone on the call.", "Noen delstater, som California, krever samtykke fra alle for å ta opp en privat samtale. Illinois regner stemmeavtrykk som biometriske opplysninger. Følg den strengeste regelen blant dem som er med.")),
     ])
     design = facts([
-        (t("No sound is kept", "Ingen lyd blir lagret"), t("Audio exists only while Elg turns it into text, and it is never saved as a file.", "Lyden finnes bare mens Elg gjør den om til tekst. Den lagres aldri som fil.")),
+        (t("No sound is kept", "Ingen lyd blir lagret"), t("Audio exists only while Elg turns it into text, and there is no recording to find afterwards.", "Lyden finnes bare mens Elg gjør den om til tekst. Etterpå finnes det ikke noe opptak.")),
         (t("No bot joins", "Ingen robot blir med"), t("Nobody is surprised by an extra guest on the call, which makes it your job to tell them, so do.", "Ingen blir overrasket av en ekstra gjest i møtet. Da er det din jobb å si fra, så gjør det.")),
         (t("Nothing trains a model", "Ingenting trener en modell"), t("What's said in your meetings never leaves your computer to train anything.", "Det som sies i møtene dine forlater aldri maskinen din for å trene noe.")),
         (t("Voices kept only when you name them", "Stemmer bare når du gir navn"), t("Elg tells voices apart within a meeting. It keeps a voice for next time only when you name it.", "Elg skiller stemmer innenfor et møte. Den tar vare på en stemme til neste gang bare når du gir den et navn.")),

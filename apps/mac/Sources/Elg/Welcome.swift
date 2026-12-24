@@ -100,7 +100,7 @@ struct WelcomePage: View {
     }
 
     @ViewBuilder private func button(_ b: Welcome.Press) -> some View {
-        if b.main { Button(b.label) { press(b.act) }.buttonStyle(.borderedProminent).controlSize(.large).disabled(!b.on) }
+        if b.main { Button(b.label) { press(b.act) }.mainButton().controlSize(.large).disabled(!b.on) }
         else { Button(b.label) { press(b.act) }.controlSize(.large).disabled(!b.on) }
     }
 

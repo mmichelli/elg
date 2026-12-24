@@ -19,6 +19,19 @@ final class Quitting: NSObject, NSApplicationDelegate {
             core.send("save") { _ in core.quitOnceWritten() }
             return .terminateLater
         }
+        // The end of the meeting is still being transcribed, and would be lost.
+        if core.state.phase == "stopped", let left = core.state.left {
+            if left > 0 {
+                let alert = NSAlert()
+                alert.messageText = "Elg is still transcribing"
+                alert.informativeText = "The last \(left) min aren't written down yet. Elg saves the meeting and quits when they are."
+                alert.addButton(withTitle: "Quit when done")
+                alert.addButton(withTitle: "Stay open")
+                guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+            }
+            core.send("save") { _ in core.quitOnceWritten() }
+            return .terminateLater
+        }
         if core.state.writing != nil { core.quitOnceWritten(); return .terminateLater }
         return .terminateNow
     }
@@ -66,6 +79,7 @@ struct ContentView: View {
     // How many of the moments beside items the editor has shown, and the line the cursor is on.
     @State private var seenTicks = 0
     @State private var cursorLine: Int?
+    @State private var place = NotesPlace()
     @FocusState private var titleFocused: Bool
     @State private var title = ""
     @State private var lookup: LookupMode?
@@ -86,6 +100,7 @@ struct ContentView: View {
         } detail: {
             detail
                 .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.ground.ignoresSafeArea())
+                .toolbarBackground(Theme.ground, for: .windowToolbar).toolbarBackground(Theme.elg ? .visible : .automatic, for: .windowToolbar)
                 .toolbar {
                     ToolbarItem(placement: .principal) { titleView }
                     ToolbarItem(placement: .primaryAction) {
@@ -95,17 +110,17 @@ struct ContentView: View {
                     ToolbarItem(placement: .primaryAction) { status }
                     ToolbarItem(placement: .primaryAction) {
                         if open, screen == .meeting {
-                            Button { lookup = .load } label: { Image(systemName: "doc.badge.plus") }
+                            Button { lookup = .load } label: { Image(systemName: "doc.badge.plus").accessibilityLabel("Start from one of your notes") }
                                 .help("Start from one of your notes \(keys.shown["load"] ?? "")")
                         }
                     }
                 }
         }
         .sheet(item: $lookup) { mode in
-            LookupView(mode: mode, typing: open && screen == .meeting, show: { screen = .saved($0, said: $1) }) { text in notes += (notes.isEmpty || notes.hasSuffix("\n") ? "" : "\n") + text }
+            LookupView(mode: mode, typing: open && screen == .meeting, show: { screen = .saved($0, said: $1) }) { text in notes += (notes.isEmpty || notes.hasSuffix("\n") ? "" : "\n") + text }.raisedSheet()
         }
-        .sheet(isPresented: $settings) { SettingsView() }
-        .sheet(isPresented: $palette, onDismiss: { if let id = chosen { chosen = nil; run(id) } }) { PaletteView { chosen = $0 } }
+        .sheet(isPresented: $settings) { SettingsView().raisedSheet() }
+        .sheet(isPresented: $palette, onDismiss: { if let id = chosen { chosen = nil; run(id) } }) { PaletteView(saved: onSaved) { chosen = $0 }.raisedSheet() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in core.loadKeys() }
         // Never a dialog over an open meeting: it would take the keyboard from the notes.
         .alert("Elg", isPresented: Binding(get: { core.message != nil && !open }, set: { if !$0 { core.message = nil } })) {
@@ -175,6 +190,8 @@ struct ContentView: View {
         }
     }
 
+    private var onSaved: Bool { if case .saved = screen { true } else { false } }
+
     /// Do what a key or the palette asks for, if it can be done now.
     func run(_ command: String) {
         switch command {
@@ -188,6 +205,12 @@ struct ContentView: View {
         case "answer-open": if let answer = core.state.answer { openNote(answer.path); core.send("put_away") }
         case "answer-link": if let answer = core.state.answer { insert("[[\(answer.link)]]"); core.send("put_away") }
         case "answer-find": if phase == "recording" { core.send("find_answer") }
+        // A saved meeting's page does this itself.
+        case "said", "said-1", "said-2", "said-3":
+            if onSaved { core.saidKey.send(command) }
+            else if command != "said" { putSaid(Int(command.suffix(1)).map { $0 - 1 }) }
+            else if open { screen = .meeting; place.ask(core) }
+        case "said-away": core.send("put_away")
         case "load": if open { screen = .meeting; lookup = .load }
         case "summary": if open { summarize() }
         case "transcript": if open { screen = .meeting; showTranscript.toggle() }
@@ -210,6 +233,7 @@ struct ContentView: View {
             notes += (notes.isEmpty || notes.hasSuffix("\n") ? "" : "\n") + words
         }
     }
+    func putSaid(_ row: Int? = nil) { place.put(core, row: row) }
     func begin() { push(); core.send("begin") }
     func stop() { push(); core.send("stop") }
     func resume() { countdown = 0; core.send("resume") }
@@ -279,19 +303,18 @@ struct ContentView: View {
                 .focused($titleFocused)
                 .onSubmit { core.send("set_title", ["title": title]) }
             PeopleRow()
-            MarkdownEditor(text: $notes, onLine: { line in
+            MarkdownEditor(text: $notes, place: place, onLine: { line in
                 if line != cursorLine { cursorLine = line; core.send("set_line", ["line": line.map { $0 as Any } ?? NSNull()]) }
             })
                 .overlay(alignment: .topLeading) {
                     if notes.isEmpty {
-                        Text("Type your notes, or what you want to get through.\n⌘Return turns a line into a checkbox. When it comes up, Elg adds who and when.")
+                        Text("Type your notes, or what you want to find out.\n⌘Return turns a line into a checkbox. When it comes up, Elg adds who and when.\n⇧⌘Return adds what was just said.")
                             .font(.system(size: 15)).foregroundStyle(.secondary).padding(.top, 6).allowsHitTesting(false)
                     }
                 }
                 .onChange(of: notes) { _, new in if new != sentNotes { push() } }
-            // ⌘Return ticks or unticks the line the cursor is on, as the user's own.
-            Button("") { if let line = cursorLine { push(); core.send("toggle_line", ["index": line]) } }
-                .keyboardShortcut(.return, modifiers: .command).frame(width: 0, height: 0).opacity(0)
+                .onAppear { place.said = { place.ask(core) } }
+                .onChange(of: core.state.said?.due) { _, due in if due == true { putSaid() } }
         }
         .frame(maxWidth: 720).padding(.horizontal, 24).padding(.top, 28)
         .frame(maxWidth: .infinity)
@@ -299,7 +322,8 @@ struct ContentView: View {
         // the notes do not move and keep the keyboard.
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
-                if phase == "recording", let list = core.state.answers { AnswerList(list: list, run: run) }
+                if let said = core.state.said, !said.due, said.path == nil { SaidList(said: said, pick: { putSaid($0) }) }
+                else if phase == "recording", let list = core.state.answers { AnswerList(list: list, run: run) }
                 else if phase == "recording", let answer = core.state.answer { AnswerLine(answer: answer, run: run) }
                 CallEndedBanner { push(); core.send("stop") }
                 if let message = core.message {
@@ -308,21 +332,21 @@ struct ContentView: View {
                         Button("OK") { core.message = nil }
                     }
                     .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 10)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                    .floats(in: RoundedRectangle(cornerRadius: 12))
                 }
             }
             .frame(maxWidth: 640).padding(.horizontal, 24).padding(.bottom, 84)
         }
         .floatBar {
             if phase == "stopped" {
-                Text(countdown > 0 ? "Stopped · saving in \(countdown) s" : "Stopped · not saved yet").padding(.horizontal, 10)
+                Text((core.state.left ?? 0) > 0 ? "Stopped · still writing down the last \(core.state.left ?? 0) min" : countdown > 0 ? "Stopped · saving in \(countdown) s" : "Stopped · not saved yet").padding(.horizontal, 10)
                 Button(action: resume) { WithKey("Resume", "⌘Z") }.keyboardShortcut("z").help("Carry on recording")
-                Button("Save now", action: save).buttonStyle(.borderedProminent)
+                Button("Save now", action: save).mainButton()
             } else if phase == "ready" {
                 Button { lookup = .lookup } label: { WithKey("Look up", keys.shown["lookup"]) }.help("Find something in your notes")
                 Button("Close", action: close).help("Close without recording. What you wrote is kept as a note.")
                 Button(action: begin) { WithKey("Start", keys.shown["start-stop"]) }
-                    .buttonStyle(.borderedProminent).help("Start listening")
+                    .mainButton().help("Start listening")
             } else {
                 Button { lookup = .lookup } label: { WithKey("Look up", keys.shown["lookup"]) }.help("Find something in your notes")
                 Button { showTranscript.toggle() } label: { WithKey("Transcript", keys.shown["transcript"]) }.help("Show or hide what is being said")
@@ -462,13 +486,17 @@ extension View {
     func floatBar<Controls: View>(@ViewBuilder _ controls: () -> Controls) -> some View {
         overlay(alignment: .bottom) {
             HStack(spacing: 12) { controls() }
-                .buttonStyle(.borderless).buttonBorderShape(.capsule).controlSize(.large)
+                .buttonStyle(.borderless).buttonBorderShape(.capsule).controlSize(.large).tint(Theme.accent)
                 .padding(.horizontal, 14).padding(.vertical, 8)
-                .background(.regularMaterial, in: Capsule())
-                .overlay(Capsule().strokeBorder(.primary.opacity(0.08)))
-                .shadow(color: .black.opacity(0.16), radius: 12, y: 5)
+                .floats(in: Capsule())
                 .padding(.bottom, 20)
         }
+    }
+    /// What lies over the page: a sheet of its own, a little above it.
+    func floats<Outline: InsettableShape>(in shape: Outline) -> some View {
+        background(Theme.raised, in: shape)
+            .overlay(shape.strokeBorder(.primary.opacity(0.08)))
+            .shadow(color: .black.opacity(0.16), radius: 12, y: 5)
     }
 }
 
@@ -477,11 +505,26 @@ struct WithKey: View {
     let name: String, key: String
     init(_ name: String, _ key: String?) { self.name = name; self.key = key ?? "" }
     var body: some View {
-        HStack(spacing: 6) { Text(name); Text(key).font(.caption).opacity(0.6).accessibilityHidden(true) }
+        HStack(spacing: 6) { Text(name); Text(key).font(.caption).opacity(0.75).accessibilityHidden(true) }
     }
 }
 
-/// The live transcript: who, when, what.  The newest line stays in view.
+/// A finished turn: who, when, what.  Made again only when it changed: words come
+/// several times a second, and two hours are over a thousand turns.
+struct Turn: View, Equatable {
+    let said: Seg
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                Text(said.speaker).font(.callout.weight(.bold))
+                Text(said.at).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            Text(said.text).strikethrough(!said.keep).foregroundStyle(said.keep ? .primary : .secondary).textSelection(.enabled)
+        }
+    }
+}
+
+/// The live transcript.  The newest line stays in view.
 struct TranscriptPanel: View {
     @EnvironmentObject var core: Core
     var body: some View {
@@ -492,13 +535,7 @@ struct TranscriptPanel: View {
                 VStack(alignment: .leading, spacing: 14) {
                     if segments.isEmpty && saying.isEmpty { Text("Nothing has been said yet.").foregroundStyle(.secondary) }
                     ForEach(segments) { s in
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 8) {
-                                Text(s.speaker).font(.callout.weight(.bold))
-                                Text(s.at).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                            }
-                            Text(s.text).strikethrough(!s.keep).foregroundStyle(s.keep ? .primary : .secondary).textSelection(.enabled)
-                        }.id(s.index)
+                        Turn(said: s).equatable().id(s.index)
                     }
                     // Words on their way: not the transcript yet, and shown as such.
                     VStack(alignment: .leading, spacing: 14) {
@@ -580,7 +617,7 @@ struct Home: View {
                 }
             }
             ScrollView {
-                VStack(spacing: 0) {
+                LazyVStack(spacing: 0) {
                     ForEach((core.state.library ?? []).filter { m in person == nil || (m.people ?? []).contains(person!) }) { m in
                         MeetingRow(meeting: m) { open(m.path) }
                     }
@@ -600,7 +637,7 @@ struct Home: View {
             if hasVault {
                 Button(action: newMeeting) {
                     WithKey(core.picked.isEmpty ? "New meeting" : "Follow up \(core.picked.count) meeting\(core.picked.count == 1 ? "" : "s")", keys.shown["new"])
-                }.buttonStyle(.borderedProminent)
+                }.mainButton()
             }
         }
     }

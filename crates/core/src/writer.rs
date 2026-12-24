@@ -163,6 +163,15 @@ const WRITER: &str = "writer-gemma4";
 /// the line is drawn between the two.
 const ENOUGH: u64 = 7_000_000_000;
 
+/// Memory it takes to write notes while a meeting is on: the speech models and a
+/// video call want theirs too.  A computer of 16 GB has it, one of 12 does not.
+const ENOUGH_FOR_BOTH: u64 = 14_000_000_000;
+fn tight(memory: Option<u64>) -> bool { memory.is_some_and(|m| m < ENOUGH_FOR_BOTH) }
+
+/// Whether notes wait while a meeting is on: they are written by the model on
+/// this computer, and it has no memory for that and the meeting at once.
+pub fn makes_way(data: &Path) -> bool { By::load(data).local() && tight(memory()) }
+
 fn model_in(models: &Path, name: &str) -> Option<PathBuf> {
     let dir = models.join(name);
     let has = |ext: &str| std::fs::read_dir(&dir).is_ok_and(|d| d.flatten().any(|e| e.path().extension().is_some_and(|x| x == ext)));
@@ -275,9 +284,22 @@ pub fn command(models: &Path) -> Option<Command> {
     let writer = exe.parent()?.join(if cfg!(windows) { "elg-writer.exe" } else { "elg-writer" });
     if !writer.exists() { return None }
     let dir = model_dir(models)?;
-    let mut c = Command::new(writer);
+    let mut c = considerate(&writer);
     c.arg(dir);
     Some(c)
+}
+
+/// A program that lets everything else on the computer go first: the notes
+/// may take minutes, and the user goes on working.
+fn considerate(program: &Path) -> Command {
+    #[cfg(unix)] {
+        let nice = Path::new("/usr/bin/nice");
+        if nice.exists() { let mut c = Command::new(nice); c.args(["-n", "10"]).arg(program); return c }
+    }
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut c = Command::new(program);
+    #[cfg(windows)] { use std::os::windows::process::CommandExt; c.creation_flags(0x0000_4000); }   // below normal priority
+    c
 }
 
 /// The headings of the sections the app itself ends a saved meeting with.
@@ -365,6 +387,13 @@ fn own_notes(saved: &str) -> String {
     let text = parts(saved).typed.join("\n");
     let text = text.trim_matches(['\n', '\r']).trim_end();
     if text.trim() == "_No notes typed._" { String::new() } else { text.to_string() }
+}
+
+/// Where in a saved meeting, in English, what the user typed stands, by line.
+pub(crate) fn own_lines(saved: &str) -> std::ops::Range<usize> {
+    let typed = parts(saved).typed;
+    let from = typed.first().map_or(0, |l| saved[..l.as_ptr() as usize - saved.as_ptr() as usize].matches('\n').count());
+    from..from + typed.len()
 }
 
 /// What to ask the model about a saved meeting.  `None` when nothing was transcribed.
@@ -1319,6 +1348,24 @@ mod tests {
         std::fs::write(models.join(WRITER).join("gemma-4-E2B-it-Q4_K_M.gguf"), "x").unwrap();
         assert!(!missing(models));
         assert_eq!(model_dir(models), Some(models.join(WRITER)));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn writing_notes_lets_the_rest_of_the_computer_go_first() {
+        let own = Command::new("nice").output().unwrap().stdout;
+        let its = considerate(Path::new("/usr/bin/nice")).output().unwrap().stdout;
+        let number = |out: Vec<u8>| String::from_utf8(out).unwrap().trim().parse::<i32>().unwrap();
+        assert!(number(its) > number(own).min(18));
+    }
+
+    #[test]
+    fn a_computer_with_room_for_both_writes_notes_during_a_meeting() {
+        // The speech models, a video call and the notes model together: 8 GB is not enough for them, 16 is.
+        assert!(tight(Some(8_200_000_000)));
+        assert!(tight(Some(12_300_000_000)));
+        assert!(!tight(Some(15_900_000_000)));
+        assert!(!tight(None), "memory that could not be read is not held against it");
     }
 
     #[test]

@@ -57,6 +57,8 @@ pub const WATCHED: &str = "--live";
 pub const LEVELS: &str = "--levels";
 /// The argument that starts an engine that only does that: it needs no models.
 pub const SOUND_CHECK: &str = "--sound-check";
+/// Listen for so many seconds, and play back what came in.
+pub const HEAR: &str = "--hear";
 
 /// Tell a running engine whether the user is looking at the transcript.  Only
 /// then does it report words while they are being said (`Saying`): that is
@@ -170,7 +172,25 @@ pub fn command(configured: &str, done: usize, at: f32) -> Option<std::process::C
     let (program, args) = parts.split_first()?;
     let mut c = std::process::Command::new(program);
     c.args(args).arg("--from").arg(done.to_string()).arg("--at").arg(format!("{at:.1}"));
+    // Each turn needs memory for a moment, as much as it is long.  Linux's C library learns to keep such
+    // blocks instead of giving them back, and after an hour of talk holds 300 MB and more that nobody
+    // uses.  With a fixed limit, blocks of 4 MB and up go back at once.  Other systems do not read these.
+    for limit in ["MALLOC_MMAP_THRESHOLD_", "MALLOC_TRIM_THRESHOLD_"] { c.env(limit, (4 << 20).to_string()); }
     Some(c)
+}
+
+/// The minutes of a meeting still to be transcribed, when it is worth a word: none for the last seconds.
+pub fn minutes_left(lag: f32) -> Option<u32> { (lag >= 60.0).then(|| (lag / 60.0).ceil() as u32) }
+
+/// Where the engine keeps sound that waits, encrypted, when the computer is far behind.
+pub fn waiting_dir(data: &std::path::Path) -> std::path::PathBuf { data.join("waiting") }
+
+/// Take away what a power cut may have left there; nobody could read it any more.
+/// Files that another engine still has open stay: they have no name, or Windows holds on to them.
+pub fn clear_waiting(dir: &std::path::Path) {
+    for left in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if left.file_type().is_ok_and(|t| t.is_file()) { let _ = std::fs::remove_file(left.path()); }
+    }
 }
 
 /// Given to the engine when the meeting is held with everyone in the room: it
@@ -438,6 +458,31 @@ pub fn ended_by_itself(failed: bool, restarts: &mut u8) -> (bool, &'static str) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_minutes_are_worth_a_word() {
+        assert_eq!([0.0, 59.0, 60.0, 61.0, 7200.0].map(minutes_left), [None, None, Some(1), Some(2), Some(120)]);
+    }
+
+    #[test]
+    fn what_a_power_cut_left_of_waiting_sound_is_taken_away() {
+        let data = tempfile::tempdir().unwrap();
+        let dir = waiting_dir(data.path());
+        clear_waiting(&dir); // Nothing there yet.
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(".tmpAbc123"), "left").unwrap();
+        std::fs::write(data.path().join("current.json"), "the meeting").unwrap();
+        clear_waiting(&dir);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        assert!(data.path().join("current.json").exists());
+    }
+
+    #[test]
+    fn the_engine_gives_memory_back_during_a_long_meeting() {
+        let c = command("elg-engine --models x", 0, 0.0).unwrap();
+        let set: Vec<_> = c.get_envs().filter_map(|(k, v)| Some((k.to_str()?, v?.to_str()?))).collect();
+        assert!(set.contains(&("MALLOC_MMAP_THRESHOLD_", "4194304")) && set.contains(&("MALLOC_TRIM_THRESHOLD_", "4194304")), "{set:?}");
+    }
+
     #[test]
     fn what_is_spoken_here_is_guessed_from_how_the_computer_is_set_up() {
         let guess = |settings: &[&str]| spoken_here(&settings.iter().map(|s| s.to_string()).collect::<Vec<_>>());

@@ -10,7 +10,7 @@
 //!   <- {"event":"changed","state":{...}}            (unasked, after engine output)
 #![recursion_limit = "256"]   // the state is one big json! literal
 use elg_core::editing::{Editing, Style};
-use elg_core::{clock, keys, Asked, Checker, EngineEvent, Hit, Kept, Kind, Phase, Store, Verdict, VaultIndex};
+use elg_core::{asking::Shows, clock, keys, later::{self, Later}, Asked, Checker, EngineEvent, Hit, Kept, Kind, Phase, Store, Verdict, VaultIndex};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{io::{BufRead, BufReader, Write}, path::PathBuf, process::{Child, Stdio}, sync::{mpsc, Arc}, thread, time::{Duration, Instant, UNIX_EPOCH}};
@@ -99,13 +99,18 @@ struct App {
     from_file: Vec<elg_core::calendar::Event>, from_system: Vec<elg_core::calendar::Event>,
     /// The checklist checker, while a meeting is being recorded and one is installed.
     checker: Option<Checker>,
+    /// The saved meeting whose questions the key looks into, what it has up there, and the checker
+    /// while it is asked: its model is large.
+    later: Option<Later>, later_shows: Shows, later_checker: Option<Checker>,
     /// The answers above the bar, as the app was last told of them.
     answers_told: Value,
     /// A newer version of Elg, when there is one, and whether it is being downloaded.
     newer: Option<elg_core::update::Newer>, updating: bool,
     /// The engine was asked to stop and is finishing what it heard: when it last said something, and the
     /// requests that wait for it (save, resume, start).  `engines` tells one engine's end from the next.
-    draining: Option<Instant>, waiting: Vec<Req>, engine_in: Option<std::process::ChildStdin>, engines: u32,
+    draining: Option<Instant>,
+    /// How many seconds of the meeting it had not transcribed when it last said so.
+    lag: f32, waiting: Vec<Req>, engine_in: Option<std::process::ChildStdin>, engines: u32,
     /// The transcript is open in the app: the engine reports words while they are being said.
     watching: bool,
 }
@@ -118,8 +123,9 @@ fn hit(h: &Hit) -> Value {
 }
 
 /// The vault's index, with the questions and answers from the folder the user chose.
-fn index_of(data_dir: &std::path::Path, vault: &std::path::Path) -> VaultIndex {
-    VaultIndex::build(vault, &elg_core::Transcriber::load(data_dir).questions_dir(vault))
+/// The notes as they are now, where `was` is how they were.
+fn index_of(was: &VaultIndex, data_dir: &std::path::Path, vault: &std::path::Path) -> VaultIndex {
+    was.again(vault, &elg_core::Transcriber::load(data_dir).questions_dir(vault))
 }
 
 /// A question from a meeting, as the end screen lists it.  "have" is what
@@ -146,8 +152,8 @@ impl App {
     fn new(tx: mpsc::Sender<Msg>) -> App {
         App { reading: 0, looking: false, store: None, index: Arc::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0,
               data_dir: PathBuf::new(), engine_given: false, models: "missing", writing: None, to_write: Default::default(), unwritten: None, known: Default::default(), welcome: None, offered: PathBuf::new(), welcome_told: Value::Null, restarts: 0, job: 0, notes_from: 0, notes_rev: 0,
-              editing: Editing::default(), events: vec![], events_age: 0, from_file: vec![], from_system: vec![], checker: None, answers_told: Value::Null, newer: None, updating: false,
-              draining: None, waiting: vec![], engine_in: None, engines: 0, watching: false }
+              editing: Editing::default(), events: vec![], events_age: 0, from_file: vec![], from_system: vec![], checker: None, later: None, later_shows: Shows::Nothing, later_checker: None, answers_told: Value::Null, newer: None, updating: false,
+              draining: None, lag: 0.0, waiting: vec![], engine_in: None, engines: 0, watching: false }
     }
 
     /// A line from the transcription engine.  A finished turn goes to the
@@ -160,8 +166,12 @@ impl App {
         // After the stop the engine is still finishing what it heard: that is part of the meeting.
         if s.meeting.phase == Phase::Idle { return false }
         let (turn, lang) = match &ev { EngineEvent::Segment { text, lang, .. } => (Some(text.clone()), lang.clone()), _ => (None, String::new()) };
-        // How far behind the engine is changes nothing the app shows: no state is sent for it.
-        if matches!(ev, EngineEvent::Lag { .. }) { return false }
+        // How far behind the engine is shows only once the meeting is stopped, in minutes.
+        if let EngineEvent::Lag { seconds } = ev {
+            let shown = self.left();
+            self.lag = seconds;
+            return self.left() != shown
+        }
         if let EngineEvent::FellBack { why } = &ev { let _ = self.tx.send(Msg::Said(elg_core::engine::fell_back(why))); return false }
         let _ = s.engine_event(ev);
         if let (Some(turn), Some(c)) = (turn, self.checker.as_mut()) {
@@ -175,13 +185,25 @@ impl App {
     /// The answers above the bar: the one Open and Link are for, and the
     /// list the user asked for with a key, or that it is being looked for.
     fn answers(&self) -> Value {
-        let Some(s) = self.store.as_ref() else { return json!([null, null]) };
+        let Some(s) = self.store.as_ref() else { return json!([null, null, null]) };
         let shown = |e: &elg_core::questions::Entry| json!({"question": e.questions[0], "text": e.first_line(), "path": e.path, "link": e.link});
         let list = (s.looking() || s.found().is_some()).then(|| json!({
             "listening": s.looking(), "chosen": s.chosen(),
             "found": s.found().unwrap_or_default().iter().map(|e| json!({"question": e.questions[0], "text": e.first_line()})).collect::<Vec<_>>(),
         }));
-        json!([s.answer_up().map(shown), list])
+        // What is up for a saved meeting is told with its path, and what is up in the open one without.
+        let saved = self.later.as_ref().filter(|_| self.later_shows != Shows::Nothing);
+        let page = if saved.is_some() { self.later_shows.clone() } else { s.page_shows() };
+        let rows: &[elg_core::page::Piece] = if let Shows::Rows(rows) = &page { rows } else { &[] };
+        let said = (page != Shows::Nothing).then(|| {
+            let mut said = json!({
+                "title": page.title(), "due": page == Shows::Ready,
+                "rows": rows.iter().map(|p| json!({"text": p.text, "from": p.cited})).collect::<Vec<_>>(),
+            });
+            if let Some(l) = saved { said["path"] = json!(l.note()) }
+            said
+        });
+        json!([s.answer_up().map(shown), list, said])
     }
 
     /// Hand what was just said to the checker once the user asked for answers
@@ -193,15 +215,49 @@ impl App {
             if let Some(turns) = s.sought() {
                 if !self.checker.as_mut().is_some_and(|c| c.find(&turns)) { s.nothing_found() }
             }
+            if let Some((question, pieces)) = s.page_sought() {
+                let live = s.meeting.phase == Phase::Recording;
+                if !self.checker.as_mut().is_some_and(|c| c.answers(&question, &pieces, live)) { s.page_unsorted() }
+            }
+            s.page_due();
         }
+        self.look_in_saved();
         let now = self.answers();
         std::mem::replace(&mut self.answers_told, now.clone()) != now
+    }
+
+    /// Go on with what the key was pressed for in a saved meeting.
+    fn look_in_saved(&mut self) {
+        let Some(l) = self.later.as_mut() else { (self.later_shows, self.later_checker) = (Shows::Nothing, None); return };
+        if let Some((question, pieces)) = l.sought() {
+            let tx = self.tx.clone();
+            self.later_checker = elg_core::checker::for_answers(&self.data_dir.join("models")).and_then(|c| Checker::start(c, move |a, v| { let _ = tx.send(Msg::Checked(a, v)); }).ok());
+            if !self.later_checker.as_mut().is_some_and(|c| c.answers(&question, &pieces, false)) { l.no_checker() }
+        }
+        self.later_shows = l.shows();
+        if self.later_shows != Shows::Writing { self.later_checker = None }
+    }
+
+    /// The key, on a line of a saved meeting's note.
+    fn press_saved(&mut self, note: PathBuf, text: &str, line: usize) -> Result<(), String> {
+        // Read again unless something is up: a name may have been given since.
+        if self.later_shows == Shows::Nothing || self.later.as_ref().is_none_or(|l| l.note() != note) { self.later = Later::open(&note) }
+        self.later.as_mut().ok_or("This meeting has no transcript")?.press(text, line);
+        Ok(())
+    }
+
+    /// The lines of a saved note with a question of the user's that is still open, unless they put
+    /// those away, or its written notes are on their way.
+    fn open_questions(&self, note: &std::path::Path, text: &str) -> Vec<usize> {
+        let coming = self.writing.as_ref().is_some_and(|j| j.path == note) || self.to_write.iter().any(|p| p == note);
+        if coming || elg_core::meeting::note_of(note).is_some() || !elg_core::meeting::transcript_path(note).exists() || later::is_left(&self.data_dir, note) { return vec![] }
+        later::open_questions(text)
     }
 
     /// Read the vault again, now: what was just written there is to be found at once.
     fn reindex(&mut self) {
         let Some(s) = self.store.as_ref() else { return };
-        let fresh = index_of(&self.data_dir, s.vault());
+        let fresh = index_of(&self.index, &self.data_dir, s.vault());
         self.reading += 1;
         self.looking = false;
         self.take_index(fresh);
@@ -221,7 +277,7 @@ impl App {
         self.looking = true;
         let (tx, which, now) = (self.tx.clone(), self.reading, self.index.clone());
         let (data, vault) = (self.data_dir.clone(), s.vault().to_path_buf());
-        thread::spawn(move || { let _ = tx.send(Msg::Indexed(which, (changed || now.is_stale()).then(|| index_of(&data, &vault)))); });
+        thread::spawn(move || { let _ = tx.send(Msg::Indexed(which, (changed || now.is_stale()).then(|| index_of(&now, &data, &vault)))); });
     }
     /// See whether another program changed the vault, unless that is being done.
     fn look_at_vault(&mut self) { if !self.looking { self.read_vault(false) } }
@@ -237,6 +293,7 @@ impl App {
     /// The checker's answer about one turn.  True if the app has something new to show:
     /// changed notes, or the answer to a question that was just asked.
     fn on_checked(&mut self, asked: Asked, verdict: Verdict) -> bool {
+        if self.later.as_mut().is_some_and(|l| l.found(&asked, &verdict)) { return self.answers_moved() }
         let Some(s) = self.store.as_mut() else { return false };
         let noted = s.checked(&asked, &verdict).map(|t| !t.is_empty()).unwrap_or(false);
         if noted { self.notes_rev += 1 }
@@ -256,6 +313,8 @@ impl App {
         let m = &s.meeting;
         let settings = elg_core::Transcriber::load(&self.data_dir);
         let above = self.answers();
+        // The folder is looked through once for the list and for everyone in it.
+        let library = s.library();
         let seg = |i: usize| { let x = &m.segments[i]; json!({"index": i, "at": clock(x.at), "speaker": x.speaker, "text": x.text,
             "kind": x.kind.label(), "keep": x.keep, "fixed": x.fixed, "lang": x.lang}) };
         let group = |k: Kind| m.summary(self.summary_upto).into_iter().filter(|&i| m.segments[i].kind == k).map(seg).collect::<Vec<_>>();
@@ -287,14 +346,17 @@ impl App {
                         "more": m.segments.len() > self.summary_upto,
                         "points": elg_core::summarize::key_points_upto(m, self.summary_upto).into_iter().map(seg).collect::<Vec<_>>(),
                         "decisions": group(Kind::Decision), "actions": group(Kind::Action), "questions": group(Kind::Question)},
-            "library": s.library().iter().map(|l| json!({"path": l.path, "title": l.title, "date": l.date, "day": elg_core::calendar::day_said(&l.date, elg_core::calendar::now().date_naive()), "people": l.people})).collect::<Vec<_>>(),
-            "everyone": s.everyone().iter().map(|(name, n)| json!({"name": name, "meetings": n})).collect::<Vec<_>>(),
+            "library": library.iter().map(|l| json!({"path": l.path, "title": l.title, "date": l.date, "day": elg_core::calendar::day_said(&l.date, elg_core::calendar::now().date_naive()), "people": l.people})).collect::<Vec<_>>(),
+            "everyone": elg_core::meeting::everyone_in(&library).iter().map(|(name, n)| json!({"name": name, "meetings": n})).collect::<Vec<_>>(),
             "vault": s.vault(), "vault_notes": self.index.len(),
             // The questions in the folder that nobody has answered yet.
             "open_questions": self.index.open_questions().map(|e| json!({"question": e.questions[0], "path": e.path})).collect::<Vec<_>>(),
             // The answer Open and Link are for: one that came up by itself, or the one chosen in the list.
             // The list the user asked for with a key: its answers, the best first, or that Elg is listening for the question.
             "answer": above[0], "answers": above[1],
+            // What the key that adds what was said has up: a list to pick from, a word on the wait, or,
+            // when "due", the last thing said: the app then asks for the change with "said_edit".
+            "said": above[2],
             "colours": settings.colours,
             // A recording Elg did not stop itself: the meeting came back stopped, and the app says why.
             "cut_off": s.cut_off(),
@@ -320,6 +382,8 @@ impl App {
             "unwritten": self.unwritten.as_ref().map(|(path, why)| json!({"path": path, "why": why})),
             // Saved meetings whose notes are written when the model for it has arrived, and what to say of them.
             "waiting": {"paths": elg_core::welcome::waiting(&self.data_dir), "said": elg_core::welcome::waiting_said()},
+            // The end of a stopped meeting is still being transcribed: closing now would lose it.
+            "left": self.left(),
             "writing": self.writing.as_ref().map(|j| json!({"path": j.path, "text": j.text})),
         })
     }
@@ -332,7 +396,7 @@ impl App {
     }
 
     /// No meeting open, no notes being written and no models being fetched: the only time an update installs (spec 2d).
-    fn idle(&self) -> bool { self.writing.is_none() && self.models != "downloading" && self.store.as_ref().is_none_or(|s| s.meeting.phase == Phase::Idle) }
+    fn idle(&self) -> bool { self.writing.is_none() && self.to_write.is_empty() && self.models != "downloading" && self.store.as_ref().is_none_or(|s| s.meeting.phase == Phase::Idle) }
 
     /// "Update now": download the newer version aside, and check it was signed.
     /// Only a signed release, and only a copy of Elg the app can replace.
@@ -441,7 +505,8 @@ impl App {
     /// Have the notes of a saved meeting written, by the model on this computer or whoever the user chose.
     fn write_notes(&mut self, path: &std::path::Path) -> Result<(), String> {
         // One meeting's notes at a time: another meeting waits its turn and is not forgotten.
-        if self.writing.as_ref().is_some_and(|j| j.path != path) {
+        // Nor beside a meeting, where there is no memory for both.
+        if self.held() || self.writing.as_ref().is_some_and(|j| j.path != path) {
             if !self.to_write.iter().any(|p| p == path) { self.to_write.push_back(path.into()) }
             return Ok(());
         }
@@ -464,8 +529,21 @@ impl App {
     }
     /// The next meeting that waits for its notes.  One that cannot be started does not hold up the rest.
     fn write_next(&mut self) {
-        while let Some(path) = self.to_write.pop_front().filter(|_| self.writing.is_none()) { self.write_saved_notes(path) }
+        while self.writing.is_none() && !self.held() {
+            let Some(path) = self.to_write.pop_front() else { return };
+            self.write_saved_notes(path)
+        }
     }
+
+    /// A meeting begins to listen.  Where memory is `short`, notes being written stop for it and begin again after it.
+    fn make_way(&mut self, short: bool) {
+        if let Some(job) = self.writing.take_if(|_| short) { self.to_write.push_front(job.path.clone()) }
+    }
+    /// Once stopped: the minutes of the meeting still to be transcribed, 0 for the last seconds.  None when all is.
+    fn left(&self) -> Option<u32> { self.draining.map(|_| elg_core::engine::minutes_left(self.lag).unwrap_or(0)) }
+
+    /// Whether notes wait for the meeting that is on.
+    fn held(&self) -> bool { self.engine.is_some() && elg_core::writer::makes_way(&self.data_dir) }
 
     /// Kill the engine: what it had not answered yet is lost.
     fn stop_engine(&mut self) {
@@ -488,7 +566,7 @@ impl App {
     fn engine_ended(&mut self) -> Option<&'static str> {
         let failed = self.engine.take().and_then(|mut c| c.wait().ok()).is_some_and(|status| !status.success());
         self.engine_in = None;
-        self.draining = None;
+        (self.draining, self.lag) = (None, 0.0);
         self.checker = None;
         let s = self.store.as_mut()?;
         let _ = s.engine_gone();
@@ -504,6 +582,7 @@ impl App {
     }
     fn start_engine(&mut self) {
         self.stop_engine();
+        self.make_way(elg_core::writer::makes_way(&self.data_dir));
         self.start_checker();
         let done = self.store.as_ref().map_or(0, |s| s.meeting.segments.len());
         let Some(mut command) = elg_core::engine::command(&self.engine_cmd, done, self.elapsed()) else { return };
@@ -554,6 +633,7 @@ impl App {
             self.store = Some(store);
             self.notes_rev += 1;   // a meeting found again shows its notes
             self.data_dir = PathBuf::from(&r.data_dir);
+            elg_core::engine::clear_waiting(&elg_core::engine::waiting_dir(&self.data_dir));
             self.follow_style();
             self.index = Arc::default();
             self.read_vault(true);
@@ -571,6 +651,7 @@ impl App {
         // was chosen earlier.  "path" is the folder to offer, "paths" how the computer is set up ("nb-NO").  From then on the page comes as "welcome" events.
         if r.cmd == "welcome" {
             self.data_dir = PathBuf::from(&r.data_dir);
+            elg_core::engine::clear_waiting(&elg_core::engine::waiting_dir(&self.data_dir));
             self.offered = PathBuf::from(&r.path);
             if !elg_core::welcome::first_run(&self.data_dir, r.all) { return Ok(json!({"welcome": false})) }
             let open = Arc::new(());
@@ -632,7 +713,7 @@ impl App {
             let map = self.keymap().0;
             let phase = self.store.as_ref().map_or(Phase::Idle, |s| s.meeting.phase);
             let answer = self.store.as_ref().is_some_and(|s| s.answer_up().is_some());
-            let found = keys::find(&r.query).into_iter().filter(|a| keys::can(a.id, phase, answer));
+            let found = keys::find(&r.query).into_iter().filter(|a| keys::can(a.id, phase, answer) || (r.on && a.id == "said"));
             return Ok(json!({"commands": found.map(|a| json!({"id": a.id, "title": a.title, "key": map.shown(a.id)})).collect::<Vec<_>>()}));
         }
         if r.cmd == "keymap_file" {
@@ -647,7 +728,7 @@ impl App {
             let edit = did.map(|d| json!({"from": d.change.as_ref().map(|c| c.0), "to": d.change.as_ref().map(|c| c.1), "with": d.change.as_ref().map(|c| &c.2), "anchor": d.anchor, "at": d.at, "then": d.then}));
             return Ok(json!({"edit": edit}));
         }
-        // A box in a note was clicked: the line as it is once ticked, or unticked.
+        // A box was clicked, or Ctrl/Cmd+Enter pressed: the line as it is once ticked, or unticked.
         if r.cmd == "tick_line" { return Ok(json!({"text": elg_core::checklist::toggle_line(&r.text)})) }
         if r.cmd == "stop_writing" { self.writing = None; self.write_next(); return Ok(Value::Null) }
         // The app opened or closed the transcript: only while it is open does the
@@ -732,22 +813,33 @@ impl App {
                     if landed || s.meeting.notes != text { self.notes_rev += 1 }
                 }
             }
-            "toggle_line" => {
-                // Ctrl/Cmd+Enter: the core ticks or unticks that line as the user's own; the app takes the notes back.
-                let lines: Vec<&str> = s.meeting.notes.split('\n').collect();
-                let Some(old) = lines.get(r.index) else { return Err("That line isn't there any more".into()) };
-                let new = elg_core::checklist::toggle_line(old.trim_end_matches('\r'));
-                let text = lines.iter().enumerate().map(|(i, l)| if i == r.index { new.as_str() } else { l }).collect::<Vec<_>>().join("\n");
-                s.set_notes(&text).map_err(e)?;
-                self.notes_rev += 1;
-            }
             "set_line" => { if !s.set_editing_line(r.line).map_err(e)?.is_empty() { self.notes_rev += 1 } }
             "set_title" => s.set_title(&r.title).map_err(e)?,
             "set_in_room" => s.set_in_room(r.on).map_err(e)?,
             // The user has seen the answer, opened it or linked to it.
-            "put_away" => { s.put_away(); self.answers_moved(); }
+            "put_away" => {
+                if self.later_shows != Shows::Nothing { if let Some(l) = self.later.as_mut() { l.away() } } else { s.put_away() }
+                self.answers_moved();
+            }
             // The key: find the answers to what was just said, or go to the next one in the list.
             "find_answer" => { s.find_answers().map_err(e)?; self.answers_moved(); }
+            // The key that puts what was said on the page, on line "line" of "text", the notes as the editor has them.
+            // With "path" it is that saved meeting's note.
+            "add_said" => {
+                let line = r.line.unwrap_or_default();
+                if r.path.is_empty() { self.later = None; s.press_page(&text, line) } else { self.press_saved(PathBuf::from(&r.path), &text, line)? }
+                self.answers_moved();
+            }
+            // The change in the notes: for the row picked with "on", and else for the last thing said.
+            // Another program may have changed a saved note while the list was up: then it is to be read first.
+            "said_edit" if !r.path.is_empty() && self.known.get(std::path::Path::new(&r.path)).is_none_or(|known| std::fs::read_to_string(&r.path).ok().as_ref() != Some(known)) => extra = json!({"reread": true}),
+            "said_edit" => {
+                let edit = if !r.path.is_empty() { self.later.as_mut().filter(|l| l.note() == std::path::Path::new(&r.path)).and_then(|l| l.pick(r.index, &text)) }
+                    else if r.on { s.page_pick(r.index, &text) } else { s.page_put(&text) };
+                extra = json!({"said": edit.map(|e| { let (from, to) = e.utf16(&text); json!({"from": from, "to": to, "with": e.text}) })});
+                self.answers_moved();
+            }
+            "leave_questions" => { later::leave(&self.data_dir, std::path::Path::new(&r.path)).map_err(io)?; extra = json!({"open": []}) }
             "choose_answer" => { s.choose(r.index); self.answers_moved(); }
             "load_note" => { s.load_note(&PathBuf::from(&r.path)).map_err(e)?; }
             "follow_up" => {
@@ -778,11 +870,15 @@ impl App {
                 let note = of.clone().unwrap_or_else(|| path.clone());
                 let transcript = elg_core::meeting::transcript_path(&note);
                 let whole = elg_core::meeting::whole(&note).unwrap_or_else(|_| text.clone());
+                let names = s.names_for(&note);
+                if self.later.as_ref().is_some_and(|l| l.note() != path) { self.later = None; self.answers_moved(); }
                 extra = json!({
+                    // The lines with a question the user wrote that nothing is written under yet; "write_saved" tells them too.
+                    "open": self.open_questions(&path, &text),
                     "text": text,
                     "speakers": elg_core::meeting::speakers_in(&whole),
                     // The voices nobody has named, each with something it said, and names they may have.
-                    "unnamed": elg_core::meeting::unnamed(&whole), "names": s.names_for(&note),
+                    "unnamed": elg_core::meeting::unnamed(&whole), "names": names,
                     "note": of.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
                     "transcript": if transcript.exists() { transcript.to_string_lossy().into_owned() } else { String::new() },
                 })
@@ -800,7 +896,7 @@ impl App {
                     Some(known) => {
                         let new = elg_core::for_file(&text, known);
                         match elg_core::write_unless_changed(&path, known, &new).map_err(io)? {
-                            Kept::Written => { self.known.insert(path, new); }
+                            Kept::Written => { extra = json!({"open": self.open_questions(&path, &text)}); self.known.insert(path, new); }
                             Kept::Changed(_) => extra = json!({"reread": true}),
                             Kept::Gone => extra = json!({"gone": true}),
                         }
@@ -829,10 +925,23 @@ impl App {
 /// Changes this close together are told to the app as one.
 const TOGETHER: Duration = Duration::from_millis(100);
 
+/// The parts of the state that grow with the years and with the meeting.
+const LARGE: [&str; 6] = ["library", "everyone", "todo", "segments", "summary", "words"];
+
 /// What the app has been told: when it last got everything, whether something changed since,
-/// and whether it knows that the meeting is not being kept on disk.
-struct Told { all: Instant, due: bool, unkept: bool }
-impl Told { fn sent(&mut self) { (self.all, self.due) = (Instant::now(), false) } }
+/// whether it knows that the meeting is not being kept on disk, and the large parts as it has them.
+struct Told { all: Instant, due: bool, unkept: bool, large: [Value; LARGE.len()] }
+impl Told {
+    fn sent(&mut self) { (self.all, self.due) = (Instant::now(), false) }
+    /// The state as it goes to the app: a large part it already has is left out, and stays as it was there.
+    fn news(&mut self, mut state: Value) -> Value {
+        for (part, known) in LARGE.iter().zip(&mut self.large) {
+            let Some(now) = state.get(part) else { continue };
+            if now == known { state.as_object_mut().map(|all| all.remove(*part)); } else { *known = now.clone() }
+        }
+        state
+    }
+}
 
 fn main() {
     let (tx, rx) = mpsc::channel();
@@ -844,13 +953,13 @@ fn main() {
     thread::spawn(move || loop { thread::sleep(Duration::from_secs(1)); if t.send(Msg::Control).is_err() { return } });
     let mut app = App::new(tx);
     let mut out = std::io::stdout();
-    let mut told = Told { all: Instant::now(), due: false, unkept: false };
+    let mut told = Told { all: Instant::now(), due: false, unkept: false, large: Default::default() };
     let mut send = |v: Value| { let _ = writeln!(out, "{v}"); let _ = out.flush(); };
     loop {
         // A change is told with everything there is to show.  Late in a long meeting that is much,
         // so changes that come close together are told as one; a single one is told at once.
         if told.due && told.all.elapsed() >= TOGETHER {
-            send(json!({"event": "changed", "state": app.state()}));
+            send(json!({"event": "changed", "state": told.news(app.state())}));
             told.sent();
         }
         let msg = if told.due { rx.recv_timeout(TOGETHER.saturating_sub(told.all.elapsed())) } else { rx.recv().map_err(|_| mpsc::RecvTimeoutError::Disconnected) };
@@ -863,8 +972,8 @@ fn main() {
                 Ok(r) => { let (id, typing) = (r.id, matches!(r.cmd.as_str(), "set_notes" | "set_line")); match app.handle(r) {
                     // The app knows what was typed: what else changed by it follows with the rest.
                     Ok(extra) if typing => { send(json!({"id": id, "ok": true, "result": extra})); told.due = true }
-                    Ok(extra) => send(json!({"id": id, "ok": true, "result": extra, "state": app.state()})),
-                    Err(e) => send(json!({"id": id, "ok": false, "error": e, "state": app.state()})),
+                    Ok(extra) => send(json!({"id": id, "ok": true, "result": extra, "state": told.news(app.state())})),
+                    Err(e) => send(json!({"id": id, "ok": false, "error": e, "state": told.news(app.state())})),
                 }}
                 Err(e) => send(json!({"id": 0, "ok": false, "error": format!("Bad request: {e}")})),
             },
@@ -874,8 +983,8 @@ fn main() {
                 for r in std::mem::take(&mut app.waiting) {
                     let id = r.id;
                     match app.handle(r) {
-                        Ok(extra) => send(json!({"id": id, "ok": true, "result": extra, "state": app.state()})),
-                        Err(e) => send(json!({"id": id, "ok": false, "error": e, "state": app.state()})),
+                        Ok(extra) => send(json!({"id": id, "ok": true, "result": extra, "state": told.news(app.state())})),
+                        Err(e) => send(json!({"id": id, "ok": false, "error": e, "state": told.news(app.state())})),
                     }
                 }
                 told.due = true;
@@ -903,7 +1012,7 @@ fn main() {
                     app.read_vault(true);
                     if let Err(why) = &done { app.unwritten = Some((path.clone(), why.to_string())) }
                     app.write_next();
-                    send(json!({"event": "written", "path": path, "ok": done.is_ok(), "error": done.err().map(|e| e.to_string()), "state": app.state()}));
+                    send(json!({"event": "written", "path": path, "ok": done.is_ok(), "error": done.err().map(|e| e.to_string()), "state": told.news(app.state())}));
                 }
             }
             Msg::Newer(v) => { if v != app.newer { app.newer = v; told.due = true } }
@@ -915,7 +1024,7 @@ fn main() {
                 let done = got.and_then(|file| if app.idle() { elg_core::update::install(&file, pid) } else { Err(elg_core::update::WAITS.into()) });
                 match done {
                     Ok(()) => send(json!({"event": "update_installing"})),
-                    Err(text) => send(json!({"event": "said", "text": text, "state": app.state()})),
+                    Err(text) => send(json!({"event": "said", "text": text, "state": told.news(app.state())})),
                 }
             }
             Msg::Calendar(events) => {
@@ -937,6 +1046,8 @@ fn main() {
                 if let Some(s) = app.store.as_mut() { if s.meeting.phase == Phase::Recording { s.set_elapsed(e) } }
                 if let Some(text) = app.store.as_mut().and_then(Store::unheard_side) { send(json!({"event": "said", "text": text})) }
                 app.look_at_vault();
+                // Notes that waited for a meeting to end.
+                if app.writing.is_none() && !app.to_write.is_empty() && !app.held() { app.write_next(); told.due = true }
                 if app.answers_moved() {
                     told.due = true;
                 }
@@ -945,7 +1056,7 @@ fn main() {
             Msg::Control => {
                 if app.speech_came() { told.due = true }
                 // Every second: answers the user asked for may have waited long enough for a speaker or the checker.
-                if app.store.as_ref().is_some_and(|s| s.looking()) && app.answers_moved() { told.due = true }
+                if app.store.as_ref().is_some_and(|s| s.looking() || s.page_shows() != Shows::Nothing || app.later_shows != Shows::Nothing) && app.answers_moved() { told.due = true }
                 let Some(asked) = (if app.store.is_some() { elg_core::control::take(&app.data_dir) } else { None }) else { continue };
                 let phase = app.store.as_ref().map(|s| s.meeting.phase);
                 let run = |app: &mut App, cmd: &str, title: &str| serde_json::from_value::<Req>(json!({"cmd": cmd, "title": title, "now": true})).map_err(|e| e.to_string()).and_then(|r| app.handle(r));
@@ -985,6 +1096,18 @@ mod tests {
     use super::*;
 
     fn req(v: Value) -> Req { serde_json::from_value(v).unwrap() }
+
+    #[test]
+    fn a_large_part_is_told_once_and_again_when_it_is_another() {
+        let mut told = Told { all: Instant::now(), due: false, unkept: false, large: Default::default() };
+        let state = |title: &str, meetings: &[&str]| json!({"title": title, "library": meetings, "segments": []});
+        assert_eq!(told.news(state("A", &["Monday"])), state("A", &["Monday"]), "everything the first time");
+        assert_eq!(told.news(state("B", &["Monday"])), json!({"title": "B"}), "only what the app does not have");
+        assert_eq!(told.news(state("B", &["Monday", "Friday"])), json!({"title": "B", "library": ["Monday", "Friday"]}));
+        // Before there is a vault there are no such parts; what is told after that is told whole.
+        assert_eq!(told.news(json!({"phase": "none"})), json!({"phase": "none"}));
+        assert_eq!(told.news(state("C", &[])), json!({"title": "C", "library": []}), "an emptied list is news too");
+    }
 
     #[test]
     fn the_vault_is_not_changed_under_an_open_meeting() {
@@ -1132,6 +1255,29 @@ mod tests {
         assert_eq!(app.state()["writing"]["path"], json!(second));
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn where_memory_is_short_the_notes_make_way_for_a_meeting_and_come_after_it() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        app.handle(req(json!({"cmd": "set_writer", "text": json!({"by": "command", "command": "cat >/dev/null; sleep 30"}).to_string()}))).unwrap();
+        app.handle(req(json!({"cmd": "start", "title": "One", "now": true}))).unwrap();
+        for at in 0..12 {
+            let said = format!("We decided to ship part {at} of the pricing page on Friday, and Anna writes the announcement for it.");
+            app.on_engine(&json!({"event": "segment", "at": at * 20, "chan": "system", "speaker": "Speaker 1", "text": said}).to_string());
+        }
+        app.handle(req(json!({"cmd": "stop"}))).unwrap();
+        let first = app.handle(req(json!({"cmd": "save"}))).unwrap()["saved"].clone();
+        assert_eq!(app.state()["writing"]["path"], first);
+        app.make_way(false);
+        assert_eq!(app.state()["writing"]["path"], first, "with memory to spare they go on");
+        app.make_way(true);
+        assert_eq!(app.state()["writing"], Value::Null);
+        assert_eq!(app.to_write.front().map(|p| json!(p)), Some(first.clone()), "they are not forgotten");
+        app.write_next();
+        assert_eq!(app.state()["writing"]["path"], first);
+    }
+
     #[test]
     fn the_sentence_finished_after_the_stop_is_kept() {
         let t = tempfile::tempdir().unwrap();
@@ -1159,6 +1305,13 @@ mod tests {
         app.draining = Some(long_ago);
         app.on_engine(r#"{"event":"lag","seconds":90}"#);
         assert!(app.draining.unwrap() > long_ago);
+        // The app is told how much is left, and again when that is another minute.
+        assert_eq!(app.state()["left"], 2);
+        assert!(!app.on_engine(r#"{"event":"lag","seconds":80}"#));
+        assert!(app.on_engine(r#"{"event":"lag","seconds":30}"#));
+        assert_eq!(app.state()["left"], 0);
+        app.draining = None;
+        assert_eq!(app.state()["left"], json!(null));
     }
 
     #[test]
@@ -1495,8 +1648,95 @@ mod tests {
         assert!(app.state()["notes_rev"].as_u64().unwrap() > rev);
         assert_eq!(app.state()["ticks_made"], 1);
         // Ctrl/Cmd+Enter on it ticks it, and the moment stays.
-        app.handle(req(json!({"id": 6, "cmd": "toggle_line", "index": 0}))).unwrap();
+        tick(&mut app, 6, 0);
         assert_eq!(app.state()["notes"], "- [x] pricing ✓ 00:01\nnext\n");
+    }
+
+    /// Ctrl/Cmd+Enter on a line of the open meeting's notes, as the apps do it: ask, then type the answer.
+    fn tick(app: &mut App, id: u64, index: usize) {
+        let notes = app.state()["notes"].as_str().unwrap().to_string();
+        let mut lines: Vec<String> = notes.split('\n').map(String::from).collect();
+        lines[index] = app.handle(req(json!({"cmd": "tick_line", "text": lines[index]}))).unwrap()["text"].as_str().unwrap().into();
+        let seen = app.state()["ticks_made"].clone();
+        app.handle(req(json!({"id": id, "cmd": "set_notes", "text": lines.join("\n"), "line": index, "seen_ticks": seen}))).unwrap();
+    }
+
+    #[test]
+    fn a_key_brings_up_what_was_said_and_the_editor_is_told_the_change() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        app.handle(req(json!({"cmd": "start", "title": "Sync", "now": true}))).unwrap();
+        app.checker = None;
+        assert_eq!(app.state()["said"], Value::Null);
+        for text in ["Lina signs the contract.", "Then we meet on Friday."] {
+            app.on_engine(&json!({"event": "heard", "chan": "system"}).to_string());
+            app.on_engine(&json!({"event": "segment", "at": 2.0, "chan": "system", "speaker": "", "text": text}).to_string());
+        }
+        // As the Windows editor has it: lines end in one sign, and an emoji counts for two.
+        let notes = "\u{1F600} hello\rWho signs?";
+        app.handle(req(json!({"cmd": "add_said", "text": notes, "line": 1}))).unwrap();
+        // Without a checker, what shares a word with the question comes first, then the last things said.
+        assert_eq!(app.state()["said"], json!({"title": "Is it one of these?", "due": false, "rows": [
+            {"text": "Lina signs the contract.", "from": "00:02"}, {"text": "Then we meet on Friday.", "from": "00:02"}]}));
+        let edit = app.handle(req(json!({"cmd": "said_edit", "text": notes, "index": 0, "on": true}))).unwrap()["said"].clone();
+        assert_eq!(edit, json!({"from": 19, "to": 19, "with": "\n> Lina signs the contract. \u{1F4AC} 00:02"}));
+        assert_eq!(app.state()["said"], Value::Null);
+        // On a plain line the last thing said is ready at once, and handed out once.
+        app.handle(req(json!({"cmd": "add_said", "text": "hello", "line": 0}))).unwrap();
+        assert_eq!(app.state()["said"]["due"], true);
+        assert_eq!(app.handle(req(json!({"cmd": "said_edit", "text": "hello"}))).unwrap()["said"]["with"], "\n> Then we meet on Friday. \u{1F4AC} 00:02");
+        assert_eq!(app.handle(req(json!({"cmd": "said_edit", "text": "hello"}))).unwrap()["said"], Value::Null);
+        app.handle(req(json!({"cmd": "add_said", "text": "Who signs?", "line": 0}))).unwrap();
+        app.handle(req(json!({"cmd": "put_away"}))).unwrap();
+        assert_eq!(app.state()["said"], Value::Null);
+    }
+
+    #[test]
+    fn the_key_looks_for_the_answers_in_a_saved_meeting_too() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        let meetings = t.path().join("vault").join("Meetings");
+        std::fs::create_dir_all(meetings.join("Transcripts")).unwrap();
+        let (note, transcript) = (meetings.join("Sync.md"), meetings.join("Transcripts").join("Sync transcript.md"));
+        let text = "# Sync\n\n2026-12-24 · 9 min\n\nTranscript: [[Sync transcript]]\n\n## Notes\n\nWho signs?\n\nNext\n\nWhen do we meet?\n";
+        std::fs::write(&note, text).unwrap();
+        std::fs::write(&transcript, "# Sync – transcript\n\nNotes: [[Sync]]\n\n## Transcript\n\n**Lina** (02:00): Lina signs the contract.\n\n**Kari** (03:00): Then we meet on Friday.\n").unwrap();
+        assert_eq!(elg_core::meeting::transcript_path(&note), transcript);
+        let say = |app: &mut App, cmd: &str, more: Value| {
+            let mut all = json!({"cmd": cmd, "path": note});
+            all.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            app.handle(req(all))
+        };
+        assert_eq!(say(&mut app, "read_saved", json!({})).unwrap()["open"], json!([8, 12]));
+        say(&mut app, "add_said", json!({"text": text, "line": 8})).unwrap();
+        // Without a checker, what shares a word with the question, or was said right after.
+        assert_eq!(app.state()["said"], json!({"title": "Is it one of these?", "due": false, "path": note, "rows": [
+            {"text": "Lina signs the contract.", "from": "Lina 02:00"}, {"text": "Then we meet on Friday.", "from": "Kari 03:00"}]}));
+        // Another program changed the note meanwhile: the app reads it again, and asks again.
+        let theirs = text.replace("Next", "Next, in Obsidian");
+        std::fs::write(&note, &theirs).unwrap();
+        assert_eq!(say(&mut app, "said_edit", json!({"text": text, "on": true})).unwrap(), json!({"reread": true}));
+        assert_eq!(say(&mut app, "read_saved", json!({})).unwrap()["text"], json!(theirs));
+        let edit = say(&mut app, "said_edit", json!({"text": theirs, "on": true})).unwrap()["said"].clone();
+        assert_eq!(edit["with"], "> Lina signs the contract. \u{1F4AC} [[Sync transcript#^t-0200|Lina 02:00]]\n");
+        assert!(std::fs::read_to_string(&transcript).unwrap().contains("the contract. ^t-0200\n"));
+        assert_eq!(app.state()["said"], Value::Null);
+        // With the quote in, one is left; on a line that asks nothing the key says what it is for.
+        let now = theirs.replace("Who signs?\n", &format!("Who signs?\n{}", edit["with"].as_str().unwrap()));
+        assert_eq!(say(&mut app, "write_saved", json!({"text": now})).unwrap(), json!({"open": [13]}));
+        say(&mut app, "add_said", json!({"text": now, "line": 11})).unwrap();
+        assert_eq!(app.state()["said"]["title"], "Put the cursor on a question, and I'll look for the answer.");
+        say(&mut app, "put_away", json!({})).unwrap();
+        assert_eq!(app.state()["said"], Value::Null);
+        // Put away, the open ones are not told of again; the key goes on working, until another note is read.
+        assert_eq!(say(&mut app, "leave_questions", json!({})).unwrap(), json!({"open": []}));
+        assert_eq!(say(&mut app, "read_saved", json!({})).unwrap()["open"], json!([]));
+        say(&mut app, "add_said", json!({"text": now, "line": 13})).unwrap();
+        assert_eq!(app.state()["said"]["rows"][0]["text"], "Then we meet on Friday.");
+        app.handle(req(json!({"cmd": "read_saved", "path": transcript}))).unwrap();
+        assert_eq!(app.state()["said"], Value::Null);
+        std::fs::remove_file(&transcript).unwrap();
+        assert_eq!(say(&mut app, "add_said", json!({"text": now, "line": 13})).unwrap_err(), "This meeting has no transcript");
     }
 
     #[test]
@@ -1617,15 +1857,13 @@ mod tests {
         app.handle(req(json!({"id": 1, "cmd": "open", "data_dir": data, "vault": vault}))).unwrap();
         app.handle(req(json!({"id": 2, "cmd": "start", "title": "Sync", "now": true}))).unwrap();
         app.handle(req(json!({"id": 3, "cmd": "set_notes", "text": "Agenda\npricing\n- [ ] roadmap\n"}))).unwrap();
-        let rev = app.state()["notes_rev"].as_u64().unwrap();
-        app.handle(req(json!({"id": 4, "cmd": "toggle_line", "index": 1}))).unwrap();
-        app.handle(req(json!({"id": 5, "cmd": "toggle_line", "index": 2}))).unwrap();
+        tick(&mut app, 4, 1);
+        tick(&mut app, 5, 2);
         assert_eq!(app.state()["notes"], "Agenda\n- [ ] pricing\n- [x] roadmap\n");
-        assert!(app.state()["notes_rev"].as_u64().unwrap() > rev);
         // Ticked by hand, so the checker leaves it alone.
         assert!(app.on_engine(r#"{"event":"segment","at":1.0,"chan":"system","speaker":"","text":"Roadmap."}"#));
         let asked = elg_core::Asked { seg: 0, turn: "Roadmap.".into(), items: vec!["roadmap".into()], known: Default::default() };
-        app.handle(req(json!({"id": 6, "cmd": "toggle_line", "index": 2}))).unwrap();
+        tick(&mut app, 6, 2);
         assert!(!app.on_checked(asked, elg_core::Verdict { about: vec![0], ..Default::default() }));
         assert_eq!(app.state()["notes"], "Agenda\n- [ ] pricing\n- [ ] roadmap\n");
     }

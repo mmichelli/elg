@@ -45,6 +45,10 @@ toastoverlay.answering toast { margin-bottom: 170px; }
 .answer { border-radius: 18px; padding: 8px 8px 8px 18px; }
 .answer button { padding: 4px 10px; }
 .answer-row { padding: 3px 8px; margin-left: -8px; border-radius: 10px; }
+.said { padding: 8px; }
+.said > box:first-child > label { padding-left: 10px; }
+.said-row { border-radius: 10px; }
+.said-row label { font-weight: normal; font-variant-numeric: tabular-nums; }
 .answer-row.chosen { background: alpha(@accent_bg_color, 0.14); }
 .key { font-size: 0.833em; font-weight: 400; opacity: 0.55; }
 .stop { color: @destructive_color; }
@@ -82,6 +86,13 @@ toast { margin-bottom: 76px; }
 .spot row { border-radius: 10px; margin: 0 8px; }
 ";
 
+/// Every button here that is only a cross is called "Close".
+fn name_crosses(within: &gtk::Widget) {
+    if within.downcast_ref::<gtk::Button>().is_some_and(|b| b.icon_name().is_some_and(|icon| icon.contains("close"))) { say(within, &t("Close")) }
+    let mut child = within.first_child();
+    while let Some(c) = child { name_crosses(&c); child = c.next_sibling() }
+}
+
 /// A quiet rounded button for the floating bars.
 fn pill(label: &str, tip: &str) -> gtk::Button {
     let b = gtk::Button::builder().label(label).css_classes(["flat", "pill"]).build();
@@ -93,10 +104,12 @@ fn key_beside(b: &gtk::Button) -> gtk::Label {
     let name = b.label().unwrap_or_default();
     let both = gtk::Box::new(gtk::Orientation::Horizontal, 7);
     let key = gtk::Label::builder().css_classes(["key"]).build();
-    both.append(&gtk::Label::new(Some(&name)));
+    let words = gtk::Label::new(Some(&name));
+    both.append(&words);
     both.append(&key);
     b.set_child(Some(&both));
-    b.update_property(&[gtk::accessible::Property::Label(&name)]);
+    // The button was named after the label it had, which is gone: a screen reader would say nothing.
+    b.update_relation(&[gtk::accessible::Relation::LabelledBy(&[words.upcast_ref()])]);
     key
 }
 /// A button with a key that is always the same.
@@ -110,10 +123,14 @@ fn with_key_of(b: gtk::Button, action: &'static str) -> gtk::Button {
     commands::show_key(action, &b, Some(key_beside(&b)));
     b
 }
+/// What a screen reader calls something whose own text does not say it.
+fn say(widget: &impl IsA<gtk::Accessible>, name: &str) {
+    widget.reset_relation(gtk::AccessibleRelation::LabelledBy);
+    widget.update_property(&[gtk::accessible::Property::Label(name)]);
+}
 /// Change the name of a button made by [`with_key`].
 fn rename_button(b: &gtk::Button, name: &str) {
     if let Some(l) = b.child().and_then(|c| c.first_child()).and_downcast::<gtk::Label>() { l.set_label(name) }
-    b.update_property(&[gtk::accessible::Property::Label(name)]);
 }
 /// A page with one small floating bar of controls over its lower edge.
 fn floating(page: &impl IsA<gtk::Widget>, controls: &[&dyn AsRef<gtk::Widget>]) -> gtk::Overlay {
@@ -249,6 +266,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     people_row.append(&in_room);
     let people_scroll = gtk::ScrolledWindow::builder().child(&people_row).vscrollbar_policy(gtk::PolicyType::Never).build();
     let notes = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(110).css_classes(["notepad"]).build();
+    say(&notes, &t("Your notes"));
     let pad = gtk::Box::new(gtk::Orientation::Vertical, 10);
     pad.set_margin_top(36);
     pad.append(&title); pad.append(&people_scroll);
@@ -278,9 +296,9 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     footer.add_named(&rec_bar, Some("recording"));
     footer.add_named(&stopped_bar, Some("stopped"));
     let notes_side = gtk::Overlay::builder().child(&column(&pad, READING)).hexpand(true).build();
-    let answer = crate::answer::line();
+    let (answer, said_list) = (crate::answer::line(), crate::said::list());
     let below = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).valign(gtk::Align::End).halign(gtk::Align::Center).margin_bottom(22).build();
-    below.append(&answer.all); below.append(&footer);
+    below.append(&answer.all); below.append(&said_list.all); below.append(&footer);
     notes_side.add_overlay(&below);
     // The live transcript, beside the notes when asked for.
     let transcript = gtk::Box::new(gtk::Orientation::Vertical, 14);
@@ -320,6 +338,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
 
     // --- saved meeting: the file itself, editable ---
     let saved_text = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(110).css_classes(["notepad"]).build();
+    say(&saved_text, &t("Notes"));
     let saved_title = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::End).css_classes(["doc-title"]).build();
     let saved_where = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).wrap(true).lines(2).css_classes(["dim-label"]).build();
     let new_btn = pill(&t("Follow-up"), &t("Start a meeting with the same people, from what was decided here")); new_btn.remove_css_class("flat"); new_btn.add_css_class("suggested-action");
@@ -359,6 +378,9 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     }
     let more = gtk::MenuButton::builder().label(t("Actions")).menu_model(&does).direction(gtk::ArrowType::Up).css_classes(["flat", "in-bar"]).build();
     let saved = floating(&column(&saved_page, READING), &[&all, &said, &more, &new_btn]);
+    let above = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).valign(gtk::Align::End).halign(gtk::Align::Center).margin_bottom(78).build();
+    let said_saved = crate::said::saved(&above);
+    saved.add_overlay(&above);
     for (id, button) in [("note-transcript", &said), ("note-rename", &rename), ("note-word", &word), ("note-open", &open), ("note-download", &export), ("note-questions", &asked_open), ("note-follow-up", &new_btn)] {
         let action = gtk::gio::SimpleAction::new(id, None);
         let b = button.clone();
@@ -380,6 +402,13 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let mode = gtk::Label::builder().css_classes(["caption", "dim-label"]).visible(false).build();
     header.pack_end(&mode);
     let toasts = adw::ToastOverlay::new();
+    // The cross on a message has no name in the older of the system's libraries.
+    let messages = toasts.observe_children();
+    messages.connect_items_changed(|shown, at, _, new| for i in at..at + new {
+        if let Some(message) = shown.item(i).and_downcast::<gtk::Widget>() { name_crosses(&message) }
+    });
+    // The list lasts as long as what it lists.
+    toasts.connect_destroy(move |_| { let _ = &messages; });
     // A tip is not a message.  A message says what happened to your things, and sits in the
     // middle until it is read.  A tip is an offer: small and light, in the corner, out of the
     // way of the notes and the bars, and gone by itself.
@@ -431,7 +460,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         after_drain: Cell::new(crate::AfterDrain::Nothing), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
         countdown: Cell::new(0), countdown_timer: RefCell::new(None), summary_upto: Cell::new(0),
         said_btn: said.clone(), saved_path: RefCell::new(None), unwritten: RefCell::new(None), saved_known: RefCell::new(String::new()), sidebar_paths: RefCell::new(vec![]), loading: Cell::new(false),
-        checker: RefCell::new(None), verdicts: RefCell::new(None), answer, on_line: Cell::new(None), restarts: Cell::new(0), told_unkept: Cell::new(false),
+        checker: RefCell::new(None), verdicts: RefCell::new(None), answer, said: said_list, said_saved, restarts: Cell::new(0), told_unkept: Cell::new(false),
     });
     {
         let u = ui.clone();
@@ -491,7 +520,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         if on_moment { show_moment(&u, at.line() as usize) }
     });
     ui.notes.add_controller(click);
-    crate::markdown::hint(&ui.notes, &t("Type your notes, or what you want to get through.\nCtrl+Enter turns a line into a checkbox.\nWhen it comes up, Elg adds who and when."));
+    crate::markdown::hint(&ui.notes, &t("Type your notes, or what you want to find out.\nCtrl+Enter turns a line into a checkbox. When it comes up, Elg adds who and when.\nCtrl+Shift+Enter adds what was just said."));
     // Tab in the title goes to the notes, like Enter: what is typed next must land there.
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -646,6 +675,14 @@ fn show_all(ui: &Rc<Ui>) {
     glib::idle_add_local_once(move || for (value, adjustment) in scrolled.into_iter().flatten() { adjustment.set_value(value) });
 }
 
+/// A row of a list, and what a screen reader says of it: the texts in it, but for the empty ones.
+fn said_row(child: &gtk::Box, said: &[&str]) -> gtk::ListBoxRow {
+    let row = gtk::ListBoxRow::builder().child(child).build();
+    let said: Vec<&str> = said.iter().copied().filter(|s| !s.is_empty()).collect();
+    row.update_property(&[gtk::accessible::Property::Label(&said.join(", "))]);
+    row
+}
+
 pub fn fill_sidebar(ui: &Rc<Ui>) {
     thread_local! { static LISTED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
     let mut paths = vec![];
@@ -656,7 +693,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
         b.set_margin_top(6); b.set_margin_bottom(6);
         b.append(&gtk::Label::builder().label(title).xalign(0.0).ellipsize(pango::EllipsizeMode::End).build());
         b.append(&gtk::Label::builder().label(sub).xalign(0.0).css_classes(["caption", "dim-label"]).build());
-        ui.sidebar.append(&b);
+        ui.sidebar.append(&said_row(&b, &[title, sub]));
     };
     let home_row = |title: &str, people: &str, sub: &str, path: Option<&PathBuf>| {
         let h = gtk::Box::new(gtk::Orientation::Horizontal, 12);
@@ -665,8 +702,9 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
         // Tick earlier meetings for the next one to follow.
         if let Some(path) = path {
             let on = ui.home_picked.borrow().contains(path);
-            let t = gtk::Button::builder().label(if on { "✓" } else { "+" }).css_classes(["flat", "person", "follow"]).valign(gtk::Align::Center)
-                .tooltip_text(if on { t("Your next meeting will follow this one up. Click to undo.") } else { t("Follow this up in your next meeting") }).build();
+            let tip = if on { t("Your next meeting will follow this one up. Click to undo.") } else { t("Follow this up in your next meeting") };
+            let t = gtk::Button::builder().label(if on { "✓" } else { "+" }).css_classes(["flat", "person", "follow"]).valign(gtk::Align::Center).tooltip_text(&tip).build();
+            say(&t, &tip);
             if on { t.add_css_class("talking") }
             let (u, path) = (ui.clone(), path.clone());
             t.connect_clicked(move |_| {
@@ -677,7 +715,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
         }
         // Not in figures of one width: in this face they come with hyphens as wide as a figure, and a date falls apart.
         h.append(&gtk::Label::builder().label(sub).css_classes(["caption", "dim-label"]).build());
-        ui.home_list.append(&h);
+        ui.home_list.append(&said_row(&h, &[title, people, sub]));
     };
     ui.home_text.set_text(&if ui.store.borrow().is_none() { t("Choose the folder your notes go in: your Obsidian vault, or any other. Notes and transcripts stay on this computer.") }
         else if !elg_core::Transcriber::load(&glib::user_data_dir().join("elg")).local() { t("Saved in your folder as plain files. What is said is sent to the transcription service you chose in Settings; no audio is kept.") }
@@ -1129,8 +1167,9 @@ pub fn fill_transcript(ui: &Rc<Ui>) {
 /// Open the transcript at the line the item on this line of the notes came up in.
 fn show_moment(ui: &Rc<Ui>, line: usize) {
     let seg = ui.store.borrow().as_ref().and_then(|s| {
-        let item = elg_core::checklist::items(&s.meeting.notes).into_iter().find(|i| i.line == line)?;
-        s.meeting.ticks.get(&item.words).copied()
+        let m = &s.meeting;
+        let item = elg_core::checklist::items(&m.notes).into_iter().find(|i| i.line == line);
+        item.and_then(|i| m.ticks.get(&i.words).copied()).or_else(|| elg_core::page::quoted(&m.notes, &m.segments).get(&line).copied())
     });
     let Some(seg) = seg else { return };
     if !ui.transcript_rev.reveals_child() { ui.transcript_rev.set_reveal_child(true); ui.watch() }

@@ -1,4 +1,4 @@
-use crate::{checker::{Asked, Verdict}, checklist, clock, engine::EngineEvent, questions::Entry, write_atomic};
+use crate::{asking::{Asking, Shows, Wait, Waited}, checker::{Asked, Verdict}, checklist, clock, engine::EngineEvent, page::{self, Edit, Piece}, questions::Entry, write_atomic};
 use serde::{Deserialize, Serialize};
 use crate::voices::{Signature, VoiceBook};
 use std::{collections::BTreeMap, fmt, fs, path::{Path, PathBuf}, time::{Duration, Instant}};
@@ -152,7 +152,7 @@ fn pauses_line(pauses: &[Pause]) -> Option<String> {
 pub struct Noted { pub line: usize, pub text: String }
 
 impl Meeting {
-    fn idle() -> Self {
+    pub(crate) fn idle() -> Self {
         Meeting { phase: Phase::Idle, title: String::new(), date: String::new(), notes: String::new(),
                   loaded_from: vec![], carried: String::new(), saving_as: String::new(), segments: vec![], elapsed: 0.0, voices: BTreeMap::new(), names: BTreeMap::new(), people: vec![],
                   user_boxes: vec![], ticks: BTreeMap::new(), waiting: vec![],
@@ -215,6 +215,12 @@ fn title_in(notes: &str) -> Option<String> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Saying { pub chan: Channel, pub at: f32, pub speaker: String, pub text: String }
 
+/// In how many meetings the tip on questions was given, in the app's own folder.  Losing count does
+/// no harm.
+const QUESTION_TIPS: u8 = 3;
+fn tips_given(data: &Path) -> u8 { fs::read(data.join("tips.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(0) }
+fn tips_are(data: &Path, given: u8) { let _ = crate::write_atomic(&data.join("tips.json"), given.to_string().as_bytes()); }
+
 /// The meeting in progress, kept on disk after every change so that a crash
 /// loses nothing (promise 7), plus the saved meetings in the vault.
 pub struct Store {
@@ -244,6 +250,8 @@ pub struct Store {
     ears: [Ear; 2],
     /// The call is listened to; and what has been said of a side that is not heard.
     hears_call: bool, unheard_said: bool,
+    /// The tip on questions may still be given in this meeting, and the user has just left a line.
+    tip_due: bool, left_line: bool,
     /// The notepad line the user is on, as the app last said: nothing is noted there.
     editing_line: Option<usize>,
     /// How many moments were noted, and the one for each item, by that count.
@@ -255,6 +263,8 @@ pub struct Store {
     hint_also: usize,
     /// The user asked for the answers to what was just said, and they are being looked for (spec: seek).
     seek: Option<Seek>,
+    /// The key that puts what was said on the page (spec: Page.tla).
+    asking: Asking,
     /// Those answers, the best first, while the list is up (spec: list).
     found: Option<List>,
     /// Where the changes the spec sees are recorded, if anywhere (`ELG_TRACE`).
@@ -302,7 +312,7 @@ pub fn unnamed(whole: &str) -> Vec<Unnamed> {
 }
 
 /// The moment noted beside an item: who spoke, once they have a name, and when.
-fn cite(s: &Segment) -> String {
+pub(crate) fn cite(s: &Segment) -> String {
     if citable(&s.speaker) { format!("{} {}", s.speaker, clock(s.at)) } else { clock(s.at) }
 }
 
@@ -310,12 +320,7 @@ fn cite(s: &Segment) -> String {
 const HINT_STAYS: Duration = Duration::from_secs(60);
 
 /// Answers the user asked for, on their way (spec: seek).
-struct Seek {
-    since: Instant,
-    /// When somebody it waits for fell silent: their piece of speech follows shortly, or it was a noise.
-    quiet: Option<Instant>,
-    stage: Stage,
-}
+struct Seek { wait: Wait, stage: Stage }
 /// The answers found for the user (spec: list): which of them is chosen, and since when it is up.
 struct List { entries: Vec<Entry>, chosen: usize, since: Instant }
 impl List {
@@ -323,21 +328,13 @@ impl List {
     fn up(&self) -> bool { self.since.elapsed() < HINT_STAYS }
 }
 enum Stage {
-    /// These channels were in the middle of a turn when the key was pressed (spec: Waiting).
-    Speaker(Vec<Channel>),
-    /// Look once this many pieces of speech are written out (spec: the point).
-    Upto(usize),
+    /// The talk up to the key is not all written out.
+    Waiting,
     /// What was just said then, for the checker.
     Ready(Vec<String>),
     /// The checker has it, as one text, since then.
     Asked(String, Instant),
 }
-/// How long it waits for somebody who talks on (spec: GiveUp), and for the
-/// piece of speech of somebody who has fallen silent.
-const WAITS_FOR_SPEAKER: Duration = Duration::from_secs(20);
-const PIECE_FOLLOWS: Duration = Duration::from_secs(2);
-/// After this long the list comes with nothing in it, whatever is missing (spec: SeekEnds).
-const SEEK_ENDS: Duration = Duration::from_secs(45);
 /// A checker that has not answered in this long is not going to.
 const CHECKER_ANSWERS: Duration = Duration::from_secs(5);
 /// "Just said": so many seconds before the last turn, and at most so many turns (spec: Recent).
@@ -416,7 +413,7 @@ impl Store {
             let last: Option<chrono::DateTime<chrono::Local>> = fs::metadata(&current).and_then(|m| m.modified()).ok().map(Into::into);
             meeting.stopped_at = last.map_or_else(time_of_day, |t| t.format("%H:%M").to_string());
         }
-        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, cut_off, talking: None, said: None, saying: vec![], pending: None, people_cache: Default::default(), todo_cache: Default::default(), ticked: Default::default(), ears: Default::default(), hears_call: true, unheard_said: false, editing_line: None, made: 0, made_at: Default::default(), hint: None, hint_also: 0, seek: None, found: None, trace: Default::default(), unkept: Default::default(), ev: std::cell::Cell::new("unlabelled") };
+        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, cut_off, asking: Asking::default(), talking: None, said: None, saying: vec![], pending: None, people_cache: Default::default(), todo_cache: Default::default(), ticked: Default::default(), ears: Default::default(), hears_call: true, unheard_said: false, tip_due: false, left_line: false, editing_line: None, made: 0, made_at: Default::default(), hint: None, hint_also: 0, seek: None, found: None, trace: Default::default(), unkept: Default::default(), ev: std::cell::Cell::new("unlabelled") };
         s.persist()?;
         let mut s = s;
         if let Some(path) = std::env::var_os("ELG_TRACE") { let _ = s.trace_to(Path::new(&path)); }
@@ -478,6 +475,7 @@ impl Store {
     fn open_new(&mut self, title: &str, phase: Phase) -> Result<()> {
         if self.meeting.phase != Phase::Idle { return Err(Error::WrongPhase("A meeting is already open")) }
         (self.ears, self.unheard_said) = (Default::default(), false);
+        (self.tip_due, self.left_line) = (tips_given(&self.data_dir) < QUESTION_TIPS, false);
         self.ticked.clear();
         self.meeting = Meeting { phase, title: one_line(title),
             date: today(),
@@ -703,8 +701,9 @@ impl Store {
     /// gets that moment beside it.  An answer about a turn that is not in this
     /// meeting any more is ignored.
     pub fn checked(&mut self, asked: &Asked, verdict: &Verdict) -> Result<Vec<Noted>> {
-        if let Some(found) = &verdict.found { self.listed(asked, found); return Ok(vec![]) }
+        if let Some(found) = &verdict.found { self.listed(asked, found); self.asking.found(&self.meeting, &asked.turn, found); return Ok(vec![]) }
         if self.meeting.phase == Phase::Idle || self.meeting.segments.get(asked.seg).map(|s| &s.text) != Some(&asked.turn) { return Ok(vec![]) }
+        let before = (self.meeting.segments[asked.seg].kind, self.meeting.offered.len());
         if let Some(kind) = verdict.kind { self.meeting.segments[asked.seg].kind = kind }
         let mut done = vec![];
         self.doing("tick");
@@ -717,16 +716,19 @@ impl Store {
                 None => {}
             }
         }
-        if !judged.is_empty() { self.record(Some((asked.seg + 1, judged))) }
+        let noted = !judged.is_empty();
+        if noted { self.record(Some((asked.seg + 1, judged))) }
         if let Some(entry) = verdict.answer.and_then(|i| asked.known.get(i)) { self.offer(asked.seg, entry, &asked.known) }
-        self.persist()?;
+        // Most turns are about nothing on the list: the meeting is not written to disk again for those.
+        let after = (self.meeting.segments[asked.seg].kind, self.meeting.offered.len());
+        if noted || after != before { self.persist()? }
         Ok(done)
     }
 
     /// Bring up the answer to a question that was just asked (spec: Offer):
     /// while the meeting is on, for the last thing said, once for each question.
     fn offer(&mut self, seg: usize, entry: &Entry, known: &[Entry]) {
-        let busy = self.seek.is_some() || self.found().is_some();
+        let busy = self.seek.is_some() || self.found().is_some() || self.asking.busy();
         let m = &mut self.meeting;
         let just_asked = m.phase == Phase::Recording && seg + 1 == m.segments.len() && m.segments[seg].kind == Kind::Question;
         // The list the user asked for and a line that comes by itself are never up together (spec: OneAtATime).
@@ -741,7 +743,7 @@ impl Store {
     /// The answer to show beside the meeting right now, if any.  It goes away by itself.
     pub fn hint(&self) -> Option<&Entry> { self.hint.as_ref().filter(|(_, since)| since.elapsed() < HINT_STAYS).map(|(e, _)| e) }
     /// The user has seen it, or opened it; a list, or the looking for one, goes too (spec: PutAway, Leave).
-    pub fn put_away(&mut self) { (self.hint, self.seek, self.found) = (None, None, None) }
+    pub fn put_away(&mut self) { (self.hint, self.seek, self.found) = (None, None, None); self.asking.away() }
     /// The folder of questions and answers now holds `entries`: an answer that
     /// is gone from it goes from the screen too.
     pub fn answers_changed(&mut self, entries: &[Entry]) {
@@ -767,9 +769,8 @@ impl Store {
             return Ok(());
         }
         (self.hint, self.found) = (None, None);
-        let talking = self.meeting.unheard.clone();
-        let stage = if talking.is_empty() { Stage::Upto(self.meeting.captured) } else { Stage::Speaker(talking) };
-        self.seek = Some(Seek { since: Instant::now(), quiet: None, stage });
+        self.asking.away();
+        self.seek = Some(Seek { wait: Wait::start(&self.meeting), stage: Stage::Waiting });
         self.advance();
         Ok(())
     }
@@ -778,15 +779,12 @@ impl Store {
     /// not waited for any longer (spec: GiveUp, Quiet), and all the talk up to
     /// there is written out (spec: Find's `heard >= seek`).
     fn advance(&mut self) {
+        self.asking.follow(&self.meeting);
         let Some(seek) = &mut self.seek else { return };
         let silent = matches!(seek.stage, Stage::Asked(_, since) if since.elapsed() >= CHECKER_ANSWERS);
-        if silent || seek.since.elapsed() >= SEEK_ENDS { return self.nothing_found() }
-        if let Stage::Speaker(chans) = &mut seek.stage {
-            chans.retain(|c| self.meeting.unheard.contains(c));
-            let gave_up = seek.since.elapsed() >= WAITS_FOR_SPEAKER || seek.quiet.is_some_and(|q| q.elapsed() >= PIECE_FOLLOWS);
-            if chans.is_empty() || gave_up { seek.stage = Stage::Upto(self.meeting.captured) }
-        }
-        if matches!(seek.stage, Stage::Upto(n) if self.meeting.answered >= n) {
+        let waited = seek.wait.now(&self.meeting);
+        if silent || waited == Waited::TooLong { return self.nothing_found() }
+        if matches!(seek.stage, Stage::Waiting) && waited == Waited::There {
             let last = self.meeting.segments.last().map_or(0.0, |s| s.at);
             let recent: Vec<&Segment> = self.meeting.segments.iter().rev().take(TURNS_JUST_SAID).filter(|s| s.at >= last - JUST_SAID && !s.text.trim().is_empty()).collect();
             seek.stage = Stage::Ready(recent.into_iter().rev().map(|s| s.text.clone()).collect());
@@ -830,13 +828,36 @@ impl Store {
         match self.found() { Some(list) => list.get(self.chosen()), None => self.hint() }
     }
 
+    /// The key that puts what was said on the page, pressed on line `line` of the notes as the
+    /// editor has them (spec: Press).  The answers from the folder make way.
+    pub fn press_page(&mut self, notes: &str, line: usize) {
+        (self.hint, self.seek, self.found) = (None, None, None);
+        // Who uses the key knows it.
+        if self.tip_due { self.tip_due = false; tips_are(&self.data_dir, QUESTION_TIPS) }
+        self.asking.press(&self.meeting, notes, line);
+    }
+    /// The question and what was said, for the checker: once, when all of it is there.  The apps
+    /// ask this after every event and a few times a second.
+    pub fn page_sought(&mut self) -> Option<(String, Vec<Piece>)> { self.asking.sought(&self.meeting) }
+    /// There is no checker to ask.
+    pub fn page_unsorted(&mut self) { self.asking.no_checker(&self.meeting) }
+    /// The last thing said is ready: the editor asks `page_put` what to change.
+    pub fn page_due(&mut self) -> bool { self.asking.due(&self.meeting) }
+    pub fn page_put(&mut self, notes: &str) -> Option<Edit> { self.asking.put(&self.meeting, notes) }
+    /// The user picked row `row` of the list.
+    pub fn page_pick(&mut self, row: usize, notes: &str) -> Option<Edit> { self.asking.pick(&self.meeting, row, notes) }
+    pub fn page_shows(&self) -> Shows { self.asking.shows() }
+
     /// The user is on notepad line `line` now (or on none).  Moments that
     /// were waiting for them to leave a line land; returns those.
     pub fn set_editing_line(&mut self, line: Option<usize>) -> Result<Vec<Noted>> {
         self.doing("line");
         self.move_to_line(line)
     }
+    /// The line the user is on, as far as is known here: a stop forgets it.
+    pub fn editing_line(&self) -> Option<usize> { self.editing_line }
     fn move_to_line(&mut self, line: Option<usize>) -> Result<Vec<Noted>> {
+        self.left_line |= self.editing_line != line;
         self.editing_line = line;
         if self.meeting.waiting.is_empty() { return Ok(vec![]) }
         let (mut done, mut still) = (vec![], vec![]);
@@ -945,9 +966,8 @@ impl Store {
                     let voice = Some((since, who));
                     (self.talking, self.said) = if on { (voice, None) } else { (None, voice) };
                 }
-                if let Some(Seek { quiet, stage: Stage::Speaker(chans), .. }) = &mut self.seek {
-                    if chans.contains(&chan) { *quiet = (!on).then(Instant::now) }
-                }
+                if let Some(seek) = &mut self.seek { seek.wait.talking(chan, on) }
+                self.asking.talking(chan, on);
                 self.advance();
                 return Ok(());
             }
@@ -1250,6 +1270,21 @@ impl Store {
         Hearing { you: side(Channel::Mic), call: (self.hears_call && !(room && side(Channel::System) == Hears::NotYet)).then(|| side(Channel::System)), room }
     }
 
+    /// The user has written a question and left its line, and may not know of the key that puts the
+    /// answer there: the moment for a tip.  Once in a meeting, in three at most.
+    pub fn question_tip(&mut self) -> bool {
+        // The tips at the start have had their time by then.
+        const SETTLED: f32 = 15.0;
+        if !self.tip_due || !self.left_line || self.meeting.phase != Phase::Recording || self.meeting.elapsed < SETTLED { return false }
+        self.left_line = false;
+        let lines: Vec<&str> = self.meeting.notes.lines().collect();
+        let open = |n: usize| self.editing_line != Some(n) && !page::answered(&lines, n) && page::asked(&self.meeting.notes, n).is_some_and(|q| q.ends_with('?'));
+        if !(0..lines.len()).any(open) { return false }
+        self.tip_due = false;
+        tips_are(&self.data_dir, tips_given(&self.data_dir) + 1);
+        true
+    }
+
     /// What to tell the user of a side that is not heard at all.  Once in a meeting, and
     /// only when it is odd: the other side has been talking, or nobody has for a while.
     pub fn unheard_side(&mut self) -> Option<&'static str> {
@@ -1369,13 +1404,16 @@ impl Store {
     }
 
     /// Everyone met so far, with how many saved meetings they were in; most first.
-    pub fn everyone(&self) -> Vec<(String, usize)> {
-        let mut count: BTreeMap<String, usize> = BTreeMap::new();
-        for m in self.library() { for p in m.people { *count.entry(p).or_default() += 1 } }
-        let mut v: Vec<_> = count.into_iter().collect();
-        v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-        v
-    }
+    pub fn everyone(&self) -> Vec<(String, usize)> { everyone_in(&self.library()) }
+}
+
+/// Everyone in these meetings, with how many they were in; most first.
+pub fn everyone_in(meetings: &[SavedMeeting]) -> Vec<(String, usize)> {
+    let mut count: BTreeMap<&String, usize> = BTreeMap::new();
+    for person in meetings.iter().flat_map(|m| &m.people) { *count.entry(person).or_default() += 1 }
+    let mut all: Vec<_> = count.into_iter().map(|(name, n)| (name.clone(), n)).collect();
+    all.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    all
 }
 
 /// Who was in a saved meeting: the people listed in it and everyone named in
@@ -1479,7 +1517,7 @@ fn instead_of(line: &str, old: &str, new: &str) -> String {
 
 /// Each segment's block id in the transcript file: `t-` and its time, with
 /// `-2`, `-3` for further lines in the same second.
-fn anchors(m: &Meeting) -> Vec<String> {
+pub(crate) fn anchors(m: &Meeting) -> Vec<String> {
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
     m.segments.iter().map(|s| {
         let base = format!("t-{}", clock(s.at).replace(':', ""));
@@ -1513,7 +1551,9 @@ fn render(m: &Meeting, title: &str, stem: &str) -> String {
     let ids = anchors(m);
     let links = standing_ticks(m).into_iter()
         .map(|(words, seg)| (words, format!("[[{stem} transcript#^{}|{}]]", ids[seg], cite(&m.segments[seg])))).collect();
-    let notes = checklist::link_ticks(&m.notes, &links);
+    let quoted = page::quoted(&m.notes, &m.segments).into_iter()
+        .map(|(line, seg)| (line, format!("[[{stem} transcript#^{}|{}]]", ids[seg], cite(&m.segments[seg])))).collect();
+    let notes = checklist::link_ticks(&page::link_quotes(&m.notes, &quoted), &links);
     o.push_str(if notes.trim().is_empty() { "_No notes typed._" } else { notes.trim_end() });
     o.push('\n');
     // The summary is picked from the transcript itself, so it can only say what was said.
@@ -1545,7 +1585,7 @@ fn render_transcript(m: &Meeting, title: &str, stem: &str) -> String {
     let mut langs: Vec<&str> = m.segments.iter().map(|s| s.lang.as_str()).filter(|l| !l.is_empty()).collect();
     langs.sort_unstable(); langs.dedup();
     let ids = anchors(m);
-    let cited: Vec<usize> = standing_ticks(m).into_values().collect();
+    let cited: Vec<usize> = standing_ticks(m).into_values().chain(page::quoted(&m.notes, &m.segments).into_values()).collect();
     let marks = |i: usize| m.pauses.iter().filter(move |p| p.after == i).map(|p| format!("{}\n\n", p.mark()));
     for (i, s) in m.segments.iter().enumerate() {
         for mark in marks(i) { o.push_str(&mark) }
@@ -1924,6 +1964,21 @@ mod tests {
     }
 
     #[test]
+    fn a_turn_about_nothing_on_the_list_does_not_write_the_meeting_to_disk_again() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Sync").unwrap();
+        s.set_notes("- [ ] pricing").unwrap();
+        s.engine_event(seg(Channel::System, "", "Nice weather today.")).unwrap();
+        let kept = s.data_dir.join("current.json");
+        fs::remove_file(&kept).unwrap();
+        s.checked(&asked(&s, 0, &["pricing"]), &about(&[])).unwrap();
+        assert!(!kept.exists(), "nothing changed");
+        s.checked(&asked(&s, 0, &["pricing"]), &about(&[0])).unwrap();
+        assert!(kept.exists(), "a noted item is kept");
+    }
+
+    #[test]
     fn a_moment_waits_while_the_cursor_is_on_its_line() {
         let (_t, d, v) = dirs();
         let mut s = Store::open(&d, &v).unwrap();
@@ -2208,7 +2263,7 @@ mod tests {
         s.engine_event(talking(Channel::System, true)).unwrap();
         s.find_answers().unwrap();
         assert_eq!(s.sought(), None);
-        s.seek.as_mut().unwrap().since -= WAITS_FOR_SPEAKER;
+        s.seek.as_mut().unwrap().wait.age(crate::asking::WAITS_FOR_SPEAKER);
         let turns = s.sought().unwrap();
         assert_eq!(turns, ["What about hosting"]);
         // A checker that never answers: the list comes all the same, with nothing in it.
@@ -2229,7 +2284,7 @@ mod tests {
         s.find_answers().unwrap();
         s.engine_event(talking(Channel::System, false)).unwrap();
         assert_eq!(s.sought(), None, "its piece may still come");
-        s.seek.as_mut().unwrap().quiet = s.seek.as_ref().unwrap().quiet.map(|q| q - PIECE_FOLLOWS);
+        s.seek.as_mut().unwrap().wait.age(crate::asking::PIECE_FOLLOWS);
         assert_eq!(s.sought().unwrap(), ["What about hosting"]);
     }
 
@@ -2346,6 +2401,59 @@ mod tests {
         assert!(said.contains("Pricing is settled. ^t-0001\n"), "{said}");
         assert!(said.contains("Roadmap too. ^t-0001-2\n"), "{said}");
         assert!(said.contains("And hiring.\n"), "{said}");
+    }
+
+    /// Press the key on `line`, and make the change it asks for as the editor would.
+    fn add_said(s: &mut Store, line: usize) {
+        let notes = s.meeting.notes.clone();
+        s.press_page(&notes, line);
+        assert!(s.page_due(), "{:?}", s.page_shows());
+        let e = s.page_put(&notes).unwrap();
+        s.set_notes(&format!("{}{}{}", &notes[..e.from], e.text, &notes[e.to..])).unwrap();
+    }
+
+    #[test]
+    fn a_quote_leads_to_its_line_in_the_transcript_and_gets_a_name_given_later() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Sync").unwrap();
+        s.set_notes("Budget talk\nNext").unwrap();
+        s.engine_event(seg(Channel::System, "Speaker 2", "The budget is settled now.")).unwrap();
+        add_said(&mut s, 0);
+        assert_eq!(s.meeting.notes, "Budget talk\n> The budget is settled now. 💬 00:01\n\nNext");
+        s.stop().unwrap();
+        let p = s.save().unwrap();
+        let stem = p.file_stem().unwrap().to_str().unwrap().to_string();
+        let note = fs::read_to_string(&p).unwrap();
+        assert!(note.contains(&format!("> The budget is settled now. 💬 [[{stem} transcript#^t-0001|00:01]]\n")), "{note}");
+        assert!(fs::read_to_string(transcript_path(&p)).unwrap().contains("The budget is settled now. ^t-0001\n"));
+        rename_speaker_in_file(&p, "Speaker 2", "Lina").unwrap();
+        let note = fs::read_to_string(&p).unwrap();
+        assert!(note.contains(&format!("> The budget is settled now. 💬 [[{stem} transcript#^t-0001|Lina 00:01]]\n")), "{note}");
+    }
+
+    #[test]
+    fn a_question_on_the_page_gets_a_list_from_the_checker_and_the_folder_makes_way() {
+        let (_t, mut s, _known) = meeting_with_answers();
+        for text in ["Lina signs the contract.", "Then we meet on Friday."] {
+            s.engine_event(heard(Channel::System)).unwrap();
+            s.engine_event(said_at(2.0, text)).unwrap();
+        }
+        s.find_answers().unwrap();
+        s.press_page("Who signs?", 0);
+        assert!(!s.looking() && s.sought().is_none(), "never both");
+        let (question, pieces) = s.page_sought().unwrap();
+        assert_eq!((question.as_str(), pieces.len()), ("Who signs?", 2));
+        let asked = crate::checker::Asked { seg: usize::MAX, turn: page::asked_as(&question, &pieces), items: vec![], known: Default::default() };
+        s.checked(&asked, &Verdict { found: Some(vec![0]), ..Default::default() }).unwrap();
+        assert!(matches!(s.page_shows(), Shows::Rows(rows) if rows[0].text == "Lina signs the contract."));
+        assert!(s.found().is_none(), "it is not taken for the folder's");
+        s.find_answers().unwrap();
+        assert_eq!(s.page_shows(), Shows::Nothing);
+        s.press_page("Who signs?", 0);
+        s.stop().unwrap();
+        s.save().unwrap();
+        assert_eq!((s.page_sought(), s.page_shows()), (None, Shows::Nothing), "the meeting is over");
     }
 
     #[test]
@@ -2969,6 +3077,41 @@ mod tests {
 
     fn speaks(s: &mut Store, chan: Channel, times: u32) {
         for on in [true, false].repeat(times as usize) { s.engine_event(talking(chan, on)).unwrap() }
+    }
+
+    #[test]
+    fn the_tip_on_a_question_comes_once_a_meeting_in_three_at_most_and_never_after_the_key() {
+        let t = tempfile::tempdir().unwrap();
+        let data = t.path().join("data");
+        let open = || { let mut s = Store::open(&data, t.path()).unwrap(); s.start("Call").unwrap(); s };
+        let ask = |s: &mut Store| { s.set_editing_line(Some(0)).unwrap(); s.set_notes("Who signs?\n").unwrap(); s.set_elapsed(30.0) };
+        let mut s = open();
+        s.set_elapsed(30.0);
+        assert!(!s.question_tip(), "no question yet");
+        ask(&mut s);
+        assert!(!s.question_tip(), "still on the line");
+        s.set_editing_line(Some(1)).unwrap();
+        assert!(s.question_tip());
+        assert!(!s.question_tip(), "once is enough");
+        for _ in 0..2 {
+            s.stop().unwrap(); s.save().unwrap();
+            s = open();
+            s.set_notes("Who signs?\n> Lina. \u{1F4AC} Kari 00:12\nBudget:\n").unwrap();
+            s.set_elapsed(30.0);
+            assert!(!s.question_tip(), "it has its answer, and a label is no question");
+            ask(&mut s);
+            s.set_editing_line(None).unwrap();
+            assert!(s.question_tip());
+        }
+        s.stop().unwrap(); s.save().unwrap();
+        s = open();
+        ask(&mut s);
+        s.set_editing_line(None).unwrap();
+        assert!(!s.question_tip(), "three meetings are enough");
+        // Somebody who uses the key knows it.
+        fs::remove_file(data.join("tips.json")).unwrap();
+        s.press_page("Who signs?\n", 0);
+        assert!(!s.question_tip());
     }
 
     #[test]

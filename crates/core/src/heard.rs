@@ -160,6 +160,11 @@ fn corrected(file: &str, heard: &str, right: &str) -> (String, usize) {
                 Some(end) => { let (put, times) = beside_links(&line[..end], heard, right); (put + &line[end..], times) }
                 None => (line.to_string(), 0),
             },
+            // Put on the page with the key: what was said, with who said it after the mark.
+            _ if crate::checklist::quoted(line).is_some() => match line.rfind(" \u{1F4AC} ") {
+                Some(end) => { let (put, times) = beside_links(&line[..end], heard, right); (put + &line[end..], times) }
+                None => (line.to_string(), 0),
+            },
             _ => (line.to_string(), 0),
         };
         n += times;
@@ -300,6 +305,15 @@ mod tests {
             for right in ["call Helgevold, see [[Helgerod]]", "Who calls Helgevold?", "I'll ask Helgevold."] { assert!(now.contains(right), "{right} in {now}") }
             assert!(said.contains("**Helgerod** (00:01): Who calls Helgevold? ^t-0001") && said.contains("~~**Kari** (00:05, no): Not Helgevold.~~") && said.contains("[[2026-12-22 Helgerod]]"), "{said}");
             assert_eq!(put_right(&note, "helgerod", "Helgevold").unwrap(), 0, "nothing is left to put right");
+        }
+    }
+
+    #[test]
+    fn a_quote_on_the_page_is_put_right_too_but_not_what_the_user_wrote_or_who_said_it() {
+        let quote = "- [ ] ask swiftner?\n  > Then swiftner signs. \u{1F4AC} [[Sync transcript#^t-0200|Swiftner 02:00]]\n> swiftner, I wrote\n";
+        let right = "- [ ] ask swiftner?\n  > Then Swiftnor signs. \u{1F4AC} [[Sync transcript#^t-0200|Swiftner 02:00]]\n> swiftner, I wrote\n";
+        for before in ["# Sync\n\n## Notes\n\n", "# Sync\n\n## Notes\n\n_Written by a model_\n\n## My notes\n\n"] {
+            assert_eq!(corrected(&format!("{before}{quote}"), "swiftner", "Swiftnor"), (format!("{before}{right}"), 1), "{before}");
         }
     }
 

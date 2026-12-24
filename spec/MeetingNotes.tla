@@ -18,8 +18,8 @@
 (*      split into remote speakers by a diarizer that may revise its       *)
 (*      labels, but never one the user has set by hand.                    *)
 (*   2. LOCAL UNLESS YOU CHOOSE OTHERWISE - nothing leaves the device,     *)
-(*      with four exceptions.  The user sets up (a) to (c); (d) is on      *)
-(*      until the user turns it off.                                       *)
+(*      with five exceptions.  The user sets up (a) to (c), and turns on   *)
+(*      (e); (d) is on until the user turns it off.                        *)
 (*      (a) Having the notes written by a provider of their choice         *)
 (*      instead of the model on this device.  Then writing a meeting's     *)
 (*      notes sends the provider what the writer is given (14) for that    *)
@@ -37,6 +37,9 @@
 (*      restarts the app and loses nothing.  An install that fails leaves  *)
 (*      the version that was there, whole, and that release is then left   *)
 (*      to the website: the app does not offer to install it again.        *)
+(*      (e) Letting the provider of (a) help find an answer.  Then the key *)
+(*      of (21) sends it the one question and a few parts of what was said *)
+(*      in that meeting (22; module Page).                                 *)
 (*      Nothing else is ever sent: no other meeting, nothing from the      *)
 (*      vault, no dropped line, and no audio unless (b) is on.             *)
 (*   3. VAULT IS READ-ONLY - only the user changes existing notes.         *)
@@ -52,6 +55,8 @@
 (*      The one thing the app may add is when an item was talked about:    *)
 (*      beside an open box the user has not decided about, the checker     *)
 (*      may note the segment where it first came up.  That stays as it is. *)
+(*      What somebody said goes in only where the user asked for it with a *)
+(*      key (21; module Page).                                             *)
 (*      Only the user ticks a box.  Ticking keeps the segment cited; a     *)
 (*      line whose moment the user deleted gets no other.  A note from the *)
 (*      vault can be loaded into the notepad: that is a copy of the note   *)
@@ -191,6 +196,14 @@
 (*       stopped, and the app says it was cut off there: Resume records    *)
 (*       on.  Not a phase of its own.  Closing Elg while recording asks    *)
 (*       first; told to close, it does Stop and Save, then closes.         *)
+(*  A11. The computer keeps up in the end.  On one that is behind, sound   *)
+(*       waits: minutes of it in memory, the rest encrypted on disk with   *)
+(*       a key that is only in memory, and gone once it is transcribed.    *)
+(*       At most 4 GB waits there (some 17 hours of both sides talking)    *)
+(*       and 2 GB of the disk is left free; past that, and two hours       *)
+(*       more in memory, a stretch is let go and the transcript says so.   *)
+(*       Closing Elg after Stop waits until all of it is transcribed.      *)
+(*       When the engine crashes, what waited is lost.                     *)
 (*                                                                         *)
 (* NOT MODELLED: reading the calendar.  It is a file on this device, the   *)
 (* system's own calendar, or an address the user gave that the app         *)
@@ -1343,8 +1356,10 @@ SaveKeepsPauses ==
     [][ Len(library') > Len(library) => library'[Len(library')].gaps = Placed ]_vars
 
 \* (18) Nothing the app does takes a mark out of a saved meeting.
+\* (That no meeting goes missing is LibraryIsKept's to say.)
 PausesStay ==
-    [][ \A m \in 1..Len(library) : library'[m].gaps = library[m].gaps ]_vars
+    [][ \A m \in 1..Len(library) :
+          m <= Len(library') => library'[m].gaps = library[m].gaps ]_vars
 
 \* (19) On a computer too small for the model, written notes come only from
 \* the provider or the assistant the user set up: with neither, nothing

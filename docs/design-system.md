@@ -10,6 +10,7 @@ a friendly moose, and plenty of plain space for words. The tokens live in
 |---|---|---|---|
 | `--snow` | `#F5F6F3` | `#12161E` | page ground |
 | `--paper` | `#FFFFFF` | `#1A2030` | cards, app windows |
+| raised (apps only) | `#FFFFFF` | `#232B3D` | what opens over the page: dialogs, menus, tips |
 | `--ink` | `#18233A` | `#EEF1F6` | text |
 | `--muted` | `#5A6577` | `#A3ADBE` | secondary text |
 | `--navy-deep` | `#1D3159` | `#182745` | night bands, buttons |

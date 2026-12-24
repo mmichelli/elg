@@ -172,6 +172,10 @@ struct SavedView: View {
     @State private var questions = ProcessInfo.processInfo.environment["ELG_SHOW"] == "questions"
     /// True while the transcript is shown in place of the notes.
     @State private var said = false
+    /// The note's own view, the lines with a question of the user's that is still open, and the one looked at last.
+    @State private var place = NotesPlace()
+    @State private var unanswered: [Int] = []
+    @State private var looked: Int?
     /// The file on screen: the note, or its transcript.
     var shown: String { said && !transcript.isEmpty ? transcript : path }
 
@@ -209,7 +213,7 @@ struct SavedView: View {
                 }
             }
             // While the notes are being written the file is the model's to finish.
-            MarkdownEditor(text: $text, editable: writingWords == nil, justWritten: justWritten)
+            MarkdownEditor(text: $text, editable: writingWords == nil, justWritten: justWritten, place: place)
                 .onChange(of: text) { _, new in if loaded && writingWords == nil { write(new) } }
         }
         .frame(maxWidth: 720).padding(.horizontal, 24).padding(.top, 28).frame(maxWidth: .infinity)
@@ -233,9 +237,27 @@ struct SavedView: View {
                 let people = core.state.library?.first { $0.path == path }?.people ?? []
                 if !people.isEmpty { Menu("Other meetings with") { ForEach(people, id: \.self) { name in Button(name) { showPerson(name) } } } }
             }.menuStyle(.button).fixedSize().help("Rename a speaker, correct a word, write the notes again, open, save a copy, and more")
-            Button("Follow-up", action: followUp).buttonStyle(.borderedProminent).help("Start a meeting with the same people, from what was decided here")
+            Button("Follow-up", action: followUp).mainButton().help("Start a meeting with the same people, from what was decided here")
         }
+        .overlay(alignment: .bottom) {
+            Group {
+                if let up = core.state.said, up.path == path, !said { SaidList(said: up, pick: { pick($0) }) }
+                else if !said, writingWords == nil, !unanswered.isEmpty {
+                    OpenQuestions(count: unanswered.count, more: looked != nil && unanswered.contains { $0 != looked }, look: next) {
+                        core.send("leave_questions", ["path": path]) { _ in unanswered = [] }
+                    }
+                }
+            }
+            .frame(maxWidth: 640).padding(.horizontal, 24).padding(.bottom, 84)
+        }
+        .onReceive(core.saidKey) { key in
+            guard !said, writingWords == nil else { return }
+            if key == "said" { look() } else if let row = Int(key.suffix(1)) { pick(row - 1) }
+        }
+        // Another page: what was looked for is no longer wanted.
+        .onDisappear { if core.state.said?.path == path { core.send("put_away") } }
         .onAppear {
+            place.said = { if !said { look() } }
             transcript = opensOn; said = !opensOn.isEmpty
             load()
         }
@@ -246,8 +268,8 @@ struct SavedView: View {
             load()
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { justWritten = false }
         }
-        .sheet(isPresented: $correcting) { PutRight(path: path, done: load).environmentObject(core) }
-        .sheet(isPresented: $questions) { QuestionsView(path: path, asked: asked).environmentObject(core) }
+        .sheet(isPresented: $correcting) { PutRight(path: path, done: { load() }).environmentObject(core).raisedSheet() }
+        .sheet(isPresented: $questions) { QuestionsView(path: path, asked: asked).environmentObject(core).raisedSheet() }
         .sheet(isPresented: $renaming) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Rename a speaker").font(.headline)
@@ -260,10 +282,25 @@ struct SavedView: View {
                     Button("Rename") {
                         renaming = false
                         core.send("rename_speaker", ["path": path, "old": oldName, "name": newName]) { _ in load() }
-                    }.keyboardShortcut(.defaultAction).disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }.keyboardShortcut(.defaultAction).mainButton().disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
-            }.padding(20).frame(width: 340)
+            }.padding(20).frame(width: 340).raisedSheet()
         }
+    }
+
+    /// Look for the answer to the question the cursor is on.
+    func look() {
+        if let view = place.view { looked = MarkdownEditor.Coordinator.lineAndColumn(view.string, view.selectedRange().location).0 }
+        place.ask(core, path: path)
+    }
+    /// Go to the next question that is still open, and look for its answer.
+    func next() {
+        guard let line = unanswered.first(where: { $0 > looked ?? -1 }) ?? unanswered.first else { return }
+        place.go(to: line)
+        look()
+    }
+    func pick(_ row: Int) {
+        place.put(core, row: row, path: path) { load { place.put(core, row: row, path: path) } }
     }
 
     /// The page goes into its file, unless another program changed that: then theirs is read
@@ -272,6 +309,7 @@ struct SavedView: View {
         let file = shown
         core.send("write_saved", ["path": file, "text": new]) { reply in
             guard file == shown else { return }
+            if let left = reply.result?.open { unanswered = left }
             if reply.result?.reread == true {
                 load()
                 core.message = "This note was changed in another program, so I read it in again. Your last edit here isn't in it."
@@ -282,7 +320,7 @@ struct SavedView: View {
             }
         }
     }
-    func load() {
+    func load(then: @escaping () -> Void = {}) {
         loaded = false
         core.send("read_saved", ["path": shown]) { reply in
             text = reply.result?.text ?? ""
@@ -290,7 +328,8 @@ struct SavedView: View {
             unnamed = reply.result?.unnamed ?? []
             names = reply.result?.names ?? []
             transcript = reply.result?.transcript ?? ""
-            DispatchQueue.main.async { loaded = true }
+            unanswered = reply.result?.open ?? []
+            DispatchQueue.main.async { loaded = true; then() }
         }
         loadQuestions()
     }
@@ -335,7 +374,7 @@ struct PutRight: View {
                 Button("Correct it") {
                     core.send("put_right", ["path": path, "old": heard, "name": right, "all": later]) { _ in done() }
                     dismiss()
-                }.keyboardShortcut(.defaultAction).disabled(times == 0 || blank(right))
+                }.keyboardShortcut(.defaultAction).mainButton().disabled(times == 0 || blank(right))
             }
         }
         .padding(20).frame(width: 340)

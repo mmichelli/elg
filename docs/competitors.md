@@ -1,6 +1,6 @@
 # Elg and its competitors: features, jobs to be done, gaps
 
-Reviewed 15 December 2026.
+Reviewed 15 December 2026. Meetily, Anarlog, and Yogurt looked up again on 24 December, at their own pages.
 
 **How far to trust this.** Competitor facts come from web search summaries dated late 2026. I could not open vendor pages directly (granola.ai and tldv.io are outside this session's allowed network), and many sources are competitor blogs. Prices conflict between sources and are marked "unverified" where they do. I found no primary Reddit threads, so the jobs lean on review sites, surveys and vendor pages. Nothing in the repository was edited.
 
@@ -15,8 +15,9 @@ Reviewed 15 December 2026.
 | **Notion AI Meeting Notes** | Bot-free capture inside Notion | Notes land where the work is; accurate summaries | Needs $20 Business plan; shallow transcript tools | $20 per user per month | Cloud |
 | **Jamie** | Bot-free, also for in-person meetings | Ease of use | No live transcript; inconsistent speaker labels; a wrong-language report; notes locked over the cap | About EUR 21–47 (unverified) | Cloud |
 | **Krisp** | Noise cancelling plus a bot-free notetaker | Noise cancelling rated 5/5 | Notetaker mediocre (3.5/5); starts by itself; no folders | About $8–16 (unverified) | Cloud |
-| **Meetily** | Open-source local notetaker (Whisper/Parakeet plus a local LLM) | Free, private, self-hosted | Diarization and auto-detect are Pro-only | Free; Pro about $10 per month | Local; platforms not verified |
-| **Anarlog / Char** (was Hyprnote) | Open-source local Granola clone | Local-first, Granola-like notepad | Young; Windows and Linux beta or absent (sources conflict) | Free; hosted AI paid | Local; Mac first |
+| **Meetily** | Open-source local notetaker (Whisper/Parakeet plus a local LLM) | Free, private, self-hosted | Diarization and auto-detect are Pro-only | Free; Pro about $10 per month | Local; Mac, Windows, and Linux installers. Its pages disagree on whether telling speakers apart costs extra |
+| **Anarlog / Char** (was Hyprnote) | Open-source local Granola clone | Local-first, Granola-like notepad | Young | Free; hosted AI paid | Local; version 2.0 is a new native app, with Windows and Linux in beta. Notes are in a database, with export |
+| **[Yogurt](https://github.com/FrigadeHQ/yogurt)** | Open-source local notetaker | Free, local, names speakers | ["Different meetings need different notes"](https://github.com/FrigadeHQ/yogurt/issues/249) | Free | Local; Mac, Windows, and Linux. It says it doesn't keep voices from one meeting to the next |
 | **MacWhisper / Superwhisper** | Local transcription and dictation | One-time price, offline | Not real meeting tools; meeting recording is beta | About EUR 59–69 once; Superwhisper $8.49 per month | Local; Mac |
 | **Obsidian plugins** | Meeting Copilot, Meeting Transcriber, Echostrata, Granola Sync | Notes land in the vault | Fiddly setup (uv, ffmpeg, Ollama); mostly Mac; Granola sync has broken before | Free | Local, do-it-yourself |
 
@@ -59,7 +60,7 @@ Blunt summary: Elg wins on privacy and Obsidian fit and loses on the two things 
 5. **Pre-meeting brief (job 5). Worth closing, small.** Follow-up carry-over is most of it already. Show the last decisions and open actions for these people automatically when a meeting starts.
 6. **Ask across meetings (job 5). Defer, large.** It needs the same local model as item 1. Keyword lookup plus Obsidian's own search is an adequate stand-in.
 7. **Consent helper (job 6). Worth closing, small.** A one-click "I'm taking notes with a local transcriber, nothing is recorded" line to paste in chat. It turns the lawsuits against Otter and Fireflies into a selling point.
-8. **Out of scope by design, and say so in the pitch.** Saved audio, sharing links, team workspaces, CRM/Slack, mobile and the bot. "No audio, no cloud, no account, plain Markdown in your vault" is the pitch. No competitor I found combines local processing, native apps on all three desktops and remembered voices; Anarlog and Meetily are the closest and are weaker on Windows/Linux or put diarization behind a paid tier (per the sources above).
+8. **Out of scope by design, and say so in the pitch.** Saved audio, sharing links, team workspaces, CRM/Slack, mobile and the bot. "No audio, no cloud, no account, plain Markdown in your vault" is the pitch. Being local, on three systems, and knowing who spoke no longer sets Elg apart: Yogurt does all three, and Anarlog and Meetily are close. Remembering a voice from one meeting to the next still may.
 
 ### Sources
 

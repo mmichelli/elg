@@ -131,6 +131,12 @@ public static class Motion
         }
     }
 
+    /// Something said has been put on the page: it glows.
+    public static void Added(MarkdownBox box, int start, int end)
+    {
+        if (Moves) box.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Glow(box, start, end));
+    }
+
     // Where a text is on the page is told from inside the padding of its box.
     private static void Glow(MarkdownBox box, int start, int end)
     {

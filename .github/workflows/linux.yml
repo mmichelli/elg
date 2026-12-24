@@ -16,12 +16,13 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - run: python3 spec/mutants.py --there
       - name: Check a real run against the spec
         run: spec/ci-trace.sh target/release/elg-service target/release/elg-engine-demo target/release/elg-checker-demo linux-trace
       - name: Check a real run of the Linux app against the spec
         run: |
-          sudo apt-get install -y libgtk-4-bin dbus
-          dbus-run-session -- python3 spec/drive_linux_app.py target/release/elg target/release/elg-engine-demo target/release/elg-checker-demo linux-app-trace.jsonl
+          sudo apt-get install -y xvfb dbus at-spi2-core python3-gi
+          xvfb-run -a dbus-run-session -- python3 spec/drive_linux_app.py target/release/elg target/release/elg-engine-demo target/release/elg-checker-demo linux-app-trace.jsonl
           python3 spec/trace.py target/tla2tools.jar linux-app-trace.jsonl
       - run: scripts/build-writer.sh
       - run: packaging/linux/make-tarball.sh

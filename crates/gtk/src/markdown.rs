@@ -77,7 +77,7 @@ pub fn attach(view: &gtk::TextView, toggle: impl Fn(i32) + 'static) {
     b.create_tag(Some("italic"), &[("style", &gtk::pango::Style::Italic)]);
     b.create_tag(Some("code"), &[("family", &"monospace"), ("scale", &0.92)]);
     b.create_tag(Some("link"), &[("foreground-rgba", &LINK)]);
-    b.create_tag(Some("quote"), &[("style", &gtk::pango::Style::Italic), ("foreground-rgba", &grey), ("left-margin", &14)]);
+    b.create_tag(Some("quote"), &[("style", &gtk::pango::Style::Italic), ("left-margin", &14)]);
     b.create_tag(Some("mark"), &[("foreground-rgba", &grey)]);
     b.create_tag(Some("hide"), &[("invisible", &true)]);
     // When an item came up: a quiet aside after the words, its digits all one width.
@@ -455,9 +455,10 @@ fn restyle(view: &gtk::TextView) {
         if (1..=3).contains(&hashes) && line[hashes..].starts_with(' ') {
             tag(["h1", "h2", "h3"][hashes - 1], 0, line.len());
             marker(0, hashes + 1);
-        } else if line.starts_with("> ") {
+        } else if line.trim_start().starts_with("> ") {
             tag("quote", 0, line.len());
-            marker(0, 2);
+            let inside = line.len() - line.trim_start().len();
+            marker(inside, inside + 2);
         } else if let Some(at) = dash(line) {
             // The words stay in place when the dash is hidden, and wrapped lines start below them.
             let (before, mark) = (width(view, &line[..at]), width(view, &line[at..at + 2]));

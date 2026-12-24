@@ -11,6 +11,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: cargo build --release -p elg-service -p elg-engine -p elg-engine-demo -p elg-mcp -p elg-checker
       - run: bash scripts/build-writer.sh
+      - run: cargo test --release -p elg-engine
       - run: dotnet publish apps/windows/Elg.csproj -c Release -p:Platform=x64 -o out
       - run: copy target\release\elg-service.exe out\ && copy target\release\elg-engine-demo.exe out\ && copy target\release\elg-engine.exe out\ && copy target\release\elg-writer.exe out\ && copy target\release\elg-mcp.exe out\ && copy target\release\elg-checker.exe out\ && copy target\release\*.dll out\ && copy scripts\get-models.ps1 out\
         shell: cmd
@@ -43,6 +44,23 @@ jobs:
         run: |
           $vault = "C:\vault"; $data = "$env:LOCALAPPDATA\Elg\data"
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type -Namespace Win -Name Mouse -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint what, uint x, uint y, uint data, UIntPtr extra);'
+          function Click($x, $y) {
+            [Win.Mouse]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 300
+            [Win.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [Win.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+          }
+          function Shot($name) {
+            try {
+              $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+              $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+              [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+              $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq "image/jpeg" }
+              $q = New-Object System.Drawing.Imaging.EncoderParameters 1
+              $q.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality, [long]45)
+              $bmp.Save("$PWD\win-$name.jpg", $codec, $q)
+              Write-Output "SHOT-BEGIN win-$name"; [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\win-$name.jpg"), "InsertLineBreaks"); Write-Output "SHOT-END"
+            } catch { Write-Output "no screenshot: $_" }
+          }
           # The first time Elg is opened; then with a folder and speech, while the microphone is tried.
           foreach ($screen in "first", "welcome", "home", "ready", "meeting", "transcript", "summary", "saved", "actions", "word", "questions", "settings") {
             $env:ELG_SHOW = $screen
@@ -61,20 +79,101 @@ jobs:
             Start-Sleep -Seconds 14
             if ($p.HasExited) { Get-Content "$env:LOCALAPPDATA\Elg\crash.txt" -ErrorAction SilentlyContinue; Get-WinEvent -FilterHashtable @{LogName="Application"; Level=2} -MaxEvents 3 -ErrorAction SilentlyContinue | Format-List TimeCreated, Message; throw "Elg exited with code $($p.ExitCode)" }
             if (Test-Path "$env:LOCALAPPDATA\Elg\crash.txt") { Get-Content "$env:LOCALAPPDATA\Elg\crash.txt"; throw "Elg reported an error on $screen" }
-            try {
-              $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-              $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-              [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-              $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq "image/jpeg" }
-              $q = New-Object System.Drawing.Imaging.EncoderParameters 1
-              $q.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality, [long]45)
-              $bmp.Save("$PWD\win-$screen.jpg", $codec, $q)
-              Write-Output "SHOT-BEGIN win-$screen"; [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\win-$screen.jpg"), "InsertLineBreaks"); Write-Output "SHOT-END"
-            } catch { Write-Output "no screenshot: $_" }
+            Shot $screen
+            # In a meeting: the key makes the line an item and typing goes on where it was, Enter starts
+            # the next one, Backspace takes its box away, and a click ticks the first.
+            if ($screen -eq "meeting") {
+              Click 400 252; Start-Sleep -Seconds 1
+              foreach ($keys in "parking space", "^{ENTER}", "s", "{ENTER}legal", "{ENTER}", "{BACKSPACE}", "plain") { [System.Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep -Seconds 1 }
+              Start-Sleep -Seconds 2
+              Shot "live"
+              $kept = [IO.File]::ReadAllText("$data\current.json")
+              if ($kept -match '"notes":"[^"]*"') { $Matches[0] }
+              if ($kept.Contains('- [ ] parking spaces\n- [ ] legal\nplain')) { "live by key"; New-Item live-keyed.txt | Out-Null }
+              foreach ($y in 240, 246, 252, 258, 264, 270) {
+                Click 162 $y; Start-Sleep -Seconds 2
+                if ([IO.File]::ReadAllText("$data\current.json").Contains('- [x] parking')) { "live, ticked at $y"; New-Item live-ticked.txt | Out-Null; break }
+              }
+              Shot "live-ticked"
+              # The key that adds what was said: the last thing said at once, and under a question the one that is picked.
+              Click 400 252; Start-Sleep -Seconds 1
+              foreach ($keys in "{END}", "^+{ENTER}", "^{END}", "{ENTER}Who drafts the email?", "^+{ENTER}") { [System.Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep -Seconds 2 }
+              Start-Sleep -Seconds 2
+              Shot "said"
+              [System.Windows.Forms.SendKeys]::SendWait("^1"); Start-Sleep -Seconds 3
+              Shot "said-picked"
+              $kept = [IO.File]::ReadAllText("$data\current.json")
+              if ($kept -match '"notes":"[^"]*"') { $Matches[0] }
+              if ($kept.Contains('parking spaces\n  > ') -and $kept.Contains('drafts the email?\n> ')) { "said by key"; New-Item said.txt | Out-Null }
+            }
+            # A click on the first box ticks it, and the note on disk says so.
+            if ($screen -eq "saved") {
+              $note = (Get-Item "$vault\Meetings\*Pricing sync.md").FullName; $untouched = [IO.File]::ReadAllBytes($note)
+              Click 162 510
+              Start-Sleep -Seconds 5
+              if (Select-String -LiteralPath $note -Pattern "- [x] annual discount" -SimpleMatch -Quiet) { "ticked"; New-Item ticked.txt | Out-Null }
+              Shot "ticked"
+              # On the words, the key takes the tick away; at the end of the line, Enter starts the next box.
+              Click 240 510; Start-Sleep -Seconds 1
+              [System.Windows.Forms.SendKeys]::SendWait("^{ENTER}"); Start-Sleep -Seconds 2
+              [System.Windows.Forms.SendKeys]::SendWait("{END}{ENTER}legal"); Start-Sleep -Seconds 4
+              if ([IO.File]::ReadAllText($note) -match "- \[ \] annual discount\r?\n- \[ \] legal") { "ticked by key"; New-Item keyed.txt | Out-Null }
+              Shot "keyed"
+              # Enter once more, and Backspace takes the new box away whole.
+              [System.Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep -Seconds 1
+              [System.Windows.Forms.SendKeys]::SendWait("{BACKSPACE}"); Start-Sleep -Seconds 1
+              [System.Windows.Forms.SendKeys]::SendWait("plain"); Start-Sleep -Seconds 4
+              if ([IO.File]::ReadAllText($note) -match "legal\r?\nplain\r?\n") { "box taken away"; New-Item taken.txt | Out-Null }
+              # A question in a saved meeting: it is said to be open, and the key looks for its answer.
+              foreach ($keys in "{ENTER}{ENTER}", "Who drafts the email?", "{ENTER}", "{UP}{END}") { [System.Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep -Seconds 1 }
+              Start-Sleep -Seconds 2
+              Shot "saved-open"
+              [System.Windows.Forms.SendKeys]::SendWait("^+{ENTER}"); Start-Sleep -Seconds 5
+              Shot "saved-said"
+              [System.Windows.Forms.SendKeys]::SendWait("^1"); Start-Sleep -Seconds 4
+              Shot "saved-picked"
+              if ([IO.File]::ReadAllText($note) -match "drafts the email\?\r?\n> ") { "answered in a saved meeting"; New-Item answered.txt | Out-Null }
+            }
             Stop-Process -Id $p.Id
+            if ($screen -eq "saved") { Start-Sleep -Seconds 1; [IO.File]::WriteAllBytes($note, $untouched) }
             Start-Sleep -Seconds 2
             Remove-Item "$data\current.json" -ErrorAction SilentlyContinue
           }
+          # In the dark, with the cursor on a line that has a box.
+          $look = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+          foreach ($what in "AppsUseLightTheme", "SystemUsesLightTheme") { Set-ItemProperty $look $what 0 -Type DWord -Force }
+          # What the keyboard reaches must have a name, or a screen reader has nothing to say.
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          $script:unnamed = @()
+          function Nameless($id, $screen) {
+            $ui = [System.Windows.Automation.AutomationElement]
+            $window = $ui::RootElement.FindFirst("Children", (New-Object System.Windows.Automation.PropertyCondition $ui::ProcessIdProperty, $id))
+            $reached = $window.FindAll("Descendants", (New-Object System.Windows.Automation.PropertyCondition $ui::IsKeyboardFocusableProperty, $true))
+            "${screen}: the keyboard reaches $($reached.Count)"
+            foreach ($one in $reached) {
+              $c = $one.Current; "  $screen | $($c.ControlType.ProgrammaticName) | '$($c.Name)' | $($c.HelpText) | $($c.BoundingRectangle)"
+              if (-not $c.Name.Trim() -and $c.ControlType -ne [System.Windows.Automation.ControlType]::Menu) { $script:unnamed += "$screen, a $($c.ControlType.ProgrammaticName) at $($c.BoundingRectangle)" }
+            }
+          }
+          function Look($as, $screens) {
+            foreach ($screen in $screens) {
+              $env:ELG_SHOW = $screen
+              $p = Start-Process -FilePath out\Elg.exe -PassThru
+              Start-Sleep -Seconds 11
+              if ($screen -eq "meeting") {
+                Click 400 252; Start-Sleep -Seconds 1
+                foreach ($keys in "parking space", "^{ENTER}", "{ENTER}legal") { [System.Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep -Seconds 1 }
+              }
+              if ($screen -eq "saved") { Click 240 510; Start-Sleep -Seconds 1 }
+              if ($p.HasExited -or (Test-Path "$env:LOCALAPPDATA\Elg\crash.txt")) { Get-Content "$env:LOCALAPPDATA\Elg\crash.txt" -ErrorAction SilentlyContinue; throw "Elg reported an error on $screen, $as" }
+              Shot "$as-$screen"
+              if ($as -eq "dark") { Nameless $p.Id $screen }
+              Stop-Process -Id $p.Id; Start-Sleep -Seconds 2
+              Remove-Item "$data\current.json" -ErrorAction SilentlyContinue
+            }
+          }
+          Look "dark" ("home", "meeting", "saved", "actions", "questions", "settings")
+          foreach ($what in "AppsUseLightTheme", "SystemUsesLightTheme") { Set-ItemProperty $look $what 1 -Type DWord -Force }
           # A film of what moves: something is ticked, an item comes up, the notes are written.
           $day = Get-Date -Format yyyy-MM-dd; $utf8 = New-Object System.Text.UTF8Encoding $false
           [IO.File]::WriteAllText("$vault\Meetings\$day Stand-up.md", "# Stand-up`n`n$day`n`n## Notes`n`n### Action items`n`n- [ ] Me: send the offer to Kari by Friday`n- [ ] Anna: fix the login page`n", $utf8)
@@ -91,6 +190,24 @@ jobs:
           "$n frames"
           if (Test-Path "$env:LOCALAPPDATA\Elg\crash.txt") { Get-Content "$env:LOCALAPPDATA\Elg\crash.txt"; throw "Elg reported an error in the film" }
           Stop-Process -Id $p.Id
+          # Two hours into a meeting, with the transcript open and somebody talking: the app stays light.
+          $env:ELG_SHOW = "transcript"; $env:ELG_ENGINE = "python`t$PWD\scripts\ci-long-meeting.py"
+          $p = Start-Process -FilePath out\Elg.exe -PassThru
+          Start-Sleep -Seconds 30
+          $before = $p.TotalProcessorTime.TotalSeconds; Start-Sleep -Seconds 10; $p.Refresh()
+          $busy = $p.TotalProcessorTime.TotalSeconds - $before
+          "a long meeting: $([math]::Round($busy, 1)) s of processor in 10 s, $([math]::Round($p.WorkingSet64 / 1MB)) MB, answering: $($p.Responding)"
+          Shot "long"
+          Stop-Process -Id $p.Id; Start-Sleep -Seconds 2; Remove-Item "$data\current.json" -ErrorAction SilentlyContinue
+          if ($busy -gt 3) { throw "a long meeting keeps the processor busy" }
+          # With a contrast theme on: Windows' own colours, black on white and white on black.
+          foreach ($contrast in "hcwhite", "hcblack") {
+            Start-Process "$env:windir\Resources\Ease of Access Themes\$contrast.theme"; Start-Sleep -Seconds 10
+            Get-Process SystemSettings -ErrorAction SilentlyContinue | Stop-Process -Force
+            "contrast theme on: $([System.Windows.Forms.SystemInformation]::HighContrast)"
+            Look $contrast ("meeting", "saved", "settings")
+          }
+          if ($script:unnamed) { throw "a control has no name on: $($script:unnamed -join '; ')" }
           out\elg-engine.exe --devices
       - name: Installer
         shell: pwsh
@@ -105,6 +222,9 @@ jobs:
             win-*.jpg
             film/*.jpg
             win-trace.jsonl
+      - name: A click on a box ticked it, and so did the key, and Backspace takes one away
+        shell: pwsh
+        run: foreach ($did in "live-keyed.txt", "live-ticked.txt", "said.txt", "ticked.txt", "keyed.txt", "taken.txt", "answered.txt") { if (-not (Test-Path $did)) { throw "no $did" } }
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2

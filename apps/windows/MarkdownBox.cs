@@ -31,6 +31,10 @@ public sealed partial class MarkdownBox : RichEditBox
     {
         TextWrapping = TextWrapping.Wrap;
         BorderThickness = new Thickness(0);
+        // It is the page, not a field on it: nothing changes under the mouse, or when it is written on.
+        foreach (var state in new[] { "", "PointerOver", "Focused", "Disabled" })
+            Resources["TextControlBackground" + state] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(0);
         // The words start at the same left edge as the title above them.
         Padding = new Thickness(0, 5, 6, 6);
         VerticalAlignment = VerticalAlignment.Stretch;
@@ -84,6 +88,18 @@ public sealed partial class MarkdownBox : RichEditBox
         return true;
     }
 
+    /// Backspace right after a box takes the whole box away and leaves the words.  False when the cursor is anywhere else.
+    public bool RemoveBox()
+    {
+        var at = Document.Selection.StartPosition;
+        if (Document.Selection.EndPosition != at) return false;
+        var (start, end) = LineAt(at);
+        var m = Marked.Match(Text[start..end]);
+        if (!m.Groups[3].Success || at != start + m.Length) return false;
+        Document.GetRange(start + m.Groups[2].Index, at).SetText(TextSetOptions.None, "");
+        return true;
+    }
+
     private int cursorLine = -1;
     private int CursorLine(string text)
     {
@@ -111,6 +127,15 @@ public sealed partial class MarkdownBox : RichEditBox
         Edited?.Invoke();
     }
 
+    /// Where the line that the character at `at` is in begins and ends.
+    public (int Start, int End) LineAt(int at)
+    {
+        var text = Text;
+        at = Math.Clamp(at, 0, text.Length);
+        var end = text.IndexOf('\r', at);
+        return (at == 0 ? 0 : text.LastIndexOf('\r', at - 1) + 1, end < 0 ? text.Length : end);
+    }
+
     public int SelectionStart
     {
         get => Document.Selection.StartPosition;
@@ -136,6 +161,15 @@ public sealed partial class MarkdownBox : RichEditBox
         return Windows.UI.Color.FromArgb(255, On(c.R), On(c.G), On(c.B));
     }
 
+    /// The colour the text is written on: what does not show against it is not seen.
+    private static Windows.UI.Color Page(bool dark)
+    {
+        var c = ((SolidColorBrush)Application.Current.Resources["LayerFillColorDefaultBrush"]).Color;
+        var under = dark ? 32 : 255;
+        byte On(byte part) => (byte)((part * c.A + under * (255 - c.A)) / 255);
+        return Windows.UI.Color.FromArgb(255, On(c.R), On(c.G), On(c.B));
+    }
+
     private void Restyle()
     {
         var text = Raw;
@@ -146,8 +180,10 @@ public sealed partial class MarkdownBox : RichEditBox
             var grey = Solid(((SolidColorBrush)Application.Current.Resources["TextFillColorSecondaryBrush"]).Color);
             var accent = ((SolidColorBrush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"]).Color;
             var all = Document.GetRange(0, text.Length).CharacterFormat;
-            all.Bold = FormatEffect.Off; all.Italic = FormatEffect.Off; all.Hidden = FormatEffect.Off; all.Size = Body; all.ForegroundColor = primary; all.Name = "Segoe UI";
-            Document.GetRange(0, text.Length).ParagraphFormat.SetIndents(0, 0, 0);
+            all.Bold = FormatEffect.Off; all.Italic = FormatEffect.Off; all.Hidden = FormatEffect.Off; all.Size = Body; all.Spacing = 0; all.ForegroundColor = primary; all.Name = "Segoe UI";
+            var paragraphs = Document.GetRange(0, text.Length).ParagraphFormat;
+            paragraphs.SetIndents(0, 0, 0);
+            paragraphs.SetLineSpacing(LineSpacingRule.Multiple, 1.25f);
             marks.Clear();
             cursorLine = CursorLine(text);
             var at = 0;
@@ -182,11 +218,13 @@ public sealed partial class MarkdownBox : RichEditBox
                     whole.CharacterFormat = h;
                     Marker(0, hashes + 1);
                 }
-                else if (line.StartsWith("> "))
+                else if (line.TrimStart().StartsWith("> "))
                 {
                     var q = Part(0, line.Length);
-                    q.Italic = FormatEffect.On; q.ForegroundColor = grey;
-                    Marker(0, 2);
+                    q.Italic = FormatEffect.On;
+                    var inside = line.Length - line.TrimStart().Length;
+                    Marker(inside, inside + 2);
+                    if (Moment.Match(line) is { Success: true } cited) Noted(at, cited, grey);
                 }
                 else
                 {
@@ -194,8 +232,14 @@ public sealed partial class MarkdownBox : RichEditBox
                     if (m.Success)
                     {
                         var (from, to) = (m.Groups[2].Index, m.Groups[2].Index + m.Groups[2].Length);
-                        Marker(from, to);
-                        if (number != cursorLine) Mark(at, line, m);
+                        var isBox = m.Groups[3].Success;
+                        if (isBox && (number == cursorLine || char.IsDigit(line.TrimStart()[0]))) MarkHere(at, line, m, Part(from, to), Page(dark: primary.R > 128));
+                        else
+                        {
+                            Marker(from, to);
+                            if (number != cursorLine) Mark(at, line, m);
+                        }
+                        if (isBox && Moment.Match(line) is { Success: true } noted) Noted(at, noted, grey);
                     }
                 }
                 var taken = new List<(int, int)>();

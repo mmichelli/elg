@@ -76,7 +76,7 @@ public sealed partial class MainWindow
         core.Send("edit_key", new JsonObject { ["text"] = box.Text, ["anchor"] = anchor, ["at"] = at, ["key"] = name }, reply =>
         {
             askingKey = false;
-            if (reply["result"]?["edit"] is { } edit) PutEdit(box, edit); else TypeKey(box, key, typed);
+            if (reply["result"]?["edit"] is { } edit) PutEdit(box, edit); else if (key != "escape" || !SaidKey(key)) TypeKey(box, key, typed);
             // The keys that waited, in the order they were pressed.
             while (!askingKey && heldKeys.Count > 0)
             {
@@ -97,12 +97,27 @@ public sealed partial class MainWindow
         {
             case "enter": if (!box.GoOnWithTheList()) selection.TypeText("\r"); break;
             case "tab": selection.TypeText("\t"); break;
-            case "backspace": if (selection.StartPosition == selection.EndPosition) selection.MoveStart(TextRangeUnit.Character, -1); selection.Delete(TextRangeUnit.Character, 0); break;
+            case "backspace": if (box.RemoveBox()) break; if (selection.StartPosition == selection.EndPosition) selection.MoveStart(TextRangeUnit.Character, -1); selection.Delete(TextRangeUnit.Character, 0); break;
             default: if (typed is not null && Chord(key, typed).Length == 0) selection.TypeText(typed); break;
         }
     }
 
-    /// A box in a note was clicked: the core says what its line becomes.
+    /// Enter goes on with a list.  Ctrl+Enter ticks or unticks the cursor's line.  Backspace takes a box away.
+    private void ListKeys(MarkdownBox box, Func<bool> writable) => box.PreviewKeyDown += (_, e) =>
+    {
+        static bool Held(VirtualKey key) => Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        if (!writable()) return;
+        if (e.Key == VirtualKey.Back && !Held(VirtualKey.Control) && !Held(VirtualKey.Shift) && !Held(VirtualKey.Menu)) e.Handled = box.RemoveBox();
+        if (e.Key != VirtualKey.Enter) return;
+        if (!Held(VirtualKey.Control)) { e.Handled = !Held(VirtualKey.Shift) && box.GoOnWithTheList(); return; }
+        // With Shift it adds what was said, which is the keymap's to say.
+        if (Held(VirtualKey.Shift)) return;
+        e.Handled = true;
+        var (start, end) = box.LineAt(box.SelectionStart);
+        Tick(box, start, end);
+    };
+
+    /// A line of a note is ticked or unticked: the core says what it becomes.
     private void Tick(MarkdownBox box, int start, int end)
     {
         var was = box.Text;
@@ -110,7 +125,12 @@ public sealed partial class MainWindow
         core.Send("tick_line", new JsonObject { ["text"] = was[start..end] }, reply =>
         {
             // Not when the text has moved on meanwhile.
-            if (box.Text == was && reply["result"]?["text"]?.GetValue<string>() is { } now) box.Replace(start, end, now);
+            if (box.Text != was || reply["result"]?["text"]?.GetValue<string>() is not { } now) return;
+            var cursor = box.SelectionStart;
+            box.Replace(start, end, now);
+            // The cursor stays by the same words.
+            if (cursor >= end || (cursor >= start && now.EndsWith(was[cursor..end], StringComparison.Ordinal))) cursor += now.Length - (end - start);
+            box.SelectionStart = Math.Min(cursor, box.Text.Length);
         });
     }
 

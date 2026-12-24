@@ -10,6 +10,7 @@ mod look;
 mod lookup;
 mod pages;
 mod questions;
+mod said;
 mod settings;
 mod welcome;
 #[cfg(test)]
@@ -180,8 +181,9 @@ pub struct Ui {
     pub verdicts: RefCell<Option<async_channel::Sender<(Asked, Verdict)>>>,
     /// The line for the answer to a question that was just asked.
     pub answer: answer::Line,
+    pub said: said::List,
+    pub said_saved: said::Saved,
     /// The notepad line the cursor was last on, as the store was told.
-    pub on_line: Cell<Option<usize>>,
     /// How often the engine was started again after falling over, in this meeting.
     pub restarts: Cell<u8>,
     /// The user knows that the meeting is not being kept on disk.
@@ -235,11 +237,27 @@ impl Ui {
         for path in elg_core::welcome::can_be_written(&glib::user_data_dir().join("elg")) { self.write_notes(&path, false) }
     }
 
+    /// Whether notes wait for the meeting that is on.
+    fn held(&self) -> bool { self.engine.borrow().is_some() && elg_core::writer::makes_way(&glib::user_data_dir().join("elg")) }
+    /// A meeting begins to listen.  Where memory is short, notes being written stop for it and begin again after it.
+    fn make_way(&self) {
+        if !elg_core::writer::makes_way(&glib::user_data_dir().join("elg")) { return }
+        if let Some(job) = self.writing.borrow_mut().take() { self.to_write.borrow_mut().push_front(job.path.clone()) }
+    }
+    /// The notes that waited, now that nothing is in their way.
+    fn write_next(self: &Rc<Self>) {
+        while self.writing.borrow().is_none() && !self.held() {
+            let Some(next) = self.to_write.borrow_mut().pop_front() else { return };
+            self.write_notes(&next, false)
+        }
+    }
+
     /// Have the notes of a saved meeting written by the model on this
     /// computer.  The file is updated when they are done.
     pub fn write_notes(self: &Rc<Self>, path: &std::path::Path, asked: bool) {
         // One meeting's notes at a time: another meeting waits its turn and is not forgotten.
-        if self.writing.borrow().as_ref().is_some_and(|job| job.path != path) {
+        // Nor beside a meeting, where there is no memory for both.
+        if self.held() || self.writing.borrow().as_ref().is_some_and(|job| job.path != path) {
             let mut waiting = self.to_write.borrow_mut();
             if !waiting.iter().any(|p| p == path) { waiting.push_back(path.to_path_buf()) }
             drop(waiting);
@@ -273,6 +291,8 @@ impl Ui {
         if !first { return }   // the timer of the job this one replaces carries on
         let ui = self.clone();
         glib::timeout_add_local(std::time::Duration::from_millis(400), move || {
+            // Stopped for a meeting: whoever starts them again keeps the time.
+            if ui.writing.borrow().is_none() { return glib::ControlFlow::Break }
             let mut done = false;
             if let (Some(rx), Some(job)) = (ui.written.borrow().as_ref(), ui.writing.borrow_mut().as_mut()) {
                 loop { match rx.try_recv() {
@@ -293,10 +313,9 @@ impl Ui {
                 // Why not stands under the title too: a message is gone in a few seconds.
                 Err(why) => { let why = t(&why.to_string()); ui.toast(&why); *ui.unwritten.borrow_mut() = Some((path, why)); ui.show_writing() }
             }
-            let next = ui.to_write.borrow_mut().pop_front();
-            if let Some(next) = next { ui.write_notes(&next, false) }
+            ui.write_next();
             // Closed while they were being written: now Elg can end.
-            else if !ui.win.is_visible() { if let Some(app) = ui.win.application() { app.quit() } }
+            if ui.writing.borrow().is_none() && !ui.win.is_visible() { if let Some(app) = ui.win.application() { app.quit() } }
             glib::ControlFlow::Break
         });
     }
@@ -309,6 +328,7 @@ impl Ui {
             Some(0) => t("Writing the notes: reading the meeting…"),
             Some(1) => t("Writing the notes: 1 word so far…"),
             Some(n) => fill("Writing the notes: {n} words so far…", &[("n", &n)]),
+            None if self.held() && self.to_write.borrow().contains(&path) => t("I'll write these notes when the meeting is over."),
             None if self.to_write.borrow().contains(&path) => t("These notes are next, as soon as another meeting's are done."),
             None if elg_core::welcome::waiting(&glib::user_data_dir().join("elg")).contains(&path) => elg_core::welcome::waiting_said(),
             None => match self.unwritten.borrow().as_ref().filter(|(of, _)| *of == path) {
@@ -318,6 +338,12 @@ impl Ui {
         };
         self.saved_where.set_visible(!said.is_empty());
         self.saved_where.set_text(&said);
+        said::show_saved(self);
+    }
+
+    /// This meeting's notes are being written, or will be next.
+    pub fn will_write(&self, note: &std::path::Path) -> bool {
+        self.writing.borrow().as_ref().is_some_and(|j| j.path == note) || self.to_write.borrow().iter().any(|p| p == note)
     }
 
     /// A message.  Its words are shown as they are: a name with `&` or `<` in it is a name, not markup.
@@ -349,7 +375,7 @@ impl Ui {
     pub fn phase(&self) -> Phase { self.store.borrow().as_ref().map_or(Phase::Idle, |s| s.meeting.phase) }
 
     /// No meeting open, no notes being written and no models being fetched: the only time an update installs (spec 2d).
-    fn idle(&self) -> bool { self.phase() == Phase::Idle && self.writing.borrow().is_none() && self.models_job.borrow().is_none() }
+    fn idle(&self) -> bool { self.phase() == Phase::Idle && self.writing.borrow().is_none() && self.to_write.borrow().is_empty() && self.models_job.borrow().is_none() }
     /// Run `f` on the store and show any refusal to the user.
     pub fn with<T>(&self, f: impl FnOnce(&mut Store) -> Result<T, elg_core::Error>) -> Option<T> {
         let mut guard = self.store.borrow_mut();
@@ -368,6 +394,7 @@ impl Ui {
 
     fn start_engine(self: &Rc<Self>) {
         self.stop_engine();
+        self.make_way();
         self.start_checker();
         let Some(cmd) = self.config.borrow().engine.clone() else { return };
         let done = self.store.borrow().as_ref().map_or(0, |s| s.meeting.segments.len());
@@ -422,6 +449,7 @@ impl Ui {
     }
     /// The engine ended: whatever it never answered is lost.  Then what waited for it.
     fn engine_ended(self: &Rc<Self>) {
+        self.lag.set(0.0);
         let failed = self.engine.borrow_mut().take().and_then(|mut c| c.wait().ok()).is_some_and(|status| !status.success());
         self.draining.set(None);
         self.with(|s| s.engine_gone());
@@ -695,6 +723,20 @@ impl Ui {
         d.present(Some(&self.win));
     }
 
+    /// Closing while the end of the meeting is still being transcribed: it would be lost.  It is
+    /// saved first; asked about when that takes minutes.
+    fn close_when_transcribed(self: &Rc<Self>) {
+        let Some(n) = elg_core::engine::minutes_left(self.lag.get()) else { return self.stop_and_close() };
+        let d = adw::AlertDialog::new(Some(&t("Elg is still transcribing")), Some(&fill("The last {n} min aren't written down yet. Elg saves the meeting and closes when they are.", &[("n", &n)])));
+        d.add_responses(&[("keep", t("Stay open").as_str()), ("close", t("Close when done").as_str())]);
+        d.set_response_appearance("close", adw::ResponseAppearance::Suggested);
+        d.set_default_response(Some("close"));
+        d.set_close_response("keep");
+        let u = self.clone();
+        d.connect_response(None, move |_, answer| if answer == "close" { u.stop_and_close() });
+        d.present(Some(&self.win));
+    }
+
     /// Stop and Save, as the user would, then close: once the last words are in.
     fn stop_and_close(self: &Rc<Self>) {
         self.stop();
@@ -764,8 +806,7 @@ impl Ui {
 
     /// The cursor moved: the store notes nothing on that line, and lets go of the rest.
     pub fn cursor_moved(&self, line: Option<usize>) {
-        if self.on_line.get() == line { return }
-        self.on_line.set(line);
+        if self.store.borrow().as_ref().is_none_or(|s| s.editing_line() == line) { return }
         let noted = self.store.borrow_mut().as_mut().and_then(|s| s.set_editing_line(line).ok()).unwrap_or_default();
         self.show_noted(noted);
     }
@@ -840,6 +881,7 @@ impl Ui {
         let Some(hearing) = self.store.borrow().as_ref().map(|s| s.hearing()) else { return };
         let lag = self.lag.get();
         let trouble = if self.config.borrow().engine.is_none() { t("Only what you type is saved") }
+            else if lag >= 120.0 { fill("Transcript is {n} min behind", &[("n", &(lag / 60.0).round())]) }
             else if lag >= 1.0 { fill("Transcript is {n} s behind", &[("n", &lag.round())]) } else { String::new() };
         let mut words = vec![];
         let mut marks = String::new();
@@ -876,13 +918,21 @@ impl Ui {
         self.footer.set_visible_child_name(match phase { Phase::Ready => "ready", Phase::Stopped => "stopped", _ => "recording" });
         let in_room = self.store.borrow().as_ref().is_some_and(|s| s.meeting.in_room);
         if self.in_room.is_active() != in_room { self.in_room.set_active(in_room) }
-        let n = self.countdown.get();
-        self.stopped_text.set_text(&if self.countdown_timer.borrow().is_some() {
-            fill("Stopped \u{00b7} saving in {n} s", &[("n", &n)])
-        } else { t("Stopped \u{00b7} not saved yet") });
+        self.show_stopped();
         pages::fill_people(self);
         pages::fill_transcript(self);
         pages::fill_sidebar(self);
+    }
+
+    /// In the bar once a meeting is stopped: what is left to transcribe, or when it is saved.
+    fn show_stopped(&self) {
+        let n = self.countdown.get();
+        let left = elg_core::engine::minutes_left(self.lag.get()).filter(|_| self.draining.get().is_some());
+        self.stopped_text.set_text(&if let Some(n) = left {
+            fill("Stopped \u{00b7} still writing down the last {n} min", &[("n", &n)])
+        } else if self.countdown_timer.borrow().is_some() {
+            fill("Stopped \u{00b7} saving in {n} s", &[("n", &n)])
+        } else { t("Stopped \u{00b7} not saved yet") });
     }
 
     /// The note of the saved meeting on screen, whether its notes or its transcript is shown.
@@ -940,6 +990,7 @@ impl Ui {
         self.show_writing();
         self.stack.set_visible_child_name("saved");
         self.refresh();
+        said::show(self);
     }
 
     /// Rebuild the vault index off the main thread; lookups keep using the old
@@ -950,7 +1001,7 @@ impl Ui {
         let questions = elg_core::Transcriber::load(&glib::user_data_dir().join("elg")).questions_dir(&root);
         let ui = self.clone();
         glib::spawn_future_local(async move {
-            let read = gio::spawn_blocking(move || { let fresh = VaultIndex::build(&root, &questions); *index.write().unwrap() = fresh; });
+            let read = gio::spawn_blocking(move || { let fresh = index.read().unwrap().again(&root, &questions); *index.write().unwrap() = fresh; });
             let home = ui.stack.visible_child_name().is_some_and(|page| page == "home");
             if read.await.is_err() { return }
             ui.tell_questions();
@@ -1053,6 +1104,15 @@ fn main() -> glib::ExitCode {
         add("answer-link", answer::link);
         add("answer-away", |u| { answer::take(u); });
         add("answer-find", answer::find);
+        add("said", said::press);
+        for view in [&ui.notes, &ui.saved_text] { said::in_menu(view) }
+        add("said-away", |u| said::away(u));
+        add("said-next", said::next);
+        add("said-leave", |u| said::leave(u));
+        let pick = gio::SimpleAction::new("said-pick", Some(glib::VariantTy::UINT32));
+        let u = ui.clone();
+        pick.connect_activate(move |_, n| if let Some(n) = n.and_then(|n| n.get::<u32>()) { said::pick(&u, n as usize) });
+        ui.win.add_action(&pick);
         let choose = gio::SimpleAction::new("answer-choose", Some(glib::VariantTy::UINT32));
         let u = ui.clone();
         choose.connect_activate(move |_, n| if let Some(n) = n.and_then(|n| n.get::<u32>()) { answer::choose(&u, n as usize) });
@@ -1119,7 +1179,7 @@ fn main() -> glib::ExitCode {
                 // Asked to stop, and still answering: it is behind, and is waited for.
                 if u.draining.get().is_some() { u.draining.set(Some(Instant::now())) }
                 if let EngineEvent::FellBack { why } = &ev { u.toast(&elg_core::engine::fell_back(why)); continue }
-                if let EngineEvent::Lag { seconds } = ev { u.lag.set(seconds) }
+                if let EngineEvent::Lag { seconds } = ev { u.lag.set(seconds); if u.phase() == Phase::Stopped { u.show_stopped() } }
                 // After the stop the engine is still finishing what it heard: that is part of the meeting.
                 if u.phase() != Phase::Idle {
                     let show = matches!(ev, EngineEvent::Talking { .. } | EngineEvent::Segment { .. } | EngineEvent::Saying { .. } | EngineEvent::Nothing { .. });
@@ -1144,6 +1204,7 @@ fn main() -> glib::ExitCode {
         let u = ui.clone();
         glib::spawn_future_local(async move {
             while let Ok((asked, verdict)) = vrx.recv().await {
+                if said::found(&u, &asked, &verdict) { continue }
                 u.flush_notes();
                 let noted = u.store.borrow_mut().as_mut().and_then(|s| s.checked(&asked, &verdict).ok()).unwrap_or_default();
                 u.show_noted(noted);
@@ -1166,6 +1227,10 @@ fn main() -> glib::ExitCode {
             if !u.told_unkept.replace(unkept.is_some()) { if let Some(why) = unkept { u.toast(&why) } }
             let unheard = u.store.borrow_mut().as_mut().and_then(Store::unheard_side);
             if let Some(said) = unheard { u.tip(&t(said), None) }
+            let key = commands::key_of("said");
+            if look::now().tips && !key.is_empty() && u.store.borrow_mut().as_mut().is_some_and(Store::question_tip) {
+                u.tip(&fill("Good question. When you hear the answer, press {key} and I'll put it here.", &[("key", &key)]), None)
+            }
             u.asked_from_outside();
             ticks.set(ticks.get() + 1);
             if ticks.get().is_multiple_of(3) { u.watch_for_calls(&app2) }
@@ -1173,6 +1238,7 @@ fn main() -> glib::ExitCode {
             if ticks.get() % 3600 == 1 { u.ask_for_update() }
             if ticks.get().is_multiple_of(30) && u.phase() == Phase::Idle { u.refresh() }   // "next" becomes "now" as the clock moves
             if ticks.get().is_multiple_of(5) {
+                u.write_next();
                 if u.phase() == Phase::Recording { let e = u.elapsed(); if let Some(s) = u.store.borrow_mut().as_mut() { s.set_elapsed(e) } u.flush_notes(); }
                 // Looking at every file of a large vault takes a while: it is done aside, not in the window's time.
                 if !u.checking_vault.replace(true) {
@@ -1189,8 +1255,10 @@ fn main() -> glib::ExitCode {
         let u = ui.clone();
         ui.win.connect_close_request(move |_| {
             if u.phase() == Phase::Recording { u.ask_before_closing(); return glib::Propagation::Stop }
+            if u.phase() == Phase::Stopped && u.draining.get().is_some() { u.close_when_transcribed(); return glib::Propagation::Stop }
             u.flush_notes();
             u.stop_engine();
+            u.write_next();
             // Notes still being written are finished out of sight; Elg ends when they are.
             if u.writing.borrow().is_some() { u.win.set_visible(false); return glib::Propagation::Stop }
             glib::Propagation::Proceed
@@ -1205,6 +1273,7 @@ fn main() -> glib::ExitCode {
 
         let vault = ui.config.borrow().vault.clone();
         let data = glib::user_data_dir().join("elg");
+        elg_core::engine::clear_waiting(&elg_core::engine::waiting_dir(&data));
         if elg_core::welcome::first_run(&data, vault.is_some()) { welcome::open(&ui) }
         match vault { Some(v) if v.is_dir() => ui.set_vault(v), _ => ui.show_meeting() }
         // A download that was asked for goes on, and notes that waited for it are written.

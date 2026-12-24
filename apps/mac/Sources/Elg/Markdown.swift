@@ -9,6 +9,8 @@ struct MarkdownEditor: NSViewRepresentable {
     var editable = true
     /// The next text put in is notes that have just been written: they come in line by line.
     var justWritten = false
+    /// Told which view the text is in, for a change made from outside.
+    var place: NotesPlace? = nil
     /// Told the line the cursor is on (counted from 0), or nil when the editor is not focused.
     var onLine: ((Int?) -> Void)? = nil
 
@@ -23,6 +25,9 @@ struct MarkdownEditor: NSViewRepresentable {
         scroll.autohidesScrollers = true
         guard let view = scroll.documentView as? NoteView else { return scroll }
         view.delegate = context.coordinator
+        place?.view = view
+        view.place = place
+        view.setAccessibilityLabel("Notes")
         view.drawsBackground = false
         view.isRichText = false
         view.allowsUndo = true
@@ -71,6 +76,7 @@ struct MarkdownEditor: NSViewRepresentable {
         // Enter at the end of a list line starts the next one, or ends the list if this one is empty
         // (the core's `next_line`, for an editor that has to answer at once).
         func textView(_ view: NSTextView, doCommandBy selector: Selector) -> Bool {
+            if selector == #selector(NSResponder.deleteBackward(_:)) { return Coordinator.removeBox(view) }
             guard selector == #selector(NSResponder.insertNewline(_:)), view.selectedRange().length == 0 else { return false }
             let text = view.string as NSString
             let at = view.selectedRange().location
@@ -90,6 +96,22 @@ struct MarkdownEditor: NSViewRepresentable {
             return true
         }
         static let listLine = try! NSRegularExpression(pattern: "^(\\s*)([-*+]|\\d{1,3}\\.) (\\[[ xX]\\] )?(.*)$")
+
+        /// Backspace right after a box takes the whole box away and leaves the words.  False when the cursor is anywhere else.
+        private static func removeBox(_ view: NSTextView) -> Bool {
+            let text = view.string as NSString, cursor = view.selectedRange()
+            guard cursor.length == 0 else { return false }
+            var start = 0, end = 0
+            text.getLineStart(&start, end: nil, contentsEnd: &end, for: cursor)
+            let line = text.substring(with: NSRange(location: start, length: end - start))
+            guard let m = listLine.firstMatch(in: line, range: NSRange(location: 0, length: end - start)), m.range(at: 3).location != NSNotFound,
+                  cursor.location == start + NSMaxRange(m.range(at: 3)) else { return false }
+            // An item's number stays.
+            let numbered = (line as NSString).substring(with: m.range(at: 2)).hasSuffix(".")
+            let from = start + m.range(at: numbered ? 3 : 2).location
+            view.insertText("", replacementRange: NSRange(location: from, length: cursor.location - from))
+            return true
+        }
 
         // Leaving the editor: no line is being typed on, so what was held back for one lands.
         func textDidEndEditing(_ notification: Notification) { parent.onLine?(nil) }
@@ -145,6 +167,12 @@ struct MarkdownEditor: NSViewRepresentable {
             return dated ? lines : nil
         }
 
+        private static func lines(apart air: CGFloat) -> NSParagraphStyle {
+            let style = NSMutableParagraphStyle()
+            style.lineSpacing = air
+            return style
+        }
+
         static func style(_ view: NSTextView) {
             guard let storage = view.textStorage else { return }
             let text = storage.string as NSString
@@ -160,9 +188,9 @@ struct MarkdownEditor: NSViewRepresentable {
                 }
             }
             storage.beginEditing()
-            storage.setAttributes([.font: base, .foregroundColor: NSColor.labelColor], range: NSRange(location: 0, length: text.length))
+            storage.setAttributes([.font: base, .foregroundColor: NSColor.labelColor, .paragraphStyle: lines(apart: NoteMark.air)], range: NSRange(location: 0, length: text.length))
             if let facts = facts(text) {
-                storage.addAttributes([.font: NSFont.systemFont(ofSize: 13), .foregroundColor: grey], range: facts)
+                storage.addAttributes([.font: NSFont.systemFont(ofSize: 13), .foregroundColor: grey, .paragraphStyle: lines(apart: 2)], range: facts)
                 // The empty lines between them are a little air, so that they read as one.
                 text.enumerateSubstrings(in: facts, options: [.byLines, .substringNotRequired]) { _, line, whole, _ in
                     if line.length == 0 && NSMaxRange(whole) < NSMaxRange(facts) { storage.addAttribute(.font, value: NSFont.systemFont(ofSize: 3), range: whole) }
@@ -176,10 +204,10 @@ struct MarkdownEditor: NSViewRepresentable {
                     let size: CGFloat = [23, 19, 16][hashes - 1]
                     storage.addAttribute(.font, value: NSFont.systemFont(ofSize: size, weight: .bold), range: line)
                     marker(NSRange(location: line.location, length: hashes + 1), in: line)
-                } else if s.hasPrefix("> ") {
+                } else if case let indent = s.prefix(while: { $0 == " " }).utf16.count, s.dropFirst(indent).hasPrefix("> ") {
                     storage.addAttribute(.font, value: NSFontManager.shared.convert(base, toHaveTrait: .italicFontMask), range: line)
-                    storage.addAttribute(.foregroundColor, value: grey, range: line)
-                    marker(NSRange(location: line.location, length: 2), in: line)
+                    marker(NSRange(location: line.location + indent, length: 2), in: line)
+                    NoteMark.noted(storage, line, s, grey: grey)
                 } else {
                     let here = NSIntersectionRange(line, cursor).length > 0 || line.location == cursor.location
                     NoteMark.style(storage, line, s, base: base, grey: grey, here: here)

@@ -170,7 +170,7 @@ pub fn of_meeting(note: &Path, dir: &Path) -> std::io::Result<Vec<Listed>> {
 
 /// A line of a saved transcript: `**Kari** (02:20, no): What was said ^t-0220`,
 /// struck out when the user dropped it.
-fn said_in(line: &str) -> Option<Segment> {
+pub(crate) fn said_in(line: &str) -> Option<Segment> {
     let (inner, keep) = match line.strip_prefix("~~") {
         Some(rest) => (&rest[..rest.rfind("~~")?], false),
         None => (line, true),

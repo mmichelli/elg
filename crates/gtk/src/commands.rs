@@ -75,8 +75,11 @@ pub fn listen(ui: &Rc<Ui>) {
         // Ctrl or Shift on its way down is not the second key of two.
         if on.current_event().and_then(|e| e.downcast::<gdk::KeyEvent>().ok()).is_some_and(|e| e.is_modifier()) { return glib::Propagation::Proceed }
         let Some(named) = pressed(key, code, on.group() as i32, held) else { return glib::Propagation::Proceed };
+        // The list that is up has its numbers; Escape is for Vim first.
+        if named.name != "escape" && crate::said::key(&u, &named) { return glib::Propagation::Stop }
         // In the notes, the keys of the chosen editor come before the app's own.
         if !KEYMAP.with_borrow(Keymap::waits) && crate::editing::press(&u, &named, key) { return glib::Propagation::Stop }
+        if crate::said::key(&u, &named) { return glib::Propagation::Stop }
         match KEYMAP.with_borrow_mut(|map| map.press(&named)) {
             Press::Run(action) => { run(&u, action); glib::Propagation::Stop }
             Press::Wait | Press::Broken => glib::Propagation::Stop,
@@ -102,6 +105,9 @@ pub fn edit_keymap(ui: &Rc<Ui>) {
     });
 }
 
+/// The key of a command as a button shows it; empty when it has none.
+pub fn key_of(id: &str) -> String { KEYMAP.with_borrow(|map| map.shown(id)) }
+
 /// Everything that can be done now, found by typing.
 pub fn palette(ui: &Rc<Ui>) {
     let entry = gtk::SearchEntry::builder().placeholder_text(t("What do you want to do?")).hexpand(true).build();
@@ -124,7 +130,7 @@ pub fn palette(ui: &Rc<Ui>) {
             let saved = ui.stack.visible_child_name().as_deref() == Some("saved");
             let answer = ui.store.borrow().as_ref().is_some_and(|s| s.answer_up().is_some());
             let mut now: Vec<&Action> = keys::find(typed).into_iter()
-                .filter(|a| keys::can(a.id, phase, answer) && ui.win.lookup_action(a.id).is_some_and(|action| action.is_enabled()) && (saved || !keys::of_the_note(a.id))).collect();
+                .filter(|a| (keys::can(a.id, phase, answer) || (saved && a.id == "said")) && ui.win.lookup_action(a.id).is_some_and(|action| action.is_enabled()) && (saved || !keys::of_the_note(a.id))).collect();
             // What is done with the note on screen comes first; `sort_by_key` keeps the order within each.
             now.sort_by_key(|a| !keys::of_the_note(a.id));
             let rest = now.iter().position(|a| !keys::of_the_note(a.id)).filter(|at| *at > 0);
@@ -136,7 +142,7 @@ pub fn palette(ui: &Rc<Ui>) {
                 let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
                 row.set_margin_top(9); row.set_margin_bottom(9); row.set_margin_start(8); row.set_margin_end(8);
                 row.append(&gtk::Label::builder().label(t(a.title)).xalign(0.0).hexpand(true).ellipsize(pango::EllipsizeMode::End).build());
-                row.append(&gtk::Label::builder().label(KEYMAP.with_borrow(|map| map.shown(a.id))).css_classes(["key"]).build());
+                row.append(&gtk::Label::builder().label(key_of(a.id)).css_classes(["key"]).build());
                 list.append(&row);
             }
             // A line between what is for this note and what is for everywhere.

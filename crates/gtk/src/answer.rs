@@ -50,6 +50,11 @@ pub fn line() -> Line {
 /// Hand what was just said to the checker once it is all written out, and
 /// show what is up now: a list, a word that it is listening, a line, or nothing.
 pub fn show(ui: &Ui) {
+    line_up(ui);
+    crate::said::show(ui);
+}
+
+fn line_up(ui: &Ui) {
     let mut store = ui.store.borrow_mut();
     let Some(s) = store.as_mut() else { return };
     if let Some(turns) = s.sought() {

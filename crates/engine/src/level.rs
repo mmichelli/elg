@@ -33,7 +33,7 @@ pub fn tap(engine: Sender<Input>) -> Sender<Input> {
     std::thread::spawn(move || {
         let mut meter = Meter::default();
         for input in rx {
-            if let Input::Heard { chan: Channel::Mic, samples, .. } = &input { meter.hear(samples, |level| emit(&EngineEvent::Level { level })) }
+            if let Input::Heard { chan: Channel::Mic, sound, .. } = &input { meter.hear(&sound.samples(), |level| emit(&EngineEvent::Level { level })) }
             if engine.send(input).is_err() { break }
         }
     });

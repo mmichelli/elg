@@ -3,15 +3,16 @@
 //! written to here (promise 3).
 use crate::meeting::{note_of, MEETINGS_DIR};
 use crate::questions::{self, Entry};
-use std::{collections::{HashMap, HashSet}, fs, path::{Path, PathBuf}, time::SystemTime};
+use std::{collections::{HashMap, HashSet}, fs, path::{Path, PathBuf}, sync::Arc, time::SystemTime};
 
-struct Doc { path: PathBuf, title: String, folder: String, modified: SystemTime, lines: Vec<String> }
+struct Doc { path: PathBuf, title: String, folder: String, modified: SystemTime, size: u64, lines: Vec<String> }
 
 #[derive(Default)]
 pub struct VaultIndex {
     root: PathBuf,
-    docs: Vec<Doc>,
-    words: HashMap<String, HashSet<usize>>,
+    docs: Vec<Arc<Doc>>,
+    /// The notes each word is in, by their place in `docs`.
+    words: HashMap<String, Vec<u32>>,
     /// The folder of questions and answers, and what is in it.
     questions_dir: PathBuf,
     questions: Vec<Entry>,
@@ -77,24 +78,47 @@ fn matches(words: &[String], text: &str) -> usize {
 
 impl VaultIndex {
     /// Read every Markdown note under `root`, and the questions and answers in `questions_dir`.
-    pub fn build(root: &Path, questions_dir: &Path) -> Self {
+    pub fn build(root: &Path, questions_dir: &Path) -> Self { Self::default().again(root, questions_dir) }
+
+    /// The folder as it is now, where this is how it was: only a note that is new or changed is read.
+    pub fn again(&self, root: &Path, questions_dir: &Path) -> Self {
+        let was: HashMap<&Path, usize> = if root == self.root { self.docs.iter().enumerate().map(|(id, d)| (d.path.as_path(), id)).collect() } else { HashMap::new() };
+        // Where each note known before is now, if it is as it was.
+        let mut moved: Vec<Option<u32>> = vec![None; self.docs.len()];
         let mut ix = VaultIndex { root: root.into(), questions_dir: questions_dir.into(), questions: questions::folder(questions_dir), ..Default::default() };
         let mut files = vec![];
         walk(root, &mut files);
         files.sort();
         for path in files {
+            let id = ix.docs.len() as u32;
+            // Looked at before it is read: what is written meanwhile is then a change.
+            let (modified, size) = fs::metadata(&path).map(|m| (m.modified().unwrap_or(SystemTime::UNIX_EPOCH), m.len())).unwrap_or((SystemTime::UNIX_EPOCH, 0));
+            if let Some(&known) = was.get(path.as_path()) {
+                let doc = &self.docs[known];
+                if (doc.modified, doc.size) == (modified, size) {
+                    moved[known] = Some(id);
+                    ix.docs.push(doc.clone());
+                    continue;
+                }
+            }
             // A note that cannot be read, or is not all text, is still a note that is there: it is
             // listed with what could be read of it, so that the index and the folder agree.
             let text = fs::read(&path).map(|bytes| String::from_utf8_lossy(&bytes).replace('\0', " ")).unwrap_or_default();
-            let modified = fs::metadata(&path).and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
             let title = path.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
             let folder = folder_of(&path, root);
-            let id = ix.docs.len();
-            for w in tokens(&title).chain(tokens(&text)) { ix.words.entry(w).or_default().insert(id); }
             // A line is kept as far as anybody would read of it in a list of hits.
             let lines = text.lines().map(str::trim).filter(|l| !l.is_empty() && *l != "---").map(|l| l.chars().take(LINE).collect()).collect();
-            ix.docs.push(Doc { path, title, folder, modified, lines });
+            for word in tokens(&title).chain(tokens(&text)) {
+                let ids = ix.words.entry(word).or_default();
+                if ids.last() != Some(&id) { ids.push(id) }
+            }
+            ix.docs.push(Arc::new(Doc { path, title, folder, modified, size, lines }));
         }
+        for (word, ids) in &self.words {
+            let mut still = ids.iter().filter_map(|&id| moved[id as usize]).peekable();
+            if still.peek().is_some() { ix.words.entry(word.clone()).or_default().extend(still) }
+        }
+        for ids in ix.words.values_mut() { ids.shrink_to_fit() }
         ix
     }
 
@@ -142,7 +166,7 @@ impl VaultIndex {
             let mut seen = HashSet::new();
             for (word, ids) in &self.words {
                 if word == w || (last && word.starts_with(w.as_str())) {
-                    for id in ids { if seen.insert(*id) { *score.entry(*id).or_default() += 1.0 } }
+                    for id in ids { if seen.insert(*id) { *score.entry(*id as usize).or_default() += 1.0 } }
                 }
             }
         }
@@ -194,7 +218,7 @@ impl VaultIndex {
     /// Every note, most recently changed first; `filter` narrows by title.  What was said is no note.
     pub fn notes(&self, filter: &str, limit: usize) -> Vec<Hit> {
         let f = filter.to_lowercase();
-        let mut v: Vec<&Doc> = self.docs.iter().filter(|d| note_of(&d.path).is_none() && d.title.to_lowercase().contains(&f)).collect();
+        let mut v: Vec<&Arc<Doc>> = self.docs.iter().filter(|d| note_of(&d.path).is_none() && d.title.to_lowercase().contains(&f)).collect();
         v.sort_by_key(|d| std::cmp::Reverse(d.modified));
         v.into_iter().take(limit).map(|d| Hit { path: d.path.clone(), title: d.title.clone(), folder: d.folder.clone(),
             modified: d.modified, excerpt: d.lines.first().cloned().unwrap_or_default(), link: d.title.clone(), note: None }).collect()
@@ -205,6 +229,29 @@ impl VaultIndex {
 mod tests {
     use super::*;
     #[cfg(unix)]
+    #[test]
+    fn a_note_that_has_not_changed_is_not_read_again() {
+        let t = tempfile::tempdir().unwrap();
+        let (root, qa) = (t.path(), t.path().join("Q&A"));
+        let note = |name: &str, text: &str| fs::write(root.join(name), text).unwrap();
+        note("a.md", "apples in May"); note("b.md", "bread and butter"); note("d.md", "dates in July");
+        let was = VaultIndex::build(root, &qa);
+        // The same length and the same time: nothing says that it changed, and only reading it would show it.
+        let when = fs::metadata(root.join("a.md")).unwrap().modified().unwrap();
+        note("a.md", "grapes in May");
+        fs::File::options().write(true).open(root.join("a.md")).unwrap().set_modified(when).unwrap();
+        fs::remove_file(root.join("b.md")).unwrap();
+        note("c.md", "cherries in June"); note("d.md", "dates and figs in July");
+        let now = was.again(root, &qa);
+        let found = |ix: &VaultIndex, what: &str| ix.search(what, 9).into_iter().map(|h| h.title).collect::<Vec<_>>();
+        assert_eq!(found(&now, "apples"), ["a"], "as it was read the first time");
+        assert!(found(&now, "bread").is_empty(), "gone");
+        assert_eq!((found(&now, "cherries"), found(&now, "figs"), found(&now, "dates")), (vec!["c".to_string()], vec!["d".to_string()], vec!["d".to_string()]));
+        assert_eq!((now.len(), found(&now, "in").len()), (3, 3));
+        // Another folder is read from the beginning.
+        assert_eq!(found(&was.again(&root.join("none"), &qa), "apples"), [""; 0]);
+    }
+
     #[test]
     fn only_files_are_read_and_what_cannot_be_read_does_not_keep_the_index_stale() {
         let t = tempfile::tempdir().unwrap();

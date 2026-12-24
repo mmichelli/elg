@@ -75,6 +75,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get().min(8)) as i32;
     let window = NonZeroU32::new((tokens.len() + LONGEST + 16) as u32);
     let mut ctx = model.new_context(&backend, LlamaContextParams::default().with_n_ctx(window).with_n_batch(PIECE as u32)
+        // The model looks back a short way in most of its layers.  What is further back is only of use to
+        // somebody who goes back in the text, and nobody does: 250 MB less for the longest meeting.
+        .with_swa_full(false)
         .with_n_threads(threads).with_n_threads_batch(threads))?;
     let mut batch = LlamaBatch::new(PIECE, 1);
     let mut at = 0;

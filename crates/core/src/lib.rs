@@ -2,7 +2,10 @@
 //! every public method on [`Store`] is one of the spec's actions, and the
 //! comments name the promise each rule keeps.
 pub mod admin;
+pub mod asking;
 pub mod keys;
+pub mod later;
+pub mod likely;
 pub mod look;
 pub mod words;
 pub mod calendar;
@@ -19,6 +22,7 @@ pub mod todo;
 pub mod trace;
 pub mod meeting;
 pub mod notelang;
+pub mod page;
 pub mod questions;
 pub mod shown;
 pub mod vault;

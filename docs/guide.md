@@ -123,6 +123,26 @@ and Elg fits a few weights on top.
 [The release that holds them](https://github.com/mmichelli/elg/releases/tag/meaning-1)
 says how well they do.
 
+## When the computer falls behind
+
+A slow or busy computer may not transcribe as fast as people talk. Nothing is
+missed: the sound waits its turn, and Elg carries on after you press **Stop**
+until it has caught up. The bar says how many minutes are left. If you close Elg
+before then, it saves the meeting first and closes when it's done.
+
+The first minutes wait in memory, and the rest on your disk, in a folder of
+Elg's own. It isn't a recording you can open: it's encrypted with a key that
+exists only in memory, and each piece is deleted as soon as it's transcribed.
+It takes about 230 MB for each hour that waits when both sides are talking.
+
+- **It never fills your disk.** Elg uses 4 GB at most, enough for 17 hours of
+  talk, and always leaves 2 GB free. When there's no room, sound waits in
+  memory, for about two hours more. Only after that does Elg skip a stretch, and
+  the transcript says how long it was and where.
+- **After a crash or a power cut,** nobody can read what was waiting, Elg
+  included, so that part of the meeting is lost. What was already transcribed is
+  safe. Elg deletes any leftovers the next time it opens.
+
 ## While you type
 
 During a meeting the notes keep the keyboard and stay where they are:
@@ -142,11 +162,48 @@ During a meeting the notes keep the keyboard and stay where they are:
   on a Mac) ticks or unticks the line you are on, and turns a plain line into
   an item. On a checkbox with nothing written in it yet, the same key takes
   the box away again. The line shows a real checkbox, in the notes and in a
-  saved meeting: click it to tick or untick. On Linux, Backspace right after
-  it takes it away; on Windows, the line you are typing on shows `- [ ]`. The note itself stays plain Markdown.
+  saved meeting: click it to tick or untick, and press Backspace right
+  after it to take it away. The note itself stays plain Markdown.
 - Enter after an item starts the next one; Enter on an empty item ends the list.
 - On Mac and Windows, if the app's core stops, the window says so and keeps
   what you type in `unsaved-notes.md` in the app's data folder.
+
+## Adding what was said
+
+You write down what you want to find out, and when you hear it, one key puts the
+words on your page: **Ctrl+Shift+Enter** (⇧⌘Return on a Mac).
+
+**Under a question.** With the cursor on a line that ends in a question mark, or on a
+label such as `Budget:`, Elg brings up as many as three things people said that may
+answer it:
+
+- Ctrl+1, 2, or 3 (⌘1, 2, or 3), or a click, puts the one you pick under the line, word
+  for word, with who said it and when. Click the time to read it in the transcript
+  (on Linux).
+- × or Escape puts the list away, and so does the same key again. It goes by itself
+  after a minute.
+- Nothing goes on your page until you pick. If none of them is right, read on in the
+  transcript: Elg finds the answer often, not always.
+
+**On any other line** the last thing said goes in at once. Press again within a minute,
+and the thing said before it goes in instead, up to five steps back.
+
+You can press the key while somebody is still talking. Elg waits until they have
+finished and the words are written out; meanwhile it says *Listening…* or *Writing it
+down…*, and you can type on. The words go under the line where you pressed the key, also
+when you have moved on. If that line is gone, nothing is added.
+
+What is added is a quote, `> like this 💬 Kari 12:04`, and it is yours: change it, delete
+it, or take it back with Ctrl+Z. A voice nobody has named gets only the time. In the
+saved note the time is a link to the line in the transcript, and a name you give
+afterwards is put beside the quotes too.
+
+**When the meeting is over**, the note says how many of your questions are still open.
+**Look for answers** goes to the first one and searches the whole meeting; **Next
+question** takes you on. × leaves the rest, and that note doesn't bring them up again.
+The key works there too, on any question or label you put the cursor on.
+
+All of this happens on your own computer.
 
 ## Who said what
 
@@ -215,7 +272,9 @@ The helper runs the model with
 it only uses memory (about 5.5 GB) while it writes. On the test computer
 (eight processor threads, no graphics chip) a quarter of an hour of talk takes
 about a minute, an hour about three, and an hour and a half about five and a
-half; a Mac uses its graphics chip and should be quicker (not yet measured). On an Intel or AMD processor without AVX2 (older than about 2013)
+half; a Mac uses its graphics chip and should be quicker (not yet measured).
+It lets everything else on the computer go first. With less than 16 GB of memory
+it also waits while another meeting is on, and starts when that one is over. On an Intel or AMD processor without AVX2 (older than about 2013)
 the helper says it cannot run, and a provider can write the notes instead.
 
 - The model is [Gemma 4 E2B](https://huggingface.co/google/gemma-4-E2B-it)
@@ -359,6 +418,7 @@ for Ctrl in this table.
 | Start from a note | `load` | Ctrl+L |
 | Summary so far | `summary` | Ctrl+M |
 | Show or hide the transcript | `transcript` | Ctrl+T |
+| Add what was said | `said` | Ctrl+Shift+Enter |
 | Open the answer that came up | `answer-open` | Ctrl+Shift+O |
 | Link the answer in your notes | `answer-link` | Ctrl+Shift+L |
 | Find the answer to what was just asked | `answer-find` | Ctrl+Shift+A |
@@ -464,8 +524,13 @@ the notes go to that service. The same script can be run by hand:
 When the models are present and `elg-engine` sits next to the app, the
 app uses it automatically. The engine listens to the microphone ("Me") and to
 what the computer plays (the other people, told apart by voice). Audio is held
-in memory only until it is transcribed. `elg-engine --devices` lists the
+only until it is transcribed. `elg-engine --devices` lists the
 audio sources it can see; `--mic NAME` / `--system NAME` choose others.
+
+When something isn't heard, listen to what comes in: `elg hear` (on a Mac or
+Windows, `elg-mcp hear`) listens for five seconds, says how loud the microphone
+and the call were, and plays each back. `elg hear 20` listens for longer. The
+sound is held in memory, never in a file, and is gone once it has been played.
 
 To try the app without a microphone, use the scripted demo engine:
 

@@ -17,6 +17,11 @@ public sealed class Core
     private int nextId = 1;
 
     public JsonNode State { get; private set; } = new JsonObject { ["phase"] = "none" };
+    /// How many times the list of meetings has come: another number, another list.
+    public int LibraryRead { get; private set; }
+    /// The same for all the parts that grow with the years and with the meeting.
+    public int LargeRead { get; private set; }
+    public static readonly string[] Large = { "library", "everyone", "todo", "segments", "summary", "words" };
     public event Action? Changed;
     /// The welcome page as it is now; null when it is not shown, or has been left.
     public JsonNode? Welcome { get; private set; }
@@ -62,7 +67,17 @@ public sealed class Core
 
     private void Receive(JsonNode reply)
     {
-        if (reply["state"] is { } s) State = s.DeepClone();
+        if (reply["state"]?.DeepClone() is JsonObject now)
+        {
+            // The large parts come only when they are others than before.
+            if (now.ContainsKey("library")) LibraryRead++;
+            if (Large.Any(now.ContainsKey)) LargeRead++;
+            foreach (var part in Large.Where(part => !now.ContainsKey(part)))
+            {
+                if (State.AsObject().Remove(part, out var asItWas)) now[part] = asItWas;
+            }
+            State = now;
+        }
         if (reply["ok"]?.GetValue<bool>() == false) Failed?.Invoke(reply["error"]?.GetValue<string>() ?? "Something went wrong");
         if (reply["event"]?.GetValue<string>() == "said" && reply["text"]?.GetValue<string>() is { } said) Said?.Invoke(said);
         if (reply["event"]?.GetValue<string>() == "welcome") { Welcome = reply["welcome"]?.DeepClone(); WelcomeMoved?.Invoke(); }
