@@ -182,7 +182,8 @@ answer it:
 - × or Escape puts the list away, and so does the same key again. It goes by itself
   after a minute.
 - Nothing goes on your page until you pick. If none of them is right, read on in the
-  transcript: Elg finds the answer often, not always.
+  transcript: Elg finds the answer often, not always. A whole question finds more
+  than a label does.
 
 **On any other line** the last thing said goes in at once. Press again within a minute,
 and the thing said before it goes in instead, up to five steps back.

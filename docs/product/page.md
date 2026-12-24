@@ -55,7 +55,11 @@ meeting all three are the likeliest.
 - Local models that write the answer themselves were right about half the times they
   spoke, and too slow for a meeting on most computers.
 
-Not measured yet: Norwegian meetings, labels such as `Budget:`, how often the last thing
+- A label gives less to go on than a question. With labels made from the same questions by
+  rule (their content words), long afterwards: one word 22%, two words 39%, three words
+  42%, against 58% for the question. In a meeting the last thing said is in the list too.
+
+Not measured yet: Norwegian meetings, labels people wrote themselves, how often the last thing
 said is the one people wanted, and a small laptop.
 
 ## What comes next
