@@ -25,7 +25,11 @@ its current theme, followed as it changes.
 
 ## Type
 
-Space Grotesk 500/700 for headings, Inter 400/600 for everything else.
+On the website: Space Grotesk 500/700 for headings, Inter 400/600 for everything else. In the
+apps: titles and headings in Space Grotesk 700, which travels with them (`packaging/fonts`), and
+the rest in the computer's own face, which also stands in where Space Grotesk is missing. The files
+in `packaging/fonts` give B, D, and J their plain form, the face's own stylistic set 4: at 20 px the
+spurs of the usual ones look like a flaw in the print.
 Headings in sentence case, tight tracking (`-.035em`), balanced wrapping.
 
 In the apps the type is the design, and it is one scale: each size 1.2 times the last, from
