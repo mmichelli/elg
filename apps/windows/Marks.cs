@@ -90,23 +90,35 @@ public sealed partial class MarkdownBox
     {
         if (placing || over is null) return;
         placing = true;
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { placing = false; LayMarks(); });
+    }
+
+    /// Lay the marks where their lines are at this moment.
+    private void LayMarks()
+    {
+        if (over is null) return;
+        over.Children.Clear();
+        over.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, ActualWidth, ActualHeight) };
+        var contrast = Theme.Contrast;
+        foreach (var mark in marks)
         {
-            placing = false;
-            over.Children.Clear();
-            over.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, ActualWidth, ActualHeight) };
-            foreach (var mark in marks)
-            {
-                Document.GetRange(mark.Words, mark.Words).GetPoint(HorizontalCharacterAlignment.Left, VerticalCharacterAlignment.Baseline, PointOptions.ClientCoordinates | PointOptions.AllowOffClient, out var place);
-                // In the middle of the capitals, whatever air there is around the line.
-                var y = Padding.Top + place.Y - Scrolled - Capitals / 2;
-                if (y < -20 || y > ActualHeight + 20) continue;
-                var x = Padding.Left + place.X - mark.Kind switch { Kind.Bullet => BulletRoom, Kind.Talked => BubbleRoom, _ => BoxRoom };
-                var shown = mark.Kind switch { Kind.Bullet => Bullet(), Kind.Talked => Bubble(), _ => Box(mark) };
-                Canvas.SetLeft(shown, x + 1); Canvas.SetTop(shown, y - shown.Height / 2);
-                over.Children.Add(shown);
-            }
-        });
+            Document.GetRange(mark.Words, mark.Words).GetPoint(HorizontalCharacterAlignment.Left, VerticalCharacterAlignment.Baseline, PointOptions.ClientCoordinates | PointOptions.AllowOffClient, out var place);
+            // In the middle of the capitals, whatever air there is around the line.
+            var y = Padding.Top + place.Y - Scrolled - Capitals / 2;
+            if (y < -20 || y > ActualHeight + 20) continue;
+            var x = Padding.Left + place.X - mark.Kind switch { Kind.Bullet => BulletRoom, Kind.Talked => BubbleRoom, _ => BoxRoom };
+            var shown = mark.Kind switch { Kind.Bullet => Bullet(), Kind.Talked => Bubble(), _ => Box(mark, contrast) };
+            Canvas.SetLeft(shown, x + 1); Canvas.SetTop(shown, y - shown.Height / 2);
+            over.Children.Add(shown);
+        }
+    }
+
+    /// Lay the marks at once, so that they come with the words they belong to and not a moment after them.
+    /// They are laid again when the page has settled, so one that cannot be placed yet is no loss.
+    private void MarkNow()
+    {
+        if (!drawn) return;
+        try { LayMarks(); } catch (Exception) { /* a mark is cosmetic: never let it break the page */ }
     }
 
     private static Brush Of(string name) => (Brush)Application.Current.Resources[name];
@@ -115,7 +127,7 @@ public sealed partial class MarkdownBox
 
     private static FrameworkElement Bubble() => new FontIcon { Glyph = "\uE8BD", FontSize = 13, Width = 15, Height = 15, Foreground = Of("TextFillColorSecondaryBrush"), IsHitTestVisible = false };
 
-    private FrameworkElement Box(NoteMark mark)
+    private FrameworkElement Box(NoteMark mark, bool contrast)
     {
         var square = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(5) };
         if (mark.Kind == Kind.Done)
@@ -127,7 +139,8 @@ public sealed partial class MarkdownBox
         {
             // Painted, though see-through: only then can the inside be clicked.
             square.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-            square.BorderBrush = Of("ControlStrongStrokeColorDefaultBrush");
+            // A contrast theme has no colour for a quiet edge: there the box is drawn in the colour of the words.
+            square.BorderBrush = Of(contrast ? "TextFillColorPrimaryBrush" : "ControlStrongStrokeColorDefaultBrush");
             square.BorderThickness = new Thickness(1.5);
         }
         square.PointerPressed += (_, e) => e.Handled = true;

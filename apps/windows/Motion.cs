@@ -90,28 +90,36 @@ public static class Motion
         CompositionTarget.Rendering += Draw;
     }
 
-    /// The notes on the page have just been written: they come in from the top, line after line.
-    public static void Written(MarkdownBox box)
+    /// The notes on the page have just been written: they come in from the top, line after line.  What the
+    /// page showed already stays where it is, and nothing is taken away first.  Asked before `next`, the note
+    /// as it reads now, is put in the box; what is given back starts the motion once it is.
+    public static Action? Written(MarkdownBox box, string next)
     {
-        if (!Moves) return;
-        // Once the page has its size: only then is it known where the notes begin.
-        box.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        if (!Moves || box.XamlRoot is null || box.ActualHeight <= 0) return null;
+        var (was, now) = (box.Text, next.Replace("\r\n", "\r").Replace('\n', '\r'));
+        var same = 0;
+        while (same < was.Length && same < now.Length && was[same] == now[same]) same++;
+        if (same == now.Length) return null;
+        // The line the first new word is on: from its top down, the page is new.
+        var line = same == 0 ? 0 : was.LastIndexOf('\r', same - 1) + 1;
+        box.Document.GetRange(line, line).GetPoint(HorizontalCharacterAlignment.Left, VerticalCharacterAlignment.Top, PointOptions.ClientCoordinates | PointOptions.AllowOffClient, out var place);
+        var (height, top) = (box.ActualHeight, Math.Max(box.Padding.Top + place.Y - box.Scrolled, 0));
+        // Below what is seen: there is nothing to bring in.
+        if (top >= height) return null;
+        return () =>
         {
-            var heading = box.Text.IndexOf("\r## Notes\r", StringComparison.Ordinal);
-            if (heading < 0 || box.ActualHeight <= 0) return;
-            box.Document.GetRange(heading + 1, heading + 9).GetRect(PointOptions.ClientCoordinates, out var place, out _);
             var visual = ElementCompositionPreview.GetElementVisual(box);
             var clip = visual.Compositor.CreateInsetClip();
             visual.Clip = clip;
             var wipe = visual.Compositor.CreateScalarKeyFrameAnimation();
-            wipe.InsertKeyFrame(0, (float)Math.Max(box.ActualHeight - box.Padding.Top - place.Bottom + box.Scrolled, 0));
+            wipe.InsertKeyFrame(0, (float)(height - top));
             wipe.InsertKeyFrame(1, 0, visual.Compositor.CreateCubicBezierEasingFunction(new Vector2(0.3f, 0.6f), new Vector2(0.4f, 1)));
             wipe.Duration = TimeSpan.FromMilliseconds(700);
             var batch = visual.Compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
             clip.StartAnimation("BottomInset", wipe);
             batch.Completed += (_, _) => visual.Clip = null;
             batch.End();
-        });
+        };
     }
 
     /// Who and when has just been noted beside an item: its line glows for a moment.

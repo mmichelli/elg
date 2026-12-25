@@ -541,10 +541,7 @@ public sealed partial class MainWindow : Window
         {
             // Asked for another since, or for this one again because its notes have been written.
             if (turn != opened) return;
-            loading = true; savedText.Text = reply["result"]?["text"]?.GetValue<string>() ?? "";
-            // Under the title: the line the cursor is on shows its Markdown.
-            if (savedText.Text.IndexOf('\r') is >= 0 and var end) savedText.SelectionStart = end + 1;
-            loading = false;
+            var text = reply["result"]?["text"]?.GetValue<string>() ?? "";
             var note = reply["result"]?["note"]?.GetValue<string>() ?? "";
             savedNote = note.Length > 0 ? note : path;
             savedTranscript = reply["result"]?["transcript"]?.GetValue<string>() ?? "";
@@ -558,8 +555,16 @@ public sealed partial class MainWindow : Window
                 opening = null; saving = false;
                 savedAsked = r["result"]?["questions"]?.AsArray() ?? new JsonArray();
                 keepsAnswers = r["result"]?["keeps"]?.GetValue<bool>() == true;
+                // Notes that have just been written come in below what the page shows already: nothing is taken away first.
+                var comeIn = justWritten && shownScreen == "saved" && savedPath == path ? Motion.Written(savedText, text) : null;
+                justWritten = false;
+                // The words go on the page as the page becomes theirs.
+                loading = true; savedText.Text = text;
+                // Under the title: the line the cursor is on shows its Markdown.
+                if (savedText.Text.IndexOf('\r') is >= 0 and var end) savedText.SelectionStart = end + 1;
+                loading = false;
                 savedPath = path; screen = "saved"; shownScreen = ""; Render();
-                if (justWritten) { justWritten = false; Motion.Written(savedText); }
+                comeIn?.Invoke();
                 then?.Invoke();
             });
         });
@@ -662,13 +667,13 @@ public sealed partial class MainWindow : Window
         if (title.FocusState == FocusState.Unfocused && title.Text != wanted) title.Text = wanted;
         // A red dot while recording; the time is there on hover.  Only trouble takes words.
         status.Visibility = view is "meeting" or "summary" && (phase is "recording" or "ready") ? Visibility.Visible : Visibility.Collapsed;
-        var recording = $"Listening · {core.Text("elapsed")}";
+        var recording = $"Listening · {Clock(core.Text("elapsed"))}";
         status.Inlines.Clear();
-        // Which side Elg hears: told by the ring as well as by how strong the word is, not by colour alone.
+        // Which side Elg hears: told by the ring as well as by the colour, never by a heavier word, which would push its neighbour.
         void Side(string name, string how)
         {
             var (ring, said) = how switch { "now" => ("●", "speaking now"), "before" => ("○", "heard"), _ => ("◌", "not heard yet") };
-            status.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = $"{ring} {name}   ", FontWeight = how == "now" ? FontWeights.Bold : FontWeights.Normal,
+            status.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = $"{ring} {name}   ", FontWeight = FontWeights.Medium,
                 Foreground = (Brush)Application.Current.Resources[how switch { "now" => "TextFillColorPrimaryBrush", "before" => "TextFillColorSecondaryBrush", _ => "TextFillColorTertiaryBrush" }] });
             recording += $"\n{name}: {said}";
         }
@@ -788,7 +793,7 @@ public sealed partial class MainWindow : Window
         else if (view == "summary")
         {
             var s = core.State["summary"];
-            var more = Plain($"Add what was said since {s?["until"]?.GetValue<string>()}", "", () => core.Send("summarize"));
+            var more = Plain($"Add what was said since {Clock(s?["until"]?.GetValue<string>() ?? "")}", "", () => core.Send("summarize"));
             more.Visibility = s?["more"]?.GetValue<bool>() == true ? Visibility.Visible : Visibility.Collapsed;
             var copy = Plain("Copy", "", () =>
                 {
@@ -860,6 +865,14 @@ public sealed partial class MainWindow : Window
     private static TextBlock PageTitle(string text) => new() { Text = text, FontSize = 29.4, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis };
     /// What is beside the point, in the one grey: small, or at the size the page is read at.
     private static TextBlock Quiet(string text, double size = 14) => new() { Text = text, FontSize = size, Opacity = 0.7, TextWrapping = TextWrapping.Wrap };
+
+    private static readonly System.Text.RegularExpressions.Regex PastTheHour = new(@"\b(\d{2,4}):(\d\d)\b");
+    /// A time as the core tells it, in minutes and seconds, read as a clock shows it: "119:18" is "1:59:18".
+    private static string Clock(string time) => PastTheHour.Replace(time, found =>
+    {
+        var minutes = int.Parse(found.Groups[1].Value);
+        return minutes < 60 ? found.Value : $"{minutes / 60}:{minutes % 60:00}:{found.Groups[2].Value}";
+    });
 
     // Show the meetings list, for one person or (null) everyone.
     private void ShowPerson(string? person)
@@ -1061,7 +1074,7 @@ public sealed partial class MainWindow : Window
         while (turns.Children.Count > segments.Count) { turns.Children.RemoveAt(turns.Children.Count - 1); turnsShown.RemoveAt(turnsShown.Count - 1); }
         for (var i = 0; i < segments.Count; i++)
         {
-            var (speaker, at, text, keep) = (segments[i]!["speaker"]!.GetValue<string>(), segments[i]!["at"]!.GetValue<string>(), segments[i]!["text"]!.GetValue<string>(), segments[i]!["keep"]!.GetValue<bool>());
+            var (speaker, at, text, keep) = (segments[i]!["speaker"]!.GetValue<string>(), Clock(segments[i]!["at"]!.GetValue<string>()), segments[i]!["text"]!.GetValue<string>(), segments[i]!["keep"]!.GetValue<bool>());
             var key = $"{speaker}|{at}|{keep}|{text}";
             if (i < turnsShown.Count && turnsShown[i] == key) continue;
             var line = new StackPanel { Spacing = 2 };
@@ -1143,6 +1156,7 @@ public sealed partial class MainWindow : Window
         }
         // A voice without a name: say whose it is.  The name goes to the voice it was asked about,
         // whoever is talking once it is typed.
+        Button? asks = null;
         if (speaking is not null && lit.Length == 0)
         {
             var since = speaking["since"]?.DeepClone();
@@ -1160,8 +1174,12 @@ public sealed partial class MainWindow : Window
             var who = Pill(now ? "Who's this?" : "Who was that?", () => { });
             // The colour for accent text: the fill's colour is a background, and in a contrast theme it is the button's own.
             who.Dress(Theme.Accent(0.12), Theme.Accent(0.18), Theme.Accent(0.24), (Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"]);
+            // As wide as its longer wording, so that it keeps its size when the wording changes.
+            var longer = new TextBlock { Text = "Who was that?", FontWeight = FontWeights.Medium };
+            longer.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            who.MinWidth = Math.Ceiling(longer.DesiredSize.Width) + 24;
             who.Flyout = ask;
-            people.Children.Add(who);
+            asks = who;
         }
         var box = new TextBox { PlaceholderText = "Names, separated by commas", Width = 260 };
         var flyout = new Flyout { Content = box };
@@ -1175,6 +1193,8 @@ public sealed partial class MainWindow : Window
         add.Flyout = flyout;
         ToolTipService.SetToolTip(add.Named("Add people"), "Add the people in this meeting");
         people.Children.Add(add);
+        // Who is asked about comes and goes: last in the row, where nothing stands behind it to be pushed.
+        if (asks is not null) people.Children.Add(asks);
         if (ready) people.Children.Add(InRoom());
     }
 
@@ -1340,7 +1360,7 @@ public sealed partial class MainWindow : Window
         var s = core.State["summary"];
         var p = new StackPanel { Spacing = 8 };
         var upto = s?["upto"]?.GetValue<int>() ?? 0;
-        var until = s?["until"]?.GetValue<string>() ?? "";
+        var until = Clock(s?["until"]?.GetValue<string>() ?? "");
         p.Children.Add(PageTitle("Summary"));
         p.Children.Add(Quiet(upto == 0 ? "Nothing has been said yet." : Summed(s) ? $"What was said up to {until}." : $"No decisions, action items, or questions up to {until}.", 17));
         var markdown = new System.Text.StringBuilder();
@@ -1791,7 +1811,7 @@ public sealed partial class MainWindow : Window
     private FrameworkElement AskedRow(string path, JsonNode asked)
     {
         string Str(string key) => asked[key]?.GetValue<string>() ?? "";
-        string have = Str("have"), said = Str("said"), by = Str("by") == "Me" ? $"You asked at {Str("at")}." : $"{Str("by")} asked at {Str("at")}.";
+        string have = Str("have"), said = Str("said"), by = Str("by") == "Me" ? $"You asked at {Clock(Str("at"))}." : $"{Str("by")} asked at {Clock(Str("at"))}.";
         var row = new StackPanel { Spacing = 8 };
         row.Children.Add(new TextBlock { Text = Str("question"), FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
         string about;

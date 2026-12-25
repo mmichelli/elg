@@ -15,6 +15,8 @@ public sealed partial class MarkdownBox : RichEditBox
     public event Action? Edited;
 
     private bool styling, contentChanged;
+    // Whether the box has been seen as it will stand: with its sizes, and its marks in their places.
+    private bool drawn;
     private const float Body = 12.75f;   // points; 17 px
 
     private static readonly (Regex, string, int)[] Inline =
@@ -54,7 +56,19 @@ public sealed partial class MarkdownBox : RichEditBox
         ActualThemeChanged += (_, _) => Restyle();
         SizeChanged += (_, _) => PlaceMarks();
         // Sizes set before the box is on screen are lost when its template is applied, so style again once it is.
-        Loaded += (_, _) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Restyle);
+        // The first time, the box is not seen until then: the page is drawn once, as it will stand.
+        Loaded += (_, _) =>
+        {
+            if (!drawn) Opacity = 0;
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                Restyle();
+                if (drawn) return;
+                drawn = true;
+                MarkNow();
+                Opacity = 1;
+            });
+        };
         // Moving to another line shows that line's markers and hides the old line's.
         SelectionChanged += (_, _) =>
         {
@@ -115,7 +129,7 @@ public sealed partial class MarkdownBox : RichEditBox
     public string Text
     {
         get { var s = Raw; return s.EndsWith('\r') ? s[..^1] : s; }   // the document always ends with one paragraph mark
-        set { Document.SetText(TextSetOptions.None, value ?? ""); contentChanged = false; Restyle(); }
+        set { Document.SetText(TextSetOptions.None, value ?? ""); contentChanged = false; Restyle(); MarkNow(); }
     }
 
     /// Put `with` where the characters `from..to` are, as an edit of the user's own.
@@ -124,6 +138,7 @@ public sealed partial class MarkdownBox : RichEditBox
         Document.GetRange(from, to).SetText(TextSetOptions.None, with);
         contentChanged = false;
         Restyle();
+        MarkNow();
         Edited?.Invoke();
     }
 

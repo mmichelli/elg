@@ -223,7 +223,7 @@ public sealed partial class MainWindow
             var (place, text, from) = (n, rows[n]!["text"]!.GetValue<string>(), rows[n]!["from"]!.GetValue<string>());
             var words = new StackPanel { Spacing = 2 };
             words.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis });
-            words.Children.Add(new TextBlock { Text = from, FontSize = 14, Opacity = 0.7 });
+            words.Children.Add(new TextBlock { Text = Clock(from), FontSize = 14, Opacity = 0.7 });
             var line = new Grid { ColumnSpacing = 10 };
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             line.ColumnDefinitions.Add(new ColumnDefinition());

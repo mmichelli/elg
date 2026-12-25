@@ -213,6 +213,8 @@ jobs:
           Stop-Process -Id $p.Id; Start-Sleep -Seconds 2; Remove-Item "$data\current.json" -ErrorAction SilentlyContinue
           if ($busy -gt 3) { throw "a long meeting keeps the processor busy" }
           # With a contrast theme on: Windows' own colours, black on white and white on black.
+          # The short meeting again, as for the light and the dark pictures: the same keys on the same page.
+          $env:ELG_ENGINE = "$PWD\out\elg-engine-demo.exe`t--fast"; Remove-Item Env:\ELG_CHECKER -ErrorAction SilentlyContinue
           foreach ($contrast in "hcwhite", "hcblack") {
             Start-Process "$env:windir\Resources\Ease of Access Themes\$contrast.theme"; Start-Sleep -Seconds 10
             Get-Process SystemSettings -ErrorAction SilentlyContinue | Stop-Process -Force
