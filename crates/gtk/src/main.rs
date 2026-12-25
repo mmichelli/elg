@@ -1150,8 +1150,12 @@ impl Ui {
                 at.forward_chars(column.min(end.line_offset()));
                 b.place_cursor(&at)
             }
-            // Under the title: the line the cursor is on shows its Markdown.
-            None => b.place_cursor(&b.iter_at_line(1).unwrap_or_else(|| b.start_iter())),
+            // Under the title: the line the cursor is on shows its Markdown.  Nobody has put it there,
+            // so it is not drawn until somebody puts it somewhere.
+            None => {
+                b.place_cursor(&b.iter_at_line(1).unwrap_or_else(|| b.start_iter()));
+                self.saved_text.add_css_class("unplaced");
+            }
         }
         // Opened with the keyboard, the note shows where the keyboard is.
         if self.win.gets_focus_visible() { markdown::show_cursor(&self.saved_text) }
@@ -1368,7 +1372,7 @@ fn main() -> glib::ExitCode {
         add("note-copy", copy::notes);
         // Tab goes on to the bar: a saved note has nothing to indent, and a tab typed into it stays in the file.
         ui.saved_text.set_accepts_tab(false);
-        // Where Tab lands in the note the cursor is seen: a note opens with it under the title, on a line a few pixels high.
+        // Where Tab lands in the note the cursor is seen: a note opens with it under the title, on a line a few pixels high, and not drawn.
         // The keyboard's place is shown from the first such key's release on, so both are watched: the keyboard coming to the note, and its place being shown.
         let arrives = gtk::EventControllerFocus::new();
         let u = ui.clone();

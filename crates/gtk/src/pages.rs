@@ -25,6 +25,7 @@ const CSS: &str = "
 .quiet-pill { background: none; box-shadow: inset 0 0 0 1px alpha(currentColor, 0.2); }
 .counting { font-feature-settings: 'tnum'; }
 .notepad text { background: none; }
+.notepad.unplaced, .notepad.unplaced text { caret-color: transparent; }
 /* A title is set as a heading in the notes is, so the same words are as wide on every page: a heading there cannot be tracked in. */
 .doc-title { font-weight: 700; }
 button.pill, .elg .from, .elg toast .heading { font-weight: 500; }
@@ -771,7 +772,14 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
 
     // Saved meeting: every edit is written straight back to the file.
     let u = ui.clone();
-    ui.saved_text.buffer().connect_changed(move |_| if !u.loading.get() { u.save_saved() });
+    ui.saved_text.buffer().connect_changed(move |_| if !u.loading.get() {
+        if u.saved_text.is_focus() { u.saved_text.remove_css_class("unplaced") }
+        u.save_saved()
+    });
+    // A note opens with its cursor not drawn.  It is drawn from when it is put somewhere: by a click
+    // or a key that moves it, or, above, by typing.
+    let u = ui.clone();
+    ui.saved_text.buffer().connect_mark_set(move |b, _, mark| if !u.loading.get() && *mark == b.get_insert() { u.saved_text.remove_css_class("unplaced") });
     let u = ui.clone();
     crate::markdown::attach(&ui.saved_text, move |line| {
         // Written once, when the line is whole again.

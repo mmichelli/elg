@@ -487,8 +487,9 @@ fn seen_from(text: &str, line: usize) -> Option<usize> {
     (line + 1..lines.len()).find(|n| !lines[*n].trim().is_empty())
 }
 
-/// Puts the cursor where it can be seen: for when the keyboard comes to the note.
+/// Draws the cursor, and puts it where it can be seen: for when the keyboard comes to the note.
 pub fn show_cursor(view: &gtk::TextView) {
+    view.remove_css_class("unplaced");
     let b = view.buffer();
     let (start, end) = b.bounds();
     let Some(line) = seen_from(b.text(&start, &end, true).as_str(), cursor_line(&b) as usize) else { return };
