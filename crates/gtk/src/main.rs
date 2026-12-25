@@ -132,8 +132,10 @@ pub struct Ui {
     pub vault_btn: gtk::Button,
     /// The welcome page, while it is the first thing shown (spec: FirstRun.tla), and where it is drawn.
     pub welcome: RefCell<Option<welcome::Page>>, pub welcome_box: gtk::Box,
-    /// The download of the speech models, while it runs.
-    pub models_job: RefCell<Option<Child>>,
+    /// The one download: while it runs, and while it waits to be taken up again.
+    pub models_job: RefCell<elg_core::welcome::Download>,
+    /// That it stopped, said on the home screen until it goes on again.
+    pub download_stopped: RefCell<Option<adw::Toast>>,
     /// The offer on the home screen: a call that has started, or the calendar's meeting.
     pub offer: gtk::Box, pub offer_text: gtk::Label, pub offer_no: gtk::Button, pub offer_start: gtk::Button,
     /// Today's meetings from the calendar; the app using the microphone; and the one the user said "not now" to.
@@ -203,37 +205,55 @@ pub struct Ui {
 }
 
 impl Ui {
-    /// Download the speech models (the user asked), then start using them.
+    /// Download what Elg needs (the user asked), or go on where it stopped.
     pub fn get_models(self: &Rc<Self>) {
-        if self.models_job.borrow().is_some() { return }
-        let data = glib::user_data_dir().join("elg");
-        match elg_core::welcome::download(&data) {
-            Ok(child) => { *self.models_job.borrow_mut() = Some(child); self.models_btn.set_label(&t("Downloading…")); self.models_btn.add_css_class("counting") }
-            Err(why) => { self.toast(&why); return }
+        if self.models_job.borrow().running() { return }
+        if let Some(said) = self.download_stopped.take() { said.dismiss() }
+        let started = self.models_job.borrow_mut().start(&glib::user_data_dir().join("elg"));
+        match started {
+            Ok(()) => { self.models_btn.set_label(&t("Downloading…")); self.models_btn.add_css_class("counting") }
+            Err(why) => self.toast(&why),
         }
         self.refresh();
-        let ui = self.clone();
-        glib::timeout_add_seconds_local(1, move || {
-            let done = ui.models_job.borrow_mut().as_mut().and_then(|c| c.try_wait().ok().flatten());
-            let Some(status) = done else {
-                let so_far = elg_core::engine::downloaded(&data.join("models"));
+    }
+
+    /// The download, looked at once a second: how far it is, and what follows when it ends.
+    /// One that stopped is taken up again by itself, and while a meeting listens it leaves the call most of the line.
+    fn follow_download(self: &Rc<Self>) {
+        use elg_core::welcome::Came;
+        let data = glib::user_data_dir().join("elg");
+        let was = self.models_job.borrow().running();
+        let came = self.models_job.borrow_mut().look(&data, std::time::Instant::now(), self.phase() == Phase::Recording);
+        match came {
+            Came::Nothing => {}
+            Came::Going => {
                 // Speech comes first, and is used as soon as it is here (spec promise 27).
-                if ui.config.borrow().engine.is_none() && elg_core::welcome::parts(&data).0.here { ui.find_engine(); ui.refresh() }
-                ui.models_btn.set_label(&fill("Downloading… {amount} so far", &[("amount", &elg_core::words::amount(so_far, &elg_core::words::language()))]));
-                return glib::ControlFlow::Continue
-            };
-            ui.models_job.borrow_mut().take();
-            elg_core::welcome::downloaded(&data, status.success());
-            if status.success() {
-                ui.find_engine();
+                if self.config.borrow().engine.is_none() && self.models_job.borrow().speech_here() { self.find_engine(); self.refresh() }
+                // Elg took it up again by itself.
+                if !was {
+                    if let Some(said) = self.download_stopped.take() { said.dismiss() }
+                    self.refresh();
+                }
+                self.models_btn.set_label(&self.models_job.borrow().said());
+            }
+            Came::Finished => {
+                self.find_engine();
                 // A meeting that is on has its agenda followed from here.
-                if ui.phase() == Phase::Recording && ui.checker.borrow().is_none() { ui.start_checker() }
-                ui.write_waiting();
-                if ui.welcome.borrow().is_none() { ui.toast(&t("Elg is ready.")) }
-            } else if ui.welcome.borrow().is_none() { ui.toast(&t("The download didn't finish. Check the connection and try again.")) }
-            ui.refresh();
-            glib::ControlFlow::Break
-        });
+                if self.phase() == Phase::Recording && self.checker.borrow().is_none() { self.start_checker() }
+                self.write_waiting();
+                if self.welcome.borrow().is_none() { self.toast(&t("Elg is ready.")) }
+                self.refresh();
+            }
+            Came::Stopped => {
+                // Said once, and it stays until the download goes on: the tries Elg makes by itself afterwards are made quietly.
+                if self.welcome.borrow().is_none() && self.models_job.borrow().asked() {
+                    let said = adw::Toast::builder().title(elg_core::welcome::stopped(&data, true)).use_markup(false).timeout(0).build();
+                    self.toasts.add_toast(said.clone());
+                    *self.download_stopped.borrow_mut() = Some(said);
+                }
+                self.refresh();
+            }
+        }
     }
 
     /// Look for the engine again: the models have come.  A meeting already open is listened to from here on.
@@ -423,7 +443,7 @@ impl Ui {
     /// no notes are being written and no models are being fetched (spec 2d).
     fn update_waits(&self) -> Option<&'static str> {
         let meeting = self.phase() != Phase::Idle || self.writing.borrow().is_some() || !self.to_write.borrow().is_empty();
-        elg_core::update::waits(meeting, self.models_job.borrow().is_some())
+        elg_core::update::waits(meeting, self.models_job.borrow().running())
     }
     /// Run `f` on the store and show any refusal to the user.
     pub fn with<T>(&self, f: impl FnOnce(&mut Store) -> Result<T, elg_core::Error>) -> Option<T> {
@@ -1417,6 +1437,7 @@ fn main() -> glib::ExitCode {
                 u.tip(&fill("Good question. When you hear the answer, press {key} and I'll put it under your question.", &[("key", &key)]), None)
             }
             u.asked_from_outside();
+            u.follow_download();
             ticks.set(ticks.get() + 1);
             if ticks.get().is_multiple_of(3) { u.watch_for_calls(&app2) }
             if ticks.get().is_multiple_of(600) { u.read_calendar() }

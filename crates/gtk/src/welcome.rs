@@ -65,10 +65,10 @@ pub fn open(ui: &Rc<Ui>) {
 /// Bring the page in line with how things are.  False once it is gone.
 fn draw(ui: &Rc<Ui>) -> bool {
     let folder = ui.store.borrow().as_ref().map(|s| s.vault().to_path_buf());
-    let downloading = ui.models_job.borrow().is_some();
+    let downloading = ui.models_job.borrow().running();
     let mut page = ui.welcome.borrow_mut();
     let Some(Page { about, shown, drawn }) = page.as_mut() else { return false };
-    let now = about.view(Instant::now(), Now { folder: folder.as_deref(), offered: &offered(), downloading });
+    let now = about.view(Instant::now(), Now { folder: folder.as_deref(), offered: &offered(), downloading, tended: true });
     if shown.as_ref() == Some(&now) { return true }
     let was = shown.replace(now.clone());
     let was = was.as_ref();
@@ -125,6 +125,8 @@ impl Row {
         if !item.text.is_empty() {
             let said = text(&[if item.state == "stopped" { "trouble" } else { "dim-label" }]);
             said.set_label(&item.text);
+            // Why it stopped may hold a command to type: it can be copied.
+            said.set_selectable(item.state == "stopped");
             words.append(&said);
         }
         self.bars = item.bars.iter().map(|_| {

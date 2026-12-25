@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The core files whose texts the app shows, and so says through `words`.
-const CORE: &[&str] = &["asking.rs", "page.rs", "words.rs", "look.rs", "keys.rs", "engine.rs", "meeting.rs", "writer.rs", "welcome.rs", "calendar.rs", "admin.rs"];
+const CORE: &[&str] = &["asking.rs", "page.rs", "words.rs", "look.rs", "keys.rs", "engine.rs", "meeting.rs", "writer.rs", "welcome.rs", "calendar.rs", "admin.rs", "tools.rs", "calls.rs"];
 
 /// What reads like a call that says a text: `t`, `fill`, and a refusal of the store.
 const SAY: &[&str] = &["t", "fill", "WrongPhase"];
@@ -44,6 +44,7 @@ const FROM_CORE: &[(&str, &[&str])] = &[
         "There's no calendar file there. Check the path.",
         "That isn't a calendar. Use the .ics file, or the calendar's private address.",
         "That address didn't answer. Check it, and the connection.",
+        "This computer has nothing to download with.",
     ]),
 ];
 

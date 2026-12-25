@@ -26,15 +26,26 @@ Elg opens on a welcome page, with setting up as its first agenda:
    closes again after a minute at the latest. Nothing is kept.
 
 A meeting you hold before the download is finished gets its notes afterwards, also
-if you closed Elg in between. If the download stops, **Resume the download** carries
-on from where it was, as does opening Elg again. Until you can start a meeting that
+if you closed Elg in between. If the download stops, the page says why, and
+**Resume the download** carries on from where it was, as does opening Elg again.
+On Linux, Elg also tries again by itself every few minutes for as long as it is
+open, and while a meeting listens the download takes a third of the speed it had,
+so that the call keeps most of the line. Until you can start a meeting that
 listens, you can **Take notes without listening**.
+
+On a company network, the download has to reach two addresses, and the ones they
+send the files on from: `github.com` (today on to
+`release-assets.githubusercontent.com`) for the speech models and Elg's own, and
+`huggingface.co` (today on to hosts under `cdn.hf.co`) for the model that writes
+the notes and one more. If the page says it couldn't make a safe connection, ask
+whoever runs the network to let Elg through to these.
 
 To speak Norwegian later, add it to the languages in Settings, and press
 **Get Norwegian** on the home screen.
 
 The page is gone once you leave it. If you had a folder already, from an earlier
-version, you never see it: **Finish setting up** on the home screen is the same download.
+version, you never see it: **Finish setting up** on the home screen is the same
+download, and says how much is left.
 
 ## Starting a meeting
 
@@ -99,7 +110,9 @@ in the notification, and the meeting opens already listening. On a page that
 is waiting, the offer is a line at the lower edge with **Start**. The
 notification stays until you answer it, where the desktop allows that, and if
 you don't, Elg asks once more after a minute and then leaves it. Elg has to be
-open to notice a call. On Linux this needs `pactl` (PulseAudio or PipeWire).
+open to notice a call. On Linux the list comes from `pactl`, or from `pw-dump`
+where there is no `pactl`. Where there is neither, Settings says so in place of
+the switch, with the command that gets one.
 
 When Elg is listening and the call app lets go of the microphone, the
 app asks *Has the call ended?* with a **Stop and save** button, in the window
@@ -600,6 +613,9 @@ You can also download the models by hand, with the script the app uses:
 
     scripts/get-models.sh            # Linux and Mac
     scripts\get-models.ps1           # Windows
+
+The first downloads with `curl`, or with `wget` where there is no `curl`, and
+says what is missing where there is neither.
 
 When the models are present and `elg-engine` sits next to the app, the
 app uses it automatically. The engine listens to the microphone ("Me") and to

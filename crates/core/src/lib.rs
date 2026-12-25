@@ -20,6 +20,7 @@ pub mod heard;
 pub mod summarize;
 pub mod templates;
 pub mod todo;
+pub mod tools;
 pub mod trace;
 pub mod meeting;
 pub mod notelang;

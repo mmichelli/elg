@@ -71,7 +71,10 @@ pub fn to_fetch(data: &Path, own: bool) -> Option<String> {
     match lacking[..] {
         [] => None,
         [NORWEGIAN] => Some(crate::words::fill("Get Norwegian ({size})", &[("size", &crate::words::amount(crate::welcome::size("nb-whisper-small/nb-whisper-small-tokens.txt"), &crate::words::language()))])),
-        _ => Some(crate::words::t("Finish setting up")),
+        _ => {
+            let (speech, rest) = crate::welcome::parts(data);
+            Some(crate::words::fill("Finish setting up ({size})", &[("size", &crate::words::amount(speech.size + rest.size - speech.have - rest.have, &crate::words::language()))]))
+        }
     }
 }
 
@@ -109,6 +112,47 @@ fn programs_missing(programs: &Path) -> Vec<&'static str> {
     [ENGINE, crate::ONNX_RUNTIME].into_iter().filter(|f| !programs.join(f).exists()).collect()
 }
 
+/// What Elg borrows from a Linux computer, checked: that its window can open, a program to
+/// download with, and one that tells which programs have the microphone.  `path` is where
+/// the computer's programs are looked for.  The installer reads these three out.
+fn computer_checks(path: Option<&std::ffi::OsStr>, programs: &Path) -> Vec<Check> {
+    use crate::tools::{self, among, Fetcher};
+    use std::process::{Command, Stdio};
+    let check = |name, ok, says: String, package: Option<[&str; 4]>| Check { name, ok, says, fix: package.filter(|_| !ok).and_then(|p| tools::how_among(path, p)) };
+    let mut all = vec![];
+    // The app is started as far as its first word, with every name it uses of GTK and libadwaita looked up at once.
+    let app = programs.join("elg");
+    if app.exists() {
+        all.push(match Command::new(&app).arg("help").env("LD_BIND_NOW", "1").stdin(Stdio::null()).stdout(Stdio::null()).output() {
+            Ok(out) if out.status.success() => check("window", true, "GTK and libadwaita are as new as Elg needs".into(), None),
+            Ok(out) => { let (lacks, package) = window_lacks(&String::from_utf8_lossy(&out.stderr)); check("window", false, format!("Elg's window can't open: {lacks}"), package) }
+            Err(e) => check("window", false, format!("Elg's window can't open: {e}"), None),
+        });
+    }
+    let fetcher = tools::fetcher_among(path);
+    all.push(check("download", fetcher.is_some(), match fetcher {
+        Some(Fetcher::Curl) => "Elg downloads with curl".into(),
+        Some(Fetcher::Wget) => "Elg downloads with wget".into(),
+        None => "Nothing to download with: neither curl nor wget is installed".into(),
+    }, Some(tools::CURL)));
+    let tells = among(path, "pactl") || among(path, "pw-dump");
+    all.push(check("offer", tells, if tells { "Elg can tell when a call starts".into() } else { "Elg can't tell when a call starts: neither pactl nor pw-dump is installed".into() }, Some(tools::PACTL)));
+    all
+}
+
+/// What the system said when the app would not start, in plain words, and what the missing part comes in.
+fn window_lacks(said: &str) -> (String, Option<[&'static str; 4]>) {
+    if let Some(library) = said.split("error while loading shared libraries: ").nth(1).and_then(|rest| rest.split(':').next()) {
+        return if library.starts_with("libgtk-4") { ("GTK 4 isn't installed".into(), Some(crate::tools::GTK)) }
+            else if library.starts_with("libadwaita-1") { ("libadwaita isn't installed".into(), Some(crate::tools::ADWAITA)) }
+            else { (format!("{library} isn't installed"), None) }
+    }
+    if said.contains("undefined symbol") || said.contains("not found (required by") {
+        return ("this system is older than Elg needs (GTK 4.14 and libadwaita 1.5 or later, as on Ubuntu 24.04)".into(), None)
+    }
+    (said.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or_default().to_string(), None)
+}
+
 /// Everything Elg needs, checked, each with what puts it right.
 pub fn doctor(place: &Place) -> Vec<Check> {
     let check = |name, ok, says: String, fix: Option<&str>| Check { name, ok, says, fix: if ok { None } else { fix.map(str::to_string) } };
@@ -119,6 +163,7 @@ pub fn doctor(place: &Place) -> Vec<Check> {
     all.push(check("programs", missing.is_empty(),
         if missing.is_empty() { format!("Installed in {}", place.programs.display()) } else { format!("Missing from {}: {}", place.programs.display(), missing.join(", ")) },
         Some("Install Elg again: https://elg.michelli.no")));
+    if cfg!(target_os = "linux") { all.extend(computer_checks(std::env::var_os("PATH").as_deref(), &place.programs)) }
 
     let vault_ok = place.vault.as_ref().is_some_and(|v| v.is_dir());
     all.push(check("vault", vault_ok,
@@ -359,7 +404,7 @@ mod tests {
         install_models(&p);
         assert_eq!(to_fetch(&p.data, false), None);
         std::fs::remove_file(p.data.join("models/meaning-1/sort.onnx")).unwrap();
-        assert_eq!(to_fetch(&p.data, false).as_deref(), Some("Finish setting up"));
+        assert_eq!(to_fetch(&p.data, false).as_deref(), Some("Finish setting up (118 MB)"), "it names what there is to fetch");
         assert_eq!(crate::welcome::size("meaning-1/sort.onnx"), 118_620_016);
         assert!(!crate::welcome::for_speech("meaning-1/sort.onnx"));
     }
@@ -377,7 +422,7 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let speaks = |languages: &[&str]| crate::Transcriber { languages: languages.iter().map(|l| l.to_string()).collect(), ..Default::default() }.save(t.path()).unwrap();
         speaks(&["en"]);
-        assert_eq!(to_fetch(t.path(), false).as_deref(), Some("Finish setting up"));
+        assert!(to_fetch(t.path(), false).is_some_and(|said| said.starts_with("Finish setting up (") && said.ends_with(" GB)")));
         for m in models(t.path()).iter().filter(|m| m.name != NORWEGIAN) {
             let path = t.path().join("models").join(m.file);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -389,6 +434,56 @@ mod tests {
         assert_eq!(to_fetch(t.path(), false).as_deref(), Some("Get Norwegian (375 MB)"));
         assert!(norwegian_missing(t.path(), false));
         assert_eq!((to_fetch(t.path(), true), norwegian_missing(t.path(), true)), (None, false), "an engine of the user's own");
+    }
+
+    /// A computer with these programs, as the place they are looked for in.
+    fn computer(t: &tempfile::TempDir, programs: &[&str]) -> std::ffi::OsString {
+        let dir = t.path().join(programs.join("-"));
+        for program in programs { touch(&dir.join(program)) }
+        dir.into_os_string()
+    }
+
+    #[test]
+    fn doctor_says_what_the_computer_lacks_and_the_command_that_fetches_it() {
+        let t = tempfile::tempdir().unwrap();
+        let p = place(&t);
+        let lacking = |programs: &[&str]| computer_checks(Some(&computer(&t, programs)), &p.programs).into_iter().filter(|c| !c.ok).map(|c| (c.name, c.fix.unwrap_or_default())).collect::<Vec<_>>();
+        assert!(lacking(&["wget", "pw-dump", "apt"]).is_empty(), "a stock Ubuntu desktop has what Elg uses");
+        assert!(lacking(&["curl", "pactl"]).is_empty());
+        assert_eq!(lacking(&["apt"]), [("download", "sudo apt install curl".to_string()), ("offer", "sudo apt install pulseaudio-utils".to_string())]);
+        assert_eq!(lacking(&["curl", "pacman"]), [("offer", "sudo pacman -S libpulse".to_string())]);
+        let said = computer_checks(Some(&computer(&t, &["wget", "pw-dump"])), &p.programs).into_iter().map(|c| c.says).collect::<Vec<_>>();
+        assert_eq!(said, ["Elg downloads with wget", "Elg can tell when a call starts"]);
+    }
+
+    #[test]
+    fn why_the_window_cannot_open_is_said_in_plain_words() {
+        let missing = |library: &str| format!("/x/elg: error while loading shared libraries: {library}: cannot open shared object file: No such file or directory");
+        assert_eq!(window_lacks(&missing("libgtk-4.so.1")), ("GTK 4 isn't installed".to_string(), Some(crate::tools::GTK)));
+        assert_eq!(window_lacks(&missing("libadwaita-1.so.0")), ("libadwaita isn't installed".to_string(), Some(crate::tools::ADWAITA)));
+        let older = "this system is older than Elg needs (GTK 4.14 and libadwaita 1.5 or later, as on Ubuntu 24.04)";
+        assert_eq!(window_lacks("/x/elg: symbol lookup error: /x/elg: undefined symbol: adw_dialog_present"), (older.to_string(), None));
+        assert_eq!(window_lacks("/x/elg: /lib/x86_64-linux-gnu/libc.so.6: version `GLIBC_2.39' not found (required by /x/elg)"), (older.to_string(), None));
+        assert_eq!(window_lacks(&missing("libfoo.so.3")), ("libfoo.so.3 isn't installed".to_string(), None));
+        assert_eq!(window_lacks("\nSegmentation fault\n"), ("Segmentation fault".to_string(), None));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn doctor_tries_whether_the_window_can_open() {
+        use std::os::unix::fs::PermissionsExt;
+        let t = tempfile::tempdir().unwrap();
+        let p = place(&t);
+        let path = computer(&t, &["curl", "pactl", "apt"]);
+        let window = |script: &str| {
+            std::fs::write(p.programs.join("elg"), format!("#!/bin/sh\n{script}\n")).unwrap();
+            std::fs::set_permissions(p.programs.join("elg"), std::fs::Permissions::from_mode(0o755)).unwrap();
+            computer_checks(Some(&path), &p.programs).into_iter().find(|c| c.name == "window").map(|c| (c.ok, c.says, c.fix))
+        };
+        assert_eq!(computer_checks(Some(&path), &p.programs).len(), 2, "where the app is not beside this program there is nothing to try");
+        assert_eq!(window("[ \"$LD_BIND_NOW\" = 1 ] && [ \"$1\" = help ]"), Some((true, "GTK and libadwaita are as new as Elg needs".into(), None)));
+        assert_eq!(window("echo \"$0: error while loading shared libraries: libgtk-4.so.1: cannot open shared object file: No such file or directory\" >&2; exit 127"),
+            Some((false, "Elg's window can't open: GTK 4 isn't installed".into(), Some("sudo apt install libgtk-4-1".into()))));
     }
 
     #[test]

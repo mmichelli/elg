@@ -60,15 +60,16 @@ pub fn available(data: &Path, ask: impl FnOnce() -> Option<(String, bool)>) -> O
     Some(Newer { version: asked.newest, signed })
 }
 
-/// Ask GitHub for the newest version, with the system's `curl`.  Run it off
+/// Ask GitHub for the newest version, with the system's `curl` or `wget`.  Run it off
 /// the window's thread: it can take seconds, or time out.
 /// GitHub's list turns away a network that has asked it too often in the
 /// hour, an office behind one address say: then the newest release's own
 /// signed list of files is read, which has no such limit.
 pub fn ask() -> Option<(String, bool)> {
-    let get = |args: &[&str]| curl(30, args).output().ok().filter(|o| o.status.success()).map(|o| o.stdout);
-    get(&["-H", "Accept: application/vnd.github+json", RELEASES]).and_then(|list| newest_release(&String::from_utf8_lossy(&list)))
-        .or_else(|| from_manifest(&get(&[&format!("{LATEST}/update.json")])?, &get(&[&format!("{LATEST}/update.json.sig")])?))
+    let fetcher = crate::tools::fetcher()?;
+    let get = |address: &str, header| fetcher.command(address, 30, false, header, None).output().ok().filter(|o| o.status.success()).map(|o| o.stdout);
+    get(RELEASES, Some("Accept: application/vnd.github+json")).and_then(|list| newest_release(&String::from_utf8_lossy(&list)))
+        .or_else(|| from_manifest(&get(&format!("{LATEST}/update.json"), None)?, &get(&format!("{LATEST}/update.json.sig"), None)?))
 }
 
 /// Whether this copy of Elg is one the app can replace itself: one installed
@@ -91,7 +92,7 @@ pub fn fetch(data: &Path, version: &str) -> Result<PathBuf, String> {
     std::fs::create_dir_all(&dir).map_err(|_| FAILED)?;
     let get = |name: &str| -> Result<PathBuf, String> {
         let to = dir.join(name);
-        let ok = curl(30 * 60, &["-o", &to.to_string_lossy(), &format!("{FILES}/v{version}/{name}")]).status().is_ok_and(|s| s.success());
+        let ok = crate::tools::fetcher().is_some_and(|f| f.command(&format!("{FILES}/v{version}/{name}"), 30 * 60, false, None, Some(&to)).status().is_ok_and(|s| s.success()));
         if ok { Ok(to) } else { Err(FAILED.into()) }
     };
     let (manifest, sig) = (std::fs::read(get("update.json")?).map_err(|_| FAILED)?, std::fs::read(get("update.json.sig")?).map_err(|_| FAILED)?);
@@ -162,14 +163,6 @@ fn tried(file: &Path) -> PathBuf { file.parent().unwrap_or(file).with_extension(
 
 /// A path in single quotes for `sh`.
 fn quote(p: &Path) -> String { format!("'{}'", p.to_string_lossy().replace('\'', "'\\''")) }
-
-/// `curl` as Elg uses it: quiet, https only, given up after `secs`, and with no window on Windows.
-fn curl(secs: u32, args: &[&str]) -> Command {
-    let mut c = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
-    c.args(["-fsSL", "--max-time", &secs.to_string(), "--proto", "=https"]).args(args).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-    #[cfg(windows)] { use std::os::windows::process::CommandExt; c.creation_flags(0x0800_0000); }
-    c
-}
 
 /// The manifest, when it is signed with `key`.
 fn signed(manifest: &[u8], sig: &[u8], key: &[u8; 32]) -> Result<Manifest, String> {

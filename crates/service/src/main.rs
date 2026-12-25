@@ -462,7 +462,7 @@ impl App {
     /// The welcome page as it is now, when it is not what the app was last told.
     fn welcome_moved(&mut self) -> Option<Value> {
         let now = match self.welcome.as_mut() {
-            Some((w, _)) => json!(w.view(Instant::now(), elg_core::welcome::Now { folder: self.store.as_ref().map(|s| s.vault()), offered: &self.offered, downloading: self.models == "downloading" })),
+            Some((w, _)) => json!(w.view(Instant::now(), elg_core::welcome::Now { folder: self.store.as_ref().map(|s| s.vault()), offered: &self.offered, downloading: self.models == "downloading", tended: false })),
             None => Value::Null,
         };
         (now != self.welcome_told).then(|| { self.welcome_told = now.clone(); now })

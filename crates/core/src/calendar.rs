@@ -295,7 +295,7 @@ pub fn checked(source: &str, data_dir: &Path) -> Result<usize, Unread> {
 
 /// Why a calendar the user pointed at could not be read.
 #[derive(Debug, PartialEq)]
-pub enum Unread { NoFile, NotCalendar, NoConnection }
+pub enum Unread { NoFile, NotCalendar, NoConnection, NoProgram }
 
 impl Unread {
     /// What the user is told, in English: the app says it in theirs.
@@ -304,12 +304,13 @@ impl Unread {
             Unread::NoFile => "There's no calendar file there. Check the path.",
             Unread::NotCalendar => "That isn't a calendar. Use the .ics file, or the calendar's private address.",
             Unread::NoConnection => "That address didn't answer. Check it, and the connection.",
+            Unread::NoProgram => "This computer has nothing to download with.",
         }
     }
 }
 
 /// Read the calendar the user pointed at: a file, or an address that is
-/// downloaded with the system's `curl`.  A copy is kept in the data folder,
+/// downloaded with the system's `curl`, or its `wget`.  A copy is kept in the data folder,
 /// so the calendar still works when the network does not.
 pub fn fetch(source: &str, data_dir: &Path) -> Option<String> {
     if source.trim().is_empty() { return None }
@@ -325,10 +326,8 @@ pub fn fetched(source: &str, data_dir: &Path) -> Result<String, Unread> {
         let text = std::fs::read_to_string(source).map_err(|_| Unread::NoFile)?;
         return if text.trim_start_matches('\u{feff}').trim_start().starts_with("BEGIN:VCALENDAR") { Ok(text) } else { Err(Unread::NotCalendar) };
     }
-    let mut c = std::process::Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
-    c.args(["-fsSL", "--max-time", "20", "--proto", "=https,http", &address]).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-    #[cfg(windows)] { use std::os::windows::process::CommandExt; c.creation_flags(0x0800_0000); }   // no console window
-    match c.output() {
+    let Some(fetcher) = crate::tools::fetcher() else { return std::fs::read_to_string(kept).map_err(|_| Unread::NoProgram) };
+    match fetcher.command(&address, 20, true, None, None).output() {
         Ok(out) if out.status.success() && out.stdout.starts_with(b"BEGIN:VCALENDAR") => {
             let _ = crate::write_atomic(&kept, &out.stdout);
             Ok(String::from_utf8_lossy(&out.stdout).into_owned())

@@ -86,7 +86,10 @@ pub fn open(ui: &Rc<Ui>) {
     let calendar = adw::EntryRow::builder().title(t("Calendar: an .ics file, or its private address")).text(&now.calendar).show_apply_button(true).build();
     let offer = adw::SwitchRow::builder().title(t("Offer to take notes when a call starts")).subtitle(t("When another app starts using the microphone. Elg doesn't listen until you say so.")).active(now.offer_on_call).build();
     let at_once = adw::SwitchRow::builder().title(t("Listen as soon as a meeting opens")).subtitle(t("When it's off, Elg waits for you to press Start.")).active(now.auto_start).build();
-    starting.add(&at_once); starting.add(&calendar); starting.add(&offer);
+    starting.add(&at_once); starting.add(&calendar);
+    // Where Elg cannot tell that a call has started, the row says why in place of a switch that would do nothing.
+    if elg_core::calls::can_tell() { starting.add(&offer) }
+    else { starting.add(&adw::ActionRow::builder().title(offer.title()).subtitle(elg_core::calls::cannot_tell()).subtitle_selectable(true).build()) }
 
     let newer = adw::PreferencesGroup::builder().title(t("Updates")).build();
     let updates = adw::SwitchRow::builder().title(t("Ask once a day whether there's a newer version")).subtitle(t("Elg asks GitHub, and sends nothing about you or your meetings.")).active(now.ask_for_updates).build();

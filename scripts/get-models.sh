@@ -6,12 +6,27 @@
 # speech (375 MB).  With ELG_NO_WRITER set, the notes model is left out: the
 # notes are not written on this computer.
 # They are stored where the app looks for them; pass a folder to override.
+# It fetches with curl, or with wget where there is no curl.  With ELG_EASY set
+# to a number it takes no more than that many bytes a second: the app asks for
+# that while a meeting listens, so the call keeps most of the line.
 set -euo pipefail
 case "$(uname -s)" in
   Darwin) DEFAULT="$HOME/Library/Application Support/Elg/models" ;;
   *)      DEFAULT="${XDG_DATA_HOME:-$HOME/.local/share}/elg/models" ;;
 esac
 DIR="${1:-$DEFAULT}"
+# How a missing program is put on this computer, as a command to type.
+how() { # the program
+  local with
+  for with in "apt:sudo apt install" "dnf:sudo dnf install" "pacman:sudo pacman -S" "zypper:sudo zypper install"; do
+    if command -v "${with%%:*}" >/dev/null; then echo " Get $1 with: ${with#*:} $1"; return; fi
+  done
+}
+# What fetches: curl, or wget where there is none, as on a stock Ubuntu desktop.
+if command -v curl >/dev/null; then FETCH=curl; elif command -v wget >/dev/null; then FETCH=wget
+else echo "nothing to download with: this computer has neither curl nor wget.$(how curl)" >&2; exit 1; fi
+# The speech models come packed.
+[ "${2:-}" = light ] || command -v bzip2 >/dev/null || { echo "nothing to unpack with: this computer has no bzip2.$(how bzip2)" >&2; exit 1; }
 BASE=https://github.com/k2-fsa/sherpa-onnx/releases/download
 ASR=sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8
 mkdir -p "$DIR" && cd "$DIR" && DIR="$PWD"
@@ -26,14 +41,20 @@ while ! mkdir downloading 2>/dev/null; do
 done
 echo $$ > downloading/pid
 trap 'rm -rf "$DIR/downloading"' EXIT
-# How far it is, only for somebody who is looking.
-QUIET=(); [ -t 2 ] || QUIET=(-sS)
+# How far it is, only for somebody who is looking; why it failed, always.
+QUIET=(); [ -t 2 ] || { QUIET=(-sS); [ $FETCH = curl ] || QUIET=(-nv); }
 # Fetch an address into a file.  A connection that breaks or stalls is taken up
 # where it was, now and the next time this is run: the largest file is 3 GB.
+# A file that is whole already is only asked about.  wget's reason for giving up
+# is a number it leaves behind: it is written down the way curl writes its own.
 get() { # address file
   local try
   for try in 1 2 3 4 5; do
-    if curl ${QUIET[@]+"${QUIET[@]}"} -fL --connect-timeout 20 --speed-limit 1000 --speed-time 60 -C - -o "$2" "$1"; then return 0; fi
+    if [ $FETCH = curl ]; then
+      curl ${QUIET[@]+"${QUIET[@]}"} -fL --connect-timeout 20 --speed-limit 1000 --speed-time 60 ${ELG_EASY:+--limit-rate "$ELG_EASY"} -C - -o "$2" "$1" && return 0
+    else
+      wget ${QUIET[@]+"${QUIET[@]}"} -c --tries=1 --connect-timeout=20 --read-timeout=60 ${ELG_EASY:+--limit-rate="$ELG_EASY"} -O "$2" "$1" && return 0 || echo "wget: ($?)" >&2
+    fi
     [ "$try" = 5 ] || sleep $((try * 2))
   done
   echo "$2: the download stopped; run this again to go on with it" >&2
@@ -46,8 +67,7 @@ sha256() { if command -v sha256sum >/dev/null; then sha256sum -c -; else shasum 
 checked() { # address folder file sha256
   [ -f "$2/$3" ] && return
   mkdir -p "$2"
-  # One that is whole already was only not checked yet.
-  if ! { [ -f "$2/$3.part" ] && echo "$4  $2/$3.part" | sha256 >/dev/null 2>&1; }; then get "$1" "$2/$3.part"; fi
+  get "$1" "$2/$3.part"
   echo "$4  $2/$3.part" | sha256 >/dev/null || { rm -f "$2/$3.part"; echo "$2/$3: wrong checksum" >&2; exit 1; }
   mv "$2/$3.part" "$2/$3"
 }

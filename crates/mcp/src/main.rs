@@ -38,7 +38,7 @@ fn tools() -> Value {
     let points = |about: &str| json!({"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["text", "quote"],
         "properties": {"text": {"type": "string", "description": about}, "quote": {"type": "string", "description": "The words from the meeting this rests on: what was said, without the speaker's name and the time in front"}}}});
     json!([
-        tool("doctor", "Check that Elg is set up and working: its programs, the vault, the models these settings need, the microphone, and who transcribes and writes the notes. Each check that fails says how to fix it, often as a command to run in a terminal.", json!({}), &[]),
+        tool("doctor", "Check that Elg is set up and working: its programs, on Linux what it borrows from the computer (GTK and libadwaita for its window, a program to download with, and one that tells when a call starts), the vault, the models these settings need, the microphone, and who transcribes and writes the notes. Each check that fails says how to fix it, often as a command to run in a terminal.", json!({}), &[]),
         tool("status", "How the app is set up: the vault, which models are installed, who writes the notes, whether a meeting is in progress, how many meetings are saved, and the voices it remembers.", json!({}), &[]),
         tool("start_meeting", "Start a meeting in the app: it begins listening and transcribing at once (or starts the one that is open and waiting), and its window shows that it is. The app has to be open. Without a title the app names it, from the calendar if an event is on.",
             json!({"title": {"type": "string"}}), &[]),
