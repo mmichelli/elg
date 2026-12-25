@@ -139,17 +139,17 @@ struct SaidList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(said.title).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                Button { core.send("put_away") } label: { Image(systemName: "xmark").foregroundStyle(.secondary) }.buttonStyle(.borderless).help("None of these").accessibilityLabel("None of these")
+                Text(said.title).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
+                Button { core.send("put_away") } label: { Image(systemName: "xmark").foregroundStyle(Theme.muted) }.buttonStyle(.borderless).help("None of these").accessibilityLabel("None of these")
             }
             ForEach(Array(said.rows.enumerated()), id: \.offset) { n, row in
                 Button { pick(n) } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
 // The whole key: a bare number would be typed.
-                        Text("\u{2318}\(n + 1)").font(.small).monospacedDigit().foregroundStyle(.secondary)
+                        Text("\u{2318}\(n + 1)").font(.small).monospacedDigit().foregroundStyle(Theme.muted)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(row.text).lineLimit(3).multilineTextAlignment(.leading)
-                            Text(row.from).font(.small).foregroundStyle(.secondary)
+                            ByLine(row.from)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }

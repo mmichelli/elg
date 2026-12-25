@@ -89,19 +89,26 @@ struct WelcomePage: View {
 
     private func tick(_ state: String) -> some View {
         let done = state == "done"
-        let edge: Color = state == "stopped" ? .orange : state == "now" ? Theme.accent : .secondary
+        let edge: Color = state == "stopped" ? .orange : state == "now" ? Theme.accent : Theme.muted
         return ZStack {
             RoundedRectangle(cornerRadius: 6).fill(done ? Theme.fill : Color.clear)
-            if done { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(.white) }
+            if done { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.onFill) }
             else { RoundedRectangle(cornerRadius: 6).strokeBorder(edge, lineWidth: 2) }
         }
         .frame(width: 22, height: 22)
         .accessibilityElement().accessibilityLabel(done ? "Done" : state == "stopped" ? "Needs your help" : "Not done yet")
     }
 
+    /// One button is filled at a time: that of the step that is next, and Start a meeting once every step is ticked.
+    private var filled: String? {
+        let main: (Welcome.Press) -> Bool = { $0.main && $0.on }
+        let next = page.items.first { $0.state == "now" || $0.state == "stopped" }?.buttons.first(where: main)
+        return (next ?? page.buttons.first(where: main) ?? page.items.flatMap(\.buttons).first(where: main))?.act
+    }
+
     @ViewBuilder private func button(_ b: Welcome.Press) -> some View {
-        if b.main { Button(b.label) { press(b.act) }.mainButton().controlSize(.large).disabled(!b.on) }
-        else { Button(b.label) { press(b.act) }.controlSize(.large).disabled(!b.on) }
+        if b.act == filled { Button { press(b.act) } label: { Text(b.label).fontWeight(.medium) }.mainButton().controlSize(.large).disabled(!b.on) }
+        else { Button { press(b.act) } label: { Text(b.label).fontWeight(.medium) }.controlSize(.large).disabled(!b.on) }
     }
 
     private func press(_ act: String) {

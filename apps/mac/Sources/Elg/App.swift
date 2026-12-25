@@ -554,11 +554,37 @@ struct Turn: View, Equatable {
     let said: Seg
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 8) {
-                Text(said.speaker).fontWeight(.medium)
-                Text(said.at).font(.small.monospacedDigit()).foregroundStyle(.secondary)
-            }
-            Text(said.text).strikethrough(!said.keep).foregroundStyle(said.keep ? .primary : .secondary).textSelection(.enabled)
+            ByLine(who: said.speaker, at: said.at)
+            Text(said.text).strikethrough(!said.keep).foregroundStyle(said.keep ? Color.primary : Theme.muted).textSelection(.enabled)
+        }
+    }
+}
+
+/// Who said it and when, the one way wherever the app writes it itself: the name as what is pressed,
+/// a thin space, and the time in the grey with figures of one width.
+struct ByLine: View {
+    /// What the core puts before a name, such as that it was just now.
+    var lead = ""
+    let who: String, at: String
+    var body: some View {
+        (Text(lead).foregroundColor(Theme.muted) + Text(who).fontWeight(.medium).foregroundColor(.primary)
+            + Text((who.isEmpty ? "" : "\u{2009}") + at).foregroundColor(Theme.muted))
+            .font(.small.monospacedDigit())
+    }
+}
+
+extension ByLine {
+    /// A by-line as the core writes it: "Kari 04:00", or "Just now · Kari 04:00".
+    init(_ line: String) {
+        var lead = "", rest = Substring(line)
+        if let dot = line.range(of: " \u{b7} ", options: .backwards) { lead = String(line[..<dot.upperBound]); rest = line[dot.upperBound...] }
+        let clock = "^\\d+:\\d\\d(:\\d\\d)?$"
+        if let space = rest.lastIndex(of: " "), rest[rest.index(after: space)...].range(of: clock, options: .regularExpression) != nil {
+            self.init(lead: lead, who: String(rest[..<space]), at: String(rest[rest.index(after: space)...]))
+        } else if rest.range(of: clock, options: .regularExpression) != nil {
+            self.init(lead: lead, who: "", at: String(rest))
+        } else {
+            self.init(lead: lead, who: String(rest), at: "")
         }
     }
 }

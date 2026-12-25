@@ -215,17 +215,31 @@ struct MarkdownEditor: NSViewRepresentable {
                 let s = text.substring(with: line)
                 var hashes = 0
                 for c in s { if c == "#" { hashes += 1 } else { break } }
+                // Who and when at the line's end, if it has them: they keep their own colour.
+                var moment: NSRange? = nil
                 if (1...3).contains(hashes), s.dropFirst(hashes).hasPrefix(" ") {
-                    let size = [Scale.title, Scale.h2, Scale.h3][hashes - 1]
-                    storage.addAttribute(.font, value: NSFont.systemFont(ofSize: size, weight: .bold), range: line)
+                    // Only the first line of a saved meeting is its title: a heading of one's own stands under it.
+                    let level = hashes == 1 && !(titled && line.location == 0) ? 2 : hashes
+                    let size = [Scale.title, Scale.h2, Scale.h3][level - 1]
+                    storage.addAttribute(.font, value: Theme.nsHeading(size), range: line)
                     marker(NSRange(location: line.location, length: hashes + 1), in: line)
                 } else if case let indent = s.prefix(while: { $0 == " " }).utf16.count, s.dropFirst(indent).hasPrefix("> ") {
-                    storage.addAttribute(.font, value: NSFontManager.shared.convert(base, toHaveTrait: .italicFontMask), range: line)
-                    marker(NSRange(location: line.location + indent, length: 2), in: line)
-                    NoteMark.noted(storage, line, s, grey: grey)
+                    let slanted = NSFontManager.shared.convert(base, toHaveTrait: .italicFontMask)
+                    storage.addAttribute(.font, value: slanted, range: line)
+                    // A quote stands in by one measure wherever it is; on the cursor's line its mark stands in that room.
+                    let mark = NSRange(location: line.location, length: indent + 2)
+                    let here = NSIntersectionRange(line, cursor).length > 0 || line.location == cursor.location
+                    let shown = here ? (text.substring(with: mark) as NSString).size(withAttributes: [.font: slanted]).width : 0
+                    let stands = NSMutableParagraphStyle()
+                    stands.lineSpacing = NoteMark.air
+                    stands.headIndent = NoteMark.quoteIn
+                    stands.firstLineHeadIndent = max(0, NoteMark.quoteIn - shown)
+                    storage.addAttribute(.paragraphStyle, value: stands, range: line)
+                    marker(mark, in: line)
+                    moment = NoteMark.noted(storage, line, s, grey: grey)
                 } else {
                     let here = NSIntersectionRange(line, cursor).length > 0 || line.location == cursor.location
-                    NoteMark.style(storage, line, s, base: base, grey: grey, here: here)
+                    moment = NoteMark.style(storage, line, s, base: base, grey: grey, here: here)
                 }
                 var taken: [NSRange] = []
                 for (re, kind, width) in inline {
@@ -243,7 +257,8 @@ struct MarkdownEditor: NSViewRepresentable {
                         case "bold": storage.addAttribute(.font, value: stressed(current), range: inner)
                         case "italic": storage.addAttribute(.font, value: NSFontManager.shared.convert(current, toHaveTrait: .italicFontMask), range: inner)
                         case "code": storage.addAttribute(.font, value: NSFont.monospacedSystemFont(ofSize: current.pointSize, weight: .regular), range: inner)
-                        default: storage.addAttribute(.foregroundColor, value: Theme.nsAccent, range: inner)
+                        // A link is the accent's, but not the time of a moment: that is one grey wherever it stands.
+                        default: if moment.map({ NSIntersectionRange($0, inner).length > 0 }) != true { storage.addAttribute(.foregroundColor, value: Theme.nsAccent, range: inner) }
                         }
                         marker(NSRange(location: r.location, length: opening), in: line)
                         marker(NSRange(location: r.location + r.length - width, length: width), in: line)

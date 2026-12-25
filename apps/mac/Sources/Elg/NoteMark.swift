@@ -18,11 +18,15 @@ enum NoteMark: String {
 
     /// Who and when, noted beside an item the talk came to (the core's `moment_span`).
     static let moment = try! NSRegularExpression(pattern: " (💬|✓\\??) [^💬✓]*(?:\\d:\\d\\d|\\]\\])\\s*$")
+    /// The name in a moment: what stands between its sign, or a link's bar, and the time.
+    static let name = try! NSRegularExpression(pattern: "(?:(?:💬|✓\\??) |\\|)([^|\\[\\]]+) \\d{1,3}:\\d\\d(?::\\d\\d)?(?:\\]\\])?\\s*$")
 
     /// Style the start of a line, if it is a point or an item: `here` when the cursor is on it.
-    static func style(_ storage: NSTextStorage, _ line: NSRange, _ s: String, base: NSFont, grey: NSColor, here: Bool) {
+    /// Returns where who and when stand at its end, if they do.
+    @discardableResult
+    static func style(_ storage: NSTextStorage, _ line: NSRange, _ s: String, base: NSFont, grey: NSColor, here: Bool) -> NSRange? {
         let words = s as NSString
-        guard let m = list.firstMatch(in: s, range: NSRange(location: 0, length: words.length)) else { return }
+        guard let m = list.firstMatch(in: s, range: NSRange(location: 0, length: words.length)) else { return nil }
         func inText(_ r: NSRange) -> NSRange { NSRange(location: line.location + r.location, length: r.length) }
         let (indent, marker, tick) = (m.range(at: 1), m.range(at: 2), m.range(at: 3))
         var from: CGFloat = 0
@@ -45,24 +49,32 @@ enum NoteMark: String {
         } else {
             storage.addAttribute(.foregroundColor, value: grey, range: inText(marker))
         }
-        if isBox { noted(storage, line, s, grey: grey) }
+        let moment = isBox ? noted(storage, line, s, grey: grey) : nil
         // Lines that go on start below the words, not below the mark.
         let hanging = NSMutableParagraphStyle()
         hanging.lineSpacing = air
         hanging.headIndent = from + (isBox ? room : wide)
         storage.addAttribute(.paragraphStyle, value: hanging, range: line)
+        return moment
     }
 
-    /// Who and when at the end of a line are set apart from its words.
-    static func noted(_ storage: NSTextStorage, _ line: NSRange, _ s: String, grey: NSColor) {
+    /// Who and when at the end of a line are set apart from its words, the one way everywhere: small and
+    /// upright, the name as what is pressed and in ink, the time in the grey with figures of one width.
+    /// Returns where they stand.
+    @discardableResult
+    static func noted(_ storage: NSTextStorage, _ line: NSRange, _ s: String, grey: NSColor) -> NSRange? {
         let words = s as NSString
-        guard let noted = moment.firstMatch(in: s, range: NSRange(location: 0, length: words.length)) else { return }
+        guard let noted = moment.firstMatch(in: s, range: NSRange(location: 0, length: words.length)) else { return nil }
         func inText(_ r: NSRange) -> NSRange { NSRange(location: line.location + r.location, length: r.length) }
         storage.addAttributes([.font: NSFont.monospacedDigitSystemFont(ofSize: Scale.small, weight: .regular), .foregroundColor: grey], range: inText(noted.range))
+        if let who = name.firstMatch(in: s, range: noted.range) {
+            storage.addAttributes([.font: NSFont.systemFont(ofSize: Scale.small, weight: .medium), .foregroundColor: NSColor.labelColor], range: inText(who.range(at: 1)))
+        }
         // The speech bubble gives way to an icon, in the room it leaves.
         let bubble = noted.range(at: 1), sign = words.substring(with: bubble)
-        guard sign != "✓" else { return }
+        guard sign != "✓" else { return inText(noted.range) }
         storage.addAttributes([key: NoteMark.talked.rawValue, .font: NSFont.systemFont(ofSize: 0.01), .foregroundColor: NSColor.clear, .kern: 14 / CGFloat(sign.count)], range: inText(bubble))
+        return inText(noted.range)
     }
 
     private static func width(_ s: String, _ font: NSFont) -> CGFloat { (s as NSString).size(withAttributes: [.font: font]).width }

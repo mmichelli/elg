@@ -121,10 +121,10 @@ struct SummaryView: View {
             ForEach(lines) { l in
                 HStack(spacing: 14) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(l.text).font(.reading).strikethrough(!l.keep).foregroundStyle(l.keep ? .primary : .secondary)
-                        Text("\(l.speaker) · \(l.at)").font(.small).foregroundStyle(.secondary)
+                        Text(l.text).font(.reading).strikethrough(!l.keep).foregroundStyle(l.keep ? Color.primary : Theme.muted)
+                        ByLine(who: l.speaker, at: l.at)
                     }.frame(maxWidth: .infinity, alignment: .leading)
-                    Button(l.keep ? "×" : "Undo") { core.send("toggle_keep", ["index": l.index]) }.buttonStyle(.borderless).foregroundStyle(.secondary)
+                    Button(l.keep ? "×" : "Undo") { core.send("toggle_keep", ["index": l.index]) }.buttonStyle(.borderless).foregroundStyle(Theme.muted)
                         .help(l.keep ? "Leave this line out of the saved note" : "Put this line back")
                 }.padding(.top, 4)
             }
@@ -247,11 +247,12 @@ struct SavedView: View {
                 if core.state.can_write == true {
                     Button("Write the notes again") { if said { said = false; load() }; core.send("write_notes", ["path": path]) }.disabled(writingWords != nil)
                 }
-                Button("Rename a speaker") { oldName = speakers.first ?? ""; newName = ""; renaming = true }.disabled(speakers.isEmpty)
                 Button("Correct a word") { correcting = true }.disabled(writingWords != nil)
+                Button("Rename a speaker") { oldName = speakers.first ?? ""; newName = ""; renaming = true }.disabled(speakers.isEmpty)
+                Button("Questions from this meeting") { loadQuestions { questions = true } }.disabled(asked.isEmpty)
+                Divider()
                 Button("Open the note") { openNote(shown) }
                 Button("Save a copy…", action: download)
-                Button("Questions from this meeting") { loadQuestions { questions = true } }.disabled(asked.isEmpty)
                 let people = core.state.library?.first { $0.path == path }?.people ?? []
                 if !people.isEmpty { Menu("Other meetings with") { ForEach(people, id: \.self) { name in Button(name) { showPerson(name) } } } }
             }.menuStyle(.button).fixedSize()
