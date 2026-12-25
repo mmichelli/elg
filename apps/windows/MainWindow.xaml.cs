@@ -69,7 +69,21 @@ public sealed partial class MainWindow : Window
     private string? justRecorded;   // no new offer for the call whose meeting has just been saved
     private int seenRev;            // the core's count of note changes that were not typing, as last taken in
     private string renderKey = "", homeKey = "";
-    private readonly InfoBar ended = new() { IsOpen = false, IsClosable = true, Severity = InfoBarSeverity.Informational, IsIconVisible = false, Title = "Has the call ended?" };
+    private readonly InfoBar ended = new() { IsOpen = false, IsClosable = true, Severity = InfoBarSeverity.Informational, IsIconVisible = false };
+    // Whether the call app has let go of the microphone in this meeting, when the question was last asked, and when
+    // somebody last made a sound, as far as the app can tell from what the core says of the meeting.
+    private bool endedLeft;
+    private DateTime? endedAsked, lastSound;
+    private int heardSegments;
+    private int Segments => core.State["segments"]?.AsArray().Count ?? 0;
+    // The offer on a page that waits, when a call app takes the microphone: one line at the lower edge, with Start.
+    private readonly InfoBar callLine = new() { IsOpen = false, IsClosable = true, Severity = InfoBarSeverity.Informational, IsIconVisible = false };
+    // The call the offer was made for, how many times, and when last.
+    private string? offeredTo;
+    private int offeredTimes;
+    private DateTime offeredAt;
+    // When the page of a meeting that waits came up: its bar lets the second click of a double click pass.
+    private long readySince;
     private int ticks;
     // In the title bar while a saved meeting is on the page: whose its voices are and how many questions were asked,
     // what Elg is doing with its notes, and the offer to write them now.  Nothing stands above the note's title.
@@ -118,7 +132,6 @@ public sealed partial class MainWindow : Window
     // Vim's mode, when its keys are the chosen ones.
     private readonly TextBlock mode = new() { FontSize = 14, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel bars = new() { Spacing = 6 };
-    private bool askedEnded;   // once in a meeting is enough
     private static readonly string Rescue = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Elg", "unsaved-notes.md");
 
     /// Tell the core what the notes are now.  If the core has stopped, keep them in a file instead.
@@ -152,6 +165,9 @@ public sealed partial class MainWindow : Window
         core.UpdateInstalling += () => Application.Current.Exit();
         AppWindow.Closing += (_, e) => { if (!ReadyToClose()) e.Cancel = true; };
         trouble.CloseButtonClick += (_, _) => trouble.IsOpen = false;
+        callLine.ActionButton = new Button { Content = "Start", Style = (Style)Application.Current.Resources["AccentButtonStyle"] }.OnClick(() => { callLine.IsOpen = false; Begin(); });
+        // Put away by hand it is answered; taken away by Elg it is not.
+        callLine.CloseButtonClick += (_, _) => OfferAnswered();
         Closed += (_, _) => { if (core.Phase != "none" && core.Phase != "idle") PushNotes(); core.Close(); };
 
         // --- pane: meetings ---
@@ -310,6 +326,7 @@ public sealed partial class MainWindow : Window
                 {
                     Activate();
                     if (chosen == "start" && core.Phase == "idle") NewMeeting(now: true);
+                    else if (chosen == "start" && core.Phase == "ready") { screen = "meeting"; LeaveSaved(); Begin(); }
                     else if (chosen == "stop") Stop();
                     else if (chosen == "meeting" && IsOpen) { screen = "meeting"; LeaveSaved(); Render(); }
                     else if (written is not null) OpenSaved(written);
@@ -406,51 +423,90 @@ public sealed partial class MainWindow : Window
         catch (Exception) { return null; }
     }
 
-    /// Notice a call starting and offer to take notes, in the window and as a notification.
+    /// Notice a call starting and offer to take notes, in the window and as a notification.  And while Elg
+    /// listens, ask whether the meeting is over when it looks that way.  Elg asks, and never stops by itself: a
+    /// call app can let go of the microphone for a moment, and people can sit quiet.
     private void WatchForCalls()
     {
         var offers = core.State["offer_on_call"]?.GetValue<bool>() != false;
-        if (core.Phase != "recording") askedEnded = false;
-        if (core.Phase != "recording" || !offers) { onCall = null; ended.IsOpen = false; }
-        else if (MicrophoneUser() is { } talking) { onCall = talking; justRecorded = talking; callGone = 0; ended.IsOpen = false; }
-        else if (onCall is not null && ++callGone == 2 && !askedEnded)
+        var now = DateTime.UtcNow;
+        if (core.Phase != "recording" || !offers)
         {
-            askedEnded = true;
-            // Never stop by itself: a call app can let go of the microphone for a moment.
-            ended.Message = $"{onCall} has left the microphone. Has the call ended?";
-            ended.ActionButton = new Button { Content = "Stop and save", Style = (Style)Application.Current.Resources["AccentButtonStyle"] }.OnClick(Stop);
-            ended.IsOpen = true;
-            onCall = null;
-            if (canNotify)
+            if (core.Phase != "recording") (endedLeft, endedAsked) = (false, null);
+            (onCall, callGone) = (null, 0);
+            ended.IsOpen = false;
+        }
+        else
+        {
+            if (MicrophoneUser() is { } talking) { onCall = talking; justRecorded = talking; callGone = 0; }
+            else if (onCall is not null) callGone++;
+            var left = callGone >= 2;
+            var quiet = lastSound is { } then && now - then >= TimeSpan.FromMinutes(10);
+            // The call app is back at the microphone, or somebody made a sound: the question goes with its reason.
+            if (!left && !quiet) ended.IsOpen = false;
+            // Asked once when the call app lets go, and when nobody has made a sound for ten minutes, in a room as
+            // well; once asked, not again for half an hour.
+            var due = (left && !endedLeft) || (quiet && (endedAsked is not { } asked || now - asked >= TimeSpan.FromMinutes(30)));
+            endedLeft |= left;
+            if (due)
             {
-                try
+                endedAsked = now;
+                ended.Message = left ? $"{onCall} has left the microphone. Has the call ended?" : "It's been quiet for a while. Has the meeting ended?";
+                ended.ActionButton = new Button { Content = "Stop and save", Style = (Style)Application.Current.Resources["AccentButtonStyle"] }.OnClick(Stop);
+                ended.IsOpen = true;
+                // With the notes in front, the line in the window is enough.
+                if (canNotify && !inFront)
                 {
-                    Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Show(
-                        new Microsoft.Windows.AppNotifications.Builder.AppNotificationBuilder().AddArgument("action", "meeting").AddText("Has the call ended?").AddText("Elg is still listening.")
-                            // Answered where it is asked, and on the screen for as long as Windows lets a notification stay.
-                            .AddButton(new Microsoft.Windows.AppNotifications.Builder.AppNotificationButton("Stop and save").AddArgument("action", "stop"))
-                            .SetDuration(Microsoft.Windows.AppNotifications.Builder.AppNotificationDuration.Long).BuildNotification());
+                    try
+                    {
+                        Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Show(
+                            new Microsoft.Windows.AppNotifications.Builder.AppNotificationBuilder().AddArgument("action", "meeting").AddText(left ? "Has the call ended?" : "Has the meeting ended?").AddText("Elg is still listening.")
+                                // Answered where it is asked, and on the screen for as long as Windows lets a notification stay.
+                                .AddButton(new Microsoft.Windows.AppNotifications.Builder.AppNotificationButton("Stop and save").AddArgument("action", "stop"))
+                                .SetDuration(Microsoft.Windows.AppNotifications.Builder.AppNotificationDuration.Long).BuildNotification());
+                    }
+                    catch (Exception) { canNotify = false; }
                 }
-                catch (Exception) { canNotify = false; }
             }
         }
-        var found = core.Phase == "idle" && offers ? MicrophoneUser() : null;
-        if (core.Phase == "idle") { if (found is null) justRecorded = null; else if (found == justRecorded) found = null; }
-        if (found == caller) return;
-        if (found is null) notNow = null;
-        else if (canNotify)
+        // The offer is for the home screen, and for a page that waits.
+        var waits = core.Phase is "idle" or "ready";
+        var found = waits && offers ? MicrophoneUser() : null;
+        if (waits) { if (found is null) justRecorded = null; else if (found == justRecorded) found = null; }
+        // Asked when a call app takes the microphone, and once more a minute later while it still has it and nobody
+        // has answered: never more than twice for a call.
+        if (found != offeredTo) (offeredTo, offeredTimes) = (found, 0);
+        var ask = found is not null && (offeredTimes == 0 || (offeredTimes == 1 && now - offeredAt >= TimeSpan.FromMinutes(1)));
+        if (ask) { offeredTimes++; offeredAt = now; }
+        if (found != caller)
         {
-            try
-            {
-                var n = new Microsoft.Windows.AppNotifications.Builder.AppNotificationBuilder().AddArgument("action", "start").AddText($"{found} is using the microphone").AddText("Take notes of this call?")
-                    .AddButton(new Microsoft.Windows.AppNotifications.Builder.AppNotificationButton("Take notes").AddArgument("action", "start")).BuildNotification();
-                Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Show(n);
-            }
-            catch (Exception) { canNotify = false; }
+            if (found is null) notNow = null;
+            caller = found;
+            callLine.IsOpen = false;
+            Render();
         }
-        caller = found;
-        Render();
+        // A page closed with its line still up: from here on the home screen asks.
+        if (core.Phase != "ready") callLine.IsOpen = false;
+        if (found is null || !ask) return;
+        if (core.Phase == "ready")
+        {
+            callLine.Message = $"{found} is using the microphone. Take notes of this call?";
+            callLine.IsOpen = true;
+        }
+        // With a page that waits in front, its line is enough.
+        if (!canNotify || (core.Phase == "ready" && inFront)) return;
+        try
+        {
+            Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Show(
+                new Microsoft.Windows.AppNotifications.Builder.AppNotificationBuilder().AddArgument("action", "start").AddText($"{found} is using the microphone").AddText("Take notes of this call?")
+                    .AddButton(new Microsoft.Windows.AppNotifications.Builder.AppNotificationButton("Take notes").AddArgument("action", "start"))
+                    .SetDuration(Microsoft.Windows.AppNotifications.Builder.AppNotificationDuration.Long).BuildNotification());
+        }
+        catch (Exception) { canNotify = false; }
     }
+
+    /// The offer has its answer, yes or not now: this call is not asked about again.
+    private void OfferAnswered() { if (offeredTimes > 0) offeredTimes = 2; }
 
     /// The offer on the home screen, from the call that has started and the calendar.
     private void FillOffer()
@@ -736,7 +792,7 @@ public sealed partial class MainWindow : Window
             cutOffSaid = true;
             _ = Tell("Elg closed while listening, so the meeting stopped there. Press Resume to carry on.");
         }
-        var phase = core.Phase;
+        var (phase, now) = (core.Phase, DateTime.UtcNow);
         StayAwake(phase == "recording" || core.State["left"] is not null);
         // The remark that stays is taken away once it no longer holds: the side has been heard, or the meeting is no longer listened to.
         if (stays.IsOpen && (phase != "recording" || (staysAbout == "unheard" && NotHeard() != notHeardThen))) stays.IsOpen = false;
@@ -746,8 +802,13 @@ public sealed partial class MainWindow : Window
             if (lastPhase == "recording" && phase == "stopped" && countdown == 0) countdown = 5;
             // Started from outside while a saved meeting was on screen: show the meeting.
             if (lastPhase == "idle" && phase == "recording" && screen == "saved") { screen = "meeting"; LeaveSaved(); }
+            if (phase == "ready") readySince = Environment.TickCount64;
+            if (phase == "recording") (lastSound, heardSegments) = (null, Segments);
             lastPhase = phase;
         }
+        // Somebody makes a sound: a side speaks now, or words have come into the transcript.
+        if (phase == "recording" && (Segments != heardSegments || new[] { "you", "call" }.Any(side => core.State["hears"]?[side]?.GetValue<string>() == "now")))
+            (lastSound, heardSegments) = (now, Segments);
         var writing = core.State["writing"];
         var nowWriting = writing?["path"]?.GetValue<string>();
         // The notes are written: show them, also when they were done before the page was up.
@@ -1027,7 +1088,7 @@ public sealed partial class MainWindow : Window
             p.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Warning, Message = stopped, Margin = new Thickness(0, 4, 0, 0) });
         // A new bar with each home page: a control can sit in one page only.
         offer = new InfoBar { IsOpen = false, Severity = InfoBarSeverity.Informational, IsIconVisible = false, Margin = new Thickness(0, 4, 0, 6) };
-        offer.CloseButtonClick += (_, _) => { notNow = caller; Render(); };
+        offer.CloseButtonClick += (_, _) => { notNow = caller; OfferAnswered(); Render(); };
         FillOffer();
         p.Children.Add(offer);
         // Questions nobody could answer, until somebody has.
@@ -1133,7 +1194,7 @@ public sealed partial class MainWindow : Window
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         g.RowDefinitions.Add(new RowDefinition());
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        if (bars.Children.Count == 0) { bars.Children.Add(ended); bars.Children.Add(stays); bars.Children.Add(trouble); }
+        if (bars.Children.Count == 0) { bars.Children.Add(ended); bars.Children.Add(callLine); bars.Children.Add(stays); bars.Children.Add(trouble); }
         Detach(bars); Grid.SetRow(bars, 4); g.Children.Add(bars); held[bars] = g;
         Detach(answer); Grid.SetRow(answer, 3); Canvas.SetZIndex(answer, 1); g.Children.Add(answer); held[answer] = g;
         Detach(title); g.Children.Add(title); held[title] = g;
@@ -1463,10 +1524,15 @@ public sealed partial class MainWindow : Window
     }
 
     private FrameworkElement ReadyBar() => FloatBar(
-        Plain("Start from a note", "Copy one of your notes into these", () => _ = Lookup(load: true), key: KeyOf("load")),
-        Plain("Look up", "Find something in your notes", () => _ = Lookup(load: false), key: KeyOf("lookup")),
-        Plain("Close", "Close without listening. What you wrote is kept as a note.", CloseMeeting),
-        Plain("Start", "Start listening", Begin, accent: true, key: KeyOf("start-stop")));
+        Plain("Start from a note", "Copy one of your notes into these", Rested(() => _ = Lookup(load: true)), key: KeyOf("load")),
+        Plain("Look up", "Find something in your notes", Rested(() => _ = Lookup(load: false)), key: KeyOf("lookup")),
+        Plain("Close", "Close without listening. What you wrote is kept as a note.", Rested(CloseMeeting)),
+        Plain("Start", "Start listening", Rested(Begin), accent: true, key: KeyOf("start-stop")));
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern uint GetDoubleClickTime();
+    /// A bar that has only just come up lets a click pass: the second click of a double click on New meeting was
+    /// meant for the button that stood there before, and must not start the listening.
+    private Action Rested(Action run) => () => { if (Environment.TickCount64 - readySince > GetDoubleClickTime()) run(); };
 
     /// Where they are, beside who they are: a call, or one room.  Chosen before Start.
     private Button InRoom()
