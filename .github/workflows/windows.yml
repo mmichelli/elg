@@ -202,6 +202,18 @@ jobs:
           Shot "turned-light"
           Stop-Process -Id $p.Id; Start-Sleep -Seconds 2
           Remove-Item "$data\current.json" -ErrorAction SilentlyContinue
+          # Letters typed on the home screen open Search with them: as Elg comes up, and after a click beside the page's title.
+          $p = Start-Process -FilePath out\Elg.exe -PassThru
+          Start-Sleep -Seconds 11
+          [System.Windows.Forms.SendKeys]::SendWait("pri"); Start-Sleep -Seconds 3
+          Shot "typed"
+          [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep -Seconds 2
+          Click 640 100; Start-Sleep -Seconds 1
+          [System.Windows.Forms.SendKeys]::SendWait("ann"); Start-Sleep -Seconds 3
+          Shot "typed-clicked"
+          if ($p.HasExited -or (Test-Path "$env:LOCALAPPDATA\Elg\crash.txt")) { Get-Content "$env:LOCALAPPDATA\Elg\crash.txt" -ErrorAction SilentlyContinue; throw "Elg reported an error when Search was opened by typing" }
+          Stop-Process -Id $p.Id; Start-Sleep -Seconds 2
+          Remove-Item "$data\current.json" -ErrorAction SilentlyContinue
           foreach ($what in "AppsUseLightTheme", "SystemUsesLightTheme") { Set-ItemProperty $look $what 1 -Type DWord -Force }
           # A film of what moves: something is ticked, an item comes up, the notes are written.
           $day = Get-Date -Format yyyy-MM-dd; $utf8 = New-Object System.Text.UTF8Encoding $false
