@@ -302,7 +302,10 @@ public sealed partial class MainWindow : Window
             if (core.Phase != "none" && Environment.GetEnvironmentVariable("ELG_SHOW") is { } want)
             {
                 demo++;
-                if (demo == 1 && want is "saved" or "actions" or "word" && core.State["library"]?.AsArray().FirstOrDefault() is { } m) OpenSaved(m["path"]!.GetValue<string>());
+                if (demo == 1 && want is "saved" or "actions" or "word" or "taken" && core.State["library"]?.AsArray().FirstOrDefault() is { } m) OpenSaved(m["path"]!.GetValue<string>());
+                // A voice without a name is given the name of somebody else in the meeting: Elg asks first.
+                if (demo == 3 && want == "taken" && savedPath is not null && savedUnnamed.FirstOrDefault()?["label"]?.GetValue<string>() is { } unnamed
+                    && savedSpeakers.FirstOrDefault(spoken => spoken != unnamed && savedUnnamed.All(nameless => nameless?["label"]?.GetValue<string>() != spoken)) is { } taken) NameSpeaker(savedPath, unnamed, taken);
                 if (demo == 1 && want == "questions" && core.State["library"]?.AsArray().LastOrDefault() is { } last) OpenSaved(last["path"]!.GetValue<string>());
                 if (demo == 3 && want == "questions" && savedPath is not null) _ = Questions(savedPath);
                 if (demo == 3 && want == "actions") savedActions?.Flyout.ShowAt(savedActions);
@@ -1690,7 +1693,7 @@ public sealed partial class MainWindow : Window
             who = who.Trim();
             if (who.Length == 0) return;
             fly.Hide();
-            core.Send("rename_speaker", new JsonObject { ["path"] = path, ["old"] = label, ["name"] = who }, _ => OpenSaved(path));
+            NameSpeaker(path, label, who);
         }
         panel.Children.Add(new TextBlock { Text = $"“{voice["said"]!.GetValue<string>()}”", FontStyle = FontStyle.Italic, Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
         foreach (var x in savedNames)
@@ -1803,6 +1806,18 @@ public sealed partial class MainWindow : Window
             return sw;
         }
 
+        // First, what leaves the computer: the core's lines, true of the settings as they stand, and so of what is chosen below.
+        var leavesHead = Head("What leaves this computer");
+        var leaves = Small("");
+        panel.Children.Add(leavesHead); panel.Children.Add(leaves);
+        Action follow = () =>
+        {
+            var lines = (core.State["what_leaves"]?.AsArray() ?? new JsonArray()).Select(x => x!.GetValue<string>()).ToList();
+            leaves.Text = string.Join("\n", lines);
+            leavesHead.Visibility = leaves.Visibility = lines.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        };
+        follow();
+
         panel.Children.Add(Head("Transcription"));
         panel.Children.Add(Small("Used from the next time you press Start."));
         var languages = new TextBox { Header = "Languages spoken", PlaceholderText = "e.g. English, Norwegian (any if left empty)",
@@ -1913,32 +1928,47 @@ public sealed partial class MainWindow : Window
         var questions = new TextBox { Header = "Folder for questions and answers", PlaceholderText = "in your notes (Q&A if left empty)", Text = Str("questions_folder") };
         panel.Children.Add(questions);
 
+        // What is chosen here is kept as it is chosen, and once more as the dialog closes: so the lines at the top follow it.
+        var kept = "";
+        void Keep()
+        {
+            var langs = new JsonArray();
+            foreach (var l in languages.Text.Split(new[] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries)) langs.Add(l.Trim().ToLowerInvariant());
+            var keptSystem = Str("system_audio") == "off" ? "" : Str("system_audio");
+            var settings = new JsonObject
+            {
+                ["languages"] = langs, ["model"] = Str("model"),
+                ["microphone"] = microphone.SelectedIndex <= 0 ? "" : names[microphone.SelectedIndex],
+                ["system_audio"] = listen.IsOn ? keptSystem : "off",
+                ["tell_speakers_apart"] = apart.IsOn, ["echo_cancelling"] = Flag("echo_cancelling", true), ["noise_removal"] = Flag("noise_removal", false),
+                ["calendar"] = calendar.Text.Trim(), ["offer_on_call"] = offerOn.IsOn, ["ask_for_updates"] = updatesOn.IsOn, ["auto_start"] = atOnce.IsOn, ["questions_folder"] = questions.Text.Trim(),
+                ["colours"] = colours.SelectedIndex == 1 ? "computer" : "", ["editor"] = editors[Math.Max(0, editor.SelectedIndex)],
+                ["service"] = byService.SelectedIndex == 1 ? "openai" : "", ["service_model"] = serviceModel.Text.Trim(), ["service_address"] = serviceAddress.Text.Trim(),
+            };
+            var keep = new JsonObject { ["text"] = settings.ToJsonString() };
+            // A key goes to the core only when one was typed; the kept one is never read back.
+            if (serviceKey.Password.Length > 0) keep["key"] = serviceKey.Password;
+            var writer = new JsonObject { ["by"] = kinds[Math.Max(0, who.SelectedIndex)], ["model"] = model.Text.Trim(), ["address"] = address.Text.Trim(), ["command"] = command.Text.Trim() };
+            var set = new JsonObject { ["text"] = writer.ToJsonString() };
+            // A key goes to the core only when one was typed; the kept one is never read back.
+            if (apiKey.Password.Length > 0) set["key"] = apiKey.Password;
+            var both = keep.ToJsonString() + set.ToJsonString();
+            if (both == kept) return;
+            kept = both;
+            core.Send("set_settings", keep);
+            core.Send("set_writer", set);
+        }
+        byService.SelectionChanged += (_, _) => Keep();
+        who.SelectionChanged += (_, _) => Keep();
+        updatesOn.Toggled += (_, _) => Keep();
+        foreach (var field in new[] { calendar, serviceAddress, address }) field.LostFocus += (_, _) => Keep();
+        core.Changed += follow;
         var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Settings", Content = new ScrollViewer { Content = panel, MaxHeight = 520, Padding = new Thickness(0, 0, 16, 0) },
             PrimaryButtonText = "Done", DefaultButton = ContentDialogButton.Primary };
         changeBtn.Click += (_, _) => { change = true; dialog.Hide(); };
-        try { await dialog.Raised().ShowAsync(); } catch (Exception) { return; }
-        var langs = new JsonArray();
-        foreach (var l in languages.Text.Split(new[] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries)) langs.Add(l.Trim().ToLowerInvariant());
-        var keptSystem = Str("system_audio") == "off" ? "" : Str("system_audio");
-        var settings = new JsonObject
-        {
-            ["languages"] = langs, ["model"] = Str("model"),
-            ["microphone"] = microphone.SelectedIndex <= 0 ? "" : names[microphone.SelectedIndex],
-            ["system_audio"] = listen.IsOn ? keptSystem : "off",
-            ["tell_speakers_apart"] = apart.IsOn, ["echo_cancelling"] = Flag("echo_cancelling", true), ["noise_removal"] = Flag("noise_removal", false),
-            ["calendar"] = calendar.Text.Trim(), ["offer_on_call"] = offerOn.IsOn, ["ask_for_updates"] = updatesOn.IsOn, ["auto_start"] = atOnce.IsOn, ["questions_folder"] = questions.Text.Trim(),
-            ["colours"] = colours.SelectedIndex == 1 ? "computer" : "", ["editor"] = editors[Math.Max(0, editor.SelectedIndex)],
-            ["service"] = byService.SelectedIndex == 1 ? "openai" : "", ["service_model"] = serviceModel.Text.Trim(), ["service_address"] = serviceAddress.Text.Trim(),
-        };
-        var keep = new JsonObject { ["text"] = settings.ToJsonString() };
-        // A key goes to the core only when one was typed; the kept one is never read back.
-        if (serviceKey.Password.Length > 0) keep["key"] = serviceKey.Password;
-        core.Send("set_settings", keep);
-        var writer = new JsonObject { ["by"] = kinds[Math.Max(0, who.SelectedIndex)], ["model"] = model.Text.Trim(), ["address"] = address.Text.Trim(), ["command"] = command.Text.Trim() };
-        var set = new JsonObject { ["text"] = writer.ToJsonString() };
-        // A key goes to the core only when one was typed; the kept one is never read back.
-        if (apiKey.Password.Length > 0) set["key"] = apiKey.Password;
-        core.Send("set_writer", set);
+        try { await dialog.Raised().ShowAsync(); } catch (Exception) { core.Changed -= follow; return; }
+        core.Changed -= follow;
+        Keep();
         if (change) ChooseVault();
     }
 
@@ -2127,7 +2157,35 @@ public sealed partial class MainWindow : Window
         ContentDialogResult result;
         try { result = await dialog.Raised().ShowAsync(); } catch (Exception) { return; }
         if (result != ContentDialogResult.Primary || string.IsNullOrWhiteSpace(name.Text)) return;
-        core.Send("rename_speaker", new JsonObject { ["path"] = path, ["old"] = names[who.SelectedIndex], ["name"] = name.Text.Trim() }, _ => OpenSaved(path));
+        NameSpeaker(path, names[who.SelectedIndex], name.Text.Trim());
+    }
+
+    /// Give a voice in a saved meeting a name.  Where somebody else in the meeting has that name already the core changes
+    /// nothing and says what to ask; after a yes the same is sent again, as sure.  What was done is said in passing.
+    /// An error, as while the notes are being written, has been told already, like any other.
+    private void NameSpeaker(string path, string old, string name, bool sure = false)
+    {
+        var asked = new JsonObject { ["path"] = path, ["old"] = old, ["name"] = name };
+        if (sure) asked["sure"] = true;
+        core.Send("rename_speaker", asked, reply =>
+        {
+            if (reply["ok"]?.GetValue<bool>() == false) return;
+            if (reply["result"]?["ask"] is { } ask) { _ = AskName(path, old, name, ask); return; }
+            if (reply["result"]?["tell"]?.GetValue<string>() is { Length: > 0 } told) Pass(told);
+            OpenSaved(path);
+        });
+    }
+
+    /// The question before two voices become one person, in the core's words: it cannot be undone, so Cancel is what Enter chooses.
+    private async Task AskName(string path, string old, string name, JsonNode ask)
+    {
+        if (Root.XamlRoot is null) return;
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = ask["title"]?.GetValue<string>() ?? "",
+            Content = new TextBlock { Text = ask["text"]?.GetValue<string>() ?? "", TextWrapping = TextWrapping.Wrap, MaxWidth = 360 },
+            PrimaryButtonText = ask["yes"]?.GetValue<string>() ?? "Yes", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
+        ContentDialogResult chosen;
+        try { chosen = await dialog.Raised().ShowAsync(); } catch (Exception) { return; }
+        if (chosen == ContentDialogResult.Primary) NameSpeaker(path, old, name, sure: true);
     }
 
     /// Put a name or a word that was heard wrongly right, in this meeting and in later ones.
