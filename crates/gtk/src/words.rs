@@ -192,3 +192,15 @@ fn everything_the_app_says_can_be_said_in_norwegian() {
     let unused: Vec<&String> = nb.keys().filter(|text| !all.contains_key(*text) && *text != "_language").collect();
     assert!(unused.is_empty(), "nb.json has {} texts the app no longer says:\n{unused:#?}", unused.len());
 }
+
+/// One name for one thing.  Each is a word the Norwegian once had for something
+/// that already had a name, with the name; the endings of a word count as the word.
+const NOT_SAID: &[(&str, &str)] = &[("taler", "stemme"), ("snarvei", "hurtigtast"), ("avkrysningsboks", "sjekkliste, punkt"), ("leverandør", "tjeneste"), ("hjemskjerm", "startsiden")];
+
+#[test]
+fn the_norwegian_keeps_to_one_name_for_one_thing() {
+    let nb: BTreeMap<String, String> = serde_json::from_str(include_str!("../../core/src/words/nb.json")).expect("nb.json is a list of texts and their translations");
+    let wrong: Vec<String> = nb.iter().flat_map(|(text, said)| said.split(|c: char| !c.is_alphabetic())
+        .filter_map(move |word| NOT_SAID.iter().find(|(not, _)| word.to_lowercase().starts_with(not)).map(|(_, name)| format!("{text:?} says \"{word}\": the app's word is {name}")))).collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
