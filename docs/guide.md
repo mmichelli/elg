@@ -309,6 +309,9 @@ the helper says it cannot run, and a service can write the notes instead.
   Whoever writes the notes, no item is ever ticked for you.
 - A meeting you didn't name takes the first line of your notes as its name, when
   that line reads as one (`Pricing sync`, not a sentence or an item).
+- To give a saved meeting another name, change its heading on the page. The home
+  screen and **Search** list it by its heading from then on. The file keeps the name
+  it was saved under, so links to it from other notes still lead to it.
 - On a computer that cannot spare the memory, the app says so and offers the
   other ways to write the notes: a [service](services.md), or your own
   [assistant](assistant.md). No weaker model stands in. Listening, the

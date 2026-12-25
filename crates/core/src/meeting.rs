@@ -379,15 +379,17 @@ fn file_title(title: &str) -> String {
     safe[..cut].trim_end().to_string()
 }
 
-/// The title to list a saved meeting by: the note's heading when the file's name was made
-/// from it, so "12:30 sync?" is not shown as "12-30 sync-"; else the name, as the user gave it.
+/// The title to list a saved meeting by: the note's own heading, so that "12:30 sync?" is not
+/// shown as "12-30 sync-", and a title changed on the page is the meeting's title.  The file
+/// keeps its name, since other notes link to it by that.  A note without a heading, or one whose
+/// heading still names nothing, goes by its file's name.
 pub fn listed_title(named: &str, note: &str) -> String {
-    let Some(heading) = note.lines().next().and_then(|l| l.strip_prefix("# ")).map(str::trim) else { return named.into() };
-    let made = file_title(heading);
-    if named == made { return heading.into() }
-    match named.strip_prefix(made.as_str()).and_then(|rest| rest.strip_prefix(" (")).and_then(|n| n.strip_suffix(')')) {
+    let Some(heading) = note.lines().next().and_then(|l| l.strip_prefix("# ")).map(str::trim).filter(|h| !h.is_empty()) else { return named.into() };
+    // "Pricing sync (2)" is the second meeting of that name on its day: the file's name says which.
+    match named.strip_prefix(file_title(heading).as_str()).and_then(|rest| rest.strip_prefix(" (")).and_then(|n| n.strip_suffix(')')) {
         Some(n) if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => format!("{heading} ({n})"),
-        _ => named.into(),
+        _ if untitled(heading) => named.into(),
+        _ => heading.into(),
     }
 }
 
@@ -1733,7 +1735,8 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         for name in ["2026-12-18 Old", "2026-12-19 Sync (9)", "2026-12-19 Zebra", "2026-12-19 Sync (10)"] {
             let note = dir.join(format!("{name}.md"));
-            fs::write(&note, "# x\n").unwrap();
+            // No heading of their own: they are listed by their files' names.
+            fs::write(&note, "words\n").unwrap();
             if name != "2026-12-19 Zebra" { fs::create_dir_all(transcript_path(&note).parent().unwrap()).unwrap(); fs::write(transcript_path(&note), "said\n").unwrap() }
             std::thread::sleep(std::time::Duration::from_millis(30));
         }
@@ -1742,7 +1745,7 @@ mod tests {
         if fs::metadata(dir.join("2026-12-19 Zebra.md")).and_then(|m| m.created()).is_ok() {
             // A tick is saved as a new file put in the old one's place.
             std::thread::sleep(std::time::Duration::from_millis(30));
-            crate::write_atomic(&dir.join("2026-12-19 Sync (9).md"), b"# x\n- [x] ticked\n").unwrap();
+            crate::write_atomic(&dir.join("2026-12-19 Sync (9).md"), b"words\n- [x] ticked\n").unwrap();
             assert_eq!(order(&s), ["Sync (10)", "Zebra", "Sync (9)", "Old"]);
         }
     }
@@ -2718,6 +2721,18 @@ mod tests {
         assert!(s.forget_word("Helgerod").unwrap());
         s.engine_event(seg(Channel::System, "Speaker 1", "Helgerod again.")).unwrap();
         assert_eq!(s.meeting.segments[1].text, "Helgerod again.");
+    }
+
+    #[test]
+    fn a_heading_changed_on_the_page_is_what_the_meeting_is_listed_by() {
+        // The file keeps its name: other notes link to it by that.
+        assert_eq!(listed_title("Untitled meeting", "# Pricing with Nordvik\n\n2026-12-25\n"), "Pricing with Nordvik");
+        assert_eq!(listed_title("Untitled meeting (3)", "# Pricing with Nordvik\n"), "Pricing with Nordvik");
+        // The second meeting of a name on its day still says which it is.
+        assert_eq!(listed_title("Pricing sync (2)", "# Pricing sync\n"), "Pricing sync (2)");
+        assert_eq!(listed_title("Untitled meeting (2)", "# Untitled meeting\n"), "Untitled meeting (2)");
+        // A heading that names nothing, or none: the file's name, which may have been given in another program.
+        for note in ["# Untitled meeting\n", "#  \nwords", "no heading here"] { assert_eq!(listed_title("Kickoff", note), "Kickoff", "{note}") }
     }
 
     #[test]

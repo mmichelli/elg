@@ -61,6 +61,12 @@ pub(crate) fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// What a note is listed as: a meeting by its day and its own heading, any other note by its file's name.
+fn listed(doc: &Doc) -> String {
+    let meeting = doc.title.split_once(' ').filter(|(day, _)| doc.folder == MEETINGS_DIR && day.parse::<chrono::NaiveDate>().is_ok());
+    meeting.map_or_else(|| doc.title.clone(), |(day, named)| format!("{day} {}", crate::meeting::listed_title(named, doc.lines.first().map_or("", String::as_str))))
+}
+
 /// The folder a note is in, as shown: "Products / Pricing", or "" at the top.
 fn folder_of(path: &Path, root: &Path) -> String {
     path.parent().and_then(|p| p.strip_prefix(root).ok())
@@ -170,20 +176,23 @@ impl VaultIndex {
                 }
             }
         }
-        let mut ranked: Vec<(f32, usize)> = score.into_iter().filter(|(id, s)| *s >= q.len() as f32 && !self.docs[*id].path.starts_with(&self.questions_dir)).map(|(id, s)| {
-            let d = &self.docs[id];
-            let t = d.title.to_lowercase();
+        let typed = query.trim().to_lowercase();
+        let mut ranked: Vec<(bool, f32, usize, String)> = score.into_iter().filter(|(id, s)| *s >= q.len() as f32 && !self.docs[*id].path.starts_with(&self.questions_dir)).map(|(id, s)| {
+            let title = listed(&self.docs[id]);
+            let t = title.to_lowercase();
             let bonus = q.iter().filter(|w| t.contains(w.as_str())).count() as f32;
-            (s + 2.0 * bonus, id)
+            // The note whose title was typed in full, with or without its day, is the one that was meant.
+            let exact = t.strip_suffix(typed.as_str()).is_some_and(|day| day.is_empty() || day.trim_end().parse::<chrono::NaiveDate>().is_ok());
+            (exact, s + 2.0 * bonus, id, title)
         }).collect();
-        ranked.sort_by(|a, b| b.0.total_cmp(&a.0).then(when(&self.docs[b.1]).cmp(&when(&self.docs[a.1]))));
-        hits.extend(ranked.into_iter().map(|(_, id)| {
+        ranked.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.total_cmp(&a.1)).then(when(&self.docs[b.2]).cmp(&when(&self.docs[a.2]))));
+        hits.extend(ranked.into_iter().map(|(_, _, id, title)| {
             let d = &self.docs[id];
             let best = d.lines.iter().filter(|l| !l.starts_with('#') && !only_a_link(l)).max_by_key(|l| {
                 let low = l.to_lowercase();
                 (q.iter().filter(|w| low.contains(w.as_str())).count(), std::cmp::Reverse(l.len()))
             }).or(d.lines.first()).cloned().unwrap_or_default();
-            Hit { path: d.path.clone(), title: d.title.clone(), folder: d.folder.clone(), modified: d.modified, excerpt: best, link: d.title.clone(), note: None }
+            Hit { path: d.path.clone(), title, folder: d.folder.clone(), modified: d.modified, excerpt: best, link: d.title.clone(), note: None }
         }));
         hits.truncate(limit);
         hits
@@ -197,7 +206,8 @@ impl VaultIndex {
         let mut meetings: HashMap<PathBuf, usize> = HashMap::new();
         for mut hit in self.search(query, usize::MAX) {
             if let Some(note) = note_of(&hit.path).filter(|note| note.exists()) {
-                hit.title = note.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+                // The notes are kept in the order of their paths.
+                hit.title = self.docs.binary_search_by(|d| d.path.as_path().cmp(&note)).map_or_else(|_| note.file_stem().unwrap_or_default().to_string_lossy().into_owned(), |at| listed(&self.docs[at]));
                 hit.folder = MEETINGS_DIR.into();
                 hit.note = Some(note);
             }
@@ -218,9 +228,10 @@ impl VaultIndex {
     /// Every note, most recently changed first; `filter` narrows by title.  What was said is no note.
     pub fn notes(&self, filter: &str, limit: usize) -> Vec<Hit> {
         let f = filter.to_lowercase();
-        let mut v: Vec<&Arc<Doc>> = self.docs.iter().filter(|d| note_of(&d.path).is_none() && d.title.to_lowercase().contains(&f)).collect();
-        v.sort_by_key(|d| std::cmp::Reverse(d.modified));
-        v.into_iter().take(limit).map(|d| Hit { path: d.path.clone(), title: d.title.clone(), folder: d.folder.clone(),
+        let mut v: Vec<(&Arc<Doc>, String)> = self.docs.iter().filter(|d| note_of(&d.path).is_none()).map(|d| (d, listed(d)))
+            .filter(|(d, title)| title.to_lowercase().contains(&f) || d.title.to_lowercase().contains(&f)).collect();
+        v.sort_by_key(|(d, _)| std::cmp::Reverse(d.modified));
+        v.into_iter().take(limit).map(|(d, title)| Hit { path: d.path.clone(), title, folder: d.folder.clone(),
             modified: d.modified, excerpt: d.lines.first().cloned().unwrap_or_default(), link: d.title.clone(), note: None }).collect()
     }
 }
@@ -324,7 +335,9 @@ mod tests {
         for (name, note, said) in all {
             let note_file = dir.join(format!("{name}.md"));
             fs::write(crate::meeting::transcript_path(&note_file), format!("# {name} – transcript\n\n{said}\n")).unwrap();
-            fs::write(&note_file, format!("# {name}\n\nTranscript: [[{name} transcript]]\n\n{note}\n")).unwrap();
+            // The heading is the title; the day is in the file's name only.
+            let title = name.split_once(' ').map_or(*name, |(_, title)| title);
+            fs::write(&note_file, format!("# {title}\n\nTranscript: [[{name} transcript]]\n\n{note}\n")).unwrap();
         }
         VaultIndex::build(t.path(), &t.path().join("Q&A"))
     }
@@ -357,6 +370,29 @@ mod tests {
         let ix = meetings(&t, &[("2026-12-02 Sync", "People: [[Kari]], [[Per]]\n\n- Launch in May.", "**Kari** (00:12): Launch in May."), ("2026-12-16 Budget", "- Approved.", "**Kari** (00:03): Approved, then."), ("2026-12-18 Hiring", "People: [[Per]]", "**Per** (00:03): Hello.")]);
         let seen: Vec<_> = ix.look_up("kari", 10).into_iter().map(|h| (h.title, h.excerpt, h.note.is_some())).collect();
         assert_eq!(seen, [("2026-12-16 Budget".into(), "**Kari** (00:03): Approved, then.".into(), true), ("2026-12-02 Sync".into(), "- Launch in May.".to_string(), false)]);
+    }
+
+    #[test]
+    fn a_meeting_is_listed_by_its_own_heading_and_linked_by_its_file() {
+        let t = tempfile::tempdir().unwrap();
+        meetings(&t, &[("2026-12-16 Untitled meeting", "- The launch party.", "**Lena** (00:10): A zebra crossed the road.")]);
+        fs::write(t.path().join("Meetings/2026-12-16 Untitled meeting.md"), "# Launch plans\n\n- The launch party.\n").unwrap();
+        let ix = VaultIndex::build(t.path(), &t.path().join("Q&A"));
+        // Typed, said, or picked from the list of notes: the same meeting under the same name.
+        for hit in [&ix.look_up("launch party", 10)[0], &ix.look_up("zebra", 10)[0], &ix.notes("plans", 10)[0]] {
+            assert_eq!(hit.title, "2026-12-16 Launch plans");
+        }
+        assert_eq!(ix.look_up("launch party", 10)[0].link, "2026-12-16 Untitled meeting");
+        assert_eq!(ix.notes("untitled", 10).len(), 1, "the file's name still finds it");
+    }
+
+    #[test]
+    fn the_title_typed_in_full_comes_first() {
+        let t = tempfile::tempdir().unwrap();
+        let ix = meetings(&t, &[("2026-12-16 Pricing sync (2)", "- Tiers.", "-"), ("2026-12-16 Pricing sync", "- Tiers.", "-"), ("2026-12-17 Pricing sync notes", "- Tiers.", "-")]);
+        assert_eq!(ix.look_up("Pricing sync (2)", 10)[0].title, "2026-12-16 Pricing sync (2)");
+        assert_eq!(ix.look_up(" pricing sync", 10)[0].title, "2026-12-16 Pricing sync");
+        assert_eq!(ix.look_up("pricing", 10)[0].title, "2026-12-17 Pricing sync notes", "else the newest, as before");
     }
 
     #[test]
