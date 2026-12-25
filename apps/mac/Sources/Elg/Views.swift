@@ -28,7 +28,7 @@ struct LookupView: View {
                 Button("Esc") { dismiss() }.keyboardShortcut(.cancelAction)
             }.padding(14)
             Divider()
-            Text("\(hits.count) note\(hits.count == 1 ? "" : "s")").font(.small).foregroundStyle(Theme.muted).padding(.horizontal, 14).padding(.vertical, 6)
+            Text(asked ? "\(hits.count) note\(hits.count == 1 ? "" : "s")" : " ").font(.small).foregroundStyle(Theme.muted).padding(.horizontal, 14).padding(.vertical, 6)
             ScrollViewReader { proxy in
                 List(Array(hits.enumerated()), id: \.element.id) { i, h in
                     VStack(alignment: .leading, spacing: 4) {
@@ -61,10 +61,29 @@ struct LookupView: View {
         }
         .font(.small)
         .frame(width: 680, height: 440)
-        .onAppear { focused = true; search() }
+        .onAppear { focused = true; search(); takeTyped() }
         .onChange(of: query) { _, _ in search() }
         .onKeyPress(.downArrow) { selected = min(selected + 1, max(hits.count - 1, 0)); return .handled }
         .onKeyPress(.upArrow) { selected = max(selected - 1, 0); return .handled }
+    }
+
+    /// Whether anything has been asked for.  Search looks for words of two letters or figures and more: until
+    /// there is one it has found nothing, which is not the same as no notes.
+    private var asked: Bool { mode == .load || query.split(whereSeparator: { !($0.isLetter || $0.isNumber) }).contains { $0.count > 1 } }
+
+    /// Opened by typing on the home screen: what was typed stands in the field as if it had been typed there, before
+    /// anything typed since, as soon as the field is the one that takes the keys.
+    private func takeTyped(_ tries: Int = 20) {
+        guard !Keys.typed.isEmpty else { return }
+        if let sheet = NSApp.keyWindow, sheet.sheetParent != nil, let field = sheet.firstResponder as? NSTextView, field.isFieldEditor {
+            field.insertText(Keys.typed, replacementRange: NSRange(location: 0, length: 0))
+            field.setSelectedRange(NSRange(location: (field.string as NSString).length, length: 0))
+            Keys.typed = ""
+        } else if tries > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { takeTyped(tries - 1) }
+        } else {
+            Keys.typed = ""
+        }
     }
 
     func search() {
@@ -248,7 +267,8 @@ struct SavedView: View {
                     Button("Write the notes again") { if said { said = false; load() }; core.send("write_notes", ["path": path]) }.disabled(writingWords != nil)
                 }
                 Button("Correct a word") { correcting = true }.disabled(writingWords != nil)
-                Button("Rename a speaker") { oldName = speakers.first ?? ""; newName = ""; renaming = true }.disabled(speakers.isEmpty)
+                // The one most likely to want a name is the first who has none yet.
+                Button("Rename a speaker") { oldName = unnamed.first(where: { speakers.contains($0.label) })?.label ?? speakers.first ?? ""; newName = ""; renaming = true }.disabled(speakers.isEmpty)
                 Button("Questions from this meeting") { loadQuestions { questions = true } }.disabled(asked.isEmpty)
                 Divider()
                 Button("Open the note") { openNote(shown) }
@@ -298,6 +318,8 @@ struct SavedView: View {
                 Text("Rename a speaker").font(.small.weight(.semibold))
                 Text("Every line by this speaker in this meeting is renamed.").font(.small)
                 Picker("Speaker", selection: $oldName) { ForEach(speakers, id: \.self) { Text($0).tag($0) } }
+                // Something the chosen voice said, to know whose it is: as the question on the page shows it.
+                SaidBy(label: $oldName, unnamed: $unnamed)
                 TextField("Their name", text: $newName)
                 HStack {
                     Spacer()
@@ -363,6 +385,18 @@ struct SavedView: View {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = (shown as NSString).lastPathComponent
         if panel.runModal() == .OK, let to = panel.url { try? text.write(to: to, atomically: true, encoding: .utf8) }
+    }
+}
+
+/// Something the voice chosen in Rename a speaker said.  A view of its own, handed the choice as it is now:
+/// the sheet opens the moment the choice is made, and the page's own copy of it is not there yet.
+private struct SaidBy: View {
+    @Binding var label: String
+    @Binding var unnamed: [Unnamed]
+    var body: some View {
+        if let voice = unnamed.first(where: { $0.label == label }) {
+            Text("“\(voice.said)”").italic().foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 

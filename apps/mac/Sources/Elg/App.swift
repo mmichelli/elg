@@ -93,6 +93,11 @@ struct ContentView: View {
 
     var phase: String { core.state.phase }
     var open: Bool { ["ready", "recording", "stopped"].contains(phase) }
+    /// The home screen is up: the list of meetings, once there is a folder for them.
+    var atHome: Bool {
+        if case .saved = screen { return false }
+        return !open && phase != "none" && !(core.welcome != nil && screen == .meeting)
+    }
 
     /// The window with its sheets.  Apart from `body`, so that each is quick to type-check.
     var framed: some View {
@@ -156,6 +161,7 @@ struct ContentView: View {
             Calls.takeNotes = { NSApp.activate(ignoringOtherApps: true); listen() }
             Calls.stopAndSave = { NSApp.activate(ignoringOtherApps: true); if phase == "recording" { stop() } }
             keys.listen(run)
+            keys.opensSearch = { if atHome && lookup == nil { lookup = .lookup }; return atHome }
             GlobalHotKey.action = {
                 NSApp.activate(ignoringOtherApps: true)
                 if core.state.phase != "none" && lookup == nil { lookup = .lookup }
@@ -202,6 +208,8 @@ struct ContentView: View {
         switch command {
         case "palette": palette = true
         case "new": if !open && phase != "none" { newFromHome() }
+        // All meetings: back to the list as it was left; asked for there, it is everyone's again.
+        case "home": if case .saved = screen { screen = .meeting } else if atHome { person = nil }
         case "start-stop": if phase == "ready" { begin() } else if phase == "recording" { stop() }
         case "resume": if phase == "stopped" { resume() }
         case "save": if phase == "stopped" { save() }
@@ -262,7 +270,8 @@ struct ContentView: View {
         } else if case .saved(let path, let said) = screen {
             SavedView(path: path, opensOn: said,
                       followUp: { core.send("follow_up", ["path": path]) { r in if r.ok == true { screen = .meeting } } },
-                      showPerson: { person = $0; screen = .meeting }).id([path, said])
+                      // Somebody's meetings, or the list as it was left: whoever was chosen at home still is.
+                      showPerson: { if let name = $0 { person = name }; screen = .meeting }).id([path, said])
         } else if !open {
             Home(person: $person, newMeeting: { newFromHome() }, listen: listen, settings: { settings = true }, lookUp: { lookup = .lookup }) { screen = .saved($0) }
         } else if screen == .summary {

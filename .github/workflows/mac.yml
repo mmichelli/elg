@@ -102,6 +102,16 @@ jobs:
             fi
             # The Actions menu, opened the way a person does.
             if [ $screen = saved ]; then osascript -e 'tell application "System Events" to click at {547, 664}' & sleep 3; shot actions; fi
+            # Rename a speaker, from the menu that is open: the voice with no name is the one chosen, with something it said.
+            if [ $screen = saved ]; then osascript -e 'tell application "System Events" to click at {590, 541}' & sleep 3; shot rename; fi
+            # A word typed on the home screen opens Search with it: two letters at once, then the rest.
+            if [ $screen = home ]; then
+              osascript -l JavaScript scripts/ci-click.js 930 420 || true; sleep 1
+              osascript -e 'tell application "System Events"' -e 'keystroke "pr"' -e 'delay 0.4' -e 'keystroke "icing"' -e 'end tell' || true; sleep 3
+              shot home-typed
+            fi
+            # The end of Settings: who does the work, Elg itself, and what few people change.
+            if [ $screen = settings ]; then osascript -l JavaScript scripts/ci-scroll.js 512 420 -60 || true; sleep 2; shot settings-end; fi
             pkill Elg || true
             sleep 2
             if [ $screen = saved ]; then cat /tmp/untouched.md > "$(ls /tmp/vault/Meetings/*"Pricing sync.md")"; fi
