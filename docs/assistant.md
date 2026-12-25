@@ -43,7 +43,7 @@ which an assistant edits as files.
 
 The same checks and settings are commands, for you or for an assistant that
 runs commands, such as Claude Code. On Linux the program is `elg`; on a Mac
-and on Windows it is `elg-mcp`, where it is above.
+and on Windows it is `elg-mcp`, in the place given above.
 
 ```sh
 elg status                   # how Elg is set up here
@@ -96,12 +96,12 @@ A file with a mistake in it changes nothing: Elg says what is wrong and wears
 its own look until the file is fixed. For now the Linux app follows the
 look; the Mac and Windows apps are next.
 
-## The language of the interface
+## Elg's language
 
 Elg speaks English and Norwegian Bokmål. It follows the language your computer
 is set to, so on a Norwegian computer it is Norwegian from the start. To
-choose for yourself, pick one under **Settings**, **Appearance**, **Language
-of the interface**, or ask your assistant: "speak Norwegian", "back to
+choose for yourself, pick one under **Settings**, **Appearance**, **Elg's
+language**, or ask your assistant: "speak Norwegian", "back to
 English". The assistant sets `language` in the look, and Elg says so at once.
 Texts already on the pages change the next time Elg starts; what is said from
 then on is in the new language.
@@ -131,9 +131,9 @@ itself change; what you typed and what was said stay as they are. A note keeps
 the language it was saved in when its notes are written again, and Elg reads
 notes in either language, so older English notes work as before. The file
 names stay as they were (`… transcript.md`), so links keep working. The
-headings inside the notes the model writes are still English for now. For now
-it is the Linux app that speaks other languages; the Mac and Windows apps are
-not translated yet.
+headings inside the notes the model writes are still English. So far only the
+Linux app speaks other languages; the Mac and Windows apps are not translated
+yet.
 
 ## A summary from your assistant
 
@@ -185,11 +185,11 @@ there is one, so with a cloud assistant those go to its provider. Lines you drop
 left out of what it is given. Elg's own notes, written on your computer, are
 what you get when you do not ask an assistant.
 
-What it cannot do, on purpose: set the calendar, a provider's or service's
+What it cannot do, on purpose: set the calendar, a service's
 address, an API key or a command to run. An assistant reads transcripts, and a transcript is
 whatever somebody said in a meeting; those four could send your meetings
 somewhere or run a program, so only you set them, in Settings. It can switch
-to a provider or transcription service you have already set up, never to one
+to a service you have already set up, never to one
 you have not. It reads
 only files in the meetings folder.
 

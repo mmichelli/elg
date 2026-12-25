@@ -70,7 +70,7 @@ You can see what's left while there's still time to deal with it.
 <p align="center"><sub>The pictures are from the Linux app.</sub></p>
 
 That is all Elg does to the agenda. It never ticks a box; you do, with
-**Ctrl+Enter** (**⌘Return** on a Mac) on the line. On Linux you can also click the box.
+**Ctrl+Enter** (**⌘Return** on a Mac) on the line. You can also click the box.
 
 It doesn't catch every item: about two in three in our tests on real
 conversations, sometimes a little early or late. It struggles in a meeting
@@ -102,7 +102,7 @@ a name once, and it is right throughout the transcript and the notes,
 and in later meetings too. What you typed yourself is never touched.
 
 On Linux, Elg itself speaks Norwegian too, either because your computer
-does or because you chose it in Settings, under Language of the interface.
+does or because you chose it in Settings, under Elg's language.
 
 [Languages and voices](https://elg.michelli.no/languages/)
 
@@ -128,7 +128,7 @@ One model writes every language: [Gemma 4 E2B](https://huggingface.co/google/gem
 asked in the language the meeting was held in. It needs about 5.5 GB of memory
 while it writes. On a computer that can't spare that, Elg still records,
 transcribes, and sums up, and offers two ways to have the notes written: a
-provider of your choice, or your own assistant through Elg's MCP server.
+service of your choice, or your own assistant through Elg's MCP server.
 There's no weaker model standing in.
 
 **Follow-up** starts the next meeting with the same people and the last one's
@@ -230,9 +230,9 @@ with no account.
 
 Once a day Elg asks GitHub whether there's a newer version, and if there is,
 the home screen says so. The question carries nothing of yours, and Settings
-turns it off. Press **Update now** and Elg downloads it, checks that it was
-signed with our release key, and installs it once no meeting is open, then
-starts again. If the install doesn't take, the old version stays as it was and
+turns it off. Press **Update now** while no meeting is open: Elg downloads it, checks that it was
+signed with our release key, installs it, and starts again. If the install fails,
+the old version stays as it was and
 the home screen sends you to the website. A copy installed by a package manager, such as the Arch package
 below, is left to that package manager.
 
@@ -260,7 +260,7 @@ Elg opens with its first agenda, and you tick it off together:
 1. **A home for your notes:** `Documents/Elg`, your Obsidian vault, or any folder.
 2. **What do you speak in meetings?** Norwegian and English, English, or
    something else. Mixing is fine.
-3. **One download:** 4.4 GB, or 4.8 GB with Norwegian. You can start a meeting
+3. **One download:** 4.5 GB, or 4.9 GB with Norwegian. You can start a meeting
    before it's finished.
 4. **A quick sound check:** say a few words, and see them written down.
 
@@ -271,7 +271,7 @@ fix things later: tell it *Set up Elg on this computer, following
 elg.michelli.no/llms.txt*. It uses `elg doctor`, which checks everything and
 says how to fix each problem.
 
-Until speech is there, a meeting is only the notes you type. The
+Until the first part of the download is in, a meeting is only the notes you type. The
 [guide](https://elg.michelli.no/guide/) takes you through a meeting with
 pictures and lists the
 [shortcuts](https://elg.michelli.no/guide/#shortcuts). [Every setting](docs/guide.md) is described

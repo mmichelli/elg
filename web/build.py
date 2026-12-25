@@ -671,7 +671,7 @@ def download(lang):
   <ol>
     <li><h3>{t("Give your notes a home", "Gi notatene et hjem")}</h3><p>{t("The first time you open Elg, it offers a folder in your documents. If you keep an Obsidian vault, choose that instead.", "Første gang du åpner Elg, foreslår den en mappe blant dokumentene dine. Har du et Obsidian-hvelv, velger du det i stedet.")}</p></li>
     <li><h3>{t("Say what you speak in meetings", "Si hva dere snakker i møtene")}</h3><p>{t("Norwegian and English, English, or something else. Mixing is fine.", "Norsk og engelsk, engelsk, eller noe annet. Dere kan godt blande.")}</p></li>
-    <li><h3>{t("Start the download", "Start nedlastingen")}</h3><p>{t("4.4 GB, or 4.8 GB with Norwegian, and only once. Not one for hotel wi-fi. You can start a meeting before it's done.", "4,4 GB, eller 4,8 GB med norsk, og bare én gang. Kanskje ikke på hotell-wifi. Du kan starte et møte før den er ferdig.")}</p></li>
+    <li><h3>{t("Start the download", "Start nedlastingen")}</h3><p>{t("4.5 GB, or 4.9 GB with Norwegian, and only once. Not one for hotel wi-fi. You can start a meeting before it's done.", "4,5 GB, eller 4,9 GB med norsk, og bare én gang. Kanskje ikke på hotell-wifi. Du kan starte et møte før den er ferdig.")}</p></li>
     <li><h3>{t("Start a meeting", "Start et møte")}</h3><p>{t("Type the agenda, then talk. When Zoom, Teams or Google Meet starts, Elg offers to take notes.", "Skriv agendaen og snakk. Når Zoom, Teams eller Google Meet starter, tilbyr Elg å ta notater.")}</p></li>
   </ol>
 </section>

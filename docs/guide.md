@@ -3,7 +3,7 @@
 The detailed guide: everything the app does and every setting. For what Elg
 is and how to install it, see the [README](../README.md).
 
-A meeting comes first here, from start to finish, and the settings last. Three
+This guide follows a meeting from start to finish, and ends with the settings. Three
 things have pages of their own:
 
 - [Keys](keys.md): your own shortcuts, and VS Code, Vim, and Emacs in the notes.
@@ -19,7 +19,7 @@ Elg opens on a welcome page, with setting up as its first agenda:
    folder of your own, such as an Obsidian vault.
 2. **What do you speak in meetings?** Elg suggests an answer from how your
    computer is set up. Choose **Something else** for any other language, or many.
-3. **One download.** 4.4 GB, or 4.8 GB with Norwegian. It starts when you press the
+3. **One download.** 4.5 GB, or 4.9 GB with Norwegian. It starts when you press the
    button, and the page says when you can start a meeting: after the first 720 MB,
    or 1.1 GB with Norwegian.
 4. **A quick sound check.** The microphone opens when you press the button and
@@ -65,16 +65,17 @@ is no **Call**.
 
 In **Settings**, *Calendar* takes an `.ics` file or the private address of
 one (Google Calendar: Settings, your calendar, "Secret address in iCal
-format"; Outlook: Calendar settings, Shared calendars, Publish, ICS link). It
-is read when the app starts and every ten minutes; an address is downloaded
-with the system's `curl` and nothing is sent to it. Giving it in Settings
-reads it at once and says how many meetings are on today, or why it
-could not be read: no file there, not a calendar (often a sign-in page), or no
-answer from the address. The home screen then
-shows what is on now or next, and **New meeting** during an event (from ten
-minutes before it) starts with the event's title and its people, without you
-and without meeting rooms. If a saved meeting has the same title, the new one
-follows it.
+format"; Outlook: Calendar settings, Shared calendars, Publish, ICS link).
+When you enter it, Elg reads it at once and says how many meetings are on
+today, or why it couldn't be read: no file there, not a calendar (often a
+sign-in page), or no answer from the address. After that it is read when the
+app starts and every ten minutes. An address is downloaded with the
+computer's `curl`, and nothing is sent to it.
+
+The home screen then shows what is on now or next, and **New meeting** during
+an event (from ten minutes before it) starts with the event's title and its
+people, without you and without meeting rooms. If a saved meeting has the same
+title, the new one follows it.
 
 *Offer to take notes when a call starts* (on by default) watches for another
 program opening the microphone: Zoom, Teams, a browser tab in a call. Only
@@ -98,9 +99,9 @@ item the moment the talk came to it: who was speaking, and when.
     - [ ] The migration email 💬 Lena 00:34
 
 - That is all Elg does to the agenda. It never ticks a box. You tick: press
-  Ctrl+Enter (⌘Return on a Mac) on the line, or on Linux click the box.
+  Ctrl+Enter (⌘Return on a Mac) on the line, or click the box.
 - Only the first moment is kept.
-- The note never lands on the line you are typing on. It waits until you move.
+- The mark never lands on the line you are typing on. It waits until you move.
 - Click the time beside an item and the transcript opens at that line, lit
   for a moment. In the saved note, the time points to the same line of the
   transcript.
@@ -113,22 +114,8 @@ conversations. It can be early or late, and it is poor in meetings where every
 item is about the same thing. A turn that says an item's own words is always
 noted.
 
-This and the answers below use two models that come with **Finish setting up**,
-about 575 MB in all (279 MB each, and a vocabulary they share):
-[multilingual-e5-base](https://huggingface.co/intfloat/multilingual-e5-base)
-(MIT) and
-[paraphrase-multilingual-mpnet-base-v2](https://huggingface.co/sentence-transformers/paraphrase-multilingual-mpnet-base-v2)
-(Apache 2.0). They are unchanged apart from being converted to ONNX in 8 bits,
-and Elg fits a few weights on top.
-[The release that holds them](https://github.com/mmichelli/elg/releases/tag/meaning-1)
-says how well they do.
-
-The key that adds what was said uses a third, 119 MB:
-[mmarco-mMiniLMv2-L12-H384-v1](https://huggingface.co/cross-encoder/mmarco-mMiniLMv2-L12-H384-v1)
-(Apache 2.0), unchanged, in the 8-bit form its makers publish. It reads your
-question and each thing said together, and puts the likeliest first. It was
-trained on mMARCO, a translation of Microsoft's MS MARCO, which Microsoft
-offers for non-commercial research.
+This and the answers below need the second part of the download, which
+**Finish setting up** fetches. [The models](#the-models) says what is in it.
 
 ## When the computer falls behind
 
@@ -214,6 +201,21 @@ The key works there too, on any question or label you put the cursor on.
 
 All of this happens on your own computer.
 
+## The transcript beside your notes
+
+During a meeting, **Transcript** (Ctrl T) shows what is being said beside your
+notes. Notes are shown as formatted Markdown while you type.
+
+While somebody is still talking, their words so far are shown in grey under
+the last line, a few seconds after they are said. When they stop, the finished
+line takes their place. The grey words are a first reading and can be a little
+off; the finished line is the transcript, and only that is saved, summed up
+and held against your agenda. Elg reads ahead like this only while the
+transcript is open, because it is extra work for the computer; with the
+transcript closed nothing is different. It works for English and the other
+languages of the main speech model. Norwegian turns, and meetings a service
+transcribes, are written when the turn is finished, as before.
+
 ## Who said what
 
 Your microphone is always "Me". People on the call are told apart by voice.
@@ -231,15 +233,14 @@ from then on, which is what you want when one person was heard as two; it
 cannot be taken apart again. The written notes keep the old label until you
 choose **Write the notes again** under **Actions**.
 
-One meeting is one note. If saving is cut short, by a crash or by a disk that
-says no, it is finished later under the name it had chosen, never started
-over under another, and a file that is already in your vault under a name is
-never written over.
-
 On a saved meeting, each voice without a name is a question: **Who is Speaker 2?**
 It shows something they said, and the names it may be: first the people in the meeting
 who haven't spoken under their name, then the ones you meet most. The name goes into
 the transcript and into what Elg wrote in the note. What you typed yourself is left as it is.
+
+A voice signature is a list of numbers, not audio; speech cannot be played
+back from it. It stays on this computer. Delete a name from `voices.json` to
+forget that person.
 
 ### A word heard wrongly
 
@@ -267,24 +268,26 @@ quotes them, so it can only say what was said. No language model is involved.
 
 ## Written notes
 
-When a meeting is saved, `elg-writer` (a helper program next to the app)
-is given your notes and the transcript and writes the notes into the saved
-file, under **Notes**; your own notes move to **My notes**. The transcript
-is not in the note: it is saved beside it as
-`Meetings/Transcripts/<meeting> transcript.md`, linked from the note, and the
+When a meeting is saved, Elg writes it up from your notes and the transcript.
+The written notes go into the saved file under **Notes**, and what you typed
+moves to **My notes**. The transcript is not in the note: it is saved beside it
+as `Meetings/Transcripts/<meeting> transcript.md`, linked from the note, and the
 **Transcript** button on a saved meeting shows it (and **Notes** goes back).
-Meetings saved by earlier versions, with the transcript in the note, still work. **Write the notes again**, under **Actions** on a saved meeting, does it again, for
+Meetings saved by earlier versions, with the transcript in the note, still work.
+
+**Write the notes again**, under **Actions** on a saved meeting, does it again, for
 example after renaming a speaker. Tasks you ticked in the written notes stay
 ticked; one the new notes no longer have is kept, ticked, under **Already done**.
-The helper runs the model with
-[llama.cpp](https://github.com/ggml-org/llama.cpp) and ends when it is done, so
-it only uses memory (about 5.5 GB) while it writes. On the test computer
+
+The writing is done by `elg-writer`, a helper program next to the app. It runs
+the model with [llama.cpp](https://github.com/ggml-org/llama.cpp) and ends when
+it is done, so it only uses memory (about 5.5 GB) while it writes. On the test computer
 (eight processor threads, no graphics chip) a quarter of an hour of talk takes
 about a minute, an hour about three, and an hour and a half about five and a
 half; a Mac uses its graphics chip and should be quicker (not yet measured).
 It lets everything else on the computer go first. With less than 16 GB of memory
 it also waits while another meeting is on, and starts when that one is over. On an Intel or AMD processor without AVX2 (older than about 2013)
-the helper says it cannot run, and a provider can write the notes instead.
+the helper says it cannot run, and a service can write the notes instead.
 
 - The model is [Gemma 4 E2B](https://huggingface.co/google/gemma-4-E2B-it)
   from Google DeepMind (Apache 2.0, 3.1 GB). Of six small models we measured
@@ -299,7 +302,7 @@ the helper says it cannot run, and a provider can write the notes instead.
 - A meeting you didn't name takes the first line of your notes as its name, when
   that line reads as one (`Pricing sync`, not a sentence or an item).
 - On a computer that cannot spare the memory, the app says so and offers the
-  other ways to write the notes: a [provider](services.md), or your own
+  other ways to write the notes: a [service](services.md), or your own
   [assistant](assistant.md). No weaker model stands in. Recording, the
   transcript and **Summary** work as before.
 - A small model can get a detail wrong (who said it, or stating something as
@@ -316,6 +319,10 @@ copy: when the file changed underneath, Elg reads it in again, and a note you
 moved, renamed or deleted elsewhere is not put back. In a saved note, a click
 on the time beside an item opens the transcript at that line.
 
+One meeting is one note. If saving is interrupted, by a crash or a full disk,
+Elg finishes it later under the same name. It never starts a second note, and
+never writes over a file that is already in your folder.
+
 ## Finding a person's meetings, and follow-ups
 
 Every saved meeting lists who was in it (`People: [[Tomas]], [[Lena]]`, so in
@@ -326,32 +333,17 @@ meeting starts a new one with the same people already listed and the earlier
 decisions and action items copied into the notes.
 
 A meeting can follow several earlier ones: tick them with **+** on the home
-screen and press **Follow up**, or, during a meeting, load one as a note
-(Ctrl L). Either way only its decisions, action items and people come along,
+screen and press **Follow up**, or, in a meeting, pick one with **Start from a
+note** (Ctrl L). Either way only its decisions, action items and people come along,
 never its whole transcript.
 
-During a meeting, **Transcript** (Ctrl T) shows what is being said beside your
-notes. Notes are shown as formatted Markdown while you type.
-
-While somebody is still talking, their words so far are shown in grey under
-the last line, a few seconds after they are said. When they stop, the finished
-line takes their place. The grey words are a first reading and can be a little
-off; the finished line is the transcript, and only that is saved, summed up
-and held against your agenda. Elg reads ahead like this only while the
-transcript is open, because it is extra work for the computer; with the
-transcript closed nothing is different. It works for English and the other
-languages of the main speech model. Norwegian turns, and meetings a service
-transcribes, are written when the turn is finished, as before.
-
-A voice signature is a list of numbers, not audio; speech cannot be played
-back from it. It stays on this computer. Delete a name from `voices.json` to
-forget that person.
+## Still to do
 
 **Still to do**, on the home screen, lists the action items nobody has ticked in the
 notes of the last thirty days: yours first, then the others'. Ticking one ticks it in
 the note, and in earlier notes that have the same item. After a few
-seconds it folds away (on Linux) and is counted as done: press that to see it again
-and take the tick back, until your next meeting. An item carried on from meeting to
+seconds it folds away (on Linux) into a count, "3 done". Press the count to see it
+again and untick it, until your next meeting. An item carried on from meeting to
 meeting is listed once, and the newest note decides whether it is done. Click a
 person's name to see only what they said they would do.
 
@@ -383,8 +375,8 @@ the keyboard.
 ### When no answer comes up
 
 The line stays quiet unless it is sure, so a question asked in other words
-than yours often brings up nothing. Then ask for it: **Find the answer to
-that** (Ctrl+Shift+A, ⇧⌘A on a Mac).
+than yours often brings up nothing. Then ask for it: **Find the answer to what
+was just asked** (Ctrl+Shift+A, ⇧⌘A on a Mac).
 
 - You can press it while the question is still being asked. Elg waits until
   the person has finished, and until what they said is written out, so it
@@ -403,7 +395,7 @@ that** (Ctrl+Shift+A, ⇧⌘A on a Mac).
 What is said after the question does not change the list. The list is only
 there while the meeting is recorded, and it replaces the line if one is up.
 
-After the meeting, **Questions and answers**, under **Actions**, lists the
+After the meeting, **Questions from this meeting**, under **Actions**, lists the
 questions that were asked. Add the ones worth keeping to the folder (you can change the
 answer first), or add one of your own. Once you have the folder, the saved meeting's page
 says how many there were.
@@ -436,7 +428,7 @@ for Ctrl in this table.
 | Change the shortcuts | `keymap` | |
 | Show or hide the list of meetings | `sidebar` | F9 |
 | Choose the folder for your notes | `vault` | |
-| Download the speech models | `models` | |
+| Finish setting up | `models` | |
 | Quit Elg (as the window's close button; during a recording it asks first) | `quit` | Ctrl+Q on Linux |
 
 A saved meeting has a short bar: **All meetings**, **Transcript**, **Actions**
@@ -451,7 +443,7 @@ is also a command you can give a key:
 | Correct a word | `note-word` | |
 | Open the note | `note-open` | |
 | Save a copy… | `note-download` | |
-| Questions and answers | `note-questions` | |
+| Questions from this meeting | `note-questions` | |
 | Start a follow-up meeting | `note-follow-up` | |
 
 To give a command your own key, or to use the keys of VS Code, Vim, or Emacs in
@@ -462,8 +454,8 @@ the notes, see [Keys](keys.md).
 **Settings** (Ctrl , or ⌘ ,) starts with the one that matters most: the languages your
 meetings are held in. After that come how a meeting starts, your folder, what Elg
 remembers, how it looks, who does the work, and updates. Changes are used from the next
-time a recording starts. The vault changes only when no meeting is open: a meeting
-is finished in the vault it began in.
+time a recording starts. The folder can be changed only when no meeting is open: a meeting
+is finished in the folder it began in.
 
 The same settings, and a few that Elg takes care of by itself, live in `transcriber.json` in the app's data folder, which is
 `~/.local/share/elg` on Linux, `~/Library/Application Support/Elg`
@@ -521,11 +513,37 @@ screen downloads them (from GitHub, and the notes model from Hugging Face). Noth
 about your meetings leaves the computer. The app goes online to download the models, when
 you ask it to, to read a calendar address if you gave one, and once a day to
 ask GitHub whether there's a newer version (Settings turns that off). **Update now**
-on the home screen installs it, once no meeting is open, and only if it was signed
+on the home screen installs it, while no meeting is open, and only if it was signed
 with Elg's release key: releases are signed by `scripts/sign-release.sh`, with a key
 that is kept off GitHub. If you yourself
 chose an outside service to transcribe or to write the notes, the speech or
-the notes go to that service. The same script can be run by hand:
+the notes go to that service.
+
+### What the agenda and the answers use
+
+Noting when an agenda item comes up, and finding your answers, use two models,
+about 575 MB in all (279 MB each, and a vocabulary they share):
+[multilingual-e5-base](https://huggingface.co/intfloat/multilingual-e5-base)
+(MIT) and
+[paraphrase-multilingual-mpnet-base-v2](https://huggingface.co/sentence-transformers/paraphrase-multilingual-mpnet-base-v2)
+(Apache 2.0). They are unchanged apart from being converted to ONNX in 8 bits,
+and Elg fits a few weights on top.
+[The release that holds them](https://github.com/mmichelli/elg/releases/tag/meaning-1)
+says how well they do.
+
+The key that adds what was said uses a third, 119 MB:
+[mmarco-mMiniLMv2-L12-H384-v1](https://huggingface.co/cross-encoder/mmarco-mMiniLMv2-L12-H384-v1)
+(Apache 2.0), unchanged, in the 8-bit form its makers publish. It reads your
+question and each thing said together, and puts the likeliest first. It was
+trained on mMARCO, a translation of Microsoft's MS MARCO, which Microsoft
+offers for non-commercial research.
+
+The speech models are named under [Settings](#settings), and the one that
+writes the notes under [Written notes](#written-notes).
+
+### By hand
+
+You can also download the models by hand, with the script the app uses:
 
     scripts/get-models.sh            # Linux and Mac
     scripts\get-models.ps1           # Windows

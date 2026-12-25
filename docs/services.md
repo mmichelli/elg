@@ -33,13 +33,13 @@ asks the service again every half a minute. Without them the transcript says
 what is missing (`[5 s of speech not transcribed: …]`) rather than dropping it
 silently. The home screen says that speech is being sent while this is on.
 
-The key is kept like the notes provider's, in a file of its own
+The key is kept like the notes service's, in a file of its own
 (`speech-key`) that only your user account can read.
 
 Finding the answers to [questions of your own](guide.md) happens on this computer,
 whichever you choose here and below.
 
-## Having a provider write the notes
+## Having a service write the notes
 
 If you would rather not run a language model on your computer, **Notes are written
 by** offers three other choices. Speech is
@@ -74,13 +74,13 @@ A meeting with fewer than forty words said and typed gets no written notes:
 there is too little to write from, and what was said is in the transcript.
 
 What is sent, and when: only when a meeting's notes are written (after it is
-saved, and when you choose **Write the notes again**), the provider gets that meeting's
+saved, and when you choose **Write the notes again**), the service gets that meeting's
 title, date, people, your notes and the transcript lines you did not drop.
 Nothing else is sent, at any time: no audio, no other meeting, nothing from
 your vault. A line dropped with × during the meeting is kept struck out in the
 transcript file and is not sent. The note says who wrote it. The home screen
-says so while a provider is chosen. If the provider refuses (a wrong key, no
-connection), the app says why and the meeting keeps the lines it picked out.
+says so while a service is chosen. If the service refuses (a wrong key, no
+connection), the app says why, and the meeting keeps Elg's own summary, picked from the transcript.
 
 The key is kept in the app's data folder in a file of its own (`writer-key`),
 readable only by your user account, not in the system keychain. It is handed
