@@ -56,8 +56,8 @@ struct WelcomePage: View {
 
     private var agenda: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(page.title).font(.system(size: 34, weight: .bold)).tracking(-0.8).accessibilityAddTraits(.isHeader)
-            Text(page.lead).font(.system(size: 15)).lineSpacing(4).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.top, 10).padding(.bottom, 22)
+            Text(page.title).font(.heading(Scale.title)).accessibilityAddTraits(.isHeader)
+            Text(page.lead).font(.reading).lineSpacing(NoteMark.air).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.top, 10).padding(.bottom, 22)
             ForEach(Array(page.items.enumerated()), id: \.offset) { _, item in
                 Divider()
                 row(item).padding(.vertical, 16)
@@ -73,13 +73,13 @@ struct WelcomePage: View {
         HStack(alignment: .top, spacing: 14) {
             tick(item.state)
             VStack(alignment: .leading, spacing: 5) {
-                Text(item.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(item.state == "later" ? .secondary : .primary)
+                Text(item.title).font(.reading.weight(.semibold)).foregroundStyle(item.state == "later" ? .secondary : .primary)
                 if !item.text.isEmpty {
                     Text(item.text).lineSpacing(3).foregroundStyle(item.state == "stopped" ? Color.orange : Color.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 ForEach(Array(item.bars.enumerated()), id: \.offset) { _, bar in
                     ProgressView(value: min(max(bar.share, 0), 1)).accessibilityLabel(bar.left).padding(.top, 4)
-                    HStack { Text(bar.left); Spacer(); Text(bar.right).foregroundStyle(.secondary) }.font(.caption.monospacedDigit())
+                    HStack { Text(bar.left); Spacer(); Text(bar.right).foregroundStyle(.secondary) }.font(.small.monospacedDigit())
                 }
                 if let levels = item.levels { Meter(levels: levels).padding(.vertical, 4) }
                 if !item.buttons.isEmpty { HStack(spacing: 8) { ForEach(item.buttons, id: \.act) { button($0) } }.padding(.top, 6) }

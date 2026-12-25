@@ -19,14 +19,14 @@ struct TodoList: View {
         if !everything.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
                 Part("Still to do")
-                if list.isEmpty { Text("Nothing left. Well done.").foregroundStyle(.secondary).padding(.vertical, 3) }
+                if list.isEmpty { Text("Nothing left. Well done.").font(.reading).foregroundStyle(.secondary).padding(.vertical, 3) }
                 ForEach(list.prefix(shown)) { row($0) }
                 HStack(spacing: 14) {
                     if list.count > shown { Button("Show \(list.count - shown) more") { all = true } }
                     if everything.count > list.count {
                         Button("\(everything.count - list.count) done") { withAnimation(Motion.animation) { folded = [] } }.help("Show what you've ticked off")
                     }
-                }.buttonStyle(.link).font(.caption)
+                }.buttonStyle(.link).font(.small)
             }
             .onReceive(NotificationCenter.default.publisher(for: .init("ElgTickFirst"))) { _ in if let item = list.first { tick(item) } }
         }
@@ -36,14 +36,14 @@ struct TodoList: View {
         HStack(spacing: 8) {
             Toggle(isOn: Binding(get: { item.done }, set: { _ in tick(item) })) {
                 Struck(words: item.who.isEmpty ? item.what : "\(item.who): \(item.what)", part: item.done ? 1 : 0)
-                    .foregroundStyle(item.done ? .secondary : .primary)
+                    .font(.reading).foregroundStyle(item.done ? .secondary : .primary)
                     .animation(Motion.animation, value: item.done)
             }
             .toggleStyle(.checkbox).help(item.done ? "Untick it" : "Tick it off, here and in the note")
             Spacer(minLength: 8)
-            Button("\(item.title) · \(item.day)") { open(item.path) }.buttonStyle(.plain).font(.caption).foregroundStyle(.secondary).lineLimit(1).help("Open the note")
+            Button("\(item.title) · \(item.day)") { open(item.path) }.buttonStyle(.plain).font(.small).foregroundStyle(.secondary).lineLimit(1).help("Open the note")
         }
-        .frame(minHeight: 32)
+        .frame(minHeight: 36)
         // Gone before the next row has moved up over it.
         .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(Motion.moves ? .easeOut(duration: Motion.change / 3) : nil)))
     }
@@ -67,12 +67,12 @@ struct HearingView: View {
         HStack(spacing: 10) {
             side(hears.room ? "Room" : "You", hears.you)
             if let call = hears.call { side("Call", call) }
-        }.font(.caption)
+        }.font(.small)
     }
     private func side(_ name: String, _ how: String) -> some View {
         // Told by the ring as well as by how strong the word is, not by colour alone.
         let (ring, said, strength) = how == "now" ? ("●", "speaking now", 1.0) : how == "before" ? ("○", "heard", 0.65) : ("◌", "not heard yet", 0.45)
-        return Text("\(ring) \(name)").fontWeight(how == "now" ? .bold : .regular).opacity(strength).help("\(name): \(said)").accessibilityLabel("\(name): \(said)")
+        return Text("\(ring) \(name)").fontWeight(.medium).opacity(strength).help("\(name): \(said)").accessibilityLabel("\(name): \(said)")
     }
 }
 
@@ -85,7 +85,7 @@ struct WhoIs: View {
     @State private var name = ""
     var body: some View {
         Button { asking = true } label: {
-            Text("Who is \(voice.label)?").padding(.horizontal, 12).padding(.vertical, 5).foregroundStyle(Theme.accent).background(Theme.accent.opacity(0.12), in: Capsule())
+            Text("Who is \(voice.label)?").fontWeight(.medium).padding(.horizontal, 12).padding(.vertical, 5).foregroundStyle(Theme.accent).background(Theme.accent.opacity(0.12), in: Capsule())
         }
         .buttonStyle(.plain)
         .popover(isPresented: $asking, arrowEdge: .bottom) {

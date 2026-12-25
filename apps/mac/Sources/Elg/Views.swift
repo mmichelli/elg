@@ -23,18 +23,18 @@ struct LookupView: View {
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField(mode == .lookup ? "Search your notes" : "Find a note to start from", text: $query)
-                    .textFieldStyle(.plain).font(.title3).focused($focused)
+                    .textFieldStyle(.plain).font(.reading).focused($focused)
                     .onSubmit(pick)
                 Button("Esc") { dismiss() }.keyboardShortcut(.cancelAction)
             }.padding(14)
             Divider()
-            Text("\(hits.count) note\(hits.count == 1 ? "" : "s")").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 6)
+            Text("\(hits.count) note\(hits.count == 1 ? "" : "s")").font(.small).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 6)
             ScrollViewReader { proxy in
                 List(Array(hits.enumerated()), id: \.element.id) { i, h in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(alignment: .firstTextBaseline) {
-                            Text(h.title).font(.headline)
-                            Text(h.folder).font(.caption).foregroundStyle(.secondary)
+                            Text(h.title).font(.small.weight(.semibold))
+                            Text(h.folder).font(.small).foregroundStyle(.secondary)
                         }
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             if let done = h.done {
@@ -57,8 +57,9 @@ struct LookupView: View {
                 Text("↑ ↓ move")
                 Text(mode == .load ? "Return copies the note into your notes" : typing ? "Return inserts the line into your notes" : "Return opens the note")
                 if mode == .lookup && typing { Button("Open") { if hits.indices.contains(selected) { openNote(hits[selected].path) } }.keyboardShortcut("o").buttonStyle(.link) }
-            }.font(.caption).padding(.horizontal, 14).padding(.vertical, 8)
+            }.font(.small).padding(.horizontal, 14).padding(.vertical, 8)
         }
+        .font(.small)
         .frame(width: 680, height: 440)
         .onAppear { focused = true; search() }
         .onChange(of: query) { _, _ in search() }
@@ -97,7 +98,7 @@ struct SummaryView: View {
         let s = core.state.summary
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Summary").font(.system(size: 28, weight: .bold))
+                Text("Summary").font(.heading(Scale.title))
                 Text((s?.upto ?? 0) == 0 ? "Nothing has been said yet."
                      : markdown(all: true).isEmpty ? "No decisions, action items, or questions up to \(s?.until ?? "")."
                      : "What was said up to \(s?.until ?? "").").foregroundStyle(.secondary)
@@ -105,7 +106,7 @@ struct SummaryView: View {
                 group("Decisions", s?.decisions ?? [])
                 group("Action items", s?.actions ?? [])
                 group("Open questions", s?.questions ?? [])
-            }.frame(maxWidth: 720, alignment: .leading).padding(.horizontal, 24).padding(.top, 28).padding(.bottom, 100).frame(maxWidth: .infinity)
+            }.frame(maxWidth: Scale.column, alignment: .leading).padding(.horizontal, 24).padding(.top, 28).padding(.bottom, 100).frame(maxWidth: .infinity)
         }
         .floatBar {
             Button(action: back) { WithKey("Back to notes", "esc") }.keyboardShortcut(.cancelAction)
@@ -116,12 +117,12 @@ struct SummaryView: View {
 
     @ViewBuilder func group(_ name: String, _ lines: [Seg]) -> some View {
         if !lines.isEmpty {
-            Text(name).font(.headline).padding(.top, 14)
+            Text(name).font(.heading(Scale.h3)).padding(.top, 14)
             ForEach(lines) { l in
                 HStack(spacing: 14) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(l.text).strikethrough(!l.keep).foregroundStyle(l.keep ? .primary : .secondary)
-                        Text("\(l.speaker) · \(l.at)").font(.caption).foregroundStyle(.secondary)
+                        Text(l.text).font(.reading).strikethrough(!l.keep).foregroundStyle(l.keep ? .primary : .secondary)
+                        Text("\(l.speaker) · \(l.at)").font(.small).foregroundStyle(.secondary)
                     }.frame(maxWidth: .infinity, alignment: .leading)
                     Button(l.keep ? "×" : "Undo") { core.send("toggle_keep", ["index": l.index]) }.buttonStyle(.borderless).foregroundStyle(.secondary)
                         .help(l.keep ? "Leave this line out of the saved note" : "Put this line back")
@@ -188,7 +189,7 @@ struct SavedView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             // A note that opens with its own title is not given the file's name above it as well.
-            if loaded && !text.hasPrefix("# ") { Text(((path as NSString).lastPathComponent as NSString).deletingPathExtension).font(.system(size: 28, weight: .bold)).lineLimit(1) }
+            if loaded && !text.hasPrefix("# ") { Text(((path as NSString).lastPathComponent as NSString).deletingPathExtension).font(.heading(Scale.title)).lineLimit(1) }
             // That its notes are being written, or why there are none.
             if let words = writingWords {
                 Text(words == 0 ? "Writing the notes: reading the meeting…" : "Writing the notes: \(words) words so far…").foregroundStyle(.secondary)
@@ -207,7 +208,7 @@ struct SavedView: View {
                     }
                     if count > 0 {
                         Button { loadQuestions { questions = true } } label: {
-                            Text(count == 1 ? "One question from the meeting" : "\(count) questions from the meeting").padding(.horizontal, 12).padding(.vertical, 5).background(Color.primary.opacity(0.07), in: Capsule())
+                            Text(count == 1 ? "One question from the meeting" : "\(count) questions from the meeting").fontWeight(.medium).padding(.horizontal, 12).padding(.vertical, 5).background(Color.primary.opacity(0.07), in: Capsule())
                         }.buttonStyle(.plain).help("See what was asked, and keep the answers")
                     }
                 }
@@ -216,7 +217,7 @@ struct SavedView: View {
             MarkdownEditor(text: $text, editable: writingWords == nil, justWritten: justWritten, place: place)
                 .onChange(of: text) { _, new in if loaded && writingWords == nil { write(new) } }
         }
-        .frame(maxWidth: 720).padding(.horizontal, 24).padding(.top, 28).frame(maxWidth: .infinity)
+        .frame(maxWidth: Scale.column).padding(.horizontal, 24).padding(.top, 28).frame(maxWidth: .infinity)
         .navigationTitle((shown as NSString).lastPathComponent)
         .floatBar {
             Button("All meetings") { showPerson(nil) }
@@ -272,8 +273,8 @@ struct SavedView: View {
         .sheet(isPresented: $questions) { QuestionsView(path: path, asked: asked).environmentObject(core).raisedSheet() }
         .sheet(isPresented: $renaming) {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Rename a speaker").font(.headline)
-                Text("Every line by this speaker in this meeting is renamed.").font(.caption)
+                Text("Rename a speaker").font(.small.weight(.semibold))
+                Text("Every line by this speaker in this meeting is renamed.").font(.small)
                 Picker("Speaker", selection: $oldName) { ForEach(speakers, id: \.self) { Text($0).tag($0) } }
                 TextField("Their name", text: $newName)
                 HStack {
@@ -284,7 +285,7 @@ struct SavedView: View {
                         core.send("rename_speaker", ["path": path, "old": oldName, "name": newName]) { _ in load() }
                     }.keyboardShortcut(.defaultAction).mainButton().disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
-            }.padding(20).frame(width: 340).raisedSheet()
+            }.font(.small).padding(20).frame(width: 340).raisedSheet()
         }
     }
 
@@ -361,12 +362,12 @@ struct PutRight: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Correct a word").font(.headline)
-            Text("For a name or a word Elg heard wrongly. It is changed in the transcript and in what Elg wrote, never in what you typed.").font(.caption).fixedSize(horizontal: false, vertical: true)
+            Text("Correct a word").font(.small.weight(.semibold))
+            Text("For a name or a word Elg heard wrongly. It is changed in the transcript and in what Elg wrote, never in what you typed.").font(.small).fixedSize(horizontal: false, vertical: true)
             TextField("What Elg heard", text: $heard)
             TextField("What it should be", text: $right)
             Text(blank(heard) ? " " : times == 0 ? "Elg didn't hear or write that in this meeting." : times == 1 ? "In one place in this meeting." : "In \(times) places in this meeting.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.small).foregroundStyle(.secondary)
             Toggle("Do this in later meetings too", isOn: $later)
             HStack {
                 Spacer()
@@ -377,7 +378,7 @@ struct PutRight: View {
                 }.keyboardShortcut(.defaultAction).mainButton().disabled(times == 0 || blank(right))
             }
         }
-        .padding(20).frame(width: 340)
+        .font(.small).padding(20).frame(width: 340)
         .onAppear(perform: count)
         .onChange(of: heard) { _, _ in count() }
         .onChange(of: right) { _, _ in count() }

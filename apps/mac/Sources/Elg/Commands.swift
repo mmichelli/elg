@@ -95,7 +95,7 @@ struct PaletteView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("What do you want to do?", text: $query).textFieldStyle(.plain).font(.title3).focused($focused).onSubmit(run)
+                TextField("What do you want to do?", text: $query).textFieldStyle(.plain).font(.reading).focused($focused).onSubmit(run)
                 Button("Esc") { dismiss() }.keyboardShortcut(.cancelAction)
             }.padding(14)
             Divider()
@@ -104,7 +104,7 @@ struct PaletteView: View {
                     HStack {
                         Text(c.title)
                         Spacer()
-                        Text(c.key).font(.caption).foregroundStyle(.secondary)
+                        Text(c.key).font(.small).foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 4).contentShape(Rectangle())
                     .listRowBackground(i == selected ? Theme.accent.opacity(0.18) : Color.clear)
@@ -115,6 +115,7 @@ struct PaletteView: View {
                 .onChange(of: selected) { _, new in proxy.scrollTo(new) }
             }
         }
+        .font(.small)
         .frame(width: 520, height: 420)
         .onAppear { focused = true; search() }
         .onChange(of: query) { _, _ in search() }

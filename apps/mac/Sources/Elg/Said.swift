@@ -143,7 +143,7 @@ extension View {
         background(GeometryReader { room in
             Color.clear.onAppear { place.makeRoom(room.size.height) }.onChange(of: room.size.height) { _, tall in place.makeRoom(tall) }
         })
-        .frame(maxWidth: 640).padding(.horizontal, 24).padding(.bottom, NotesPlace.belowTheList)
+        .frame(maxWidth: Scale.column).padding(.horizontal, 24).padding(.bottom, NotesPlace.belowTheList)
     }
 }
 
@@ -161,10 +161,10 @@ struct SaidList: View {
                 Button { pick(n) } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
 // The whole key: a bare number would be typed.
-                        Text("\u{2318}\(n + 1)").font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        Text("\u{2318}\(n + 1)").font(.small).monospacedDigit().foregroundStyle(.secondary)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(row.text).lineLimit(3).multilineTextAlignment(.leading)
-                            Text(row.from).font(.caption).foregroundStyle(.secondary)
+                            Text(row.from).font(.small).foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }

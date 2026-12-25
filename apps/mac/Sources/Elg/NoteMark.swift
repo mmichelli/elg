@@ -54,7 +54,7 @@ enum NoteMark: String {
         let words = s as NSString
         guard let noted = moment.firstMatch(in: s, range: NSRange(location: 0, length: words.length)) else { return }
         func inText(_ r: NSRange) -> NSRange { NSRange(location: line.location + r.location, length: r.length) }
-        storage.addAttributes([.font: NSFont.systemFont(ofSize: 13), .foregroundColor: grey], range: inText(noted.range))
+        storage.addAttributes([.font: NSFont.monospacedDigitSystemFont(ofSize: Scale.small, weight: .regular), .foregroundColor: grey], range: inText(noted.range))
         // The speech bubble gives way to an icon, in the room it leaves.
         let bubble = noted.range(at: 1), sign = words.substring(with: bubble)
         guard sign != "✓" else { return }
@@ -114,7 +114,7 @@ private final class MarkLayout: NSLayoutManager {
         let glyphs = glyphRange(forCharacterRange: whole, actualCharacterRange: nil)
         var place = boundingRect(forGlyphRange: glyphs, in: container)
         // In the middle of the capitals, whatever air there is below the line.
-        let capitals = NSFont.systemFont(ofSize: 15).capHeight
+        let capitals = NSFont.systemFont(ofSize: Scale.text).capHeight
         let baseline = lineFragmentRect(forGlyphAt: glyphs.location, effectiveRange: nil).minY + location(forGlyphAt: glyphs.location).y
         place.origin.y = baseline - capitals / 2 - place.height / 2
         return place

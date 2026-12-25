@@ -104,7 +104,7 @@ struct SettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Settings").font(.title2.bold())
+                Text("Settings").font(.heading(Scale.h3))
                 Spacer()
                 Button("Done") { save(); dismiss() }.keyboardShortcut(.defaultAction).mainButton()
             }.padding(20)

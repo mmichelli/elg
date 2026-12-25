@@ -23,7 +23,7 @@ struct QuestionsView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Questions from this meeting").font(.title2.bold())
+                Text("Questions from this meeting").font(.heading(Scale.h3))
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }.padding(20)
@@ -32,7 +32,7 @@ struct QuestionsView: View {
                     Text("Add the ones worth keeping to your questions and answers.").foregroundStyle(.secondary)
                     ForEach(asked) { AskedRow(path: path, asked: $0) }
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Add a question of your own").font(.headline)
+                        Text("Add a question of your own").font(.small.weight(.semibold))
                         TextField("Question", text: $question)
                         AnswerBox(text: $answer)
                         Button("Add") {
@@ -43,7 +43,7 @@ struct QuestionsView: View {
                     }
                 }.padding([.horizontal, .bottom], 20).frame(maxWidth: .infinity, alignment: .leading)
             }
-        }.frame(width: 620, height: 600)
+        }.font(.small).frame(width: 620, height: 600)
     }
 }
 
@@ -82,8 +82,8 @@ private struct AskedRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(asked.question).font(.headline).fixedSize(horizontal: false, vertical: true)
-            Text(about).font(.caption).foregroundStyle(.secondary)
+            Text(asked.question).font(.small.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+            Text(about).font(.small).foregroundStyle(.secondary)
             if asked.have == "answer" {
                 if let entry = asked.entry { Button("Open") { openNote(entry) } }
             } else {
@@ -111,7 +111,7 @@ struct AnswerList: View {
                 else if list.found.isEmpty { Text("Nothing about that in your questions and answers").foregroundStyle(.secondary) }
                 ForEach(Array(list.found.enumerated()), id: \.offset) { n, found in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(found.question).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(found.question).font(.small).foregroundStyle(.secondary).lineLimit(1)
                         Text(found.text).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -146,7 +146,7 @@ struct AnswerLine: View {
     var body: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(answer.question).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(answer.question).font(.small).foregroundStyle(.secondary).lineLimit(1)
                 Text(answer.text).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

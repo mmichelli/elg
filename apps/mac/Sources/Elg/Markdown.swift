@@ -167,6 +167,14 @@ struct MarkdownEditor: NSViewRepresentable {
             return dated ? lines : nil
         }
 
+        /// Stress in the notes is the semibold: the bold is for headings, which stay as they are.
+        private static func stressed(_ font: NSFont) -> NSFont {
+            let traits = NSFontManager.shared.traits(of: font)
+            if traits.contains(.boldFontMask) { return font }
+            let heavy = NSFont.systemFont(ofSize: font.pointSize, weight: .semibold)
+            return traits.contains(.italicFontMask) ? NSFontManager.shared.convert(heavy, toHaveTrait: .italicFontMask) : heavy
+        }
+
         private static func lines(apart air: CGFloat) -> NSParagraphStyle {
             let style = NSMutableParagraphStyle()
             style.lineSpacing = air
@@ -176,7 +184,7 @@ struct MarkdownEditor: NSViewRepresentable {
         static func style(_ view: NSTextView) {
             guard let storage = view.textStorage else { return }
             let text = storage.string as NSString
-            let base = NSFont.systemFont(ofSize: 15)
+            let base = NSFont.systemFont(ofSize: Scale.text)
             let grey = NSColor.secondaryLabelColor
             let cursor = text.lineRange(for: NSRange(location: min(view.selectedRange().location, text.length), length: 0))
             // A marker: grey on the cursor's line, squeezed out of sight everywhere else.
@@ -190,7 +198,7 @@ struct MarkdownEditor: NSViewRepresentable {
             storage.beginEditing()
             storage.setAttributes([.font: base, .foregroundColor: NSColor.labelColor, .paragraphStyle: lines(apart: NoteMark.air)], range: NSRange(location: 0, length: text.length))
             if let facts = facts(text) {
-                storage.addAttributes([.font: NSFont.systemFont(ofSize: 13), .foregroundColor: grey, .paragraphStyle: lines(apart: 2)], range: facts)
+                storage.addAttributes([.font: NSFont.systemFont(ofSize: Scale.small), .foregroundColor: grey, .paragraphStyle: lines(apart: 2)], range: facts)
                 // The empty lines between them are a little air, so that they read as one.
                 text.enumerateSubstrings(in: facts, options: [.byLines, .substringNotRequired]) { _, line, whole, _ in
                     if line.length == 0 && NSMaxRange(whole) < NSMaxRange(facts) { storage.addAttribute(.font, value: NSFont.systemFont(ofSize: 3), range: whole) }
@@ -201,7 +209,7 @@ struct MarkdownEditor: NSViewRepresentable {
                 var hashes = 0
                 for c in s { if c == "#" { hashes += 1 } else { break } }
                 if (1...3).contains(hashes), s.dropFirst(hashes).hasPrefix(" ") {
-                    let size: CGFloat = [23, 19, 16][hashes - 1]
+                    let size = [Scale.title, Scale.h2, Scale.h3][hashes - 1]
                     storage.addAttribute(.font, value: NSFont.systemFont(ofSize: size, weight: .bold), range: line)
                     marker(NSRange(location: line.location, length: hashes + 1), in: line)
                 } else if case let indent = s.prefix(while: { $0 == " " }).utf16.count, s.dropFirst(indent).hasPrefix("> ") {
@@ -225,9 +233,9 @@ struct MarkdownEditor: NSViewRepresentable {
                         if inner.length == 0 { continue }
                         let current = (storage.attribute(.font, at: inner.location, effectiveRange: nil) as? NSFont) ?? base
                         switch kind {
-                        case "bold": storage.addAttribute(.font, value: NSFontManager.shared.convert(current, toHaveTrait: .boldFontMask), range: inner)
+                        case "bold": storage.addAttribute(.font, value: stressed(current), range: inner)
                         case "italic": storage.addAttribute(.font, value: NSFontManager.shared.convert(current, toHaveTrait: .italicFontMask), range: inner)
-                        case "code": storage.addAttribute(.font, value: NSFont.monospacedSystemFont(ofSize: current.pointSize - 1, weight: .regular), range: inner)
+                        case "code": storage.addAttribute(.font, value: NSFont.monospacedSystemFont(ofSize: current.pointSize, weight: .regular), range: inner)
                         default: storage.addAttribute(.foregroundColor, value: Theme.nsAccent, range: inner)
                         }
                         marker(NSRange(location: r.location, length: opening), in: line)

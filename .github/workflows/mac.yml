@@ -52,8 +52,8 @@ jobs:
               shot live
               grep -o '"notes":"[^"]*"' "$DATA/current.json" || true
               if grep -qF -- '- [ ] parking spaces\n- [ ] legal\nplain' "$DATA/current.json"; then echo "live by key"; touch /tmp/live-keyed; fi
-              for y in $(seq 192 6 222); do
-                osascript -l JavaScript scripts/ci-click.js 160 $y || true; sleep 2
+              for y in $(seq 198 6 240); do
+                osascript -l JavaScript scripts/ci-click.js 200 $y || true; sleep 2
                 if grep -qF -- '- [x] parking' "$DATA/current.json"; then echo "live, ticked at $y"; touch /tmp/live-ticked; break; fi
               done
               shot live-ticked
@@ -76,8 +76,8 @@ jobs:
             if [ $screen = saved ]; then
               cp /tmp/vault/Meetings/*"Pricing sync.md" /tmp/untouched.md
               osascript -l JavaScript scripts/ci-click.js 700 160 || true; sleep 1
-              for y in $(seq 384 6 462); do
-                osascript -l JavaScript scripts/ci-click.js 160 $y || true; sleep 2
+              for y in $(seq 384 6 540); do
+                osascript -l JavaScript scripts/ci-click.js 200 $y || true; sleep 2
                 if grep -q -- '- \[x\] annual discount' /tmp/vault/Meetings/*"Pricing sync.md"; then echo "ticked at $y"; touch /tmp/ticked; break; fi
               done
               shot ticked

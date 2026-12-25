@@ -31,3 +31,19 @@ extension View {
     /// A sheet in the colours of the window it opens over.
     func raisedSheet() -> some View { tint(Theme.fill).scrollContentBackground(.hidden).presentationBackground(Theme.raised) }
 }
+
+/// The type is the design (docs/design-system.md): one scale, each step 1.2 times the last,
+/// from the 17 the notes are read at, and one column to read them in.
+enum Scale {
+    static let small: CGFloat = 14.17, text: CGFloat = 17, h3: CGFloat = 20.4, h2: CGFloat = 24.48, title: CGFloat = 29.38
+    static let column: CGFloat = 640
+}
+
+extension Font {
+    /// Asides and what is pressed: times, keys, chips, the bar.
+    static let small = Font.system(size: Scale.small)
+    /// What is read: the notes, and the rows of a list.
+    static let reading = Font.system(size: Scale.text)
+    /// A page's title, or a heading of one of the scale's three sizes.
+    static func heading(_ size: CGFloat) -> Font { .system(size: size, weight: .bold) }
+}
