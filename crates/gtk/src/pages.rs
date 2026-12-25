@@ -78,6 +78,9 @@ checkbutton.ticked check { animation: lands 240ms ease-out; }
 .meetings .follow { opacity: 0; transition: opacity 150ms; }
 .meetings row:hover .follow, .meetings row:focus .follow, .meetings .follow:focus, .meetings.picking .follow { opacity: 1; }
 .part { font-weight: 600; margin-top: 18px; }
+/* A row of names that is cut fades where there are more. */
+.names > undershoot.left { background: linear-gradient(to right, @window_bg_color, alpha(@window_bg_color, 0) 40px); }
+.names > undershoot.right { background: linear-gradient(to left, @window_bg_color, alpha(@window_bg_color, 0) 40px); }
 .todo { min-height: 36px; }
 .todo checkbutton { padding: 0; margin-left: -1px; }
 .from { padding: 0; min-height: 0; background: none; }
@@ -207,10 +210,10 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     // --- home: the meetings, newest first ---
     let home_title = gtk::Label::builder().label(t("Meetings")).xalign(0.0).css_classes(["doc-title"]).build();
     let home_text = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["reading", "dim-label"]).build();
-    // Room below the last row, so the floating bar does not cover it.
-    let home_list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).margin_bottom(110).css_classes(["meetings", "reading"]).build();
+    let home_list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["meetings", "reading"]).build();
     let home_page = gtk::Box::new(gtk::Orientation::Vertical, 10);
-    home_page.set_margin_top(36);
+    // Room below the last row, so the floating bar does not cover it.
+    home_page.set_margin_top(36); home_page.set_margin_bottom(110);
     let home_people = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     home_page.append(&home_title); home_page.append(&home_text);
     // A newer version, when there is one: a line to the side, gone once it is installed.
@@ -237,16 +240,17 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     // The people narrow the list of meetings, so they stand beside its heading.
     let home_earlier = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(14).visible(false).build();
     home_earlier.append(&part(&t("Earlier meetings")));
-    home_earlier.append(&gtk::ScrolledWindow::builder().child(&home_people).hexpand(true).margin_top(18).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).build());
+    home_earlier.append(&gtk::ScrolledWindow::builder().child(&home_people).hexpand(true).margin_top(18).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).css_classes(["names"]).build());
     home_page.append(&home_earlier);
-    home_page.append(&gtk::ScrolledWindow::builder().child(&home_list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
+    home_page.append(&home_list);
     let start = with_key_of(pill(&t("New meeting"), ""), "new"); start.set_action_name(Some("win.new")); start.remove_css_class("flat"); start.add_css_class("suggested-action");
     let vault_btn = pill(&t("Choose your folder…"), &t("Your Obsidian vault, or any folder")); vault_btn.set_action_name(Some("win.vault"));
     let models_btn = pill(&t("Finish setting up"), "");
     models_btn.set_action_name(Some("win.models"));
     let settings_btn = with_key_of(pill(&t("Settings"), &t("Folder, languages, microphone, and remembered voices")), "settings"); settings_btn.set_action_name(Some("win.settings"));
     let search = with_key_of(pill(&t("Search"), &t("Find something in your notes")), "lookup"); search.set_action_name(Some("win.lookup"));
-    let home = floating(&column(&home_page, READING), &[&vault_btn, &settings_btn, &search, &models_btn, &start]);
+    // The page scrolls as one: a long list of things to do never pushes the meetings, or the bar, out of the window.
+    let home = floating(&gtk::ScrolledWindow::builder().child(&column(&home_page, READING)).hscrollbar_policy(gtk::PolicyType::Never).build(), &[&vault_btn, &settings_btn, &search, &models_btn, &start]);
 
     // --- meeting: title, people, notepad; one small floating bar for the controls ---
     title.add_css_class("doc-title");
@@ -868,6 +872,16 @@ thread_local! {
     static FOLDED: RefCell<Vec<String>> = const { RefCell::new(vec![]) };
 }
 
+/// What stands under the things to do that are listed.
+#[derive(Debug, PartialEq)]
+enum Fold { Nothing, More(usize), Fewer }
+
+/// How many of `n` things to do are listed, and what is offered under them.
+fn listed(n: usize, all: bool) -> (usize, Fold) {
+    // One more is shown rather than hidden behind a button of its own size.
+    if n <= TODO_FIRST + 1 { (n, Fold::Nothing) } else if all { (n, Fold::Fewer) } else { (TODO_FIRST, Fold::More(n - TODO_FIRST)) }
+}
+
 fn todo_now(ui: &Ui) -> Vec<elg_core::todo::ToDo> {
     let person = ui.home_person.borrow().clone();
     ui.store.borrow().as_ref().filter(|s| s.meeting.phase == Phase::Idle).map(|s| s.todo(elg_core::calendar::now().date_naive())).unwrap_or_default().into_iter()
@@ -889,17 +903,18 @@ fn make_todo(ui: &Rc<Ui>, list: Vec<elg_core::todo::ToDo>) {
     // One that was taken back, or is gone from the notes, is not folded any more.
     FOLDED.with_borrow_mut(|folded| folded.retain(|key| list.iter().any(|t| t.done && t.key == *key)));
     let (folded, shown): (Vec<_>, Vec<_>) = list.iter().partition(|t| FOLDED.with_borrow(|f| f.contains(&t.key)));
-    // One more is shown rather than hidden behind a button of its own size.
-    let first = if TODO_ALL.get() || shown.len() == TODO_FIRST + 1 { shown.len() } else { TODO_FIRST };
+    let (first, fold) = listed(shown.len(), TODO_ALL.get());
     for item in shown.iter().take(first) { ui.home_todo.append(&todo_row(ui, item)) }
     if shown.is_empty() { ui.home_todo.append(&gtk::Label::builder().label(t("Nothing left. Well done.")).xalign(0.0).css_classes(["reading", "dim-label"]).build()) }
     let foot = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     let quiet = |label: String| gtk::Button::builder().label(label).css_classes(["flat", "caption", "foot", "dim-label"]).build();
-    if shown.len() > first {
-        let more = quiet(fill("Show {n} more", &[("n", &(shown.len() - first))]));
-        let u = ui.clone();
-        more.connect_clicked(move |_| { TODO_ALL.set(true); let u = u.clone(); glib::idle_add_local_once(move || fill_todo(&u)); });
-        foot.append(&more);
+    // The whole list, or the first of it again.
+    let label = match fold { Fold::More(n) => Some(fill("Show {n} more", &[("n", &n)])), Fold::Fewer => Some(t("Show fewer")), Fold::Nothing => None };
+    if let Some(label) = label {
+        let turn = quiet(label);
+        let (u, all) = (ui.clone(), fold != Fold::Fewer);
+        turn.connect_clicked(move |_| { TODO_ALL.set(all); let u = u.clone(); glib::idle_add_local_once(move || fill_todo(&u)); });
+        foot.append(&turn);
     }
     if !folded.is_empty() {
         let back = quiet(fill("{n} done", &[("n", &folded.len())]));
@@ -919,8 +934,14 @@ fn todo_row(ui: &Rc<Ui>, item: &elg_core::todo::ToDo) -> gtk::Revealer {
     if item.done { crate::motion::strike(&text) }
     let tip = |done: bool| if done { t("Untick it") } else { t("Tick it off, here and in the note") };
     let tick = gtk::CheckButton::builder().child(&text).active(item.done).hexpand(true).tooltip_text(tip(item.done)).build();
-    let from = gtk::Label::builder().label(format!("{} · {}", item.title, elg_core::calendar::day_in_line(&item.date, today, &elg_core::words::language()))).ellipsize(pango::EllipsizeMode::End).max_width_chars(28).css_classes(["caption", "dim-label"]).build();
+    // A long title is cut, never the day; and the longer the words are, the less of the title is kept beside them.
+    let room = (58 - words.chars().count() as i32).clamp(6, 18);
+    let from = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    let day = elg_core::calendar::day_in_line(&item.date, today, &elg_core::words::language());
+    from.append(&gtk::Label::builder().label(&item.title).ellipsize(pango::EllipsizeMode::End).max_width_chars(room).css_classes(["caption", "dim-label"]).build());
+    from.append(&gtk::Label::builder().label(format!(" · {day}")).css_classes(["caption", "dim-label"]).build());
     let open = gtk::Button::builder().child(&from).valign(gtk::Align::Center).css_classes(["flat", "from"]).tooltip_text(t("Open the note")).build();
+    say(&open, &format!("{} · {day}", item.title));
     let (u, path) = (ui.clone(), item.path.clone());
     open.connect_clicked(move |_| u.open_saved(path.clone()));
     let row = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(8).css_classes(["todo", "reading"]).build();
@@ -1332,6 +1353,16 @@ fn clear_of_the_bar(view: &gtk::TextView) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_list_of_things_to_do_folds_and_can_be_folded_again() {
+        assert_eq!(listed(3, false), (3, Fold::Nothing));
+        assert_eq!(listed(5, false), (5, Fold::Nothing), "one more is shown, not hidden behind a button");
+        assert_eq!(listed(14, false), (4, Fold::More(10)));
+        assert_eq!(listed(14, true), (14, Fold::Fewer));
+        // Once enough are ticked off, there is nothing left to fold.
+        assert_eq!(listed(5, true), (5, Fold::Nothing));
+    }
 
     #[test]
     fn one_older_meeting_is_one() {

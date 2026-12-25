@@ -355,7 +355,9 @@ never its whole transcript.
 ## Still to do
 
 **Still to do**, on the home screen, lists the action items nobody has ticked in the
-notes of the last thirty days: yours first, then the others'. Ticking one ticks it in
+notes of the last thirty days: yours first, then the others'. A long list shows its
+first four, with "Show 9 more" under them for the rest and "Show fewer" to fold it
+again. Ticking one ticks it in
 the note, and in earlier notes that have the same item. After a few
 seconds it folds away (on Linux) into a count, "3 done". Press the count to see it
 again and untick it, until your next meeting. An item carried on from meeting to
