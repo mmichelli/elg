@@ -322,7 +322,17 @@ impl Ui {
             ui.reindex();
             if ui.saved_path.borrow().as_deref() == Some(path.as_path()) && ui.stack.visible_child_name().as_deref() == Some("saved") { ui.open_saved(path.clone()); if done.is_ok() { motion::written_notes(&ui.saved_text) } }
             match done {
-                Ok(()) => ui.toast(&t("The notes are ready")),
+                Ok(()) => {
+                    ui.toast(&t("The notes are ready"));
+                    // Gone back to other work meanwhile: called back, to the notes themselves.
+                    let meeting = ui.store.borrow().as_ref().and_then(|s| s.library().into_iter().find(|m| m.path == path)).map(|m| m.title).unwrap_or_default();
+                    if let (Some((title, body)), Some(app)) = (elg_core::writer::ready(&meeting, ui.win.is_active()), ui.win.application()) {
+                        let n = gio::Notification::new(&title);
+                        n.set_body(Some(&body));
+                        n.set_default_action_and_target_value("app.open-note", Some(&path.to_string_lossy().to_variant()));
+                        app.send_notification(Some("written"), &n);
+                    }
+                }
                 // Why not stands under the title too: a message is gone in a few seconds.
                 Err(why) => { let why = t(&why.to_string()); ui.toast(&why); *ui.unwritten.borrow_mut() = Some((path, why)); ui.show_writing() }
             }
@@ -337,8 +347,8 @@ impl Ui {
     /// where they can be had for the asking, the offer to write them now.
     fn show_writing(&self) {
         let Some(path) = self.saved_path.borrow().clone() else { return };
-        let words = self.writing.borrow().as_ref().filter(|j| j.path == path).map(|j| j.text.split_whitespace().count());
-        let (said, offer) = match words {
+        let job = self.writing.borrow().as_ref().filter(|j| j.path == path).map(|j| (j.text.split_whitespace().count(), j.left()));
+        let (said, offer) = match job.as_ref().map(|(words, _)| *words) {
             Some(0) => (t("Writing the notes: reading the meeting…"), false),
             Some(1) => (t("Writing the notes: 1 word so far…"), false),
             Some(n) => (fill("Writing the notes: {n} words so far…", &[("n", &n)]), false),
@@ -352,6 +362,7 @@ impl Ui {
             },
         };
         self.saved_where.set_visible(!said.is_empty());
+        let said = match job.and_then(|(_, left)| left) { Some(left) => format!("{said} {left}"), None => said };
         let said = glib::markup_escape_text(&said);
         self.saved_where.set_markup(&if offer { format!("{said} <a href=\"write\">{}</a>", glib::markup_escape_text(&t("Write them now"))) } else { said.into() });
         said::show_saved(self);
@@ -1256,6 +1267,13 @@ fn main() -> glib::ExitCode {
         let u = ui.clone();
         start.connect_activate(move |_, _| { u.win.present(); u.take_notes() });
         app.add_action(&start);
+        // From the notification that a meeting's notes are ready: come forward with them.
+        let open = gio::SimpleAction::new("open-note", Some(glib::VariantTy::STRING));
+        let u = ui.clone();
+        open.connect_activate(move |_, note| if let Some(note) = note.and_then(|n| n.get::<String>()) { u.win.present(); u.open_saved(note.into()) });
+        app.add_action(&open);
+        // Back in Elg, nobody needs calling.
+        ui.win.connect_is_active_notify(|w| if let Some(app) = w.application().filter(|_| w.is_active()) { app.withdraw_notification("written") });
         let stop = gio::SimpleAction::new("stop-notes", None);
         let u = ui.clone();
         stop.connect_activate(move |_, _| { u.win.present(); u.stop() });

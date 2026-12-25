@@ -723,6 +723,41 @@ pub fn too_thin(saved: &str) -> bool {
     said + own_notes(saved).split_whitespace().count() < 40
 }
 
+/// The notification that a meeting's notes are ready: what it says, and under that which
+/// meeting's.  None with Elg in front: there the line in its window says it.
+pub fn ready(meeting: &str, in_front: bool) -> Option<(String, String)> {
+    (!in_front).then(|| (crate::words::t("The notes are ready"), meeting.to_string()))
+}
+
+/// About how many seconds are left of writing notes from `read` characters of meeting,
+/// `spent` seconds in, when `last` time so many characters took so many seconds.  None
+/// when nothing was written here before, and once it has taken longer than that.
+pub fn left(read: usize, spent: u64, last: Option<(usize, u64)>) -> Option<u64> {
+    let (was, took) = last?;
+    (read as u64 * took).checked_div(was as u64)?.checked_sub(spent).filter(|left| *left > 0)
+}
+
+/// That many seconds, as the page says them.
+pub fn left_said(seconds: u64) -> String {
+    match (seconds + 30) / 60 {
+        0 => crate::words::t("Less than a minute left."),
+        1 => crate::words::t("About a minute left."),
+        n => crate::words::fill("About {n} minutes left.", &[("n", &n)]),
+    }
+}
+
+/// What `by` read the last time it wrote notes here, and the seconds it took.
+fn pace(data: &Path, by: &str) -> Option<(usize, u64)> {
+    let kept: serde_json::Value = serde_json::from_slice(&std::fs::read(data.join("notes-pace.json")).ok()?).ok()?;
+    if kept["by"] != by { return None }
+    Some((kept["read"].as_u64()? as usize, kept["seconds"].as_u64()?))
+}
+
+fn keep_pace(data: &Path, by: &str, read: usize, seconds: u64) {
+    let file = data.join("notes-pace.json");
+    if let Err(e) = crate::write_atomic(&file, serde_json::json!({ "by": by, "read": read, "seconds": seconds }).to_string().as_bytes()) { eprintln!("elg: {}: {e}", file.display()) }
+}
+
 /// Whether a saved meeting, read with its transcript, has enough said in it to write notes
 /// from and has none: the writing was cut off, or never begun.
 pub fn unwritten(whole: &str) -> bool {
@@ -941,7 +976,11 @@ pub fn outcomes(saved: &str) -> Vec<String> {
 pub enum Progress { More(String), Done(bool) }
 
 /// One run of whatever writes the notes.  Dropping it stops the writing.
-pub struct Job { child: Child, pub path: PathBuf, pub text: String, by: String, trouble: Arc<Mutex<String>> }
+pub struct Job {
+    child: Child, pub path: PathBuf, pub text: String, by: String, trouble: Arc<Mutex<String>>,
+    /// For how long it will take: where the last time is kept, how much there is to read, since when, and the last time.
+    data: PathBuf, read: usize, started: std::time::Instant, last: Option<(usize, u64)>,
+}
 
 /// Whether notes can be written at all with what is installed and set.
 pub fn able(data: &Path) -> bool {
@@ -961,6 +1000,7 @@ impl Job {
         let saved = crate::meeting::whole(path).map_err(|e| e.to_string())?;
         let request = request(&saved).ok_or("I didn't hear anything in this meeting. Is the right microphone chosen in Settings?")?;
         if too_thin(&saved) { return Err("Too little was said to write notes from. All of it is in the transcript.".into()) }
+        let read = request.len();
         let by = By::load(data);
         if let Some(why) = by.lacks(data) { return Err(why.into()) }
         let (mut command, given) = match by.by.as_str() {
@@ -1009,7 +1049,14 @@ impl Job {
             let _ = feed.join();
             tell(Progress::Done(any));
         });
-        Ok(Job { child, path: path.to_path_buf(), text: String::new(), by: by.line(), trouble })
+        let by = by.line();
+        let last = pace(data, &by);
+        Ok(Job { child, path: path.to_path_buf(), text: String::new(), by, trouble, data: data.to_path_buf(), read, started: std::time::Instant::now(), last })
+    }
+
+    /// About how long is left, as the page says it, going by the last time.
+    pub fn left(&self) -> Option<String> {
+        left(self.read, self.started.elapsed().as_secs(), self.last).map(left_said)
     }
 
     /// Put the finished notes into the file.  The file is read again first,
@@ -1030,7 +1077,9 @@ impl Job {
             1 => text.push_str("\n\n_One line was left out: it named somebody or a figure that wasn't in the meeting._"),
             n => text.push_str(&format!("\n\n_{n} lines were left out: they named somebody or a figure that wasn't in the meeting._")),
         }
-        crate::write_atomic(&self.path, crate::notelang::localised(&place_by(&saved, &text, &self.by), lang).as_bytes())
+        crate::write_atomic(&self.path, crate::notelang::localised(&place_by(&saved, &text, &self.by), lang).as_bytes())?;
+        keep_pace(&self.data, &self.by, self.read, self.started.elapsed().as_secs());
+        Ok(())
     }
 }
 
@@ -1384,6 +1433,36 @@ mod tests {
         let why = refusal(Some(4_000_000_000)).unwrap();
         assert!(why.contains("Settings") && why.contains("assistant"), "{why}");
         assert!(refusal(Some(16_000_000_000)).is_none());
+    }
+
+    #[test]
+    fn a_notification_says_the_notes_are_ready_when_elg_is_not_in_front() {
+        assert_eq!(ready("Pricing with Nordvik", false), Some(("The notes are ready".to_string(), "Pricing with Nordvik".to_string())));
+        // In front, the line in the window says it.
+        assert_eq!(ready("Pricing with Nordvik", true), None);
+    }
+
+    #[test]
+    fn the_page_says_about_how_long_is_left_from_the_talk_and_the_last_time() {
+        // Last time 20,000 characters of meeting took two minutes: twice as much takes four.
+        let last = Some((20_000, 120));
+        assert_eq!(left(40_000, 0, last), Some(240));
+        assert_eq!(left(40_000, 60, last), Some(180));
+        // Longer than the last time has it: nothing is promised any more.
+        assert_eq!(left(40_000, 240, last), None);
+        // Nothing written here yet: there is no figure to go by.
+        assert_eq!(left(40_000, 0, None), None);
+        assert_eq!([left_said(180), left_said(70), left_said(20)], ["About 3 minutes left.", "About a minute left.", "Less than a minute left."]);
+    }
+
+    #[test]
+    fn how_fast_the_notes_were_written_is_kept_for_the_one_who_wrote_them() {
+        let t = tempfile::tempdir().unwrap();
+        assert_eq!(pace(t.path(), "on this computer"), None);
+        keep_pace(t.path(), "on this computer", 20_000, 120);
+        assert_eq!(pace(t.path(), "on this computer"), Some((20_000, 120)));
+        // A service is as fast as it is: this computer's time says nothing about it.
+        assert_eq!(pace(t.path(), "by a service"), None);
     }
 
     #[test]

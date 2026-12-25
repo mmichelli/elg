@@ -294,6 +294,12 @@ as `Meetings/Transcripts/<meeting> transcript.md`, linked from the note, and the
 **Transcript** button on a saved meeting shows it (and **Notes** goes back).
 Meetings saved by earlier versions, with the transcript in the note, still work.
 
+While the notes are written, the meeting's page says how far they have come and,
+once this computer has written notes before, about how long is left: it goes by how
+much was said and how long the last ones took. You do not have to wait for them. When
+they are ready and Elg is not the window in front, a notification says so, and a click
+on it opens the notes.
+
 A meeting whose notes were never written, because Elg was closed while it wrote
 them or could not write them then, says so in one line on its page, with **Write them
 now**.
