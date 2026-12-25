@@ -24,7 +24,7 @@ const ROWS: usize = 3;
 pub fn list() -> List {
     let rows: Vec<Row> = (0..ROWS).map(|n| {
         let text = gtk::Label::builder().xalign(0.0).wrap(true).wrap_mode(pango::WrapMode::WordChar).lines(3).ellipsize(pango::EllipsizeMode::End).css_classes(["answer-text"]).build();
-        let from = gtk::Label::builder().xalign(0.0).css_classes(["dim-label", "caption"]).build();
+        let from = gtk::Label::builder().xalign(0.0).css_classes(["caption"]).build();
         let said = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).hexpand(true).build();
         said.append(&text); said.append(&from);
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
@@ -107,7 +107,10 @@ impl List {
                 row.all.set_visible(n < rows.len());
                 let Some(p) = rows.get(n) else { continue };
                 row.text.set_text(&p.text);
-                row.from.set_text(&p.byline());
+                // The name in the ink and the rest in grey, as everywhere the app says who and when.
+                let (who, by) = (p.who(), p.byline());
+                let (before, when) = by.rsplit_once(who).filter(|_| !who.is_empty()).unwrap_or(("", &by));
+                row.from.set_markup(&format!("<span alpha=\"70%\">{}</span><span weight=\"500\">{}</span><span alpha=\"70%\">{}</span>", glib::markup_escape_text(before), glib::markup_escape_text(who), glib::markup_escape_text(when)));
             }
         }
         if let Some(card) = self.all.child() { if rows.is_empty() { card.add_css_class("line") } else { card.remove_css_class("line") } }

@@ -58,7 +58,7 @@ pub fn colour(view: &gtk::TextView, look: &elg_core::look::Look) {
     let accent = || view.style_context().lookup_color("accent_color").unwrap_or(LINK);
     let link = gtk::gdk::RGBA::parse(&look.accent).unwrap_or_else(|_| accent());
     let tags = view.buffer().tag_table();
-    for (name, colour) in [("link", link), ("fact", muted(view)), ("mark", muted(view)), ("moment", muted(view))] {
+    for (name, colour) in [("link", link), ("fact", muted(view)), ("mark", muted(view)), ("moment", muted(view)), ("who", view.color())] {
         if let Some(tag) = tags.lookup(name).filter(|tag| tag.foreground_rgba() != Some(colour)) { tag.set_foreground_rgba(Some(&colour)) }
     }
 }
@@ -87,7 +87,10 @@ pub fn attach(view: &gtk::TextView, toggle: impl Fn(i32) + 'static) {
     b.create_tag(Some("mark"), &[]);
     b.create_tag(Some("hide"), &[("invisible", &true)]);
     // When an item came up: a quiet aside after the words, its digits all one width.
-    b.create_tag(Some("moment"), &[("scale", &0.833), ("weight", &500), ("font-features", &"tnum"), ("letter-spacing", &(gtk::pango::SCALE / 5))]);
+    // Who said it and when is set one way everywhere: the name in the ink, the time in grey, upright also after a quote.
+    b.create_tag(Some("moment"), &[("scale", &0.833), ("style", &gtk::pango::Style::Normal), ("font-features", &"tnum"), ("letter-spacing", &(gtk::pango::SCALE / 5))]);
+    b.create_tag(Some("who"), &[("weight", &500)]);
+    b.create_tag(Some("whole"), &[("allow-breaks", &false)]);
     b.create_tag(Some("moment-room"), &[("letter-spacing", &(ICON_ROOM * gtk::pango::SCALE))]);
     let line = Rc::new(Cell::new(-1));
     let boxes = attach_boxes(view, Rc::new(toggle));
@@ -442,6 +445,34 @@ fn facts(text: &str) -> std::ops::Range<usize> {
     if lines.find(|line| !line.trim().is_empty()).is_some_and(opens) { 1..heading + 1 } else { 0..0 }
 }
 
+/// Where the name stands in the moment a line ends with (` \u{1F4AC} Lina 12:40`, or a link that reads
+/// so), the moment being bytes `from..to` of the line: the name is set in the ink and the time in
+/// grey, as everywhere the app says who and when.  None for a moment that is a time and no name.
+fn who_in(line: &str, from: usize, to: usize) -> Option<(usize, usize)> {
+    let said = line.get(from..to)?.trim_start();
+    let cite = said.get(said.find(' ')? + 1..)?;
+    // A link reads as what stands after its bar.
+    let (cite, end) = match cite.strip_prefix("[[") {
+        Some(link) => { let link = link.strip_suffix("]]")?; (link.get(link.find('|')? + 1..)?, to - 2) }
+        None => (cite, to),
+    };
+    let who = cite.rsplit_once(' ')?.0;
+    (!who.is_empty()).then_some((end - cite.len(), end - cite.len() + who.len()))
+}
+
+/// Where a line is not broken when it wraps: at the spaces in who said it and when, as a point of
+/// the written notes ends (`(**Kari Berg**, 01:26)`) and as an item or a quote does (` \u{1F4AC} Kari
+/// Berg 12:40`).  Each is a space and the letter after it, in bytes.  So a name and its time go to
+/// the next line whole, and on a page narrower than they are they wrap letter by letter, as a long
+/// word does.
+fn unbroken(line: &str) -> Vec<(usize, usize)> {
+    static CITED: OnceLock<Regex> = OnceLock::new();
+    let cited = CITED.get_or_init(|| Regex::new(r"\(\*\*[^*]+\*\*(, [\d:]{4,8})?\)$").unwrap()).find(line.trim_end()).map(|c| (c.start(), c.end()));
+    let noted = moment_span(line).map(|(from, to)| (from + 1, to));
+    cited.into_iter().chain(noted).flat_map(|(from, to)| line[from..to].match_indices(' ').map(move |(at, _)| from + at))
+        .filter_map(|at| Some((at, at + 1 + line[at + 1..].chars().next()?.len_utf8()))).collect()
+}
+
 /// Where the cursor goes to be seen, from a line it cannot be seen on: an empty line among the
 /// facts under the title is a few pixels high also with the cursor on it, which is where a
 /// note opens.  The next line with words.
@@ -487,8 +518,10 @@ fn restyle(view: &gtk::TextView) {
             continue;
         }
         if fact { tag("fact", 0, line.len()) }
+        for (from, to) in unbroken(line) { tag("whole", from, to) }
         if let Some((from, to)) = moment_span(line) {
             tag("moment", from, to);
+            if let Some((from, to)) = who_in(line, from, to) { tag("who", from, to) }
             // The mark in the text gives way to an icon drawn in the room before the time.
             if let Some(mark) = talked_mark(line, from) { tag("moment-room", from, from + 1); tag("hide", from + 1, from + 1 + mark) }
         }
@@ -580,6 +613,29 @@ mod tests {
         assert_eq!(facts(saved), 1..8);
         assert_eq!(facts("# Weekly \u{2013} transcript\n\nNotes: [[2026-12-22 Weekly]]\n\n## Transcript"), 1..4);
         for own in ["# Plan\n\nAsk about the price\n\n## Next", "2026-12-22 is the day\n\n## Next", "# Plan\n\n2026-12-22 is the day", ""] { assert!(facts(own).is_empty(), "{own}") }
+    }
+
+    #[test]
+    fn the_name_in_a_moment_is_found_apart_from_its_time() {
+        fn name(line: &str) -> Option<&str> { let (from, to) = elg_core::checklist::moment_span(line)?; who_in(line, from, to).map(|(a, z)| &line[a..z]) }
+        assert_eq!(name("- [ ] Annual discount \u{1F4AC} Lina 12:40"), Some("Lina"));
+        assert_eq!(name("- [x] Enterprise minimum \u{2713} Speaker 2 61:02"), Some("Speaker 2"));
+        assert_eq!(name("> We go ahead. \u{1F4AC} [[2026-12-22 Pricing transcript#^t-0003|Speaker 1 00:29]]"), Some("Speaker 1"));
+        assert_eq!(name("- [ ] Annual discount \u{1F4AC} 12:40"), None, "a time and no name");
+        assert_eq!(name("- [ ] Annual discount \u{1F4AC} [[2026-12-22 Pricing transcript#^t-0003|00:29]]"), None);
+        assert_eq!(name("- [x] Enterprise minimum \u{2713} [[2026-12-22 Pricing transcript#^t-0003]]"), None, "a link that reads as itself");
+    }
+
+    #[test]
+    fn who_and_when_are_not_parted_where_a_line_wraps() {
+        fn kept(line: &str) -> Vec<&str> { unbroken(line).into_iter().map(|(a, z)| &line[a..z]).collect() }
+        assert_eq!(kept("- Action: I'll draft the email by Friday. (**Speaker 2**, 01:53)"), [" 2", " 0"]);
+        assert_eq!(kept("- Past the hour. (**Kari \u{d8}vreb\u{f8}**, 1:02:14) "), [" \u{d8}", " 1"]);
+        assert_eq!(kept("- [ ] Annual discount \u{1F4AC} Lina 12:40"), [" L", " 1"], "the mark, the name and the time");
+        assert_eq!(kept("> We go ahead. \u{1F4AC} [[2026-12-22 Pricing#^t-0003|Speaker 1 00:29]]"), [" [", " P", " 1", " 0"]);
+        assert_eq!(kept("  - Yes, from the Team plan. (**Sam**)"), [""; 0]);
+        assert_eq!(kept("- A point of one's own (see the plan)"), [""; 0]);
+        assert_eq!(kept("- (**Anna**, 01:26) said so, and more was said after"), [""; 0], "only where the point ends");
     }
 
     #[test]

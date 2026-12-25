@@ -1225,7 +1225,7 @@ pub fn show_summary(ui: &Rc<Ui>, extend: bool) {
             let text = gtk::Label::builder().xalign(0.0).wrap(true).build();
             if s.keep { text.set_text(&s.text) } else { text.set_markup(&format!("<s>{}</s>", glib::markup_escape_text(&s.text))); text.add_css_class("dim-label") }
             words.append(&text);
-            words.append(&gtk::Label::builder().label(format!("{} \u{00b7} {}", elg_core::meeting::label(&s.speaker), clock(s.at))).xalign(0.0).css_classes(["caption", "dim-label"]).build());
+            words.append(&by_line(&s.speaker, Some(s.at)));
             row.append(&words);
             let btn = gtk::Button::builder().label(if s.keep { "\u{00d7}".to_string() } else { t("Undo") }).valign(gtk::Align::Center).css_classes(["flat", "circular", "quiet"])
                 .tooltip_text(if s.keep { t("Leave this line out of the saved note") } else { t("Put this line back") }).build();
@@ -1290,13 +1290,18 @@ pub fn fill_people(ui: &Rc<Ui>) {
     ui.add_label.set_text(&if people.is_empty() { t("+ Add people") } else { "+".to_string() });
 }
 
-/// One turn in the transcript panel: who, when (once it is known), and the words.
+/// Who said it and when (once it is known), in the one form the app has for it: the name, then the time in grey.
+fn by_line(speaker: &str, at: Option<f32>) -> gtk::Box {
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 5);
+    line.append(&gtk::Label::builder().label(elg_core::meeting::label(speaker)).css_classes(["caption", "who"]).build());
+    if let Some(at) = at { line.append(&gtk::Label::builder().label(clock(at)).css_classes(["caption", "dim-label", "numeric"]).build()) }
+    line
+}
+
+/// One turn in the transcript panel: who and when, and the words.
 fn turn_row(speaker: &str, at: Option<f32>, words: &gtk::Label) -> gtk::Box {
     let line = gtk::Box::new(gtk::Orientation::Vertical, 2);
-    let head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    head.append(&gtk::Label::builder().label(elg_core::meeting::label(speaker)).css_classes(["who"]).build());
-    if let Some(at) = at { head.append(&gtk::Label::builder().label(clock(at)).css_classes(["caption", "dim-label", "numeric"]).build()) }
-    line.append(&head);
+    line.append(&by_line(speaker, at));
     line.append(words);
     line
 }
