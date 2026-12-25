@@ -1503,15 +1503,23 @@ fn rename_speaker_in_one(path: &Path, old: &str, new: &str, spoke: bool) -> Resu
     }).collect();
     if n > 0 || spoke {
         // The list of people follows: the old name goes, the new one is on it.
-        let text: String = renamed.iter().map(|line| match line.strip_prefix("People: ") {
+        let somebody = !anonymous(new) && new != "Me";
+        let mut lines: Vec<String> = renamed.iter().map(|line| match line.strip_prefix("People: ") {
             Some(list) => {
                 let mut names: Vec<&str> = list.split("[[").skip(1).filter_map(|p| p.split_once("]]")).map(|p| p.0).filter(|n| *n != old).collect();
-                if !names.contains(&new) && !anonymous(new) && new != "Me" { names.push(new) }
+                if !names.contains(&new) && somebody { names.push(new) }
                 format!("People: {}", names.iter().map(|n| format!("[[{n}]]")).collect::<Vec<_>>().join(", "))
             }
             None => line.to_string(),
-        }).collect::<Vec<_>>().join("\n");
-        write_atomic(path, crate::notelang::localised(&text, lang).as_bytes())?
+        }).collect();
+        // A meeting saved without people gets its list now, where it would have stood: the
+        // one just named is in it, at home and in Obsidian.  What was said has no such list.
+        if somebody && note_of(path).is_none() && !lines.iter().any(|l| l.starts_with("People: ")) {
+            if let Some(at) = lines.iter().position(|l| l.starts_with("Transcript: [[") || l.starts_with("## ")) {
+                lines.splice(at..at, [format!("People: [[{new}]]"), String::new()]);
+            }
+        }
+        write_atomic(path, crate::notelang::localised(&lines.join("\n"), lang).as_bytes())?
     }
     Ok(n)
 }
@@ -3195,6 +3203,36 @@ mod tests {
         let now = fs::read_to_string(&note).unwrap();
         assert!(now.contains("- [ ] Kari will draft it with Speaker 12\n") && now.contains("Speaker 1 is the tall one"), "{now}");
         assert_eq!(unnamed(&whole(&note).unwrap()).len(), 1);
+    }
+
+    #[test]
+    fn a_voice_named_afterwards_is_one_of_the_meeting_s_people() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Weekly").unwrap();
+        s.engine_event(seg(Channel::System, "Speaker 1", "We decided to ship on Friday.")).unwrap();
+        s.engine_event(seg(Channel::System, "Speaker 2", "I can draft the email for the customers.")).unwrap();
+        s.stop().unwrap();
+        let note = s.save().unwrap();
+        assert!(!fs::read_to_string(&note).unwrap().contains("People: "));
+        s.rename_saved_speaker(&note, "Speaker 1", "Lena").unwrap();
+        // The line stands where a meeting saved with people has it: under the day, above the link to what was said.
+        let now = fs::read_to_string(&note).unwrap();
+        assert!(now.contains("\n\nPeople: [[Lena]]\n\nTranscript: [["), "{now}");
+        assert_eq!(s.library()[0].people, ["Lena"]);
+        // The next voice joins her.  A label is nobody, and what was said has no such list.
+        s.rename_saved_speaker(&note, "Speaker 2", "Speaker 7").unwrap();
+        s.rename_saved_speaker(&note, "Speaker 7", "Tomas").unwrap();
+        let now = fs::read_to_string(&note).unwrap();
+        assert_eq!(now.matches("People: ").count(), 1, "{now}");
+        assert!(now.contains("\n\nPeople: [[Lena]], [[Tomas]]\n\nTranscript: [["), "{now}");
+        assert!(!fs::read_to_string(transcript_path(&note)).unwrap().contains("People: "));
+        // A note written in Norwegian gets the line in Norwegian, and one with what was said inside it gets it above its notes.
+        let old = note.with_file_name("2026-12-01 Eldre.md");
+        fs::write(&old, "# Eldre\n\n2026-12-01\n\n## Notater\n\n_Ingen notater skrevet._\n\n## Transkripsjon\n\n**Speaker 1** (00:01): Hei alle sammen.\n").unwrap();
+        s.rename_saved_speaker(&old, "Speaker 1", "Kari").unwrap();
+        let now = fs::read_to_string(&old).unwrap();
+        assert!(now.contains("2026-12-01\n\nDeltakere: [[Kari]]\n\n## Notater\n") && now.contains("**Kari** (00:01)"), "{now}");
     }
 
     #[test]

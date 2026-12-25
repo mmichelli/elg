@@ -236,7 +236,9 @@ choose **Write the notes again** under **Actions**.
 On a saved meeting, each voice without a name is a question: **Who is Speaker 2?**
 It shows something they said, and the names it may be: first the people in the meeting
 who haven't spoken under their name, then the ones you meet most. The name goes into
-the transcript and into what Elg wrote in the note. What you typed yourself is left as it is.
+the transcript and into what Elg wrote in the note, and that person is one of the
+meeting's people from then on: on the home screen, and with a link in the note. What you
+typed yourself is left as it is.
 
 A voice signature is a list of numbers, not audio; speech cannot be played
 back from it. It stays on this computer. Delete a name from `voices.json` to
