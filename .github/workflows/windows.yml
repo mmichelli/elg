@@ -214,6 +214,14 @@ jobs:
           if ($p.HasExited -or (Test-Path "$env:LOCALAPPDATA\Elg\crash.txt")) { Get-Content "$env:LOCALAPPDATA\Elg\crash.txt" -ErrorAction SilentlyContinue; throw "Elg reported an error when Search was opened by typing" }
           Stop-Process -Id $p.Id; Start-Sleep -Seconds 2
           Remove-Item "$data\current.json" -ErrorAction SilentlyContinue
+          # A voice without a name is given the name of somebody else in the meeting: Elg asks before the two become one.
+          $env:ELG_SHOW = "taken"
+          $p = Start-Process -FilePath out\Elg.exe -PassThru
+          Start-Sleep -Seconds 11
+          Shot "taken"
+          if ($p.HasExited -or (Test-Path "$env:LOCALAPPDATA\Elg\crash.txt")) { Get-Content "$env:LOCALAPPDATA\Elg\crash.txt" -ErrorAction SilentlyContinue; throw "Elg reported an error when a taken name was given" }
+          Stop-Process -Id $p.Id; Start-Sleep -Seconds 2
+          Remove-Item "$data\current.json" -ErrorAction SilentlyContinue
           foreach ($what in "AppsUseLightTheme", "SystemUsesLightTheme") { Set-ItemProperty $look $what 1 -Type DWord -Force }
           # A film of what moves: something is ticked, an item comes up, the notes are written.
           $day = Get-Date -Format yyyy-MM-dd; $utf8 = New-Object System.Text.UTF8Encoding $false
