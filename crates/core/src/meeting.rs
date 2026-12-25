@@ -1502,6 +1502,14 @@ pub fn people_in(text: &str) -> Vec<String> {
 /// Where a meeting file that could not be read is kept, in the data folder.
 pub const SET_ASIDE: &str = "current.unreadable.json";
 
+/// Whether giving the voice `old` the name `new` makes two voices of a saved meeting one
+/// person: somebody else speaks under that name already.  It cannot be taken apart
+/// again, so it is asked first.
+pub fn joins(whole: &str, old: &str, new: &str) -> bool {
+    let new = new.trim();
+    new != old && speakers_in(whole).iter().any(|name| name == new)
+}
+
 /// Rename a speaker in a saved meeting file.  The file is re-read and written
 /// in one step, so edits made in Obsidian meanwhile are kept (assumption A7).
 pub fn rename_speaker_in_file(path: &Path, old: &str, new: &str) -> Result<usize> {
@@ -2784,6 +2792,30 @@ mod tests {
         assert_eq!(listed_title("Untitled meeting (2)", "# Untitled meeting\n"), "Untitled meeting (2)");
         // A heading that names nothing, or none: the file's name, which may have been given in another program.
         for note in ["# Untitled meeting\n", "#  \nwords", "no heading here"] { assert_eq!(listed_title("Kickoff", note), "Kickoff", "{note}") }
+    }
+
+    #[test]
+    fn giving_a_voice_another_voice_s_name_joins_them_and_the_written_notes_follow() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("Weekly").unwrap();
+        s.engine_event(seg(Channel::System, "Speaker 1", "We decided to ship on Friday.")).unwrap();
+        s.engine_event(seg(Channel::System, "Speaker 2", "I will send the offer to Kari.")).unwrap();
+        s.stop().unwrap();
+        let note = s.save().unwrap();
+        // The notes as Elg wrote them, with the labels the voices had then.
+        let saved = fs::read_to_string(&note).unwrap();
+        fs::write(&note, saved.replacen("## Notes\n", "## Notes\n\n_Written on this computer from your notes and the transcript._\n\n### Action items\n- [ ] Speaker 2 will send the offer to Kari.\n", 1)).unwrap();
+        rename_speaker_in_file(&note, "Speaker 1", "Lena").unwrap();
+        // A name nobody has yet is only a name; one that is another voice's makes the two one person.
+        let all = whole(&note).unwrap();
+        assert!(!joins(&all, "Speaker 2", "Anna"));
+        assert!(!joins(&all, "Speaker 2", "Speaker 2"));
+        assert!(joins(&all, "Speaker 2", " Lena "));
+        assert!(rename_speaker_in_file(&note, "Speaker 2", "Lena").unwrap() > 0);
+        let now = fs::read_to_string(&note).unwrap();
+        assert!(now.contains("- [ ] Lena will send the offer to Kari."), "{now}");
+        assert!(!whole(&note).unwrap().contains("Speaker 2"));
     }
 
     #[test]

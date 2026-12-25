@@ -249,9 +249,9 @@ name by itself about a second and a half after they start talking. Naming a
 speaker afterwards, in a saved meeting, teaches the app the voice as well.
 
 A name is plain words. Give two voices the same name and they are one person
-from then on, which is what you want when one person was heard as two; it
-cannot be taken apart again. The written notes keep the old label until you
-choose **Write the notes again** under **Actions**.
+from then on, which is what you want when one person was heard as two. It
+cannot be taken apart again, so Elg asks once before it does it. The transcript
+and what Elg wrote in the note then say the one name.
 
 On a saved meeting, each voice without a name is a question: **Who is Speaker 2?**
 It shows something they said, and the names it may be: first the people in the meeting

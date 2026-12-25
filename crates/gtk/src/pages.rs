@@ -1027,14 +1027,21 @@ pub fn fill_unnamed(ui: &Rc<Ui>, note: &std::path::Path) {
             Rc::new(move |name: &str| {
                 let name = name.trim().to_string();
                 if name.is_empty() { return }
-                let done = u.store.borrow().as_ref().map(|s| s.rename_saved_speaker(&note, &label, &name));
                 pop.popdown();
-                let shown = u.saved_path.borrow().clone();
-                match done {
-                    Some(Ok(_)) => { u.toast(&fill("Changed to {name} in the transcript and the notes.", &[("name", &name)])); u.reindex(); if let Some(path) = shown { u.open_saved(path) } }
-                    Some(Err(e)) => u.toast(&e.to_string()),
-                    None => {}
-                }
+                let joins = elg_core::meeting::whole(&note).is_ok_and(|whole| elg_core::meeting::joins(&whole, &label, &name));
+                let go = {
+                    let (u, note, label, name) = (u.clone(), note.clone(), label.clone(), name.clone());
+                    move || {
+                        let done = u.store.borrow().as_ref().map(|s| s.rename_saved_speaker(&note, &label, &name));
+                        let shown = u.saved_path.borrow().clone();
+                        match done {
+                            Some(Ok(_)) => { u.toast(&fill("Changed to {name} in the transcript and the notes.", &[("name", &name)])); u.reindex(); if let Some(path) = shown { u.open_saved(path) } }
+                            Some(Err(e)) => u.toast(&e.to_string()),
+                            None => {}
+                        }
+                    }
+                };
+                if joins { ask_to_join(&u, &label, &name, go) } else { go() }
             })
         };
         let names = ui.store.borrow().as_ref().map(|s| s.names_for(&note)).unwrap_or_default();
@@ -1257,10 +1264,22 @@ pub fn name_speaking(ui: &Rc<Ui>, name: &str) {
 }
 
 /// Fix a speaker name everywhere in a saved meeting.
+/// Before two voices become one person: it cannot be undone, so it is asked.  `go` does it.
+fn ask_to_join(ui: &Rc<Ui>, old: &str, new: &str, go: impl Fn() + 'static) {
+    let d = adw::AlertDialog::new(Some(&fill("{old} and {new} become one person", &[("old", &elg_core::meeting::label(old)), ("new", &new)])), Some(&t("This can't be undone.")));
+    d.add_responses(&[("cancel", t("Cancel").as_str()), ("rename", t("Rename").as_str())]);
+    d.set_response_appearance("rename", adw::ResponseAppearance::Suggested);
+    d.set_default_response(Some("rename"));
+    d.set_close_response("cancel");
+    d.connect_response(None, move |_, resp| if resp == "rename" { go() });
+    d.present(Some(&ui.win));
+}
+
 fn rename_speaker(ui: &Rc<Ui>) {
     let Some(path) = ui.saved_path.borrow().clone() else { return };
     let Some(note) = ui.saved_note() else { return };
-    let names = elg_core::meeting::speakers_in(&elg_core::meeting::whole(&note).unwrap_or_default());
+    let whole = elg_core::meeting::whole(&note).unwrap_or_default();
+    let names = elg_core::meeting::speakers_in(&whole);
     if names.is_empty() { ui.toast(&t("This meeting has no transcript")); return }
     // Each is shown in the user's language, and renamed by the label the transcript keeps.
     let shown: Vec<String> = names.iter().map(|name| elg_core::meeting::label(name)).collect();
@@ -1293,17 +1312,24 @@ fn rename_speaker(ui: &Rc<Ui>) {
     d.connect_response(None, move |_, resp| {
         let new = entry.text().trim().to_string();
         if resp != "rename" || new.is_empty() { return }
-        let old = &names[who.selected() as usize];
-        let done = u.store.borrow().as_ref().map(|s| s.rename_saved_speaker(&path, old, &new));
-        let Some(done) = done else { return };
-        match done {
-            // Two voices given one name are one person from here on, which is what is wanted when
-            // one person was heard as two: it is said, since it cannot be taken apart again.
-            Ok(_) if elg_core::meeting::anonymous(old) && !names.contains(&new) => { u.open_saved(path.clone()); u.toast(&fill("Changed to {name} in the transcript and the notes.", &[("name", &new)])) }
-            Ok(n) if n > 0 && names.contains(&new) => { u.open_saved(path.clone()); u.toast(&fill("{old} and {new} are one person now. Write the notes again, and they'll say {new} too.", &[("old", old), ("new", &new)])) }
-            Ok(n) => { u.open_saved(path.clone()); u.toast(&if n == 1 { fill("Renamed 1 line. Write the notes again, and they'll say {new} too.", &[("new", &new)]) } else { fill("Renamed {n} lines. Write the notes again, and they'll say {new} too.", &[("n", &n), ("new", &new)]) }) }
-            Err(e) => u.toast(&e.to_string()),
-        }
+        let old = names[who.selected() as usize].clone();
+        // Two voices given one name are one person from here on, which is what is wanted when
+        // one person was heard as two: it is asked first, since it cannot be taken apart again.
+        let joins = elg_core::meeting::joins(&whole, &old, &new);
+        let go = {
+            let (u, path, old, new) = (u.clone(), path.clone(), old.clone(), new.clone());
+            move || {
+                let done = u.store.borrow().as_ref().map(|s| s.rename_saved_speaker(&path, &old, &new));
+                let Some(done) = done else { return };
+                match done {
+                    Ok(n) if n > 0 && joins => { u.open_saved(path.clone()); u.toast(&fill("{old} and {new} are one person now.", &[("old", &elg_core::meeting::label(&old)), ("new", &new)])) }
+                    Ok(_) if elg_core::meeting::anonymous(&old) => { u.open_saved(path.clone()); u.toast(&fill("Changed to {name} in the transcript and the notes.", &[("name", &new)])) }
+                    Ok(n) => { u.open_saved(path.clone()); u.toast(&if n == 1 { fill("Renamed 1 line. Write the notes again, and they'll say {new} too.", &[("new", &new)]) } else { fill("Renamed {n} lines. Write the notes again, and they'll say {new} too.", &[("n", &n), ("new", &new)]) }) }
+                    Err(e) => u.toast(&e.to_string()),
+                }
+            }
+        };
+        if joins { ask_to_join(&u, &old, &new, go) } else { go() }
     });
     d.present(Some(&ui.win));
     field.grab_focus();
