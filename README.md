@@ -236,13 +236,19 @@ the old version stays as it was and
 the home screen sends you to the website. A copy installed by a package manager, such as the Arch package
 below, is left to that package manager.
 
-**Mac** (Apple silicon, macOS 14.6 or later). Open `Elg.dmg` and drag Elg to
-Applications. It isn't signed by Apple, so macOS stops it the first time. Go to
-System Settings, Privacy & Security, and choose Open Anyway. On macOS 14 you
-can also right-click the app and choose Open.
+**Mac** (Apple silicon, macOS 14.6 or later; not for Intel Macs yet). Open
+`Elg.dmg` and drag Elg to Applications. It isn't signed by Apple, so macOS stops
+it the first time. Choose Done in the warning, not Move to Trash. Then open
+System Settings, go to Privacy & Security, scroll down to Security, and choose
+Open Anyway; the button is there for about an hour after you tried. The Mac asks
+once more, and then for your password. On macOS 14 you can instead right-click
+the app and choose Open. A Mac that your employer manages may not show the button.
 
 **Windows** (10 or 11, 64-bit). Run `Elg-Setup.exe`. It installs for you alone,
-with no administrator needed. It isn't code-signed, so Windows asks you to confirm.
+with no administrator needed. It isn't code-signed, so a blue box says that
+Windows protected your PC: choose More info, then Run anyway. If Edge holds the
+download back first, open the three dots beside it and choose Keep, Show more,
+and Keep anyway. A PC with Smart App Control switched on can't run Elg yet.
 
 **Linux** (x86-64, with GTK 4.14 and libadwaita 1.5 or later, such as Ubuntu
 24.04). Unpack `elg-linux-x86_64.tar.gz` and run `./install.sh`; root isn't needed.

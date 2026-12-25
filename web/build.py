@@ -5,11 +5,18 @@
 
 Every page is written twice, once per language, from the same pieces, so the
 two never drift apart.  Edit here, not in site/*.html.
+
+After a release, `python3 web/build.py --newest` asks GitHub for its version,
+date and sizes first (it needs `gh`), so the download page says what is there.
 """
+import json
 import os
 import shutil
+import subprocess
+import sys
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site")
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(HERE, "..", "site")
 V = "33"  # bump when style.css or demo.js changes, so browsers fetch them again
 REL = "https://github.com/mmichelli/elg/releases/latest/download/"
 
@@ -319,12 +326,51 @@ def afterwards_panel(lang):
   </figure>"""
 
 
+# The newest release, as GitHub had it when `python3 web/build.py --newest` was
+# last run: its version, the day it came out, and the size of each download.
+RELEASE = os.path.join(HERE, "release.json")
+DOWNLOADS = ("Elg.dmg", "Elg-Setup.exe", "elg-linux-x86_64.tar.gz")
+MONTHS = {"en": "January February March April May June July August September October November December".split(),
+          "no": "januar februar mars april mai juni juli august september oktober november desember".split()}
+
+
+def ask_for_newest():
+    """Asks GitHub for the newest release and keeps what the download page prints."""
+    seen = json.loads(subprocess.run(["gh", "release", "view", "--repo", "mmichelli/elg", "--json", "tagName,publishedAt,assets"],
+                                     check=True, capture_output=True, text=True).stdout)
+    sizes = {a["name"]: a["size"] for a in seen["assets"] if a["name"] in DOWNLOADS}
+    missing = [name for name in DOWNLOADS if name not in sizes]
+    if missing:
+        sys.exit(f"the newest release has no {' or '.join(missing)}: release.json is left as it was")
+    with open(RELEASE, "w") as f:
+        json.dump({"version": seen["tagName"].lstrip("v"), "date": seen["publishedAt"][:10], "sizes": sizes}, f, indent=2)
+        f.write("\n")
+
+
+def release():
+    with open(RELEASE) as f:
+        return json.load(f)
+
+
+def newest(lang):
+    """The newest release's version and the day it came out, as people write a date."""
+    version, date = release()["version"], release()["date"]
+    year, month, day = (int(n) for n in date.split("-"))
+    return version, (f"{day} {MONTHS['en'][month - 1]} {year}" if lang == "en" else f"{day}. {MONTHS['no'][month - 1]} {year}")
+
+
+def megabytes(name):
+    """How large a download is, the way a browser says it."""
+    return f"{round(release()['sizes'][name] / 1e6)} MB"
+
+
 def platforms(lang):
     t = (lambda en, no: en if lang == "en" else no)
+    mac, windows, linux = (megabytes(name) for name in DOWNLOADS)
     return f"""<ul class="platforms">
-    <li data-os="mac"><a class="button" href="{REL}Elg.dmg">Mac</a><span class="fine">{t("macOS 14.6 or later, Apple silicon. Drag Elg to Applications.", "macOS 14.6 eller nyere, Apple silicon. Dra Elg til Programmer.")}</span></li>
-    <li data-os="windows"><a class="button" href="{REL}Elg-Setup.exe">Windows</a><span class="fine">{t("Installs just for you. No administrator password needed.", "Installeres bare for deg. Du trenger ikke administratorpassord.")}</span></li>
-    <li data-os="linux"><a class="button" href="{REL}elg-linux-x86_64.tar.gz">Linux</a><span class="fine">{t("x86-64. Unpack it and run <code>install.sh</code>. It needs GTK 4 and libadwaita, and follows your desktop theme.", "x86-64. Pakk ut og kjør <code>install.sh</code>. Trenger GTK 4 og libadwaita, og følger temaet ditt.")}</span></li>
+    <li data-os="mac"><a class="button" href="{REL}Elg.dmg">Mac</a><span class="fine">{t(f"{mac}. For Apple silicon Macs with macOS 14.6 or later; not for Intel Macs yet. Open it and drag Elg to Applications.", f"{mac}. For Mac-er med Apple silicon og macOS 14.6 eller nyere; ikke for Intel-Mac-er ennå. Åpne den og dra Elg til Programmer.")}</span></li>
+    <li data-os="windows"><a class="button" href="{REL}Elg-Setup.exe">Windows</a><span class="fine">{t(f"{windows}. For Windows 10 and 11. It installs just for you, and asks for no administrator password.", f"{windows}. For Windows 10 og 11. Installeres bare for deg, uten administratorpassord.")}</span></li>
+    <li data-os="linux"><a class="button" href="{REL}elg-linux-x86_64.tar.gz">Linux</a><span class="fine">{t(f"{linux}. For x86-64 with GTK 4.14 and libadwaita 1.5 or later, as in Ubuntu 24.04. Unpack it and run <code>install.sh</code>.", f"{linux}. For x86-64 med GTK 4.14 og libadwaita 1.5 eller nyere, som i Ubuntu 24.04. Pakk ut og kjør <code>install.sh</code>.")}</span></li>
   </ul>"""
 
 
@@ -400,7 +446,7 @@ def home(lang):
     <div class="hero-copy">
     <h1>{t("When you hear the answer, keep&nbsp;it.", "Når du hører svaret, ta vare på&nbsp;det.")}</h1>
       <p class="lede">{t("Write down what you want to find out. When somebody answers, press one key and pick what they said. It goes into your notes word for word, with who said it and when.", "Skriv ned det du vil finne ut. Når noen svarer, trykker du én tast og velger det de sa. Det havner i notatene dine ord for ord, med hvem som sa det og når.")}</p>
-      <p class="get"><a class="button get-here" href="{url(lang, 'download')}">{t("Download Elg", "Last ned Elg")}</a><span class="fine">{t("Free, and it runs on your own computer.", "Gratis. Kjører på din egen maskin.")}</span></p>
+      <p class="get"><a class="button get-here" href="{url(lang, 'download')}">{t("Download Elg", "Last ned Elg")}</a><span class="fine">{t("Free, with no account, for Mac, Windows, and Linux. Elg listens to your meetings on your own computer, after one 4.5 GB download.", "Gratis og uten konto, for Mac, Windows og Linux. Elg lytter til møtene på din egen maskin, etter én nedlasting på 4,9 GB.")}</span></p>
     </div>
     {scene("cabin", t('Elg the moose at a desk with a paper agenda and a pen, on a video call with a fox, a hare, and an owl', 'Elgen ved et skrivebord med en papiragenda og en penn, i en videosamtale med en rev, en hare og en ugle'), eager=True)}
   </div>
@@ -658,12 +704,13 @@ def assistant(lang):
 
 def download(lang):
     t = (lambda en, no: en if lang == "en" else no)
+    version, day = newest(lang)
     body = page_head(t("Download Elg", "Last ned Elg"),
-                     t("Free for Mac, Windows and Linux.", "Gratis for Mac, Windows og Linux."), "download", t("Elg picking up a parcel at the cabin door as a hare hops off through the snow", "Elgen henter en pakke i hyttedøren mens en hare hopper av gårde i snøen")) + f"""
+                     t(f"Free for Mac, Windows, and Linux. Version {version} came out on {day}.", f"Gratis for Mac, Windows og Linux. Versjon {version} kom {day}."), "download", t("Elg picking up a parcel at the cabin door as a hare hops off through the snow", "Elgen henter en pakke i hyttedøren mens en hare hopper av gårde i snøen")) + f"""
 <section class="download">{platforms(lang)}
   <div class="open-anyway">
-    <p>{t("<b>If your Mac says it can't check Elg,</b> that's because Elg isn't signed by Apple yet. Close the warning, go to System Settings, then Privacy &amp; Security, and choose <b>Open Anyway</b>.", "<b>Sier Mac-en at den ikke kan kontrollere Elg?</b> Elg er ikke signert av Apple ennå. Lukk advarselen, gå til Systeminnstillinger, Personvern og sikkerhet, og velg <b>Åpne likevel</b>.")}</p>
-    <p>{t("<b>If Windows says it has protected your PC,</b> that's because Elg isn't code-signed yet. Choose <b>More info</b>, then <b>Run anyway</b>.", "<b>Sier Windows at den beskyttet PC-en?</b> Elg er ikke kodesignert ennå. Velg <b>Mer informasjon</b>, og så <b>Kjør likevel</b>.")}</p>
+    <p>{t("<b>A Mac stops Elg the first time,</b> because Elg isn't signed by Apple yet. In the warning, choose <b>Done</b>, not Move to Trash. Open System Settings, go to <b>Privacy &amp; Security</b>, scroll down to Security, and choose <b>Open Anyway</b>; the button is there for about an hour after you tried. The Mac asks once more, and then for your password. After that, Elg opens like any other app. A Mac that your employer manages may not show the button.", "<b>Mac-en stopper Elg første gang,</b> fordi Elg ikke er signert av Apple ennå. Velg <b>Ferdig</b> i advarselen, ikke Flytt til papirkurven. Åpne Systeminnstillinger, gå til <b>Personvern og sikkerhet</b>, rull ned til Sikkerhet, og velg <b>Åpne likevel</b>. Knappen er der i omtrent en time etter at du prøvde. Mac-en spør én gang til, og så etter passordet ditt. Etterpå åpner Elg seg som alle andre apper. En Mac som arbeidsgiveren din styrer, viser kanskje ikke knappen.")}</p>
+    <p>{t("<b>Windows stops it too,</b> because Elg isn't code-signed yet. A blue box says that Windows protected your PC: choose <b>More info</b>, then <b>Run anyway</b>. If Edge holds the download back first, open the three dots beside it and choose <b>Keep</b>, <b>Show more</b>, and <b>Keep anyway</b>. A PC with Smart App Control switched on can't run Elg yet.", "<b>Windows stopper den også,</b> fordi Elg ikke er kodesignert ennå. En blå boks sier at Windows beskyttet PC-en: velg <b>Mer informasjon</b>, og så <b>Kjør likevel</b>. Holder Edge nedlastingen tilbake først, åpner du de tre prikkene ved siden av den og velger <b>Behold</b>, <b>Vis mer</b> og <b>Behold likevel</b>. En PC der Smart appkontroll er slått på, kan ikke kjøre Elg ennå.")}</p>
   </div>
 </section>
 <section class="steps">
@@ -680,7 +727,6 @@ def download(lang):
   {facts([
     (t("Disk", "Lagring"), t("About 5 GB for the models: speech and languages, 695 MB for the checklist and questions, and 3.1 GB for notes.", "Rundt 5 GB til modellene: tale og språk, 695 MB til sjekkliste og spørsmål, og 3,1 GB til notater.")),
     (t("Memory", "Minne"), t("Elg writes the notes after the meeting, and needs about 5.5 GB of memory while it does. If your computer can't spare that, it still listens, transcribes and sums up, and Elg offers to have the notes written by a service you choose or by your own assistant.", "Elg skriver notatene etter møtet, og trenger rundt 5,5 GB minne mens den gjør det. Har ikke maskinen din så mye ledig, lytter, transkriberer og oppsummerer den likevel, og Elg tilbyr å la en tjeneste du velger, eller din egen assistent, skrive notatene.")),
-    (t("Mac", "Mac"), t("Apple silicon (M1 or later).", "Apple silicon (M1 eller nyere).")),
     (t("Help", "Hjelp"), t('The <a href="/guide/">guide</a> shows you around. Stuck, or found a bug? Tell us on <a href="https://github.com/mmichelli/elg/issues">GitHub</a>.', '<a href="/no/veiledning/">Veiledningen</a> viser deg rundt. Står du fast, eller har du funnet en feil? Si fra på <a href="https://github.com/mmichelli/elg/issues">GitHub</a>.')),
   ])}
 </section>"""
@@ -1159,6 +1205,8 @@ def forward(lang, page, to):
 
 
 if __name__ == "__main__":
+    if "--newest" in sys.argv:
+        ask_for_newest()
     for lang in ("en", "no"):
         forward(lang, "why", "home")
         for page, make in PAGES.items():
@@ -1169,5 +1217,5 @@ if __name__ == "__main__":
     pages = "".join(f"  <url><loc>{SITE}{url(lang, page)}</loc></url>\n" for lang in ("en", "no") for page in PAGES)
     open(os.path.join(ROOT, "sitemap.xml"), "w").write(f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{pages}</urlset>\n')
     # Instructions for an assistant that installs and looks after Elg.
-    shutil.copy(os.path.join(os.path.dirname(__file__), "llms.txt"), os.path.join(ROOT, "llms.txt"))
+    shutil.copy(os.path.join(HERE, "llms.txt"), os.path.join(ROOT, "llms.txt"))
     open(os.path.join(ROOT, "robots.txt"), "w").write(f"User-agent: *\nAllow: /\nSitemap: {SITE}/sitemap.xml\n")

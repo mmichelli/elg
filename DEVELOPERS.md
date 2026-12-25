@@ -222,10 +222,15 @@ Run it again whenever the model changes.
     git commit -am "Elg 0.4.3" && git tag v0.4.3 && git push origin main v0.4.3
     gh release create v0.4.3 --title "Elg 0.4.3" --notes-file NOTES.md --verify-tag
     scripts/sign-release.sh v0.4.3         # once CI has attached the three downloads
+    python3 web/build.py --newest          # the download page: its version, date and sizes
 
 The tag makes CI build the Mac, Windows and Linux downloads and attach them to
 the release. Until `sign-release.sh` has run, the app says a newer version is
 out and points to the website; once it has, it offers **Update now**.
+
+The download page prints the newest release's version, the day it came out and
+the size of each download, from `web/release.json`. `--newest` asks GitHub for
+them (through `gh`) before it builds; commit `web/release.json` and `site/` after it.
 
 Signing happens on your own computer, with the key in
 `~/.config/elg/release-key.pem` (or `$ELG_RELEASE_KEY`). The key is never put on

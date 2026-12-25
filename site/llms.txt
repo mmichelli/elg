@@ -28,8 +28,8 @@ Download from https://github.com/mmichelli/elg/releases/latest
 
 - Linux (x86-64, needs GTK 4 and libadwaita):
   `curl -fLO https://github.com/mmichelli/elg/releases/latest/download/elg-linux-x86_64.tar.gz && tar xzf elg-linux-x86_64.tar.gz && elg-linux-x86_64/install.sh`
-- Mac (macOS 14.6 or later, Apple silicon): `Elg.dmg`. Open it and drag Elg to Applications. Elg is not yet signed by Apple: the first time, the user chooses Open Anyway in System Settings → Privacy & Security.
-- Windows: `Elg-Setup.exe`. It installs for the current user, without administrator rights; `Elg-Setup.exe /VERYSILENT` installs it without questions.
+- Mac (macOS 14.6 or later, Apple silicon; not Intel): `Elg.dmg`. Open it and drag Elg to Applications. Elg is not yet signed by Apple: the first time, the user chooses Done in the warning, then Open Anyway under Security in System Settings → Privacy & Security (the button is there for about an hour after the try), confirms once more, and enters their password. A Mac managed by an employer may not offer the button.
+- Windows (10 or 11, 64-bit): `Elg-Setup.exe`. It installs for the current user, without administrator rights; `Elg-Setup.exe /VERYSILENT` installs it without questions. Elg is not yet code-signed: a blue box says that Windows protected the PC, and the user chooses More info, then Run anyway. A PC with Smart App Control switched on cannot run it yet.
 
 Then:
 
