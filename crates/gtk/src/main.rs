@@ -2,6 +2,7 @@
 //! other GNOME application and follows the system's light or dark style.
 mod colours;
 mod commands;
+mod copy;
 mod editing;
 mod markdown;
 mod motion;
@@ -1140,6 +1141,7 @@ fn main() -> glib::ExitCode {
             if u.saved_path.borrow().as_ref() != Some(&p) { u.open_saved(p.clone()) }
             u.write_notes(&p, true)
         });
+        add("note-copy", copy::notes);
         add("settings", settings::open);
         add("transcript", |u| { u.transcript_rev.set_reveal_child(!u.transcript_rev.reveals_child()); u.watch(); pages::fill_transcript(u) });
         add("sidebar", |u| u.split.set_show_sidebar(!u.split.shows_sidebar()));

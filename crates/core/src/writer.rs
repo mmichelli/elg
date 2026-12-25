@@ -337,7 +337,7 @@ fn closing_from(lines: &[&str], from: usize) -> usize {
 }
 
 /// Whether a line is one the app puts above notes somebody wrote.
-fn by_line(line: &str) -> bool {
+pub(crate) fn by_line(line: &str) -> bool {
     (line.starts_with("_Written by ") || line.starts_with("_Written on this computer ")) && (line.ends_with(" the transcript._") || line.ends_with(" the transcript below._"))
 }
 

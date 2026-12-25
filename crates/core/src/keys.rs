@@ -42,6 +42,7 @@ pub const ACTIONS: &[Action] = &[
     action("note-transcript", "Read the transcript, or go back to the note", ""),
     action("note-rename", "Rename a speaker", ""),
     action("note-word", "Correct a word", ""),
+    action("note-copy", "Copy the notes", ""),
     action("note-open", "Open the note", ""),
     action("note-download", "Save a copy…", ""),
     action("note-questions", "Questions from this meeting", ""),
@@ -433,7 +434,9 @@ mod tests {
         assert_eq!(ids("open the note")[0], "note-open");
         // They are the note's own, and so is writing its notes again; the rest is for everywhere.
         let note: Vec<&str> = ACTIONS.iter().map(|a| a.id).filter(|id| of_the_note(id)).collect();
-        assert_eq!(note, ["write", "note-transcript", "note-rename", "note-word", "note-open", "note-download", "note-questions", "note-follow-up"]);
+        assert_eq!(note, ["write", "note-transcript", "note-rename", "note-word", "note-copy", "note-open", "note-download", "note-questions", "note-follow-up"]);
+        // The notes are copied by the name anybody would type for it.
+        assert_eq!(ids("copy")[0], "note-copy");
         assert!(!of_the_note("transcript") && !of_the_note("new"));
         // With a meeting open there is no saved note on screen.
         for id in note { assert!(!can(id, Phase::Recording, false), "{id}"); assert!(can(id, Phase::Idle, false), "{id}") }

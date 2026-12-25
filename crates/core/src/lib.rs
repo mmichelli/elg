@@ -13,6 +13,7 @@ pub mod checklist;
 pub mod calls;
 pub mod checker;
 pub mod control;
+pub mod copied;
 pub mod editing;
 pub mod engine;
 pub mod heard;

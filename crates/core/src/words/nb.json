@@ -148,6 +148,8 @@
   "I can't use that folder. Choose another one. ({e})": "Jeg kan ikke bruke den mappen. Velg en annen. ({e})",
   "Start a meeting first": "Start et møte først",
   "Summary copied": "Sammendraget er kopiert",
+  "Copy the notes": "Kopier notatene",
+  "Notes copied": "Notatene er kopiert",
   "Copy saved": "Kopien er lagret",
   "The copy wasn't saved. ({e})": "Kopien ble ikke lagret. ({e})",
   "This meeting has no transcript": "Dette møtet har ingen transkripsjon",

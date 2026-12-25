@@ -281,6 +281,12 @@ Meetings saved by earlier versions, with the transcript in the note, still work.
 example after renaming a speaker. Tasks you ticked in the written notes stay
 ticked; one the new notes no longer have is kept, ticked, under **Already done**.
 
+**Copy the notes**, under **Actions**, puts the notes on the clipboard to paste into
+a mail or a chat. They arrive as the page shows them, with headings, bullets and
+ticks, and without the brackets of links or the link to the transcript; where only plain
+text can be pasted, the lines keep their list marks. Selecting part of a note and
+pressing Ctrl+C copies that part the same way, and as it is written.
+
 The writing is done by `elg-writer`, a helper program next to the app. It runs
 the model with [llama.cpp](https://github.com/ggml-org/llama.cpp) and ends when
 it is done, so it only uses memory (about 5.5 GB) while it writes. On the test computer
@@ -443,6 +449,7 @@ is also a command you can give a key:
 | Read the transcript, or go back to the note | `note-transcript` | |
 | Rename a speaker | `note-rename` | |
 | Correct a word | `note-word` | |
+| Copy the notes | `note-copy` | |
 | Open the note | `note-open` | |
 | Save a copy… | `note-download` | |
 | Questions from this meeting | `note-questions` | |

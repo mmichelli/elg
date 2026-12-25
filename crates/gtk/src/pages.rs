@@ -363,13 +363,14 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     saved_page.append(&saved_title); saved_page.append(&saved_where); saved_page.append(&saved_people_row);
     saved_page.append(&gtk::ScrolledWindow::builder().child(&saved_text).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     clear_of_the_bar(&saved_text);
+    for view in [&notes, &saved_text] { crate::copy::keep_marks(view) }
     let all = pill(&t("All meetings"), "");
     let mut note_actions = vec![];
     // The bar holds where you go from a note: back, to what was said, on to the next meeting.
     // What is done to the note is a short menu: only what the bar lacks.  Every command the app
     // has is in the list with a key of its own.
     let does = gtk::gio::Menu::new();
-    for group in [&["write", "note-word", "note-rename", "note-questions"][..], &["note-open", "note-download"]] {
+    for group in [&["write", "note-word", "note-rename", "note-questions"][..], &["note-copy", "note-open", "note-download"]] {
         let section = gtk::gio::Menu::new();
         for a in group.iter().filter_map(|id| elg_core::keys::ACTIONS.iter().find(|a| a.id == *id)) {
             let item = gtk::gio::MenuItem::new(Some(&t(a.title)), Some(&format!("win.{}", a.id)));
@@ -573,7 +574,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let u = ui.clone();
     ui.summary_more.connect_clicked(move |_| show_summary(&u, true));
     let u = ui.clone();
-    copy.connect_clicked(move |_| { u.win.clipboard().set_text(&summary_markdown(&u)); u.toast(&t("Summary copied")) });
+    copy.connect_clicked(move |_| { crate::copy::piece(&u.win.clipboard(), &summary_markdown(&u)); u.toast(&t("Summary copied")) });
     let esc = gtk::EventControllerKey::new();
     let u = ui.clone();
     esc.connect_key_pressed(move |_, key, _, _| {
