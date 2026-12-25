@@ -223,6 +223,10 @@ fn tips_are(data: &Path, given: u8) { let _ = crate::write_atomic(&data.join("ti
 
 /// The meeting in progress, kept on disk after every change so that a crash
 /// loses nothing (promise 7), plus the saved meetings in the vault.
+/// A meeting as it stood when it was stopped, with the note it was saved as, and what the
+/// note and its transcript read as when Elg had written them.
+struct Saved { meeting: Meeting, note: PathBuf, text: String, said: Option<String> }
+
 pub struct Store {
     data_dir: PathBuf,
     vault: PathBuf,
@@ -252,6 +256,8 @@ pub struct Store {
     hears_call: bool, unheard_said: bool,
     /// When anybody last made a sound, on either side, since Elg began to listen.
     sound: Option<Instant>,
+    /// The meeting saved last: its stop can be undone while its note stands as Elg wrote it.
+    saved: Option<Saved>,
     /// The tip on questions may still be given in this meeting, and the user has just left a line.
     tip_due: bool, left_line: bool,
     /// The notepad line the user is on, as the app last said: nothing is noted there.
@@ -430,7 +436,7 @@ impl Store {
             let last: Option<chrono::DateTime<chrono::Local>> = fs::metadata(&current).and_then(|m| m.modified()).ok().map(Into::into);
             meeting.stopped_at = last.map_or_else(time_of_day, |t| t.format("%H:%M").to_string());
         }
-        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, cut_off, asking: Asking::default(), talking: None, said: None, saying: vec![], pending: None, people_cache: Default::default(), todo_cache: Default::default(), ticked: Default::default(), ears: Default::default(), hears_call: true, unheard_said: false, sound: None, tip_due: false, left_line: false, editing_line: None, made: 0, made_at: Default::default(), hint: None, hint_also: 0, seek: None, found: None, trace: Default::default(), unkept: Default::default(), ev: std::cell::Cell::new("unlabelled") };
+        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, cut_off, asking: Asking::default(), talking: None, said: None, saying: vec![], pending: None, people_cache: Default::default(), todo_cache: Default::default(), ticked: Default::default(), ears: Default::default(), hears_call: true, unheard_said: false, sound: None, saved: None, tip_due: false, left_line: false, editing_line: None, made: 0, made_at: Default::default(), hint: None, hint_also: 0, seek: None, found: None, trace: Default::default(), unkept: Default::default(), ev: std::cell::Cell::new("unlabelled") };
         s.persist()?;
         let mut s = s;
         if let Some(path) = std::env::var_os("ELG_TRACE") { let _ = s.trace_to(Path::new(&path)); }
@@ -491,7 +497,7 @@ impl Store {
     }
     fn open_new(&mut self, title: &str, phase: Phase) -> Result<()> {
         if self.meeting.phase != Phase::Idle { return Err(Error::WrongPhase("A meeting is already open")) }
-        (self.ears, self.unheard_said) = (Default::default(), false);
+        (self.ears, self.unheard_said, self.saved) = (Default::default(), false, None);
         (self.tip_due, self.left_line) = (tips_given(&self.data_dir) < QUESTION_TIPS, false);
         self.ticked.clear();
         self.meeting = Meeting { phase, title: one_line(title),
@@ -613,6 +619,27 @@ impl Store {
         self.cut_off = false;
         self.persist()
     }
+    /// Whether the stop of the meeting saved last can still be undone, from the page of its
+    /// note: for as long as the note and the transcript stand as Elg wrote them.  With
+    /// written notes, a voice named, or a word of the user's, it is a note like any other.
+    pub fn resumable(&self, shown: &Path) -> bool {
+        self.meeting.phase == Phase::Idle && self.saved.as_ref().is_some_and(|saved| saved.note == shown
+            && fs::read_to_string(shown).is_ok_and(|text| text == saved.text)
+            && fs::read_to_string(transcript_path(shown)).ok() == saved.said)
+    }
+
+    /// Undo that stop: the note and the transcript are taken back, and the meeting is on again
+    /// where it stopped.  Saved again, it has the same name.
+    pub fn resume_saved(&mut self, shown: &Path) -> Result<()> {
+        let can = self.resumable(shown);
+        let Some(saved) = self.saved.take().filter(|_| can) else { return Err(Error::WrongPhase("There is no stopped meeting to resume")) };
+        self.meeting = saved.meeting;
+        // A file that will not go stays a note: nothing is lost by it.
+        let _ = fs::remove_file(&saved.note);
+        if saved.said.is_some() { let _ = fs::remove_file(transcript_path(&saved.note)); }
+        self.resume()
+    }
+
     pub fn set_title(&mut self, title: &str) -> Result<()> {
         self.open_meeting()?;
         self.meeting.title = one_line(title);
@@ -1116,6 +1143,7 @@ impl Store {
             }
         };
         let taken = |e: &std::io::Error| e.kind() == std::io::ErrorKind::AlreadyExists;
+        let mut wrote = false;
         let path = loop {
             // A save that was cut short goes on under the name it had chosen, when what stands there
             // is its own.  Only that name is looked at: another meeting of the same title, even one
@@ -1153,7 +1181,7 @@ impl Store {
                 }
             }
             match crate::write_new(&path, in_language(render(&self.meeting, &title, &stem)).as_bytes()) {
-                Ok(()) => break path,
+                Ok(()) => { wrote = true; break path }
                 Err(e) if taken(&e) => {
                     if said_now { let _ = fs::remove_file(&transcript); }
                     self.meeting.saving_as.clear();
@@ -1161,6 +1189,9 @@ impl Store {
                 Err(e) => return Err(e.into()),
             }
         };
+        // The stop can still be undone from the note's page, while the note stands as it is now.
+        let kept = wrote.then(|| fs::read_to_string(&path).ok()).flatten()
+            .map(|text| Saved { meeting: self.meeting.clone(), said: fs::read_to_string(transcript_path(&path)).ok(), text, note: path.clone() });
         // From here on the meeting is saved, and nothing that fails makes it unsaved again.
         // Voices nobody has named yet are kept aside, so naming them later still works.
         let unnamed = std::mem::take(&mut self.meeting.voices);
@@ -1170,6 +1201,7 @@ impl Store {
             let _ = book.save(&self.data_dir);
         }
         self.meeting = Meeting::idle();
+        self.saved = kept;
         let _ = self.persist();
         Ok(path)
     }
@@ -3218,6 +3250,43 @@ mod tests {
         assert_eq!(s.unheard_side(), None, "I may only be listening");
         speaks(&mut s, Channel::System, 1);
         assert!(s.unheard_side().unwrap().contains("I haven't heard you yet"));
+    }
+
+    #[test]
+    fn a_stop_can_be_undone_from_the_saved_page_while_the_note_is_still_only_the_meeting() {
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::open(&t.path().join("data"), t.path()).unwrap();
+        let held = |s: &mut Store, title: &str| {
+            s.start(title).unwrap();
+            s.set_notes("Agenda\n").unwrap();
+            s.engine_event(seg(Channel::System, "Speaker 1", "We raise the price.")).unwrap();
+            s.stop().unwrap(); s.engine_gone().unwrap();
+            s.save().unwrap()
+        };
+        let note = held(&mut s, "Pricing");
+        assert!(s.resumable(&note));
+        assert!(s.resumable(&note), "for as long as it stands on the page");
+        assert!(!s.resumable(&t.path().join("Another.md")));
+        s.resume_saved(&note).unwrap();
+        assert_eq!(s.meeting.phase, Phase::Recording);
+        assert_eq!((s.meeting.title.as_str(), s.meeting.notes.as_str(), s.meeting.segments.len(), s.meeting.pauses.len()), ("Pricing", "Agenda\n", 1, 1));
+        assert!(!note.exists() && !transcript_path(&note).exists(), "the note is the meeting again");
+        assert!(!s.resumable(&note));
+        // Saved again, it is the same note.
+        s.engine_event(seg(Channel::System, "Speaker 1", "And from March.")).unwrap();
+        s.stop().unwrap(); s.engine_gone().unwrap();
+        assert_eq!(s.save().unwrap(), note);
+        assert!(fs::read_to_string(transcript_path(&note)).unwrap().contains("And from March."));
+        // Once something has been made of it, it is a note like any other: written notes, a
+        // voice named, a word of the user's.
+        fs::write(&note, format!("{}\nMore.\n", fs::read_to_string(&note).unwrap())).unwrap();
+        assert!(!s.resumable(&note));
+        assert!(s.resume_saved(&note).is_err());
+        assert!(note.exists(), "and it stays");
+        // Nor is a stop undone once another meeting is open.
+        let next = held(&mut s, "Next");
+        s.prepare("Third").unwrap();
+        assert!(!s.resumable(&next));
     }
 
     #[test]

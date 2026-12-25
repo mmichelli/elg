@@ -102,7 +102,10 @@ app asks *Has the call ended?* with a **Stop and save** button, in the window
 and as a notification that stays until you answer it. It asks again when
 nobody has made a sound for ten minutes, in a room as well, and after that at
 most every half hour. It never stops by itself, and a stop can be undone for
-a few seconds as always.
+a few seconds as always. After the save, **Resume the meeting** under **Actions**
+(on Linux) carries on in the same meeting, for as long as the note is still
+only what the meeting was: once its notes are written, or you have changed
+it, it is a note.
 
 On the Mac, *Use this Mac's calendar* in Settings reads today's meetings from
 the accounts set up in the Calendar app instead of (or as well as) an `.ics`

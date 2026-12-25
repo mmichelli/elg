@@ -845,7 +845,33 @@ impl Ui {
 
     fn cancel_countdown(&self) { if let Some(id) = self.countdown_timer.borrow_mut().take() { id.remove() } }
 
+    /// Whether the stop of the meeting on this saved page can still be undone.
+    fn resumes_saved(&self) -> bool {
+        self.stack.visible_child_name().as_deref() == Some("saved")
+            && self.saved_note().is_some_and(|note| self.store.borrow().as_ref().is_some_and(|s| s.resumable(&note)))
+    }
+
+    /// The stop undone after the save, from the page of the note: the note is the meeting
+    /// again, and Elg listens.  Its notes are written when it is saved again.
+    fn resume_saved(self: &Rc<Self>) {
+        let Some(note) = self.saved_note().filter(|_| self.resumes_saved()) else { return };
+        // As with a stop: the window follows the meeting, also when the disk would not take it.
+        if self.with(|s| s.resume_saved(&note)).is_none() && self.phase() != Phase::Recording { return }
+        self.writing.borrow_mut().take_if(|job| job.path == note);
+        self.to_write.borrow_mut().retain(|waiting| *waiting != note);
+        self.unwritten.borrow_mut().take_if(|(of, _)| *of == note);
+        elg_core::welcome::waited(&glib::user_data_dir().join("elg"), &note);
+        self.saved_path.take();
+        self.base_elapsed.set(self.store.borrow().as_ref().map_or(0.0, |s| s.meeting.elapsed));
+        self.running_since.set(Some(Instant::now()));
+        self.restarts.set(0);
+        self.start_engine();
+        self.reindex();
+        self.show_meeting();
+    }
+
     pub fn resume(self: &Rc<Self>) {
+        if self.phase() == Phase::Idle { self.resume_saved(); return }
         if self.phase() != Phase::Stopped { return }
         self.flush_notes();
         self.cancel_countdown();
@@ -1017,6 +1043,8 @@ impl Ui {
             self.status.set_markup(&format!("<span alpha=\"70%\">{}</span>", glib::markup_escape_text(&waits)))
         } else { self.show_status() }
         self.notes_hint.set_label(&empty_page(phase, can_listen));
+        // Resume is there for a stopped meeting, and after the save for as long as its note is still only the meeting.
+        if let Some(resume) = self.win.lookup_action("resume").and_downcast::<gio::SimpleAction>() { resume.set_enabled(phase == Phase::Stopped || self.resumes_saved()) }
         self.in_room.set_visible(phase == Phase::Ready);
         // The file on the page is named in the title bar.
         let file = self.saved_path.borrow().as_ref().filter(|_| page == "saved").and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();

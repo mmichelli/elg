@@ -406,7 +406,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     // What is done to the note is a short menu: only what the bar lacks.  Every command the app
     // has is in the list with a key of its own.
     let does = gtk::gio::Menu::new();
-    for group in [&["write", "note-word", "note-rename", "note-questions"][..], &["note-copy", "note-open", "note-download"]] {
+    for group in [&["resume"][..], &["write", "note-word", "note-rename", "note-questions"], &["note-copy", "note-open", "note-download"]] {
         let section = gtk::gio::Menu::new();
         for a in group.iter().filter_map(|id| elg_core::keys::ACTIONS.iter().find(|a| a.id == *id)) {
             let item = gtk::gio::MenuItem::new(Some(&t(a.title)), Some(&format!("win.{}", a.id)));
