@@ -118,8 +118,8 @@ jobs:
             if ($screen -eq "saved") {
               $note = (Get-Item "$vault\Meetings\*Pricing sync.md").FullName; $untouched = [IO.File]::ReadAllBytes($note)
               # The note's first box is looked for from above, a few pixels at a time; the line it is found on is clicked again below.
-              $script:boxLine = 448
-              foreach ($y in 414, 420, 426, 432, 438, 444, 450, 456, 462, 468, 474, 480) {
+              $script:boxLine = 408
+              foreach ($y in 372, 378, 384, 390, 396, 402, 408, 414, 420, 426, 432, 438, 444, 450, 456, 462, 468, 474, 480) {
                 Click 202 $y; Start-Sleep -Seconds 3
                 if (Select-String -LiteralPath $note -Pattern "- [x] annual discount" -SimpleMatch -Quiet) { "ticked at $y"; $script:boxLine = $y; New-Item ticked.txt | Out-Null; break }
               }

@@ -22,6 +22,8 @@ for i in range(1200):
     tell(event="segment", at=i * 6.0, chan=chan, speaker="" if chan == "mic" else random.choice(["Speaker 1", "Speaker 2"]),
          text=" ".join(random.choices(WORDS, k=18)).capitalize() + ".", lang="en")
     time.sleep(0.005)
+# Your side has given no sound since before the meeting began, as with a microphone muted at the headset: its ring is dotted again.
+tell(event="silent", chan="mic", on=True, at=-200.0)
 for i in range(5 * 600):
     tell(event="saying", chan="system", at=7200.0, text=" ".join(WORDS[: 1 + i % len(WORDS)]))
     time.sleep(0.2)
