@@ -59,7 +59,7 @@ fn css(look: &Look, system: f64, own: f64, variables: bool) -> String {
     let read = look.line / own;
     let mut css = format!(".elg, .elg .caption, .elg .person {{ font-size: {small:.4}rem; }}\n.notepad, .reading {{ font-size: {text:.4}rem; line-height: {read:.3}; }}\n.section {{ font-size: {h3:.4}rem; line-height: {close_h3:.3}; }}\n.spot entry {{ font-size: {h3:.4}rem; }}\n.doc-title {{ font-size: {title:.4}rem; line-height: {close_title:.3}; }}\n.transcript, .first-item {{ line-height: {read:.3}; }}\n.tip {{ line-height: {:.3}; }}\n", 1.35 / own);
     // The system's own dimmed text (Settings, an empty field) in the same grey as Elg's.
-    if variables { css += ":root { --dim-opacity: 0.7; }\n" }
+    if variables { css += ":root { --dim-opacity: 70%; }\n" }
     if !look.font.is_empty() { css += &format!("window, popover, dialog, toast, tooltip {{ font-family: \"{}\"; }}\n", look.font) }
     if !look.accent.is_empty() {
         let a = &look.accent;
@@ -139,7 +139,7 @@ mod tests {
     fn the_look_is_worn_as_styles_and_nothing_is_added_that_was_not_asked_for() {
         // Elg's own look, where the system's text is 16 px and the face sets its own lines 1.21 apart:
         // 14.17, 17, 20.4 and 29.38 px (24.48 is the notes' second heading), read 1.5 apart.
-        assert_eq!(css(&Look::default(), 16.0, 1.21, true), ".elg, .elg .caption, .elg .person { font-size: 0.8854rem; }\n.notepad, .reading { font-size: 1.0625rem; line-height: 1.240; }\n.section { font-size: 1.2750rem; line-height: 1.033; }\n.spot entry { font-size: 1.2750rem; }\n.doc-title { font-size: 1.8360rem; line-height: 0.950; }\n.transcript, .first-item { line-height: 1.240; }\n.tip { line-height: 1.116; }\n:root { --dim-opacity: 0.7; }\n");
+        assert_eq!(css(&Look::default(), 16.0, 1.21, true), ".elg, .elg .caption, .elg .person { font-size: 0.8854rem; }\n.notepad, .reading { font-size: 1.0625rem; line-height: 1.240; }\n.section { font-size: 1.2750rem; line-height: 1.033; }\n.spot entry { font-size: 1.2750rem; }\n.doc-title { font-size: 1.8360rem; line-height: 0.950; }\n.transcript, .first-item { line-height: 1.240; }\n.tip { line-height: 1.116; }\n:root { --dim-opacity: 70%; }\n");
         let look = Look { text: 20.0, font: "Atkinson Hyperlegible".into(), accent: "#aa3355".into(), keys: false, ..Look::default() };
         let worn = css(&look, 16.0, 1.21, false);
         assert!(worn.contains(".notepad, .reading { font-size: 1.2500rem;"));
