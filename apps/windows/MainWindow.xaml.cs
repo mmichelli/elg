@@ -1842,7 +1842,9 @@ public sealed partial class MainWindow : Window
         tick.Click += (_, _) => TickTodo(tick);
         firstTodo ??= tick;
         row.Children.Add(tick);
-        var from = new HyperlinkButton { Content = new TextBlock { Text = $"{t["title"]!.GetValue<string>()} · {t["day"]!.GetValue<string>()}", FontSize = 14, FontWeight = FontWeights.Medium, Opacity = 0.7 }, Padding = new Thickness(0) }.OnClick(() => OpenSaved(path));
+        // Where it comes from stands on the first line of the words, as the box does, however many there are.
+        string From(string name) => $"{t[name]!.GetValue<string>()} · {t["day"]!.GetValue<string>()}";
+        var from = new HyperlinkButton { Content = new TextBlock { Text = From("beside"), FontSize = 14, FontWeight = FontWeights.Medium, Opacity = 0.7 }, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 7, 0, 0) }.OnClick(() => OpenSaved(path)).Named(From("title"));
         Grid.SetColumn(from, 1); row.Children.Add(from);
         return row;
     }

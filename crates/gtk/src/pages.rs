@@ -100,9 +100,10 @@ checkbutton.ticked check { animation: lands 240ms ease-out; }
 /* A row of names that is cut fades where there are more. */
 .names > undershoot.left { background: linear-gradient(to right, @window_bg_color, alpha(@window_bg_color, 0) 40px); }
 .names > undershoot.right { background: linear-gradient(to left, @window_bg_color, alpha(@window_bg_color, 0) 40px); }
-.todo { min-height: 32px; padding: 2px 8px; }
-.todo checkbutton { padding: 0; margin-left: -1px; border-radius: 6px; }
-.from { padding: 2px 6px; margin-right: -6px; min-height: 0; background: none; border-radius: 6px; }
+.todo { min-height: 26px; padding: 5px 8px; }
+.todo checkbutton { padding: 0; margin-left: -1px; border-radius: 6px; border-spacing: 8px; }
+.todo check { margin-top: 3px; }
+.from { padding: 2px 6px; margin: 1px -6px 0 0; min-height: 0; background: none; border-radius: 6px; }
 /* The keyboard's place can always be seen: a ring in the accent at its full strength, with room to be drawn
    where a row folds or a list scrolls. A chip's ring stands off it, so the ring of who spoke last is not taken for it. */
 *:focus:focus-visible, entry:focus-within { outline-color: @accent_color; }
@@ -312,7 +313,9 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let settings_btn = with_key_of(pill(&t("Settings"), ""), "settings"); settings_btn.set_action_name(Some("win.settings"));
     let search = with_key_of(pill(&t("Search"), ""), "lookup"); search.set_action_name(Some("win.lookup"));
     // The page scrolls as one: a long list of things to do never pushes the meetings, or the bar, out of the window.
-    let home = floating(&gtk::ScrolledWindow::builder().child(&column(&home_page, READING)).hscrollbar_policy(gtk::PolicyType::Never).build(), &[&vault_btn, &settings_btn, &search, &models_btn, &start]);
+    // As high as it wants to be: at its least, in a low window, names are cut to save the words beside them a line.
+    let home_view = gtk::Viewport::builder().child(&column(&home_page, READING)).vscroll_policy(gtk::ScrollablePolicy::Natural).build();
+    let home = floating(&gtk::ScrolledWindow::builder().child(&home_view).hscrollbar_policy(gtk::PolicyType::Never).build(), &[&vault_btn, &settings_btn, &search, &models_btn, &start]);
 
     // --- meeting: title, people, notepad; one small floating bar for the controls ---
     title.add_css_class("doc-title");
@@ -471,10 +474,12 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     chips.append(&saved_people); chips.append(&asked_place);
     // The row is as wide as its chips, or as the title bar can spare, down to nothing in a narrow window; more than that scroll sideways.
     let saved_people_row = gtk::ScrolledWindow::builder().child(&chips).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).valign(gtk::Align::Center).margin_start(12).min_content_width(6).propagate_natural_width(true).css_classes(["names"]).build();
-    // With no chip in it the row is no stop for Tab.
+    // With no chip in it the row is no stop for Tab.  The chips are filled in before the page is seen, so what counts
+    // is whether they are there: a row that stays shut keeps the keyboard out of the cards that open from it, too.
     let fit = {
-        let (row, chips) = (saved_people_row.clone(), chips.clone());
-        move || row.set_can_focus(std::iter::successors(chips.first_child(), |chip| chip.next_sibling()).any(|chip| chip.is_visible()))
+        let (row, chips, asked_place, asked_open) = (saved_people_row.clone(), chips.clone(), asked_place.clone(), asked_open.clone());
+        let there = move |chip: gtk::Widget| chip.get_visible() && (chip != asked_place || asked_open.get_visible());
+        move || row.set_can_focus(std::iter::successors(chips.first_child(), |chip| chip.next_sibling()).any(&there))
     };
     for chip in [saved_people.upcast_ref::<gtk::Widget>(), asked_open.upcast_ref()] { let fit = fit.clone(); chip.connect_visible_notify(move |_| fit()); }
     // Nothing stands above a saved meeting's title: what Elg is doing with it, and what it asks, are in the title bar.
@@ -1117,13 +1122,13 @@ fn todo_row(ui: &Rc<Ui>, item: &elg_core::todo::ToDo) -> gtk::Revealer {
     let text = gtk::Label::builder().label(&words).xalign(0.0).hexpand(true).wrap(true).build();
     if item.done { crate::motion::strike(&text) }
     let tick = gtk::CheckButton::builder().child(&text).active(item.done).hexpand(true).build();
-    // A long title is cut, never the day; and the longer the words are, the less of the title is kept beside them.
-    let room = (58 - words.chars().count() as i32).clamp(6, 18);
+    // The box and where it comes from stand on the first line of the words, however many there are.
+    if let Some(check) = tick.first_child() { check.set_valign(gtk::Align::Start) }
     let from = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     let day = elg_core::calendar::day_in_line(&item.date, today, &elg_core::words::language());
-    from.append(&gtk::Label::builder().label(&item.title).ellipsize(pango::EllipsizeMode::End).max_width_chars(room).css_classes(["caption", "dim-label"]).build());
+    from.append(&gtk::Label::builder().label(item.beside()).ellipsize(pango::EllipsizeMode::End).css_classes(["caption", "dim-label"]).build());
     from.append(&gtk::Label::builder().label(format!(" · {day}")).css_classes(["caption", "dim-label"]).build());
-    let open = gtk::Button::builder().child(&from).valign(gtk::Align::Center).css_classes(["flat", "from"]).build();
+    let open = gtk::Button::builder().child(&from).valign(gtk::Align::Start).css_classes(["flat", "from"]).build();
     say(&open, &format!("{} · {day}", item.title));
     let (u, path) = (ui.clone(), item.path.clone());
     open.connect_clicked(move |_| u.open_saved(path.clone()));
@@ -1167,12 +1172,13 @@ fn todo_row(ui: &Rc<Ui>, item: &elg_core::todo::ToDo) -> gtk::Revealer {
 fn who_asks(said: Option<&str>, names: &[String], named: Rc<dyn Fn(&str)>) -> gtk::Box {
     let body = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).margin_top(6).margin_bottom(6).margin_start(6).margin_end(6).width_request(260).build();
     if let Some(said) = said { body.append(&gtk::Label::builder().label(fill("“{words}”", &[("words", &said)])).wrap(true).max_width_chars(34).xalign(0.0).css_classes(["saying", "dim-label"]).build()) }
-    let choices = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).max_children_per_line(4).column_spacing(4).row_spacing(4).build();
+    let choices = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).max_children_per_line(4).column_spacing(6).row_spacing(6).css_classes(["first-row"]).build();
     for name in names {
         let b = gtk::Button::builder().label(name).css_classes(["flat", "person"]).build();
         let (named, name) = (named.clone(), name.clone());
         b.connect_clicked(move |_| named(&name));
-        choices.append(&b);
+        // The keyboard goes to the name, not to the place it stands in: Enter there would do nothing.
+        choices.append(&gtk::FlowBoxChild::builder().child(&b).focusable(false).build());
     }
     if !names.is_empty() { body.append(&choices) }
     let entry = gtk::Entry::builder().placeholder_text(t("Their name")).css_classes(["paper"]).build();

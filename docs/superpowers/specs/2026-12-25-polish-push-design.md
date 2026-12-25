@@ -133,6 +133,9 @@ No sound is kept. Nothing leaves the computer unless a provider was chosen. No a
   bar, or, in Windows' text box, passes into the page over the last 24 pixels, at the top as well. The
   end of the text and the line being written on are always seen in full. A contrast theme keeps the
   plain edge.
+- **A thing to do keeps its words, its meeting, and its day**, on all three systems. A long meeting's name is
+  cut at 22 letters, and a little shorter where that keeps the words on one line. The day is never cut. The
+  box and the meeting stand on the first line of the words.
 - **The main button in a bar is round as the bar is**, and as far from its end as from its edges.
 - **The keyboard's place can always be seen.**
 - **Windows is the same page as the others**: notes on snow, the bar a pill of words at the

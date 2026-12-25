@@ -12,6 +12,10 @@ printf '# Customer call\n\n2026-01-08 · 12 min\n\nPeople: [[Kari]], [[Lina]]\n\
 printf '# Customer call – transcript\n\nNotes: [[2026-01-08 Customer call]]\n\n## Transcript\n\n**Kari** (02:10): How long is the notice period?\n\n**Lina** (02:14): Three months, from the first of the next month.\n\n**Kari** (05:02): Do you support single sign-on?\n\n**Kari** (07:40): Can we host it ourselves?\n' > "$VAULT/Meetings/Transcripts/2026-01-08 Customer call transcript.md"
 printf -- '---\nquestions:\n  - Can we host it ourselves?\n---\n\nYes, from the Team plan and up.\n' > "$VAULT/Q&A/Self-hosting.md"
 printf '## Is there a trial?\n' > "$VAULT/Q&A/Pricing.md"
+# Yesterday's, with a long name, and things to do of one line and of two.
+DAY=$(date -d yesterday +%F 2>/dev/null || date -v-1d +%F)
+NAME="Customer call with Nordvik about the renewal"
+printf '# %s\n\n%s · 40 min\n\nPeople: [[Kari]]\n\n## Notes\n\n### Action items\n\n- [ ] Me: send the new terms\n- [ ] Me: ask Tomas how many of their licences are used at all, and whether Bergen has its own contract\n- [ ] Kari: book a room for January\n' "$NAME" "$DAY" > "$VAULT/Meetings/$DAY $NAME.md"
 j() { printf '%s\n' "$1"; }
 esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 {

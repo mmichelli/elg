@@ -38,7 +38,7 @@ struct Hearing: Decodable, Equatable {
     struct Side: Decodable, Equatable { let name: String; let ring: String; let says: String }
 }
 /// An action item nobody has ticked, from the newest note that has it.
-struct ToDo: Decodable, Identifiable { let key: String; let who: String; let what: String; let mine: Bool; let done: Bool; let path: String; let title: String; let day: String; var id: String { key } }
+struct ToDo: Decodable, Identifiable { let key: String; let who: String; let what: String; let mine: Bool; let done: Bool; let path: String; let title: String; let beside: String; let day: String; var id: String { key } }
 /// A voice in a saved meeting without a name, and something it said.
 struct Unnamed: Decodable, Identifiable { let label: String; let said: String; var id: String { label } }
 struct Speaking: Decodable { let name: String; let now: Bool; let since: Double? }

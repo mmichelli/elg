@@ -33,7 +33,8 @@ struct TodoList: View {
     }
 
     private func row(_ item: ToDo) -> some View {
-        HStack(spacing: 8) {
+        // Where it comes from stands on the first line of the words, as the box does, however many there are.
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             Toggle(isOn: Binding(get: { item.done }, set: { _ in tick(item) })) {
                 Struck(words: item.who.isEmpty ? item.what : "\(item.who): \(item.what)", part: item.done ? 1 : 0)
                     .font(.reading).foregroundStyle(item.done ? Theme.muted : Color.primary)
@@ -41,9 +42,11 @@ struct TodoList: View {
             }
             .toggleStyle(.checkbox)
             Spacer(minLength: 8)
-            Button("\(item.title) · \(item.day)") { open(item.path) }.buttonStyle(.plain).font(.small).foregroundStyle(Theme.muted).lineLimit(1)
+            // As short as the core cuts it, it is shown whole: the words beside it take a second line.
+            Button("\(item.beside) · \(item.day)") { open(item.path) }.buttonStyle(.plain).font(.small).foregroundStyle(Theme.muted).fixedSize()
+                .accessibilityLabel("\(item.title) · \(item.day)")
         }
-        .frame(minHeight: 36)
+        .padding(.vertical, 5).frame(minHeight: 36)
         // Gone before the next row has moved up over it.
         .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(Motion.moves ? .easeOut(duration: Motion.change / 3) : nil)))
     }

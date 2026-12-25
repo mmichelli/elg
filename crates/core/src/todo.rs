@@ -20,6 +20,23 @@ pub struct Note { pub path: PathBuf, pub title: String, pub date: String, pub pe
 #[derive(Debug, Clone, PartialEq)]
 pub struct ToDo { pub key: String, pub who: String, pub what: String, pub mine: bool, pub done: bool, pub path: PathBuf, pub title: String, pub date: String }
 
+impl ToDo {
+    /// The meeting's name as it stands beside the words, before the day.  A long one is cut here, so that neither
+    /// the day nor the words have to give way to it.  It gives up a few letters more where that keeps the words
+    /// on one line; words that need two lines leave it its room.
+    pub fn beside(&self) -> String {
+        const MOST: usize = 22;
+        const FEWEST: usize = 10;
+        let words = self.what.chars().count() + if self.who.is_empty() { 0 } else { self.who.chars().count() + 2 };
+        // The page is 640 pixels wide, and holds 65 letters of the words, or 72 of the name, which is set smaller.
+        let left = 650usize.saturating_sub(10 * words) / 9;
+        let room = if left < FEWEST { MOST } else { left.min(MOST) };
+        if self.title.chars().count() <= room { return self.title.clone() }
+        let start: String = self.title.chars().take(room - 1).collect();
+        format!("{}…", start.trim_end())
+    }
+}
+
 /// What names an item: who it is for and what is to be done, whatever its stops and capitals
 /// and however the note puts it.  "Me: I'll send it.", "Me will send it" and "I'll send it"
 /// are one item, and a copy carried to the next meeting is the same item.
@@ -146,6 +163,22 @@ mod tests {
         let again = note("new", "## Notes\n\n### Action items\n- [ ] Me: send the offer.\n");
         let all = list(&[again, old], &HashMap::new());
         assert_eq!((all.len(), all[0].path.to_str()), (1, Some("new")), "carried on, it is one item");
+    }
+
+    #[test]
+    fn a_meetings_name_beside_a_thing_to_do_is_cut_only_where_it_is_long_and_never_to_a_stump() {
+        let beside = |title: &str, who: &str, words: usize| {
+            ToDo { key: String::new(), who: who.into(), what: "x".repeat(words), mine: false, done: false, path: PathBuf::new(), title: title.into(), date: String::new() }.beside()
+        };
+        assert_eq!(beside("Customer call Nordvik", "", 30), "Customer call Nordvik");
+        assert_eq!(beside("Customer call with Nordvik about the contract", "", 30), "Customer call with No…");
+        // A few letters fewer, and the words stay on one line.
+        assert_eq!(beside("Customer call Nordvik", "", 50), "Customer call N…");
+        assert_eq!(beside("Customer call Nordvik", "Anna", 45), "Customer call…", "who is to do it takes room too, and no space stands before the dots");
+        // Words that need two lines whatever is done leave the name its room.
+        assert_eq!(beside("Pricing sync", "Speaker 2", 60), "Pricing sync");
+        assert_eq!(beside("Customer call Nordvik", "", 400), "Customer call Nordvik");
+        assert_eq!(beside("Årsmøte på Røros, økonomi og bærekraft", "", 10), "Årsmøte på Røros, øko…");
     }
 
     #[test]

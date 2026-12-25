@@ -154,7 +154,7 @@ fn question(l: &elg_core::questions::Listed) -> Value {
 /// What is still to do, as the home screen lists it.
 fn todo(s: &Store) -> Value {
     let today = elg_core::calendar::now().date_naive();
-    json!(s.todo(today).into_iter().map(|t| json!({"key": t.key, "who": t.who, "what": t.what, "mine": t.mine, "done": t.done, "path": t.path, "title": t.title,
+    json!(s.todo(today).into_iter().map(|t| json!({"key": t.key, "who": t.who, "what": t.what, "mine": t.mine, "done": t.done, "path": t.path, "title": t.title, "beside": t.beside(),
         "day": elg_core::calendar::day_said(&t.date, today)})).collect::<Vec<_>>())
 }
 
@@ -1966,6 +1966,7 @@ mod tests {
         std::fs::write(&note, "# Sync\n\n## Notes\n\n### Action items\n- [ ] Me: send the offer\n").unwrap();
         let todo = app.state()["todo"].clone();
         assert_eq!((&todo[0]["what"], &todo[0]["day"], &todo[0]["mine"]), (&json!("Send the offer"), &json!("Today"), &json!(true)));
+        assert_eq!(todo[0]["beside"], todo[0]["title"], "a short name is shown whole");
         app.handle(req(json!({"cmd": "tick_todo", "name": todo[0]["key"]}))).unwrap();
         assert!(std::fs::read_to_string(&note).unwrap().contains("- [x] Me: send the offer"));
         assert_eq!(app.state()["todo"][0]["done"], true);
