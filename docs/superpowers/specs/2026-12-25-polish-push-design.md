@@ -34,9 +34,22 @@ No sound is kept. Nothing leaves the computer unless a provider was chosen. No a
 
 - **A silent side is not a tip.** The remark that one side is not heard stays until that
   side is heard or the remark is put away; it is shown whatever the tips setting says; and
-  when Elg's window is not in front it is also a notification. A side that was heard and
-  then gives no sound for a minute, while the other side talks, is said in the same way,
-  and the remark goes by itself when sound returns. It is judged by sound, not by words.
+  when Elg's window is not in front it is also a notification.
+- **A side that falls silent gets its dotted ring back, and no remark.** Decided on
+  25 December by the product and design review, in place of the remark after a minute that
+  this plan had. By sound, a fault is the same as the two most ordinary moments of a call:
+  you talk while the others are muted, and you listen with your microphone muted at the
+  headset or the computer. A remark would be wrong in every talk and at every such mute,
+  and as a notification it would lie over a shared screen. So a side that was heard and has
+  given no sound at all for a minute (every sample at zero, or none arriving) shows the
+  dotted ring of a side not heard yet beside the red dot, and says "{side}: no sound for
+  {n} min" on hover and to a screen reader; at its first sound the ring is whole again.
+  Each side by itself, as often as it is true, and it brings no line, tip, notification, or
+  sound. A side not heard yet stays "not heard yet", and the remark for a side never heard
+  and the ten-minute question stay as they are. Ten seconds in place of sixty would turn
+  the call's ring dotted at every long sentence of yours. Parked, as better than any
+  remark: listening where the call app plays, opening again a side that stays silent, and
+  letting the ten-minute question name a silent microphone.
 - **The computer stays awake while Elg listens**, and until the transcript has caught up.
 - Enter after the key that adds what was said opens the next line below the quote. A second
   press of the key followed by one undo leaves the first quote.
