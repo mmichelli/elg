@@ -37,6 +37,8 @@ public sealed partial class MarkdownBox : RichEditBox
         foreach (var state in new[] { "", "PointerOver", "Focused", "Disabled" })
             Resources["TextControlBackground" + state] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(0);
+        // The line that tells how far the page is scrolled stands beside the words, so it is a quiet one.
+        if (!Theme.Contrast) foreach (var part in new[] { "ScrollBarThumbFill", "ScrollBarPanningThumbBackground" }) Resources[part] = Theme.Ink(0.25);
         // The words start at the same left edge as the title above them.
         Padding = new Thickness(0, 5, 6, 6);
         VerticalAlignment = VerticalAlignment.Stretch;
@@ -242,7 +244,7 @@ public sealed partial class MarkdownBox : RichEditBox
                     q.Italic = FormatEffect.On;
                     var inside = line.Length - line.TrimStart().Length;
                     Marker(inside, inside + 2);
-                    if (Moment.Match(line) is { Success: true } cited) Noted(at, cited, grey);
+                    if (Moment.Match(line) is { Success: true } cited) Noted(at, cited, grey, primary);
                 }
                 else
                 {
@@ -257,7 +259,7 @@ public sealed partial class MarkdownBox : RichEditBox
                             Marker(from, to);
                             if (number != cursorLine) Mark(at, line, m);
                         }
-                        if (isBox && Moment.Match(line) is { Success: true } noted) Noted(at, noted, grey);
+                        if (isBox && Moment.Match(line) is { Success: true } noted) Noted(at, noted, grey, primary);
                     }
                 }
                 var taken = new List<(int, int)>();

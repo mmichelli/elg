@@ -180,6 +180,10 @@ public sealed partial class MainWindow : Window
         title.LostFocus += (_, _) => { if (IsOpen && title.Text != core.Text("title")) core.Send("set_title", new JsonObject { ["title"] = title.Text }); };
         title.KeyDown += (_, e) => { if (e.Key is VirtualKey.Enter or VirtualKey.Tab) { notes.Focus(FocusState.Programmatic); e.Handled = true; } };
 
+        // The transcript stands beside the notes with a hairline between them.
+        transcriptScroll.BorderThickness = new Thickness(1, 0, 0, 0);
+        transcriptScroll.BorderBrush = Theme.Contrast ? (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"] : Theme.Ink(0.1);
+
         // --- the page, and its commands in a pill that floats over its lower edge ---
         var main = new Grid();
         main.Children.Add(body);
@@ -867,6 +871,15 @@ public sealed partial class MainWindow : Window
     private static TextBlock Quiet(string text, double size = 14) => new() { Text = text, FontSize = size, Opacity = 0.7, TextWrapping = TextWrapping.Wrap };
 
     private static readonly System.Text.RegularExpressions.Regex PastTheHour = new(@"\b(\d{2,4}):(\d\d)\b");
+    /// Who said it and when, in the one form the app has for it: the name, a thin space, and the time in grey.
+    private static TextBlock ByLine(string who, string when)
+    {
+        var line = new TextBlock { FontSize = 14 };
+        line.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = who, FontWeight = FontWeights.Medium });
+        line.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "\u2009" + when, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
+        return line;
+    }
+
     /// A time as the core tells it, in minutes and seconds, read as a clock shows it: "119:18" is "1:59:18".
     private static string Clock(string time) => PastTheHour.Replace(time, found =>
     {
@@ -887,7 +900,8 @@ public sealed partial class MainWindow : Window
         p.Children.Add(PageTitle("Meetings"));
         // That everything stays here is said until there are meetings; that something leaves, always.
         var leaves = core.State["speech_leaves"]?.GetValue<bool>() == true || core.State["notes_leave"]?.GetValue<bool>() == true;
-        if (homePerson is not null || leaves || core.State["library"]?.AsArray() is not { Count: > 0 }) p.Children.Add(Quiet(homePerson is null ? text : $"Meetings with {homePerson}"));
+        // Whose meetings are listed, once a person is picked, is said by the name that is lit: this line stays as it is.
+        if (leaves || core.State["library"]?.AsArray() is not { Count: > 0 }) p.Children.Add(Quiet(text, 17));
         // A newer version, when there is one: a line to the side, gone once it is installed.
         if (core.State["newer"]?.GetValue<string>() is string newer && Uri.TryCreate(core.Text("download"), UriKind.Absolute, out var page))
         {
@@ -1058,7 +1072,7 @@ public sealed partial class MainWindow : Window
         foreach (var x in saying)
         {
             var line = new StackPanel { Spacing = 2 };
-            line.Children.Add(new TextBlock { Text = x!["speaker"]!.GetValue<string>(), FontWeight = FontWeights.SemiBold, FontSize = 14 });
+            line.Children.Add(new TextBlock { Text = x!["speaker"]!.GetValue<string>(), FontWeight = FontWeights.Medium, FontSize = 14 });
             line.Children.Add(new TextBlock { Text = x["text"]!.GetValue<string>() + " …", TextWrapping = TextWrapping.Wrap, Opacity = 0.6, FontStyle = Windows.UI.Text.FontStyle.Italic });
             onTheirWay.Children.Add(line);
         }
@@ -1078,10 +1092,7 @@ public sealed partial class MainWindow : Window
             var key = $"{speaker}|{at}|{keep}|{text}";
             if (i < turnsShown.Count && turnsShown[i] == key) continue;
             var line = new StackPanel { Spacing = 2 };
-            var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            head.Children.Add(new TextBlock { Text = speaker, FontWeight = FontWeights.SemiBold, FontSize = 14 });
-            head.Children.Add(new TextBlock { Text = at, FontSize = 14, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
-            line.Children.Add(head);
+            line.Children.Add(ByLine(speaker, at));
             line.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true,
                 Opacity = keep ? 1 : 0.6, TextDecorations = keep ? TextDecorations.None : TextDecorations.Strikethrough });
             if (i < turnsShown.Count) { turns.Children[i] = line; turnsShown[i] = key; }
@@ -1376,14 +1387,13 @@ public sealed partial class MainWindow : Window
                 var keep = l!["keep"]!.GetValue<bool>();
                 var index = l["index"]!.GetValue<int>();
                 var text = l["text"]!.GetValue<string>();
-                var who = $"{l["speaker"]!.GetValue<string>()} · {l["at"]!.GetValue<string>()}";
                 if (keep) markdown.Append($"- {text} ({l["speaker"]!.GetValue<string>()}, {l["at"]!.GetValue<string>()})\n");
                 var row = new Grid { ColumnSpacing = 14, Padding = new Thickness(0, 4, 0, 0) };
                 row.ColumnDefinitions.Add(new ColumnDefinition());
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var words = new StackPanel { Spacing = 2 };
                 words.Children.Add(new TextBlock { Text = text, FontSize = 17, TextWrapping = TextWrapping.Wrap, Opacity = keep ? 1 : 0.6, TextDecorations = keep ? TextDecorations.None : TextDecorations.Strikethrough });
-                words.Children.Add(new TextBlock { Text = who, FontSize = 14, Opacity = 0.7 });
+                words.Children.Add(ByLine(l["speaker"]!.GetValue<string>(), Clock(l["at"]!.GetValue<string>())));
                 var drop = Plain(keep ? "×" : "Undo", keep ? "Leave this line out of the saved note" : "Put this line back", () => core.Send("toggle_keep", new JsonObject { ["index"] = index }));
                 drop.Opacity = 0.7; drop.VerticalAlignment = VerticalAlignment.Center;
                 Grid.SetColumn(drop, 1);

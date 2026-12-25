@@ -57,14 +57,19 @@ public sealed partial class MarkdownBox
         format.SetIndents(-format.LeftIndent, format.LeftIndent, 0);
     }
 
-    /// Who and when are set apart from the words, and the speech bubble gives way to an icon.
-    private void Noted(int at, Match m, Windows.UI.Color grey)
+    /// Who and when are set apart from the words, and the speech bubble gives way to an icon.  In the form the
+    /// app has wherever it tells who and when: the name in the colour of the words, the time quiet, and upright
+    /// after a quote as well.
+    private void Noted(int at, Match m, Windows.UI.Color grey, Windows.UI.Color ink)
     {
         var whole = Document.GetRange(at + m.Index, at + m.Index + m.Length);
         var quiet = whole.CharacterFormat.GetClone();
-        quiet.Size = 10.6f; quiet.ForegroundColor = grey;
+        quiet.Size = 10.6f; quiet.ForegroundColor = grey; quiet.Italic = FormatEffect.Off;
         whole.CharacterFormat = quiet;
         var bubble = m.Groups[1];
+        var said = m.Value.TrimEnd();
+        var (name, time) = (bubble.Index + bubble.Length + 1, m.Index + said.LastIndexOf(' '));
+        if (time > name && char.IsDigit(said[^1])) Document.GetRange(at + name, at + time).CharacterFormat.ForegroundColor = ink;
         if (bubble.Value == "\u2713") return;
         var words = at + bubble.Index + bubble.Length + 1;
         Document.GetRange(at + bubble.Index, words).CharacterFormat.Hidden = FormatEffect.On;

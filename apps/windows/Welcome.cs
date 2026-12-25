@@ -67,13 +67,30 @@ public sealed class Welcome
         if (Text(page, "picture") != pictureShown) { ShowPicture(Text(page, "picture")); AutomationProperties.SetName(picture, Text(page, "picture_said")); }
         var all = List(page, "items");
         while (rows.Count < all.Count) { var row = new Row(); rows.Add(row); items.Children.Add(row.Place); }
-        for (var i = 0; i < all.Count; i++) Update(rows[i], all[i]!);
-        var now = List(page, "buttons").ToJsonString() + Text(page, "note");
+        var filled = Filled(page);
+        for (var i = 0; i < all.Count; i++) Update(rows[i], all[i]!, filled.Step == i ? filled.Act : "");
+        var now = List(page, "buttons").ToJsonString() + Text(page, "note") + (filled.Step == -1 ? filled.Act : "");
         if (now == footShown) return;
         footShown = now;
         foot.Children.Clear();
-        foreach (var b in List(page, "buttons")) foot.Children.Add(Press(b!));
+        foreach (var b in List(page, "buttons")) foot.Children.Add(Press(b!, filled.Step == -1 && Text(b, "act") == filled.Act));
         if (Text(page, "note").Length > 0) foot.Children.Add(new TextBlock { Text = Text(page, "note"), Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
+    }
+
+    /// The one button that is filled: the first that can be pressed in a step still to be done, and the
+    /// page's own once every step is done.  Step -1 is the foot of the page, -2 nowhere.
+    private static (int Step, string Act) Filled(JsonNode page)
+    {
+        var all = List(page, "items");
+        for (var i = 0; i < all.Count; i++)
+        {
+            if (Text(all[i], "state") == "done") continue;
+            foreach (var b in List(all[i], "buttons"))
+                if (b?["main"]?.GetValue<bool>() == true && b?["on"]?.GetValue<bool>() == true) return (i, Text(b, "act"));
+        }
+        foreach (var b in List(page, "buttons"))
+            if (b?["main"]?.GetValue<bool>() == true) return (-1, Text(b, "act"));
+        return (-2, "");
     }
 
     private void ShowPicture(string name)
@@ -86,12 +103,12 @@ public sealed class Welcome
         if (File.Exists(path)) picture.Source = new BitmapImage(new Uri(path));
     }
 
-    private void Update(Row row, JsonNode item)
+    private void Update(Row row, JsonNode item, string fill)
     {
         var bars = List(item, "bars");
         var levels = item["levels"] as JsonArray;
-        var still = $"{Text(item, "state")}|{Text(item, "title")}|{Text(item, "text")}|{bars.Count}|{levels?.Count}|{List(item, "buttons").ToJsonString()}";
-        if (still != row.Shown) { row.Shown = still; Make(row, item, bars.Count, levels?.Count ?? 0); }
+        var still = $"{Text(item, "state")}|{Text(item, "title")}|{Text(item, "text")}|{bars.Count}|{levels?.Count}|{List(item, "buttons").ToJsonString()}|{fill}";
+        if (still != row.Shown) { row.Shown = still; Make(row, item, bars.Count, levels?.Count ?? 0, fill); }
         for (var i = 0; i < bars.Count; i++)
         {
             var (bar, left, right) = row.Bars[i];
@@ -103,7 +120,7 @@ public sealed class Welcome
         for (var i = 0; i < row.Meter.Count; i++) row.Meter[i].Height = 5 + 31 * Math.Clamp(levels![i]!.GetValue<double>(), 0, 1);
     }
 
-    private void Make(Row row, JsonNode item, int bars, int levels)
+    private void Make(Row row, JsonNode item, int bars, int levels, string fill)
     {
         row.Bars.Clear();
         row.Meter.Clear();
@@ -153,18 +170,29 @@ public sealed class Welcome
         if (List(item, "buttons").Count > 0)
         {
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 6, 0, 0) };
-            foreach (var b in List(item, "buttons")) buttons.Children.Add(Press(b!));
+            foreach (var b in List(item, "buttons")) buttons.Children.Add(Press(b!, fill.Length > 0 && Text(b, "act") == fill));
             words.Children.Add(buttons);
         }
         Grid.SetColumn(words, 1); line.Children.Add(words);
         row.Place.Child = line;
     }
 
-    private Button Press(JsonNode b)
+    /// A button of the page: a pill, as in the bar.  One at a time is filled, the one that is next; the others are outlined.
+    private Button Press(JsonNode b, bool filled)
     {
         var act = Text(b, "act");
-        var made = new Button { Content = Text(b, "label"), IsEnabled = b["on"]?.GetValue<bool>() == true, Padding = new Thickness(16, 8, 16, 9) };
-        if (b["main"]?.GetValue<bool>() == true) made.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+        var made = new Button { Content = Text(b, "label"), IsEnabled = b["on"]?.GetValue<bool>() == true, Padding = new Thickness(16, 6, 16, 7),
+            FontWeight = FontWeights.Medium, CornerRadius = new CornerRadius(999) };
+        if (filled) made.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+        else if (!Theme.Contrast)
+        {
+            var (clear, edge) = (new SolidColorBrush(Microsoft.UI.Colors.Transparent), Theme.Ink(0.2));
+            made.Dress(clear, Theme.Ink(0.07), Theme.Ink(0.11));
+            made.BorderBrush = edge;
+            foreach (var state in new[] { "PointerOver", "Pressed" }) made.Resources["ButtonBorderBrush" + state] = edge;
+            made.Resources["ButtonBorderBrushDisabled"] = Theme.Ink(0.1);
+            made.Resources["ButtonBackgroundDisabled"] = clear;
+        }
         made.Click += (_, _) => press(act, made);
         return made;
     }
