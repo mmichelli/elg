@@ -181,7 +181,9 @@ fn event(e: &elg_core::calendar::Event) -> Value {
 impl App {
     fn new(tx: mpsc::Sender<Msg>) -> App {
         App { reading: 0, looking: false, store: None, index: Arc::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0,
-              data_dir: PathBuf::new(), engine_given: false, models: "missing", download: Default::default(), download_stopped: None, writing: None, to_write: Default::default(), unwritten: None, held_by: elg_core::writer::held_now, shown: None, known: Default::default(), welcome: None, offered: PathBuf::new(), welcome_told: Value::Null, restarts: 0, job: 0, notes_from: 0, notes_rev: 0,
+              data_dir: PathBuf::new(), engine_given: false, models: "missing", download: Default::default(), download_stopped: None, writing: None, to_write: Default::default(), unwritten: None,
+              // A test never asks this computer how much memory it has free: there nothing holds notes unless the test says so.
+              held_by: if cfg!(test) { |_, _| None } else { elg_core::writer::held_now }, shown: None, known: Default::default(), welcome: None, offered: PathBuf::new(), welcome_told: Value::Null, restarts: 0, job: 0, notes_from: 0, notes_rev: 0,
               editing: Editing::default(), events: vec![], events_age: 0, from_file: vec![], from_system: vec![], checker: None, later: None, later_shows: Shows::Nothing, later_checker: None, answers_told: Value::Null, newer: None, updating: false,
               draining: None, lag: 0.0, waiting: vec![], engine_in: None, engines: 0, watching: false }
     }
