@@ -350,7 +350,7 @@ impl Service {
         let said: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_default();
         if let Some(e) = said.get("error") { return Err(e["message"].as_str().or(e.as_str()).unwrap_or("the service reported an error").to_string()) }
         if !out.status.success() { return Err(String::from_utf8_lossy(&out.stderr).trim().trim_start_matches("curl: ").to_string()) }
-        said["text"].as_str().map(|t| t.trim().to_string()).ok_or_else(|| "the service's answer had no text".into())
+        said["text"].as_str().map(|t| speech::said(t.trim()).to_string()).ok_or_else(|| "the service's answer had no text".into())
     }
 
     /// The text of a piece of speech.  With no models here to take over there is one more try,
@@ -436,6 +436,12 @@ fn is_echo(mic: &str, at: f32, heard: &VecDeque<(f32, String)>) -> bool {
 #[derive(Clone, Copy)]
 struct Spoken<'a> { speech: &'a [f32], sound: &'a [f32] }
 
+/// Whether a text is in the letters of one of the meeting's languages.  In a meeting that may
+/// be in any language, every text is.
+fn in_its_letters(languages: &[String], text: &str) -> bool {
+    languages.is_empty() || languages.iter().any(|l| wording::in_its_alphabet(l, text))
+}
+
 impl Engine {
     /// Transcribe a finished piece of speech from its `sound` (`live::Tape::turn`) and report
     /// it.  `known` is the voice already recognised while it was being said, if one was.
@@ -510,7 +516,7 @@ impl Engine {
                 Some(text) => { if own && !text.is_empty() { model.needed() } text }
                 None => model.ask(own).map(|m| m.transcribe(RATE, turn.sound)).unwrap_or_default(),
             };
-            if text.is_empty() { continue }
+            if text.is_empty() || !in_its_letters(&self.languages, &text) { continue }
             if n > 0 { eprintln!("elg-engine: {r:?} read a turn the first model made nothing of") }
             return text;
         }
@@ -614,7 +620,7 @@ impl Engine {
     /// again through the microphone, or words in the wrong alphabet.
     fn say(&mut self, chan: Channel, at: f32, piece: &[f32]) -> Option<String> {
         let words = self.asr.get()?.transcribe(RATE, piece);
-        let fit = live::in_its_alphabet(self.expected_language(chan), &words) && !(chan == Channel::Mic && is_echo(&words, at, &self.heard));
+        let fit = wording::in_its_alphabet(self.expected_language(chan), &words) && !(chan == Channel::Mic && is_echo(&words, at, &self.heard));
         fit.then_some(words)
     }
 
@@ -1014,6 +1020,19 @@ mod tests {
         // Nobody recognised, or given up on: no name to write.
         assert_eq!(recognised(&mut String::new(), &mut 0, false), None);
         assert_eq!(recognised(&mut "?".to_string(), &mut 3, true), None);
+    }
+
+    #[test]
+    fn words_in_letters_no_language_of_the_meeting_has_are_not_written() {
+        let fits = |languages: &[&str], text: &str| {
+            let languages: Vec<String> = languages.iter().map(|l| l.to_string()).collect();
+            in_its_letters(&languages, text)
+        };
+        // What the main model made of "addressing the needs and desires", and of a cough.
+        for text in ["Адресіння дезир.", "А ничего!"] { assert!(!fits(&["en"], text) && !fits(&["no", "en"], text), "{text}") }
+        assert!(fits(&["no", "en"], "Blåbærsyltetøy på brødskiva.") && fits(&["en"], "We call it the Δ-model.") && fits(&["en"], "42"));
+        // One of its languages has them, or it may be in any: a short answer is written as it was heard, whoever spoke before.
+        assert!(fits(&["en", "uk"], "Так, добре.") && fits(&[], "Так, добре."));
     }
 
     #[test]

@@ -196,12 +196,25 @@ impl Recognizer {
         stream.accept_waveform(rate as i32, samples);
         self.model.decode(&stream);
         let text = stream.get_result().map(|r| r.text.trim().to_string()).unwrap_or_default();
+        let text = said(&text).to_string();
         if matches!(self.kind, Kind::Transducer) { return text }
         // A Whisper that loses its way says one thing until it is stopped.
         let once = crate::repeats::said_once(&text);
         if once.len() < text.len() { eprintln!("elg-engine: what a model said over and over is kept once") }
         once
     }
+}
+
+/// What somebody said, of what a model wrote: nothing where it has no word ("-"), or only
+/// describes a sound ("[Music]", "(laughing) (laughing)").  A Whisper, here or at a service,
+/// has that from the subtitles it learned from, and writes it where nobody says anything.
+pub fn said(text: &str) -> &str {
+    let mut rest = text;
+    while let Some(close) = [('[', ']'), ('(', ')'), ('*', '*')].into_iter().find(|(open, _)| rest.starts_with(*open)).map(|(_, close)| close) {
+        // One that is never closed goes on to the end.
+        rest = rest[1..].split_once(close).map_or("", |(_, after)| after).trim_start_matches([' ', '.', ',']);
+    }
+    if rest.chars().any(char::is_alphanumeric) { text } else { "" }
 }
 
 /// A voice's signature, for telling people apart.
@@ -275,6 +288,15 @@ mod tests {
         assert_eq!(turns(ah(0.8)), 1);
         assert_eq!(turns(ah(0.2)), 1, "yes, okay, right");
         assert_eq!(turns(ah(0.03)), 0);
+    }
+
+    #[test]
+    fn a_sound_that_is_described_is_not_something_said() {
+        // What the small Whisper made of a dog, a laugh, a clock, and somebody drinking.
+        for sound in ["[Music]", "(Birds chirping)", "(laughing) (laughing)", "[XBOX SOUND].", "*sighs*", "[Ballet's \"Ballet's \"Ballet's \"", "♪ ♪", "-", "..."] {
+            assert_eq!(said(sound), "", "{sound}");
+        }
+        for text in ["Yes. [laughter]", "(Ja) det er greit.", "Five * six is thirty.", "Music.", "42", "はい"] { assert_eq!(said(text), text) }
     }
 
     #[test]

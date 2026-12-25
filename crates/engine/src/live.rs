@@ -143,14 +143,6 @@ impl Turn {
     }
 }
 
-/// Whether `words` are in the alphabet `lang` is written in.  A short piece
-/// is now and then taken for another language altogether; shown, it would be
-/// a line of Cyrillic in an English meeting.  An unknown language fits anything.
-pub fn in_its_alphabet(lang: &str, words: &str) -> bool {
-    let other = |c: char| matches!(c, '\u{0370}'..='\u{03FF}' | '\u{0400}'..='\u{04FF}');
-    matches!(lang, "" | "bg" | "ru" | "uk" | "el") || !words.chars().any(other)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -266,14 +258,5 @@ mod tests {
         let mut turn = Turn::new(0, 0, true);
         for words in ["So the price", "", "stays as it is."] { turn.add(words) }
         assert_eq!(turn.words, "So the price stays as it is.");
-    }
-
-    #[test]
-    fn words_in_another_alphabet_than_the_speakers_are_not_shown() {
-        assert!(in_its_alphabet("en", "Ask not what your country can do for you."));
-        assert!(in_its_alphabet("no", "Blåbærsyltetøy på brødskiva."));
-        assert!(!in_its_alphabet("en", "Венелис."));
-        assert!(in_its_alphabet("uk", "Доброго ранку."));
-        assert!(in_its_alphabet("", "Венелис."));
     }
 }

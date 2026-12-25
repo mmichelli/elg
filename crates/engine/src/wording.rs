@@ -67,10 +67,33 @@ const ENGLISH: &[&str] = &["the", "and", "of", "is", "that", "it", "you", "was",
     "we're", "you're", "they're", "there's", "what's", "can't", "didn't", "doesn't", "isn't", "i'll", "we'll", "i've", "we've",
     "gonna", "kind", "sort", "mean"];
 
+/// The languages written in other letters than the Latin ones.
+const OTHER_LETTERS: &[&str] = &["am", "ar", "as", "ba", "be", "bg", "bn", "bo", "dv", "el", "fa", "gu", "he", "hi", "hy", "iw", "ja", "ka", "kk",
+    "km", "kn", "ko", "lo", "mk", "ml", "mn", "mr", "my", "ne", "pa", "ps", "ru", "sa", "sd", "si", "sr", "ta", "te", "tg", "th", "tt", "ug", "uk",
+    "ur", "yi", "yue", "zh"];
+
+/// Whether `words` are, for the most part, in the alphabet `lang` is written in.  A few words,
+/// or a cough, a model now and then takes for another language altogether: a line of Cyrillic
+/// in an English meeting.  An unknown language fits anything.
+pub fn in_its_alphabet(lang: &str, words: &str) -> bool {
+    let latin = |c: &char| matches!(c, '\0'..='\u{02FF}' | '\u{1E00}'..='\u{1EFF}');
+    let letters = words.chars().filter(|c| c.is_alphabetic());
+    lang.is_empty() || OTHER_LETTERS.contains(&lang) || letters.clone().filter(latin).count() * 2 >= letters.count()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use Reads::*;
+
+    #[test]
+    fn words_in_another_alphabet_than_a_languages_own_are_told() {
+        assert!(in_its_alphabet("en", "Ask not what your country can do for you."));
+        assert!(in_its_alphabet("no", "Blåbærsyltetøy på brødskiva."));
+        assert!(!in_its_alphabet("en", "Венелис."));
+        assert!(in_its_alphabet("uk", "Доброго ранку."));
+        assert!(in_its_alphabet("", "Венелис."));
+    }
 
     // The lines are what the main model wrote for open recordings of Norwegian
     // (NB Samtale) and English (AMI) conversation.
