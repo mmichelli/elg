@@ -26,14 +26,32 @@ fn offered() -> PathBuf { glib::user_special_dir(glib::UserDirectory::Documents)
 
 fn text(classes: &[&str]) -> gtk::Label { gtk::Label::builder().xalign(0.0).wrap(true).css_classes(classes.to_vec()).build() }
 
+/// A row of buttons that goes on to another line where one is too short for them: the page is
+/// as wide whatever its buttons say, and no wider than its window.
+fn row_of(ui: &Rc<Ui>, buttons: &[Button], between: u32) -> gtk::FlowBox {
+    // As many to a line as there are: the row reckons its width with a gap for each that a line may hold.
+    let row = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).max_children_per_line(buttons.len() as u32).column_spacing(between).row_spacing(8).halign(gtk::Align::Start).css_classes(["first-row"]).build();
+    // The keyboard goes to the buttons.  The row asks its places, not what is in them, where it
+    // can go next: so the place of a button that cannot be pressed cannot be gone to.
+    for b in buttons { row.append(&gtk::FlowBoxChild::builder().child(&button(ui, b)).halign(gtk::Align::Start).focusable(false).sensitive(b.on).build()) }
+    // An arrow that finds no button further on in the row goes on to what is above, below or beside the row.
+    row.connect_keynav_failed(|row, _| { row.stop_signal_emission_by_name("keynav-failed"); glib::Propagation::Proceed });
+    row
+}
+
 /// Show the page, until it is left.
 pub fn open(ui: &Rc<Ui>) {
     let (title, lead) = (text(&["doc-title"]), text(&["reading", "dim-label"]));
     let main = gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).valign(gtk::Align::Start).build();
-    lead.set_margin_top(12);
-    lead.set_margin_bottom(22);
+    // Beside the lead stands room for two lines, the most it runs to beside the picture: what is
+    // under it stays where it is when the lead says less, or nothing.
+    let lead_room = gtk::Box::builder().margin_top(12).margin_bottom(22).build();
+    lead.set_hexpand(true);
+    lead.set_valign(gtk::Align::Start);
+    lead_room.append(&lead);
+    lead_room.append(&gtk::Label::builder().label("\n").css_classes(["reading"]).accessible_role(gtk::AccessibleRole::Presentation).build());
     main.append(&title);
-    main.append(&lead);
+    main.append(&lead_room);
     // The folder, the languages, the download, and the microphone.
     let items: Vec<Row> = (0..4).map(|_| Row { row: gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(16).css_classes(["first-item"]).build(), bars: vec![], meter: None, levels: Rc::default() }).collect();
     for item in &items { main.append(&item.row) }
@@ -41,16 +59,17 @@ pub fn open(ui: &Rc<Ui>) {
     main.append(&foot);
     let picture = gtk::Picture::builder().valign(gtk::Align::Start).content_fit(gtk::ContentFit::Contain).can_shrink(true).css_classes(["first-picture"]).overflow(gtk::Overflow::Hidden).build();
     // The picture stands beside the agenda, and goes where there is no room for both.
-    let beside = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(56).margin_top(40).margin_bottom(32).margin_start(28).margin_end(28).build();
+    let beside = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(56).margin_top(40).margin_bottom(32).build();
     let side = adw::Clamp::builder().width_request(400).maximum_size(400).tightening_threshold(400).valign(gtk::Align::Start).child(&picture).build();
     beside.append(&main);
     beside.append(&side);
-    let page = adw::Clamp::builder().maximum_size(1040).tightening_threshold(1040).child(&beside).build();
+    // One width from step to step, with air beside it in a window that is no wider.
+    let page = adw::Clamp::builder().maximum_size(1040).tightening_threshold(1040).margin_start(28).margin_end(28).child(&beside).build();
     let scrolled = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&page).build();
     while let Some(old) = ui.welcome_box.first_child() { ui.welcome_box.remove(&old) }
     let fits = adw::BreakpointBin::builder().child(&scrolled).width_request(320).height_request(300).vexpand(true).build();
-    // Below this the words would be squeezed beside it.
-    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MaxWidth, 1000.0, adw::LengthUnit::Px));
+    // Below this the page has not its full width, and the words would be squeezed beside the picture.
+    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MaxWidth, 1095.0, adw::LengthUnit::Px));
     narrow.add_setter(&side, "visible", Some(&false.to_value()));
     fits.add_breakpoint(narrow);
     ui.welcome_box.append(&fits);
@@ -86,7 +105,7 @@ fn draw(ui: &Rc<Ui>) -> bool {
     }
     if was.is_none_or(|w| (&w.buttons, &w.note) != (&now.buttons, &now.note)) {
         while let Some(old) = drawn.foot.first_child() { drawn.foot.remove(&old) }
-        for b in &now.buttons { drawn.foot.append(&button(ui, b)) }
+        drawn.foot.append(&row_of(ui, &now.buttons, 12));
         if !now.note.is_empty() { let note = text(&["dim-label"]); note.set_label(&now.note); note.set_hexpand(true); note.set_natural_wrap_mode(gtk::NaturalWrapMode::None); drawn.foot.append(&note) }
     }
     true
@@ -163,8 +182,8 @@ impl Row {
             area
         });
         if !item.buttons.is_empty() {
-            let line = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(8).margin_top(8).build();
-            for b in &item.buttons { line.append(&button(ui, b)) }
+            let line = row_of(ui, &item.buttons, 8);
+            line.set_margin_top(8);
             words.append(&line);
         }
         self.row.append(&words);
@@ -183,6 +202,8 @@ impl Row {
 
 fn button(ui: &Rc<Ui>, b: &Button) -> gtk::Button {
     let made = gtk::Button::builder().label(&b.label).sensitive(b.on).valign(gtk::Align::Center).css_classes(if b.main { ["pill", "suggested-action"] } else { ["pill", "quiet-pill"] }).build();
+    // A folder with a long way to it gives way in the middle, where a line of its own is too short for it.
+    if b.act == "documents" { if let Some(says) = made.child().and_downcast::<gtk::Label>() { says.set_ellipsize(gtk::pango::EllipsizeMode::Middle) } }
     let (ui, act) = (ui.clone(), b.act);
     made.connect_clicked(move |b| press(&ui, act, b));
     made

@@ -21,6 +21,7 @@ const CSS: &str = "
 .first-tick.stopped { box-shadow: inset 0 0 0 2px @warning_color; }
 .first-tick.done { background: @accent_bg_color; color: @accent_fg_color; box-shadow: none; }
 .first-picture { border-radius: 12px; }
+.first-row > flowboxchild { padding: 0; background: none; box-shadow: none; }
 .first-meter { color: @accent_color; }
 .quiet-pill { background: none; box-shadow: inset 0 0 0 1px alpha(currentColor, 0.2); }
 .counting { font-feature-settings: 'tnum'; }
