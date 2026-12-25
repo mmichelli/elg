@@ -42,7 +42,7 @@ impl Palette {
             ("window-bg", ground), ("window-fg", ink), ("view-bg", page), ("view-fg", ink),
             ("headerbar-bg", ground), ("headerbar-fg", ink), ("headerbar-backdrop", ground),
             ("sidebar-bg", ground), ("sidebar-fg", ink), ("sidebar-backdrop", ground),
-            ("card-bg", raised), ("card-fg", ink), ("popover-bg", raised), ("popover-fg", ink), ("dialog-bg", ground), ("dialog-fg", ink),
+            ("card-bg", raised), ("card-fg", ink), ("popover-bg", raised), ("popover-fg", ink), ("dialog-bg", raised), ("dialog-fg", ink),
             ("accent-bg", accent), ("accent-fg", on_accent), ("accent", accent),
         ];
         // libadwaita reads the variables from 1.6 on.  Before that, as on

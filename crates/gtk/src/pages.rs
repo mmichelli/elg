@@ -1425,7 +1425,8 @@ fn rename_speaker(ui: &Rc<Ui>) {
     };
     show(&who);
     who.connect_selected_notify(show);
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    // As wide as Correct a word, so that the two buttons stand side by side in Norwegian as well.
+    let body = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).width_request(324).build();
     body.append(&who); body.append(&said); body.append(&entry);
     let d = adw::AlertDialog::new(Some(&t("Rename a speaker")), Some(&t("Every line by this speaker in this meeting is renamed.")));
     d.set_extra_child(Some(&body));
