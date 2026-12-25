@@ -296,7 +296,9 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     // The people narrow the list of meetings, so they stand beside its heading.
     let home_earlier = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(14).visible(false).build();
     home_earlier.append(&part(&t("Earlier meetings")));
-    home_earlier.append(&gtk::ScrolledWindow::builder().child(&home_people).hexpand(true).margin_top(18).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).min_content_width(6).css_classes(["names"]).build());
+    let home_people_row = gtk::ScrolledWindow::builder().child(&home_people).hexpand(true).margin_top(18).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).min_content_width(6).css_classes(["names"]).build();
+    wheel_along(&home_people_row);
+    home_earlier.append(&home_people_row);
     home_page.append(&home_earlier);
     home_page.append(&home_list);
     let start = with_key_of(pill(&t("New meeting"), ""), "new"); start.set_action_name(Some("win.new")); start.remove_css_class("flat"); start.add_css_class("suggested-action");
@@ -335,16 +337,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         // Once the row has its new width.
         people_scroll.hadjustment().connect_notify_local(Some(changed), |along, _| { let along = along.clone(); glib::idle_add_local_once(move || along.set_value(along.upper() - along.page_size())); });
     }
-    let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
-    wheel.connect_scroll({
-        let along = people_scroll.hadjustment();
-        move |_, _, down| {
-            if along.upper() <= along.page_size() { return glib::Propagation::Proceed }
-            along.set_value(along.value() + down * 48.0);
-            glib::Propagation::Stop
-        }
-    });
-    people_scroll.add_controller(wheel);
+    wheel_along(&people_scroll);
     let notes = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(motion::BELOW).css_classes(["notepad"]).build();
     say(&notes, &t("Your notes"));
     let pad = gtk::Box::new(gtk::Orientation::Vertical, 10);
@@ -1281,6 +1274,24 @@ pub fn fill_people(ui: &Rc<Ui>) {
     ui.add_label.set_text(&if people.is_empty() { t("+ Add people") } else { "+".to_string() });
 }
 
+/// Where a turn of the wheel takes a row of names that is cut, from `at`: 48 px along.  None where
+/// the row is whole or at its end, and the page under it scrolls instead.
+fn wheeled(at: f64, upper: f64, page: f64, down: f64) -> Option<f64> {
+    let to = (at + down * 48.0).clamp(0.0, (upper - page).max(0.0));
+    (to != at).then_some(to)
+}
+
+/// The wheel moves a row of names that is cut sideways: the people of a meeting, and the names on the home screen.
+fn wheel_along(row: &gtk::ScrolledWindow) {
+    let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+    let along = row.hadjustment();
+    wheel.connect_scroll(move |_, _, down| match wheeled(along.value(), along.upper(), along.page_size(), down) {
+        Some(to) => { along.set_value(to); glib::Propagation::Stop }
+        None => glib::Propagation::Proceed,
+    });
+    row.add_controller(wheel);
+}
+
 /// Who said it and when (once it is known), in the one form the app has for it: the name, then the time in grey.
 fn by_line(speaker: &str, at: Option<f32>) -> gtk::Box {
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 5);
@@ -1550,6 +1561,15 @@ fn clear_of_the_bar(view: &gtk::TextView) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_wheel_moves_a_cut_row_of_names_and_the_page_where_the_row_ends() {
+        assert_eq!(wheeled(0.0, 900.0, 600.0, 1.0), Some(48.0));
+        assert_eq!(wheeled(280.0, 900.0, 600.0, 1.0), Some(300.0), "no further than its end");
+        assert_eq!(wheeled(300.0, 900.0, 600.0, 1.0), None, "at its end the page scrolls");
+        assert_eq!(wheeled(0.0, 900.0, 600.0, -1.0), None);
+        assert_eq!(wheeled(0.0, 400.0, 600.0, 1.0), None, "a row that is whole");
+    }
 
     #[test]
     fn a_long_list_of_things_to_do_folds_and_can_be_folded_again() {
