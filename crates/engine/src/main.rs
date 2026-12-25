@@ -42,6 +42,8 @@ mod level;
 mod live;
 mod playback;
 mod disk;
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+mod heap;
 mod keeper;
 mod sound;
 mod speech;
@@ -559,6 +561,8 @@ fn hear(lane: &mut Lane, chan: Channel, samples: &[f32], heard: Instant, engine:
 
 fn main() {
     if std::env::args().any(|a| a == "--devices") { capture::list(); return }
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    heap::start_again();
     let result = run();
     speech::calm_cpu_done(&std::env::temp_dir());
     if let Err(e) = result { eprintln!("elg-engine: {e}"); std::process::exit(1) }
