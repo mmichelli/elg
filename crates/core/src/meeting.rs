@@ -231,6 +231,13 @@ fn tips_are(data: &Path, given: u8) { let _ = crate::write_atomic(&data.join("ti
 /// note and its transcript read as when Elg had written them.
 struct Saved { meeting: Meeting, note: PathBuf, text: String, said: Option<String> }
 
+/// What a file looked like when it was read: when it last changed, and how long it is.  The
+/// length tells of a change that left the time as it was: two changes within one tick of the
+/// clock, or within the second or two by which some drives keep time.
+type Seen = (std::time::SystemTime, u64);
+
+fn seen(file: &fs::Metadata) -> Option<Seen> { Some((file.modified().ok()?, file.len())) }
+
 pub struct Store {
     data_dir: PathBuf,
     vault: PathBuf,
@@ -248,10 +255,10 @@ pub struct Store {
     pending: Option<(String, f32)>,
     /// Who was in each saved meeting, remembered until the file changes.
     /// Per saved note, as last read: when it changed, its people, and the title it is listed by.
-    people_cache: std::cell::RefCell<std::collections::HashMap<PathBuf, (std::time::SystemTime, Vec<String>, String)>>,
+    people_cache: std::cell::RefCell<std::collections::HashMap<PathBuf, (Seen, Vec<String>, String)>>,
     /// The boxes of each note of the last month, as last read; and what was ticked on the
     /// home screen since a meeting was last open, with the notes it was ticked in.
-    todo_cache: std::cell::RefCell<std::collections::HashMap<PathBuf, (std::time::SystemTime, crate::todo::Note)>>,
+    todo_cache: std::cell::RefCell<std::collections::HashMap<PathBuf, (Seen, crate::todo::Note)>>,
     ticked: std::collections::HashMap<String, Vec<PathBuf>>,
     /// Who the engine has heard (spec promise 13a): the microphone and the call, each with how
     /// often somebody began to speak there and whether they are speaking now.
@@ -1467,14 +1474,13 @@ impl Store {
             let (date, title) = path.file_stem()?.to_str()?.split_once(' ').map(|(d, t)| (d.to_string(), t.to_string()))?;
             let age = (today - date.parse::<chrono::NaiveDate>().ok()?).num_days();
             if !(0..=crate::todo::DAYS).contains(&age) { return None }
-            let meta = fs::metadata(&path).ok().filter(|m| m.is_file())?;
-            let changed = meta.modified().ok()?;
-            if cache.get(&path).is_none_or(|(when, _)| *when != changed) {
+            let now = seen(&fs::metadata(&path).ok().filter(|m| m.is_file())?)?;
+            if cache.get(&path).is_none_or(|(then, _)| *then != now) {
                 let text = fs::read_to_string(&path).unwrap_or_default();
                 let note = crate::todo::Note { path: path.clone(), title: listed_title(&title, &text), date, people: people_in(&text), boxes: crate::todo::boxes(&text) };
-                cache.insert(path.clone(), (changed, note));
+                cache.insert(path.clone(), (now, note));
             }
-            let made = fs::metadata(transcript_path(&path)).ok().and_then(|m| m.created().or_else(|_| m.modified()).ok()).unwrap_or(changed);
+            let made = fs::metadata(transcript_path(&path)).ok().and_then(|m| m.created().or_else(|_| m.modified()).ok()).unwrap_or(now.0);
             Some((made, cache[&path].1.clone()))
         }).collect();
         all.sort_by(|(made_a, a), (made_b, b)| b.date.cmp(&a.date).then(made_b.cmp(made_a)).then(b.path.cmp(&a.path)));
@@ -1494,7 +1500,11 @@ impl Store {
             let Ok(text) = fs::read_to_string(&path) else { continue };
             let new = crate::todo::tick(&text, key, done);
             if new == text { continue }
-            if crate::write_unless_changed(&path, &text, &new)? == crate::Kept::Written { ticked.push(path) }
+            if crate::write_unless_changed(&path, &text, &new)? == crate::Kept::Written {
+                // A ticked note is as long as it was, and may have the time it had: it is read again.
+                self.todo_cache.borrow_mut().remove(&path);
+                ticked.push(path);
+            }
         }
         if done && !ticked.is_empty() { self.ticked.insert(key.into(), ticked); }
         Ok(())
@@ -1524,14 +1534,14 @@ impl Store {
                     Some((d, t)) if d.len() == 10 && d.as_bytes()[4] == b'-' => (d.to_string(), t.to_string()),
                     _ => (String::new(), stem),
                 };
-                let changed = meta.modified().ok()?;
+                let now = seen(&meta)?;
                 let mut cache = self.people_cache.borrow_mut();
                 let (people, title) = match cache.get(&path) {
-                    Some((when, people, title)) if *when == changed => (people.clone(), title.clone()),
+                    Some((then, people, title)) if *then == now => (people.clone(), title.clone()),
                     _ => {
                         let note = fs::read_to_string(&path).unwrap_or_default();
                         let (people, title) = (people_in(&note), listed_title(&title, &note));
-                        cache.insert(path.clone(), (changed, people.clone(), title.clone()));
+                        cache.insert(path.clone(), (now, people.clone(), title.clone()));
                         (people, title)
                     }
                 };
@@ -3644,6 +3654,45 @@ mod tests {
         s.tick(&list[0].key, today).unwrap();
         s.start("Next").unwrap();
         assert!(s.todo(today).is_empty(), "gone once there is a meeting in between");
+    }
+
+    /// The note with the time it had before: what a drive that keeps a file's time by the second
+    /// or two shows of a change made within it, and any drive of two changes within one tick of the clock.
+    fn at_the_time_it_had(note: &Path, at: std::time::SystemTime) { fs::File::options().write(true).open(note).unwrap().set_modified(at).unwrap() }
+
+    #[test]
+    fn a_tick_shows_at_once_where_the_note_s_time_does_not_move() {
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::open(&t.path().join("data"), t.path()).unwrap();
+        let dir = t.path().join(MEETINGS_DIR);
+        fs::create_dir_all(&dir).unwrap();
+        let today: chrono::NaiveDate = "2026-12-22".parse().unwrap();
+        let note = dir.join("2026-12-21 Sync.md");
+        fs::write(&note, "# Sync\n\n## Notes\n\n### Action items\n- [ ] Me: send the offer\n").unwrap();
+        let at = fs::metadata(&note).unwrap().modified().unwrap();
+        let key = s.todo(today)[0].key.clone();
+        s.tick(&key, today).unwrap();
+        at_the_time_it_had(&note, at);
+        assert!(s.todo(today)[0].done, "ticked");
+        s.tick(&key, today).unwrap();
+        at_the_time_it_had(&note, at);
+        assert!(!s.todo(today)[0].done, "and taken back");
+    }
+
+    #[test]
+    fn a_note_changed_outside_elg_is_read_again_where_its_time_does_not_move() {
+        let t = tempfile::tempdir().unwrap();
+        let s = Store::open(&t.path().join("data"), t.path()).unwrap();
+        let dir = t.path().join(MEETINGS_DIR);
+        fs::create_dir_all(&dir).unwrap();
+        let today: chrono::NaiveDate = "2026-12-22".parse().unwrap();
+        let note = dir.join("2026-12-21 Sync.md");
+        fs::write(&note, "# Sync\n\nPeople: [[Kari]]\n\n## Notes\n\n### Action items\n- [ ] Me: send the offer\n").unwrap();
+        let at = fs::metadata(&note).unwrap().modified().unwrap();
+        assert_eq!((s.todo(today)[0].what.as_str(), s.library()[0].people.clone()), ("Send the offer", vec!["Kari".to_string()]));
+        fs::write(&note, "# Sync\n\nPeople: [[Kari]] [[Tomas]]\n\n## Notes\n\n### Action items\n- [ ] Me: send the offer to Lena\n").unwrap();
+        at_the_time_it_had(&note, at);
+        assert_eq!((s.todo(today)[0].what.as_str(), s.library()[0].people.clone()), ("Send the offer to Lena", vec!["Kari".to_string(), "Tomas".to_string()]));
     }
 
     #[test]

@@ -136,7 +136,7 @@ impl VaultIndex {
         let mut files = vec![];
         walk(&self.root, &mut files);
         files.len() != self.docs.len() || self.docs.iter().any(|d|
-            fs::metadata(&d.path).and_then(|m| m.modified()).map_or(true, |m| m != d.modified))
+            fs::metadata(&d.path).and_then(|m| Ok((m.modified()?, m.len()))).map_or(true, |now| now != (d.modified, d.size)))
     }
 
     pub fn len(&self) -> usize { self.docs.len() }
@@ -283,6 +283,20 @@ mod tests {
         assert_eq!((now.len(), found(&now, "in").len()), (3, 3));
         // Another folder is read from the beginning.
         assert_eq!(found(&was.again(&root.join("none"), &qa), "apples"), [""; 0]);
+    }
+
+    #[test]
+    fn a_note_that_grew_at_the_time_it_had_makes_the_index_stale() {
+        let t = tempfile::tempdir().unwrap();
+        let (root, qa) = (t.path(), t.path().join("Q&A"));
+        fs::write(root.join("a.md"), "apples in May").unwrap();
+        let ix = VaultIndex::build(root, &qa);
+        assert!(!ix.is_stale());
+        // A drive that keeps time by the second or two, or two changes within one tick of the clock.
+        let when = fs::metadata(root.join("a.md")).unwrap().modified().unwrap();
+        fs::write(root.join("a.md"), "apples and pears in May").unwrap();
+        fs::File::options().write(true).open(root.join("a.md")).unwrap().set_modified(when).unwrap();
+        assert!(ix.is_stale());
     }
 
     #[test]
