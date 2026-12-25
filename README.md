@@ -25,10 +25,6 @@ Elg listens on your own computer. No bot joins the call, there is no account,
 and the audio isn't kept. Your notes are plain Markdown files in a folder you
 choose, such as your Obsidian vault. Elg is Norwegian for moose.
 
-This page is about the next version, 0.5.0. The one you can download today doesn't
-have the key yet, can't correct a word, and doesn't gather what's still to do on the
-home screen.
-
 ## "I came to find out one thing, and I left without it"
 
 Write your question in the notes. When you hear the answer, press
@@ -210,6 +206,9 @@ and Keep anyway. A PC with Smart App Control switched on can't run Elg yet.
 
 **Linux** (x86-64, with GTK 4.14 and libadwaita 1.5 or later, such as Ubuntu
 24.04). Unpack `elg-linux-x86_64.tar.gz` and run `./install.sh`; root isn't needed.
+It ends by telling you whether this computer lacks anything Elg uses, with the
+command that gets it, and `elg doctor` says the same later. To remove Elg, run
+`~/.local/lib/elg/uninstall.sh`; your notes stay where they are.
 
 **Arch Linux.** This builds the newest code, which can be ahead of the release:
 

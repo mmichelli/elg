@@ -1,9 +1,9 @@
 {
-  "version": "0.4.7",
-  "date": "2026-12-22",
+  "version": "0.5.0",
+  "date": "2026-12-25",
   "sizes": {
-    "elg-linux-x86_64.tar.gz": 21024079,
-    "Elg-Setup.exe": 65207753,
-    "Elg.dmg": 21568957
+    "elg-linux-x86_64.tar.gz": 21656148,
+    "Elg-Setup.exe": 65548757,
+    "Elg.dmg": 22424713
   }
 }
