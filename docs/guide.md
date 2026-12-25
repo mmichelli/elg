@@ -615,3 +615,21 @@ sound is held in memory, never in a file, and is gone once it has been played.
 To try the app without a microphone, use the scripted demo engine:
 
     ELG_ENGINE=target/release/elg-engine-demo cargo run --release -p elg
+
+## Removing Elg
+
+Your notes are never touched: they are plain files in the folder you chose, and
+they stay there. Removing Elg takes the app away. The download stays too, in a
+folder of its own with what Elg remembers, until you delete that folder.
+
+- **Linux.** Run `~/.local/lib/elg/uninstall.sh`. It removes the programs, the
+  two commands in `~/.local/bin`, and Elg among your applications. The download
+  stays in `~/.local/share/elg`, and your settings in `~/.config/elg`. The Arch
+  package is removed with `sudo pacman -R elg-git`.
+- **Mac.** Drag Elg from Applications to the Bin. The download stays in
+  `~/Library/Application Support/Elg`.
+- **Windows.** In Windows' Settings, under Apps, choose Elg and then Uninstall.
+  The download and your settings stay in `%LOCALAPPDATA%\Elg`.
+
+Delete those folders to get the 4.5 GB back, or keep them, and Elg is ready at
+once when you install it again.

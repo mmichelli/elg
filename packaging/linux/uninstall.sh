@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
-# Remove the app.  Your meetings (in your vault) and settings are left alone.
+# Remove the app.  Your notes are left alone, and so are the download and your
+# settings: it says where those two are, to delete or to keep for another time.
 set -euo pipefail
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
-rm -rf "$HOME/.local/lib/elg" "$HOME/.local/bin/elg" "$DATA/applications/com.github.mmichelli.Elg.desktop" "$DATA/icons/hicolor/scalable/apps/com.github.mmichelli.Elg.svg"
-echo "Removed. Speech models and settings are still in $DATA/elg; delete that folder to remove them too."
+CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
+rm -rf "$HOME/.local/lib/elg" "$HOME/.local/bin/elg" "$HOME/.local/bin/elg-mcp" "$DATA/applications/com.github.mmichelli.Elg.desktop" "$DATA/icons/hicolor/scalable/apps/com.github.mmichelli.Elg.svg"
+command -v update-desktop-database >/dev/null && update-desktop-database "$DATA/applications" 2>/dev/null || true
+echo "Removed Elg. Your notes are where they were, untouched."
+echo "The download and your settings are kept for another time. To remove them too, delete these two folders:"
+echo "  $DATA/elg"
+echo "  $CONFIG/elg"

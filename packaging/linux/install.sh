@@ -9,7 +9,7 @@ mkdir -p "$HOME/.local/lib" "$HOME/.local/bin" "$DATA/applications" "$DATA/icons
 # The programs are put together aside and take the old ones' place whole, so an
 # install that fails half way (a full disk) leaves the version that was there.
 rm -rf "$LIB.new" && mkdir "$LIB.new"
-install -m755 "$HERE/elg" "$HERE/elg-engine" "$HERE/elg-writer" "$HERE/elg-checker" "$HERE/elg-mcp" "$HERE/get-models.sh" "$LIB.new/"
+install -m755 "$HERE/elg" "$HERE/elg-engine" "$HERE/elg-writer" "$HERE/elg-checker" "$HERE/elg-mcp" "$HERE/get-models.sh" "$HERE/uninstall.sh" "$LIB.new/"
 install -m644 "$HERE"/*.so "$LIB.new/"
 rm -rf "$LIB.old"
 if [ -d "$LIB" ]; then mv "$LIB" "$LIB.old"; fi
@@ -22,3 +22,4 @@ sed "s|^Exec=.*|Exec=$LIB/elg|" "$HERE/elg.desktop" > "$DATA/applications/com.gi
 command -v update-desktop-database >/dev/null && update-desktop-database "$DATA/applications" 2>/dev/null || true
 echo "Installed. Start Elg from your applications, or run: $HOME/.local/bin/elg"
 echo "The first time, Elg asks for one download (about 5 GB, once)."
+echo "To remove Elg later, run: $LIB/uninstall.sh"
