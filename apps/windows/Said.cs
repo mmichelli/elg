@@ -251,7 +251,8 @@ public sealed partial class MainWindow
             words.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis });
             words.Children.Add(new TextBlock { Text = Clock(from), FontSize = 14, Opacity = 0.7 });
             var line = new Grid { ColumnSpacing = 10 };
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            // As wide for every key, so that the words stand under each other.
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 40 });
             line.ColumnDefinitions.Add(new ColumnDefinition());
             // The whole key: a bare number would be typed.
             line.Children.Add(new TextBlock { Text = $"Ctrl {n + 1}", FontSize = 14, Opacity = 0.7, Margin = new Thickness(0, 2, 0, 0) });

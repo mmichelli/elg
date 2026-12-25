@@ -1324,7 +1324,7 @@ fn main() -> glib::ExitCode {
         // Once the list of commands has closed and given the notes their focus back.
         add("leave-notes", |u| { let u = u.clone(); glib::idle_add_local_once(move || { u.notes.grab_focus(); u.notes.emit_move_focus(gtk::DirectionType::TabForward) }); });
         add("save", |u| u.save_now());
-        add("summary", |u| pages::show_summary(u, true));
+        add("summary", pages::show_summary);
         add("lookup", |u| lookup::open(u, lookup::Mode::Lookup));
         add("answer-open", answer::open);
         add("answer-link", answer::link);

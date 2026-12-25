@@ -319,8 +319,8 @@ impl Boxes {
     /// A speech bubble before the time of each item that came up, where its mark is hidden.
     fn place_talked(&self, text: &str) {
         let b = self.view.buffer();
-        let marks: Vec<(i32, usize)> = lines_of(text).enumerate().filter(|(_, (_, code))| !code)
-            .filter_map(|(n, (l, _))| { let from = moment_span(l)?.0; talked_mark(l, from).map(|_| (n as i32, from + 1)) }).collect();
+        let marks: Vec<(i32, usize, usize)> = lines_of(text).enumerate().filter(|(_, (_, code))| !code)
+            .filter_map(|(n, (l, _))| { let (from, to) = moment_span(l)?; talked_mark(l, from).map(|_| (n as i32, from + 1, to)) }).collect();
         let mut icons = self.talked.borrow_mut();
         // The balloon is drawn in the grey of the time beside it, by day and by night.
         let grey = muted(&self.view);
@@ -339,10 +339,12 @@ impl Boxes {
             icons.push(icon);
         }
         for (k, icon) in icons.iter().enumerate() {
-            let Some((n, at)) = marks.get(k) else { icon.set_visible(false); continue };
-            let Some(mark) = b.iter_at_line_index(*n, *at as i32) else { continue };
+            let Some((n, at, end)) = marks.get(k) else { icon.set_visible(false); continue };
+            let (Some(mark), Some(end)) = (b.iter_at_line_index(*n, *at as i32), b.iter_at_line_index(*n, *end as i32)) else { continue };
             let place = self.view.cursor_locations(Some(&mark)).0;
-            icon.set_visible(true);
+            // Where the name and the time went on to the next line, the bubble would stand alone at the end of this one.
+            let wrapped = self.view.cursor_locations(Some(&end)).0.y() > place.y() + place.height() / 2;
+            icon.set_visible(!wrapped);
             let (there, short) = crate::motion::arriving(&self.view, *n);
             icon.set_opacity(there.min(crate::motion::there(&self.view, *n)));
             self.view.move_overlay(icon, place.x() - ICON_ROOM + 3 - short, place.y() + (place.height() - 15) / 2 + 1);

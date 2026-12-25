@@ -4,7 +4,7 @@ use crate::Ui;
 use adw::prelude::*;
 use gtk::{gdk, gio, glib, pango};
 use elg_core::meeting::MEETINGS_DIR;
-use elg_core::words::{fill, t};
+use elg_core::words::t;
 use elg_core::{Hit, Phase};
 use std::{cell::RefCell, path::Path, rc::Rc};
 
@@ -97,16 +97,13 @@ fn show(ui: &Rc<Ui>, mode: Mode) -> Option<gtk::SearchEntry> {
             list.remove_all();
             // `remove_all` takes it away too.
             list.set_placeholder(Some(&nothing));
-            let months = [t("Jan"), t("Feb"), t("Mar"), t("Apr"), t("May"), t("Jun"), t("Jul"), t("Aug"), t("Sep"), t("Oct"), t("Nov"), t("Dec")];
+            let today = elg_core::calendar::now().date_naive();
             for h in &found {
-                let when: chrono::DateTime<chrono::Local> = h.modified.into();
-                // A meeting has its day in its name.
-                let edited = if h.folder == MEETINGS_DIR { String::new() } else { fill("edited {day} {month}", &[("day", &chrono::Datelike::day(&when)), ("month", &months[chrono::Datelike::month0(&when) as usize])]) };
-                let meta = [h.folder.as_str(), &edited].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" · ");
+                let (name, beside) = h.listed(today);
                 let head = gtk::Box::new(gtk::Orientation::Horizontal, 10);
                 // A long title is cut: the box keeps its width whatever is listed in it.
-                head.append(&gtk::Label::builder().label(&h.title).css_classes(["heading"]).xalign(0.0).ellipsize(pango::EllipsizeMode::End).build());
-                head.append(&gtk::Label::builder().label(meta).css_classes(["caption", "dim-label"]).xalign(0.0).ellipsize(pango::EllipsizeMode::End).build());
+                head.append(&gtk::Label::builder().label(name).css_classes(["heading"]).xalign(0.0).ellipsize(pango::EllipsizeMode::End).build());
+                head.append(&gtk::Label::builder().label(beside).css_classes(["caption", "dim-label"]).xalign(0.0).ellipsize(pango::EllipsizeMode::End).build());
                 let row = gtk::Box::new(gtk::Orientation::Vertical, 4);
                 row.set_margin_top(8); row.set_margin_bottom(8);
                 row.append(&head);

@@ -3,6 +3,7 @@
 //! written to here (promise 3).
 use crate::meeting::{note_of, MEETINGS_DIR};
 use crate::questions::{self, Entry};
+use chrono::NaiveDate;
 use std::{collections::{HashMap, HashSet}, fs, path::{Path, PathBuf}, sync::Arc, time::SystemTime};
 
 /// `front` is how many of the lines are the note's front matter: its own words start after them.
@@ -31,7 +32,6 @@ pub struct Hit {
     pub title: String,
     /// Folder inside the vault, "" for the top level.
     pub folder: String,
-    pub modified: SystemTime,
     /// The line of the note that best matches the question.
     pub excerpt: String,
     /// What to write between `[[` and `]]` to link to it.
@@ -40,9 +40,22 @@ pub struct Hit {
     pub note: Option<PathBuf>,
 }
 
+impl Hit {
+    /// The name it is listed by, and what stands beside that: a meeting has its day there, as on
+    /// the home screen, and any other note its folder.
+    pub fn listed(&self, today: NaiveDate) -> (String, String) {
+        day_and_name(&self.folder, &self.title).map_or_else(|| (self.title.clone(), self.folder.clone()), |(day, name)| (name.into(), crate::calendar::day_said(day, today)))
+    }
+}
+
+/// The day a meeting's name begins with, and the rest of it: "2026-12-16", "Pricing sync".
+fn day_and_name<'a>(folder: &str, title: &'a str) -> Option<(&'a str, &'a str)> {
+    title.split_once(' ').filter(|(day, _)| folder == MEETINGS_DIR && day.parse::<NaiveDate>().is_ok())
+}
+
 /// When a note is from: the day in a meeting's name, or when the file was last changed.
 fn when(doc: &Doc) -> SystemTime {
-    let day = doc.title.get(..10).filter(|_| doc.folder.starts_with(MEETINGS_DIR)).and_then(|d| d.parse::<chrono::NaiveDate>().ok());
+    let day = doc.title.get(..10).filter(|_| doc.folder.starts_with(MEETINGS_DIR)).and_then(|d| d.parse::<NaiveDate>().ok());
     day.and_then(|d| d.and_hms_opt(12, 0, 0)?.and_utc().timestamp().try_into().ok()).map_or(doc.modified, |s| SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(s))
 }
 
@@ -67,8 +80,7 @@ pub(crate) fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
 
 /// What a note is listed as: a meeting by its day and its own heading, any other note by its file's name.
 fn listed(doc: &Doc) -> String {
-    let meeting = doc.title.split_once(' ').filter(|(day, _)| doc.folder == MEETINGS_DIR && day.parse::<chrono::NaiveDate>().is_ok());
-    meeting.map_or_else(|| doc.title.clone(), |(day, named)| format!("{day} {}", crate::meeting::listed_title(named, doc.lines.first().map_or("", String::as_str))))
+    day_and_name(&doc.folder, &doc.title).map_or_else(|| doc.title.clone(), |(day, named)| format!("{day} {}", crate::meeting::listed_title(named, doc.lines.first().map_or("", String::as_str))))
 }
 
 /// The folder a note is in, as shown: "Products / Pricing", or "" at the top.
@@ -83,7 +95,7 @@ fn only_a_link(line: &str) -> bool { line.ends_with("]]") && line.split_once("[[
 /// Whether a line is a remark of Elg's on a meeting: its day and length, or one in italics,
 /// "_Written by Elg._" for instance.
 fn remark(line: &str) -> bool {
-    let day = line.get(..10).is_some_and(|day| day.parse::<chrono::NaiveDate>().is_ok()) && (line.len() == 10 || line[10..].starts_with(" · "));
+    let day = line.get(..10).is_some_and(|day| day.parse::<NaiveDate>().is_ok()) && (line.len() == 10 || line[10..].starts_with(" · "));
     day || line.len() > 2 && line.starts_with('_') && line.ends_with('_')
 }
 
@@ -171,7 +183,7 @@ impl VaultIndex {
         // Among equals, the one that asks it in the wording shown comes first.
         found.sort_by_key(|(asked, e)| std::cmp::Reverse((*asked, matches(q, &e.questions[0]))));
         found.into_iter().take(MOST_QUESTIONS).map(|(_, e)| Hit {
-            path: e.path.clone(), title: e.questions[0].clone(), folder: folder_of(&e.path, &self.root), modified: e.modified,
+            path: e.path.clone(), title: e.questions[0].clone(), folder: folder_of(&e.path, &self.root),
             excerpt: e.answer.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("No answer yet").to_string(),
             link: e.link.clone(), note: None,
         }).collect()
@@ -199,7 +211,7 @@ impl VaultIndex {
             let t = title.to_lowercase();
             let bonus = q.iter().filter(|w| t.contains(w.as_str())).count() as f32;
             // The note whose title was typed in full, with or without its day, is the one that was meant.
-            let exact = t.strip_suffix(typed.as_str()).is_some_and(|day| day.is_empty() || day.trim_end().parse::<chrono::NaiveDate>().is_ok());
+            let exact = t.strip_suffix(typed.as_str()).is_some_and(|day| day.is_empty() || day.trim_end().parse::<NaiveDate>().is_ok());
             (exact, s + 2.0 * bonus, id, title)
         }).collect();
         ranked.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.total_cmp(&a.1)).then(when(&self.docs[b.2]).cmp(&when(&self.docs[a.2]))));
@@ -215,15 +227,16 @@ impl VaultIndex {
             let best = d.lines.iter().filter(|l| !l.starts_with('#') && !only_a_link(l)).map(|l| (found(l), l)).filter(|(has, _)| *has != (0, 0))
                 .max_by_key(|(has, l)| (*has, std::cmp::Reverse(l.len()))).map(|(_, l)| l.clone());
             let excerpt = best.unwrap_or_else(|| first_of(d));
-            Hit { path: d.path.clone(), title, folder: d.folder.clone(), modified: d.modified, excerpt, link: d.title.clone(), note: None }
+            Hit { path: d.path.clone(), title, folder: d.folder.clone(), excerpt, link: d.title.clone(), note: None }
         }));
         hits.truncate(limit);
         hits
     }
 
     /// The same for somebody who looks something up: a meeting is there once, by its note, or by
-    /// its transcript when it was only said.
+    /// its transcript when it was only said.  Until there is a word to look for, the newest notes.
     pub fn look_up(&self, query: &str, limit: usize) -> Vec<Hit> {
+        if !asks(query) { return self.notes("", limit) }
         let mut found: Vec<Hit> = vec![];
         // Where in the list each meeting is.
         let mut meetings: HashMap<PathBuf, usize> = HashMap::new();
@@ -255,7 +268,7 @@ impl VaultIndex {
             .filter(|(d, title)| title.to_lowercase().contains(&f) || d.title.to_lowercase().contains(&f)).collect();
         v.sort_by_key(|(d, _)| std::cmp::Reverse((when(d), d.modified)));
         v.into_iter().take(limit).map(|(d, title)| Hit { path: d.path.clone(), title, folder: d.folder.clone(),
-            modified: d.modified, excerpt: first_of(d), link: d.title.clone(), note: None }).collect()
+            excerpt: first_of(d), link: d.title.clone(), note: None }).collect()
     }
 }
 
@@ -508,5 +521,33 @@ mod tests {
         let ix = meetings(&t, &[("2026-12-16 Sync", "- The launch party.", "-"), ("2026-12-02 Sync", "- The launch party.", "-"), ("2026-12-09 Sync", "- The launch party.", "-")]);
         assert_eq!(ix.look_up("launch party", 10).iter().map(|h| h.title.as_str()).collect::<Vec<_>>(), ["2026-12-16 Sync", "2026-12-09 Sync", "2026-12-02 Sync"]);
         assert_eq!(ix.look_up("launch party", 2).len(), 2);
+    }
+
+    #[test]
+    fn a_meeting_is_listed_with_its_day_and_any_other_note_with_its_folder() {
+        let t = tempfile::tempdir().unwrap();
+        meetings(&t, &[("2026-12-16 Sync", "- The launch party.", "-")]);
+        fs::create_dir_all(t.path().join("Products/Plans")).unwrap();
+        fs::write(t.path().join("Products/Plans/Launch.md"), "The launch party.\n").unwrap();
+        // Somebody's own note may be named by its day too.
+        fs::write(t.path().join("2026-12-16 Diary.md"), "The launch party.\n").unwrap();
+        let ix = VaultIndex::build(t.path(), &t.path().join("Q&A"));
+        let today = "2026-12-17".parse().unwrap();
+        let mut seen: Vec<_> = ix.look_up("launch party", 10).iter().map(|h| h.listed(today)).collect();
+        seen.sort();
+        let said = |name: &str, beside: &str| (name.to_string(), beside.to_string());
+        assert_eq!(seen, [said("2026-12-16 Diary", ""), said("Launch", "Products / Plans"), said("Sync", "Yesterday")]);
+    }
+
+    #[test]
+    fn a_look_up_starts_from_the_newest_notes() {
+        let t = tempfile::tempdir().unwrap();
+        let ix = meetings(&t, &[("2026-12-16 Sync", "- The launch party.", "-"), ("2026-12-02 Sync", "- Tiers.", "-"), ("2026-12-09 Sync", "- Tiers.", "-")]);
+        // Nothing typed yet, and one letter, which is no word to look for.
+        for typed in ["", " ", "p"] {
+            assert_eq!(ix.look_up(typed, 2).iter().map(|h| h.title.as_str()).collect::<Vec<_>>(), ["2026-12-16 Sync", "2026-12-09 Sync"], "{typed:?}");
+        }
+        assert!(ix.look_up("zebra", 10).is_empty(), "what is not there is still not found");
+        assert!(ix.search("", 10).is_empty(), "an assistant that asks for nothing is told nothing");
     }
 }

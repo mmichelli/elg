@@ -33,7 +33,7 @@ public sealed partial class MainWindow : Window
     private readonly TextBlock status = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 14, Padding = new Thickness(8), Margin = new Thickness(0, 0, 150, 0) };
     private readonly ContentPresenter body = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly ContentPresenter footer = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
-    private const string TypeHere = "Type your notes, or what you want to find out. Ctrl+Enter makes a checkbox. Ctrl+Shift+Enter adds what was just said.";
+    private const string TypeHere = "Type your notes, or what you want to find out.\nCtrl+Enter makes a checkbox.\nCtrl+Shift+Enter adds what was just said.";
     private readonly MarkdownBox notes = new() { PlaceholderText = TypeHere };
     private readonly MarkdownBox savedText = new MarkdownBox().Named("Notes");
     private readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -99,6 +99,14 @@ public sealed partial class MainWindow : Window
     /// What the core tells of the saved meeting on the page: the line that goes with it, and whether its notes can be written now and its stop undone.
     private JsonNode? SavedTold => core.State["saved"] is { } told && told["path"]?.GetValue<string>() == savedPath ? told : null;
     private string shownScreen = "";
+    /// What the page is of, the summary that is on it, and what the bar has on it.
+    private string pageOf = "", summaryKey = "", barSays = "";
+    /// In the bar: how long until a stopped meeting is saved, and the button that fetches what Elg still needs.  Both say something else by the second.
+    private TextBlock? stoppedLine;
+    private Button? getting;
+    /// What was just pressed for, where that makes its page anew: a line of the summary, or a meeting to follow up.  And its button on the new page.
+    private object? pressed;
+    private Button? pressedAgain;
     private readonly Welcome welcome;
     private bool welcomeTried;   // for the screenshots
     private int countdown;
@@ -644,14 +652,7 @@ public sealed partial class MainWindow : Window
         }
         // With a calendar event on, the meeting arrives already named; otherwise the title is the first thing to type.
         var named = core.State["calendar"]?["now"] is not null;
-        core.Send("start", new JsonObject { ["title"] = "Untitled meeting", ["now"] = now }, _ =>
-        {
-            // Once the meeting page is on screen: a control that is not there yet cannot take the keyboard.
-            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-            {
-                if (named) notes.Focus(FocusState.Programmatic); else { title.Focus(FocusState.Programmatic); title.SelectAll(); }
-            });
-        });
+        core.Send("start", new JsonObject { ["title"] = "Untitled meeting", ["now"] = now }, _ => GiveKeyboard(named ? notes : title));
     }
     private void Begin()
     {
@@ -972,28 +973,120 @@ public sealed partial class MainWindow : Window
         // What the home screen tells of may come in after it was made.  A tick changes its own row.
         var tells = $"{core.LibraryRead}|{allMeetings}|" + string.Join("|", new[] { "everyone", "open_questions", "newer", "can_update", "updating", "update_waits", "download_stopped" }.Select(k => core.State[k]?.ToJsonString()));
         if (view == "home" && tells != homeKey) { homeKey = tells; shownScreen = ""; }
-        if (view == "summary") { body.Content = SummaryPage(); }
-        else if (view != shownScreen)
+        // A page and its bar are made anew only when they say something else: what is made anew forgets how far down it
+        // was read, loses a click that is under way, and lets go of the keyboard.
+        var another = view != shownScreen;
+        var summary = view != "summary" ? "" : string.Join("|", new[] { "upto", "points", "decisions", "actions", "questions" }.Select(k => core.State["summary"]?[k]?.ToJsonString()));
+        var says = BarSays(view, phase, nowWriting);
+        var (pageAnew, barAnew) = (another || summary != summaryKey, another || says != barSays);
+        (summaryKey, barSays) = (summary, says);
+        var (inPage, inBar) = (pageAnew ? Holds(body) : null, barAnew ? Holds(footer) : null);
+        pressedAgain = null;
+        if (pageAnew)
         {
+            // Somebody reading further down the same page stays there.
+            var of = $"{view}|{homePerson}";
+            var down = of == pageOf && body.Content is ScrollViewer read ? read.VerticalOffset : 0;
+            pageOf = of;
             body.Content = view switch
             {
                 "novault" => HomePage("Choose the folder your notes go in: your Obsidian vault, or any other."),
                 "home" => HomePage(core.State["library"]?.AsArray() is { Count: > 0 } ? "" : "No meetings yet."),
                 "saved" => SavedPage(),
                 "welcome" => welcome.Element,
+                "summary" => SummaryPage(),
                 _ => MeetingPage(),
             };
+            pressed = null;
+            if (down > 0 && body.Content is ScrollViewer page) page.Loaded += (_, _) => { page.UpdateLayout(); page.ChangeView(null, down, null, true); };
         }
         shownScreen = view;
         PlaceBar();
 
-        if (view == "meeting")
+        if (view == "meeting") { FillPeople(); FillTranscript(); }
+        if (barAnew) footer.Content = BarFor(view, phase, nowWriting);
+        FillBar(view);
+        if (inPage is not null || inBar is not null) GiveKeyboard(KeyboardFor(view, inPage, inBar), unlessTaken: true);
+    }
+
+    /// What has the keyboard in this part of the window, by its name; null when nothing in it has.
+    private string? Holds(DependencyObject part)
+    {
+        var one = Root.XamlRoot is null ? null : FocusManager.GetFocusedElement(Root.XamlRoot) as DependencyObject;
+        for (var at = one; at is not null; at = VisualTreeHelper.GetParent(at))
+            if (Equals(at, part)) return Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(one);
+        return null;
+    }
+
+    /// Where the keyboard goes when what had it, in the page or in the bar, is made anew: to the same button, to the notes,
+    /// or to the page itself, where the arrows move it and no key presses anything by mistake.  Left alone it would land on
+    /// the title bar's first button, in a frame and with its tip.
+    private FrameworkElement KeyboardFor(string view, string? inPage, string? inBar)
+    {
+        var bar = ((footer.Content as Border)?.Child as Panel)?.Children.OfType<Button>() ?? Enumerable.Empty<Button>();
+        if (inBar is { Length: > 0 } && bar.FirstOrDefault(b => b.Visibility == Visibility.Visible && Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == inBar) is { } same) return same;
+        if (pressedAgain is not null) return pressedAgain;
+        if (view == "meeting") return notes;
+        if (view == "saved" && inPage == "Notes") return savedText;
+        var page = (FrameworkElement)body.Content;
+        (page.IsTabStop, page.UseSystemFocusVisuals) = (true, false);
+        return page;
+    }
+
+    /// The keyboard for something on a page: at once, or as soon as it is on screen, as what is not there yet cannot take it.
+    private void GiveKeyboard(FrameworkElement to, bool unlessTaken = false)
+    {
+        var asked = Environment.TickCount64;
+        bool Took()
         {
-            FillPeople();
-            FillTranscript();
-            footer.Content = phase switch { "ready" => ReadyBar(), "stopped" => StoppedBar(), _ => RecordingBar() };
+            if (!to.Focus(FocusState.Programmatic)) return false;
+            if (to == title) title.SelectAll();
+            return true;
         }
-        else if (view == "summary")
+        void There(object sender, RoutedEventArgs e)
+        {
+            to.Loaded -= There;
+            // What comes on screen much later comes for something else.
+            if (Environment.TickCount64 - asked < 5000 && !(unlessTaken && Holds(body) is not null)) Took();
+        }
+        if (!Took()) to.Loaded += There;
+    }
+
+    /// What there is to fetch before Elg can do all it does, or is being fetched.
+    private bool ToFetch => core.State["missing_models"]?.GetValue<bool>() == true || core.Text("models") == "downloading";
+
+    /// What the bar of a page has on it, in words: it is made anew when this changes.
+    private string BarSays(string view, string phase, string? nowWriting) => view switch
+    {
+        "home" => $"{ToFetch}|{homePicked.Count}",
+        "meeting" => phase,
+        "summary" => $"{core.State["summary"]?["until"]}|{core.State["summary"]?["more"]}|{Summed(core.State["summary"])}",
+        "saved" => $"{nowWriting}|{SavedTold?["can_resume"]}|{core.State["can_write"]}|{core.LibraryRead}",
+        _ => "",
+    };
+
+    /// What changes by the second is put into the bar that is there.
+    private void FillBar(string view)
+    {
+        if (view == "meeting" && stoppedLine is not null)
+            stoppedLine.Text = Left > 0 ? $"Stopped · still writing down the last {Left} min" : countdown > 0 ? $"Stopped · saving in {countdown} s" : "Stopped · not saved yet";
+        if (view == "home" && getting is not null)
+        {
+            var busy = core.Text("models") == "downloading";
+            // While it runs, the button says how much of how much is here and about how long is left, as the core tells it.
+            var says = core.Text(busy ? "downloading" : "to_fetch");
+            if (says.Length == 0) says = busy ? "Downloading…" : "Finish setting up";
+            (getting.Content, getting.IsEnabled) = (says, !busy);
+            getting.Named(says);
+        }
+    }
+
+    /// The bar at the page's lower edge.
+    private FrameworkElement? BarFor(string view, string phase, string? nowWriting)
+    {
+        if (view == "welcome") return null;
+        if (view == "meeting") return phase switch { "ready" => ReadyBar(), "stopped" => StoppedBar(), _ => RecordingBar() };
+        if (view == "summary")
         {
             var s = core.State["summary"];
             var more = Plain($"Add what was said since {Clock(s?["until"]?.GetValue<string>() ?? "")}", "", () => core.Send("summarize"));
@@ -1004,9 +1097,9 @@ public sealed partial class MainWindow : Window
                     Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
                 });
             copy.Visibility = Summed(s) ? Visibility.Visible : Visibility.Collapsed;
-            footer.Content = FloatBar(Plain("Back to notes", "", () => { screen = "meeting"; Render(); }, key: "Esc"), copy, more);
+            return FloatBar(Plain("Back to notes", "", () => { screen = "meeting"; Render(); }, key: "Esc"), copy, more);
         }
-        else if (view == "saved" && savedPath is { } shown)
+        if (view == "saved" && savedPath is { } shown)
         {
             // The buttons act on the meeting, whichever of its two files is on screen.
             var saved = savedNote;
@@ -1050,24 +1143,24 @@ public sealed partial class MainWindow : Window
             savedActions = actions;
             var said = Plain(onNotes ? "Transcript" : "Back to notes", "", () => OpenSaved(onNotes ? savedTranscript : saved));
             said.Visibility = savedTranscript.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            footer.Content = FloatBar(
+            return FloatBar(
                 // Back to the list as it was left: one person's meetings are still theirs.
                 Plain("All meetings", "", () => ShowPerson(homePerson)),
                 said,
                 actions,
                 Plain("Follow-up", "", () => FollowUp(saved), accent: true));
         }
-        else if (view == "home" && (core.State["missing_models"]?.GetValue<bool>() == true || core.Text("models") == "downloading"))
+        if (view == "home")
         {
-            var busy = core.Text("models") == "downloading";
-            // While it runs, the button says how much of how much is here and about how long is left, as the core tells it.
-            var get = Plain(!busy ? (core.Text("to_fetch") is { Length: > 0 } what ? what : "Finish setting up") : core.Text("downloading") is { Length: > 0 } going ? going : "Downloading…", "", () => core.Send("get_models"));
-            get.IsEnabled = !busy;
-            footer.Content = FloatBar(Plain("Settings", "", () => Settings(), key: KeyOf("settings")), Plain("Search", "", () => _ = Lookup(load: false), key: KeyOf("lookup")), get, Plain(homePicked.Count == 0 ? "New meeting" : $"Follow up {homePicked.Count} meeting{(homePicked.Count == 1 ? "" : "s")}", "", () => NewMeeting(), accent: true, key: KeyOf("new")));
+            getting = Plain("", "", () => core.Send("get_models"));
+            getting.Visibility = ToFetch ? Visibility.Visible : Visibility.Collapsed;
+            return FloatBar(
+                Plain("Settings", "", () => Settings(), key: KeyOf("settings")),
+                Plain("Search", "", () => _ = Lookup(load: false), key: KeyOf("lookup")),
+                getting,
+                Plain(homePicked.Count == 0 ? "New meeting" : $"Follow up {homePicked.Count} meeting{(homePicked.Count == 1 ? "" : "s")}", "", () => NewMeeting(), accent: true, key: KeyOf("new")));
         }
-        else if (view == "home") footer.Content = FloatBar(Plain("Settings", "", () => Settings(), key: KeyOf("settings")), Plain("Search", "", () => _ = Lookup(load: false), key: KeyOf("lookup")), Plain(homePicked.Count == 0 ? "New meeting" : $"Follow up {homePicked.Count} meeting{(homePicked.Count == 1 ? "" : "s")}", "", () => NewMeeting(), accent: true, key: KeyOf("new")));
-        else if (view == "welcome") footer.Content = null;
-        else footer.Content = FloatBar(Plain("Choose your folder…", "", ChooseVault, accent: true));
+        return FloatBar(Plain("Choose your folder…", "", ChooseVault, accent: true));
     }
 
     private static TextBlock PageTitle(string text) => new TextBlock { Text = text, FontSize = 29.4, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis }.Headed();
@@ -1206,7 +1299,8 @@ public sealed partial class MainWindow : Window
             Grid.SetColumn(date, 2); row.Children.Add(date);
             // Tick earlier meetings for the next one to follow.
             var on = homePicked.Contains(path);
-            var tick = Pill(on ? "✓" : "+", () => { if (on) homePicked.Remove(path); else homePicked.Add(path); shownScreen = ""; Render(); });
+            var tick = Pill(on ? "✓" : "+", () => { pressed = path; if (on) homePicked.Remove(path); else homePicked.Add(path); shownScreen = ""; Render(); });
+            if (Equals(pressed, path)) pressedAgain = tick;
             tick.Margin = new Thickness(12, 0, 12, 0);
             const string follows = "Follow this up in your next meeting";
             ToolTipService.SetToolTip(tick.Named(on ? $"{follows}: on" : $"{follows}: off"), follows);
@@ -1608,7 +1702,7 @@ public sealed partial class MainWindow : Window
     }
 
     private FrameworkElement StoppedBar() => FloatBar(
-        new TextBlock { Text = Left > 0 ? $"Stopped · still writing down the last {Left} min" : countdown > 0 ? $"Stopped · saving in {countdown} s" : "Stopped · not saved yet", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, Margin = new Thickness(14, 0, 8, 0) },
+        stoppedLine = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, Margin = new Thickness(14, 0, 8, 0) },
         Plain("Resume", "", Resume, key: "Ctrl Z"),
         Plain("Save now", "", Save, accent: true));
 
@@ -1643,8 +1737,9 @@ public sealed partial class MainWindow : Window
                 var words = new StackPanel { Spacing = 2 };
                 words.Children.Add(new TextBlock { Text = text, FontSize = 17, TextWrapping = TextWrapping.Wrap, Opacity = keep ? 1 : 0.6, TextDecorations = keep ? TextDecorations.None : TextDecorations.Strikethrough });
                 words.Children.Add(ByLine(l["speaker"]!.GetValue<string>(), Clock(l["at"]!.GetValue<string>())));
-                var drop = Plain(keep ? "×" : "Undo", keep ? "Leave this line out of the saved note" : "Put this line back", () => core.Send("toggle_keep", new JsonObject { ["index"] = index }));
+                var drop = Plain(keep ? "×" : "Undo", keep ? "Leave this line out of the saved note" : "Put this line back", () => { pressed = index; core.Send("toggle_keep", new JsonObject { ["index"] = index }); });
                 drop.Opacity = 0.7; drop.VerticalAlignment = VerticalAlignment.Center;
+                if (Equals(pressed, index)) pressedAgain = drop;
                 Grid.SetColumn(drop, 1);
                 row.Children.Add(words); row.Children.Add(drop);
                 p.Children.Add(row);
@@ -1652,7 +1747,7 @@ public sealed partial class MainWindow : Window
             if (kept.Count > 0) markdown.Append('\n');
         }
         summaryMarkdown = markdown.ToString();
-        return new ScrollViewer { Content = new Grid { Children = { Column(p, 680) } } };   // the grid keeps the column centred
+        return new ScrollViewer { Content = new Grid { Children = { Column(p, 680) } } }.Named("Summary");   // the grid keeps the column centred
     }
 
     private FrameworkElement SavedPage()
@@ -1974,7 +2069,7 @@ public sealed partial class MainWindow : Window
                 var row = new StackPanel { Padding = new Thickness(0, 6, 0, 6), Spacing = 2 };
                 var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
                 head.Children.Add(new TextBlock { Text = h["title"]!.GetValue<string>(), FontWeight = FontWeights.SemiBold });
-                head.Children.Add(new TextBlock { Text = h["folder"]!.GetValue<string>(), FontSize = 14, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
+                head.Children.Add(new TextBlock { Text = h["beside"]!.GetValue<string>(), FontSize = 14, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
                 row.Children.Add(head);
                 var line = new TextBlock { TextWrapping = TextWrapping.Wrap, MaxLines = 3 };
                 foreach (var run in h["shown"]!.AsArray())
@@ -2146,7 +2241,7 @@ public sealed partial class MainWindow : Window
     {
         if (Root.XamlRoot is null) return;
         var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = ask["title"]?.GetValue<string>() ?? "",
-            Content = new TextBlock { Text = ask["text"]?.GetValue<string>() ?? "", TextWrapping = TextWrapping.Wrap, MaxWidth = 360 },
+            Content = new TextBlock { Text = ask["text"]?.GetValue<string>() ?? "", TextWrapping = TextWrapping.Wrap, MaxWidth = 360, HorizontalAlignment = HorizontalAlignment.Left },
             PrimaryButtonText = ask["yes"]?.GetValue<string>() ?? "Yes", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
         ContentDialogResult chosen;
         try { chosen = await dialog.Raised().ShowAsync(); } catch (Exception) { return; }

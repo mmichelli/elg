@@ -8,6 +8,8 @@ enum NoteMark: String {
     static let key = NSAttributedString.Key("elg.mark")
     /// How much of a line is there yet while it comes in, from 0 to 1 (Motion): its mark is drawn as its words are.
     static let there = NSAttributedString.Key("elg.there")
+    /// What is not parted where a line wraps.
+    static let whole = NSAttributedString.Key("elg.whole")
     /// How far a quote stands in from the notes' edge.
     static let quoteIn: CGFloat = 14
     /// Room for a box before its words, and for each space a line is indented by, as on Linux.
@@ -20,6 +22,20 @@ enum NoteMark: String {
     static let moment = try! NSRegularExpression(pattern: " (💬|✓\\??) [^💬✓]*(?:\\d:\\d\\d|\\]\\])\\s*$")
     /// The name in a moment: what stands between its sign, or a link's bar, and the time.
     static let name = try! NSRegularExpression(pattern: "(?:(?:💬|✓\\??) |\\|)([^|\\[\\]]+) \\d{1,3}:\\d\\d(?::\\d\\d)?(?:\\]\\])?\\s*$")
+
+    /// Who said it and when, as a point of the written notes ends.
+    static let citation = try! NSRegularExpression(pattern: "\\(\\*\\*[^*]+\\*\\*(?:, [\\d:]{4,8})?\\)\\s*$")
+
+    /// Who said it and when at the end of a point go to the next line together.
+    static func cited(_ storage: NSTextStorage, _ line: NSRange, _ s: String) {
+        guard let cited = citation.firstMatch(in: s, range: NSRange(location: 0, length: line.length)) else { return }
+        keep(storage, NSRange(location: line.location + cited.range.location, length: cited.range.length))
+    }
+
+    /// The line may end before the first letter of `words`, and nowhere in them.
+    private static func keep(_ storage: NSTextStorage, _ words: NSRange) {
+        storage.addAttribute(whole, value: true, range: NSRange(location: words.location + 1, length: words.length - 1))
+    }
 
     /// Style the start of a line, if it is a point or an item: `here` when the cursor is on it.
     /// Returns where who and when stand at its end, if they do.
@@ -72,6 +88,7 @@ enum NoteMark: String {
         }
         // The speech bubble gives way to an icon, in the room it leaves.
         let bubble = noted.range(at: 1), sign = words.substring(with: bubble)
+        keep(storage, inText(NSRange(location: bubble.location, length: NSMaxRange(noted.range) - bubble.location)))
         guard sign != "✓" else { return inText(noted.range) }
         storage.addAttributes([key: NoteMark.talked.rawValue, .font: NSFont.systemFont(ofSize: 0.01), .foregroundColor: NSColor.clear, .kern: 14 / CGFloat(sign.count)], range: inText(bubble))
         return inText(noted.range)
@@ -112,7 +129,12 @@ enum NoteMark: String {
     static func square(in place: NSRect) -> NSRect { NSRect(x: place.minX + 1, y: place.midY - 7, width: 14, height: 14) }
 }
 
-private final class MarkLayout: NSLayoutManager {
+private final class MarkLayout: NSLayoutManager, NSLayoutManagerDelegate {
+    func layoutManager(_ layoutManager: NSLayoutManager, shouldBreakLineByWordBeforeCharacterAt charIndex: Int) -> Bool {
+        guard let storage = textStorage, charIndex < storage.length else { return true }
+        return storage.attribute(NoteMark.whole, at: charIndex, effectiveRange: nil) == nil
+    }
+
     override func drawGlyphs(forGlyphRange glyphs: NSRange, at origin: NSPoint) {
         super.drawGlyphs(forGlyphRange: glyphs, at: origin)
         guard let storage = textStorage else { return }
@@ -147,6 +169,7 @@ private final class MarkLayout: NSLayoutManager {
 final class NoteView: NSTextView {
     static func scrolling(_ keeper: MarkdownEditor.Coordinator) -> NSScrollView {
         let storage = NSTextStorage(), layout = MarkLayout()
+        layout.delegate = layout
         let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
         container.widthTracksTextView = true
         storage.addLayoutManager(layout)

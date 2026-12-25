@@ -40,7 +40,7 @@ struct LookupView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(alignment: .firstTextBaseline) {
                             Text(h.title).font(.small.weight(.semibold))
-                            Text(h.folder).font(.small).foregroundStyle(Theme.muted)
+                            Text(h.beside).font(.small).foregroundStyle(Theme.muted)
                         }
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             if let done = h.done {

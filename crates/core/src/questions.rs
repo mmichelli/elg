@@ -1,6 +1,6 @@
 //! The folder of questions and answers in the vault (spec: Questions.tla).
 use crate::{meeting::{Channel, Kind, Segment}, write_atomic};
-use std::{fs, path::{Path, PathBuf}, time::SystemTime};
+use std::{fs, path::{Path, PathBuf}};
 
 /// The folder's name when the user has not chosen one.
 pub const QUESTIONS_DIR: &str = "Q&A";
@@ -15,7 +15,6 @@ pub struct Entry {
     pub answer: String,
     /// What to write between `[[` and `]]` to link to it.
     pub link: String,
-    pub modified: SystemTime,
     /// The line of the file the answer starts on.
     line: usize,
 }
@@ -91,13 +90,12 @@ fn heading(line: &str) -> Option<(usize, &str)> {
 /// headings that end in "?", or else the file's name is the question.
 pub fn read(path: &Path) -> Vec<Entry> {
     let Ok(text) = fs::read_to_string(path) else { return vec![] };
-    let modified = fs::metadata(path).and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
     let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
     let lines: Vec<&str> = text.lines().collect();
     let metadata_end = if lines.first() == Some(&"---") { lines.iter().skip(1).position(|l| *l == "---").map(|i| i + 1) } else { None };
     let start = metadata_end.map_or(0, |end| end + 1);
     let entry = |questions, link, from: usize, to: usize| Entry {
-        path: path.into(), questions, answer: lines[from..to].join("\n").trim().to_string(), link, modified, line: from,
+        path: path.into(), questions, answer: lines[from..to].join("\n").trim().to_string(), link, line: from,
     };
 
     let questions = metadata_end.map(|end| metadata_questions(&lines[1..end])).unwrap_or_default();

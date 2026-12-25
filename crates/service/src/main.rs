@@ -15,7 +15,7 @@ use elg_core::editing::{Editing, Style};
 use elg_core::{asking::Shows, clock, keys, later::{self, Later}, writer::Held, Asked, Checker, EngineEvent, Hit, Kept, Kind, Phase, Store, Verdict, VaultIndex};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::{io::{BufRead, BufReader, Write}, path::PathBuf, process::{Child, Stdio}, sync::{mpsc, Arc}, thread, time::{Duration, Instant, UNIX_EPOCH}};
+use std::{io::{BufRead, BufReader, Write}, path::PathBuf, process::{Child, Stdio}, sync::{mpsc, Arc}, thread, time::{Duration, Instant}};
 
 /// Whether "mod" in a key is Cmd.
 const MAC: bool = cfg!(target_os = "macos");
@@ -132,8 +132,8 @@ struct App {
 fn hit(h: &Hit) -> Value {
     let line = elg_core::shown::shown(&h.excerpt);
     let shown: Vec<Value> = line.runs.iter().map(|r| json!({"text": r.text, "bold": r.bold})).collect();
-    json!({"path": h.path, "note": h.note, "title": h.title, "link": h.link, "folder": h.folder, "excerpt": h.excerpt, "words": elg_core::shown::words(&h.excerpt), "shown": shown, "done": line.done,
-           "modified": h.modified.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())})
+    let (title, beside) = h.listed(elg_core::calendar::now().date_naive());
+    json!({"path": h.path, "note": h.note, "title": title, "beside": beside, "link": h.link, "folder": h.folder, "excerpt": h.excerpt, "words": elg_core::shown::words(&h.excerpt), "shown": shown, "done": line.done})
 }
 
 /// The vault's index, with the questions and answers from the folder the user chose.
@@ -2159,6 +2159,10 @@ mod tests {
         // It can be looked up at once, and the one without an answer waits on the home screen.
         let hits = app.handle(req(json!({"cmd": "search", "query": "notice"}))).unwrap();
         assert_eq!(hits["hits"][0]["excerpt"], "Three months, from the 1st.");
+        assert_eq!((&hits["hits"][0]["title"], &hits["hits"][0]["beside"]), (&json!("How long is the notice period?"), &json!("Q&A")));
+        // The meeting itself is listed by its name, with its day beside it.
+        let hits = app.handle(req(json!({"cmd": "search", "query": ""}))).unwrap();
+        assert!(hits["hits"].as_array().unwrap().iter().any(|h| h["folder"] == "Meetings" && h["beside"] == "Today" && !h["title"].as_str().unwrap().starts_with("20")), "{hits}");
         assert_eq!(app.state()["open_questions"].as_array().unwrap().len(), 1);
         assert_eq!(app.state()["open_questions"][0]["question"], "Do you support single sign-on?");
         assert!(app.handle(req(json!({"cmd": "add_question", "path": note, "name": "How long is the notice period?", "text": "No."}))).is_err());

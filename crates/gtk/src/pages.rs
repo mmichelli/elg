@@ -721,7 +721,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let u = ui.clone();
     back.connect_clicked(move |_| u.show_meeting());
     let u = ui.clone();
-    ui.summary_more.connect_clicked(move |_| show_summary(&u, true));
+    ui.summary_more.connect_clicked(move |_| show_summary(&u));
     let u = ui.clone();
     copy.connect_clicked(move |_| { crate::copy::piece(&u.win.clipboard(), &summary_markdown(&u)); u.toast(&t("Summary copied")) });
     let esc = gtk::EventControllerKey::new();
@@ -1223,13 +1223,13 @@ pub fn fill_unnamed(ui: &Rc<Ui>, note: &std::path::Path) {
 
 /// The summary is a view of the transcript: what was said up to the moment
 /// of asking, minus small talk.  Dropped lines stay visible, struck through.
-pub fn show_summary(ui: &Rc<Ui>, extend: bool) {
+pub fn show_summary(ui: &Rc<Ui>) {
     if ui.phase() == Phase::Idle { ui.toast(&t("Start a meeting first")); return }
     ui.flush_notes();
     let guard = ui.store.borrow();
     let m = &guard.as_ref().unwrap().meeting;
-    if extend { ui.summary_upto.set(m.segments.len()) }
-    let upto = ui.summary_upto.get();
+    let upto = m.segments.len();
+    ui.summary_upto.set(upto);
     let b = &ui.summary_box;
     while let Some(c) = b.first_child() { b.remove(&c) }
     let until = m.segments.get(upto.wrapping_sub(1)).map_or(0.0, |s| s.at);
@@ -1251,14 +1251,17 @@ pub fn show_summary(ui: &Rc<Ui>, extend: bool) {
             let words = gtk::Box::new(gtk::Orientation::Vertical, 2);
             words.set_hexpand(true);
             let text = gtk::Label::builder().xalign(0.0).wrap(true).build();
-            if s.keep { text.set_text(&s.text) } else { text.set_markup(&format!("<s>{}</s>", glib::markup_escape_text(&s.text))); text.add_css_class("dim-label") }
             words.append(&text);
             words.append(&by_line(&s.speaker, Some(s.at)));
             row.append(&words);
-            let btn = gtk::Button::builder().label(if s.keep { "\u{00d7}".to_string() } else { t("Undo") }).valign(gtk::Align::Center).css_classes(["flat", "circular", "quiet"])
-                .tooltip_text(if s.keep { t("Leave this line out of the saved note") } else { t("Put this line back") }).build();
+            let btn = gtk::Button::builder().valign(gtk::Align::Center).css_classes(["flat", "circular", "quiet"]).build();
+            show_kept(&text, &btn, &s.text, s.keep);
             let u = ui.clone();
-            btn.connect_clicked(move |_| { u.with(|st| st.toggle_keep(i)); show_summary(&u, false) });
+            // The line changes where it stands, so that its button keeps the keyboard.
+            btn.connect_clicked(move |btn| {
+                u.with(|st| st.toggle_keep(i));
+                if let Some(s) = u.store.borrow().as_ref().and_then(|st| st.meeting.segments.get(i)) { show_kept(&text, btn, &s.text, s.keep) }
+            });
             row.append(&btn);
             row.set_margin_top(6);
             b.append(&row);
@@ -1270,6 +1273,15 @@ pub fn show_summary(ui: &Rc<Ui>, extend: bool) {
     drop(guard);
     ui.stack.set_visible_child_name("summary");
     ui.refresh();
+}
+
+/// A line of the summary and its button: struck through once it is left out, with the way back beside it.
+fn show_kept(text: &gtk::Label, button: &gtk::Button, said: &str, keep: bool) {
+    let (sign, tip) = if keep { ("\u{00d7}".to_string(), t("Leave this line out of the saved note")) } else { (t("Undo"), t("Put this line back")) };
+    if keep { text.set_text(said) } else { text.set_markup(&format!("<s>{}</s>", glib::markup_escape_text(said))) }
+    text.set_css_classes(if keep { &[] } else { &["dim-label"] });
+    button.set_label(&sign);
+    button.set_tooltip_text(Some(&tip));
 }
 
 fn summary_markdown(ui: &Rc<Ui>) -> String {

@@ -38,6 +38,11 @@ final class Keys: ObservableObject {
 
     /// Nil when the key was taken: by the chosen editor's keys in the notes, or by a command.
     private func take(_ event: NSEvent, _ run: @escaping (String) -> Void) -> NSEvent? {
+        // Where Return answers Cancel, as before two voices become one person, so does Escape: a button has one key.
+        if event.keyCode == 53, let ask = event.window, ask.sheetParent != nil, let cancel = ask.defaultButtonCell, cancel.title == "Cancel" {
+            cancel.performClick(nil)
+            return nil
+        }
         // A sheet or a panel over the window has keys of its own.
         guard let window = event.window, window.attachedSheet == nil, window.sheetParent == nil, !(window is NSPanel),
               let key = Keys.name(event) else { return event }

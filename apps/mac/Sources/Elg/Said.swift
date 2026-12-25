@@ -60,6 +60,20 @@ final class NotesPlace {
     weak var view: NSTextView?
     /// "Add what was said", chosen in the menu of a right click.
     var said: (() -> Void)?
+    /// The line and the column the cursor was at when another page took the place of the notes.
+    var left: (line: Int, column: Int)?
+
+    /// The notes are on screen again and have the keyboard, the cursor where it was left.
+    func back() {
+        guard let view else { return }
+        if let left {
+            let at = NSRange(location: MarkdownEditor.Coordinator.offset(view.string, line: left.line, column: left.column), length: 0)
+            view.setSelectedRange(at)
+            view.scrollRangeToVisible(at)
+        }
+        left = nil
+        view.window?.makeFirstResponder(view)
+    }
 
     /// The key that adds what was said, on the line the cursor is on; `path` is that of a saved meeting.
     func ask(_ core: Core, path: String = "") {

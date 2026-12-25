@@ -153,7 +153,10 @@ struct ContentView: View {
             // A meeting found again after a restart leaves time to press Resume: the call may still be going on.
             if new == "stopped" { countdown = old == "recording" ? 5 : 30 }
             if new == "recording" || new == "stopped" { if case .saved = screen { screen = .meeting } }
+            // The next meeting has notes of its own.
+            if new == "idle" { DispatchQueue.main.async { place.left = nil } }
         }
+        .onChange(of: screen) { _, new in if new == .meeting && open { DispatchQueue.main.async { place.back() } } }
         .onAppear {
             CallWatch.shared.start(core)
             // The answers that a notification's own button gives.

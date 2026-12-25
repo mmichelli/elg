@@ -46,6 +46,11 @@ struct MarkdownEditor: NSViewRepresentable {
         return scroll
     }
 
+    static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
+        guard let view = scroll.documentView as? NoteView else { return }
+        coordinator.parent.place?.left = Coordinator.lineAndColumn(view.string, view.selectedRange().location)
+    }
+
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
         guard let view = scroll.documentView as? NoteView else { return }
@@ -217,6 +222,7 @@ struct MarkdownEditor: NSViewRepresentable {
                 for c in s { if c == "#" { hashes += 1 } else { break } }
                 // Who and when at the line's end, if it has them: they keep their own colour.
                 var moment: NSRange? = nil
+                NoteMark.cited(storage, line, s)
                 if (1...3).contains(hashes), s.dropFirst(hashes).hasPrefix(" ") {
                     // Only the first line of a saved meeting is its title: a heading of one's own stands under it.
                     let level = hashes == 1 && !(titled && line.location == 0) ? 2 : hashes
