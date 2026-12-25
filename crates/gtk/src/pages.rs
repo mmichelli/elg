@@ -658,7 +658,10 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let cite = gtk::GestureClick::new();
     cite.set_propagation_phase(gtk::PropagationPhase::Capture);
     let u = ui.clone();
+    let single = Rc::new(Cell::new(false));
+    let once = single.clone();
     cite.connect_pressed(move |gesture, presses, x, y| {
+        once.set(presses == 1);
         if presses != 1 { return }
         let Some((line, at)) = line_under(&u.saved_text, x, y) else { return };
         if let Some(name) = person_under(&u, x, y) {
@@ -674,6 +677,27 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         glib::timeout_add_local_once(std::time::Duration::from_millis(150), move || crate::markdown::show_cited(&u.saved_text, &id));
     });
     ui.saved_text.add_controller(cite);
+    // A click shows the Markdown of its line, which moves the words under the pointer, and the
+    // text takes that for a drag across a letter or two.  A click that did not move places the
+    // cursor where it was made, and selects nothing.
+    let clicks = gtk::EventControllerLegacy::new();
+    clicks.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let (u, pressed) = (ui.clone(), Cell::new(None));
+    clicks.connect_event(move |_, event| {
+        match (event.event_type(), event.position()) {
+            (gtk::gdk::EventType::ButtonPress, at) => pressed.set(at.filter(|_| !event.modifier_state().contains(gtk::gdk::ModifierType::SHIFT_MASK))),
+            (gtk::gdk::EventType::ButtonRelease, Some((x, y))) => if let Some((px, py)) = pressed.take() {
+                let near = f64::from(u.saved_text.settings().gtk_dnd_drag_threshold());
+                if single.get() && (x - px).abs() < near && (y - py).abs() < near {
+                    let b = u.saved_text.buffer();
+                    glib::idle_add_local_once(move || if b.has_selection() { b.place_cursor(&b.iter_at_mark(&b.selection_bound())) });
+                }
+            },
+            _ => {}
+        }
+        glib::Propagation::Proceed
+    });
+    ui.saved_text.add_controller(clicks);
     // Somebody's name in the note is the way to their other meetings, and says so.
     let over = gtk::EventControllerMotion::new();
     let u = ui.clone();

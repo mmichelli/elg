@@ -1147,7 +1147,7 @@ impl Ui {
             // Under the title: the line the cursor is on shows its Markdown.
             None => b.place_cursor(&b.iter_at_line(1).unwrap_or_else(|| b.start_iter())),
         }
-        if let (true, Some(value), Some(adj)) = (again, scrolled, self.saved_text.vadjustment()) {
+        if let (Some(value), Some(adj)) = (if again { scrolled } else { Some(0.0) }, self.saved_text.vadjustment()) {
             glib::idle_add_local_once(move || adj.set_value(value));
         }
         pages::fill_unnamed(self, &note);
@@ -1353,6 +1353,8 @@ fn main() -> glib::ExitCode {
         });
         add("note-copy", copy::notes);
         let u = ui.clone();
+        // Tab goes on to the bar: a saved note has nothing to indent, and a tab typed into it stays in the file.
+        ui.saved_text.set_accepts_tab(false);
         // Once the click is over: writing changes the line the link stands in.
         ui.saved_where.connect_activate_link(move |_, _| {
             let u = u.clone();
