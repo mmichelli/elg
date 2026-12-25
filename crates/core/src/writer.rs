@@ -203,6 +203,12 @@ pub fn held(total: Option<u64>, free: Option<u64>, meeting: bool) -> Option<Held
     if meeting && tight(total) { Some(Held::Meeting) } else if free.is_some_and(|free| free < ROOM) { Some(Held::Memory) } else { None }
 }
 
+impl Held {
+    /// Whether notes wait for this also when they are `asked` for.  A meeting that is on holds them
+    /// either way; memory that other programs hold does not: whoever asks has judged that.
+    pub fn holds(self, asked: bool) -> bool { !(asked && self == Held::Memory) }
+}
+
 /// What the notes wait for just now, where they are written by the model on this computer.
 pub fn held_now(data: &Path, meeting: bool) -> Option<Held> {
     if By::load(data).local() { held(memory(), free(), meeting) } else { None }
@@ -795,6 +801,43 @@ pub fn left_said(seconds: u64) -> String {
     }
 }
 
+/// Where a saved meeting's written notes stand, as the app that shows the meeting knows it.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Stands {
+    /// They are being written: the words there are so far, and about how long is left ([`Job::left`]).
+    pub writing: Option<(usize, Option<String>)>,
+    /// They wait their turn, behind `another` meeting's notes or for what holds them.
+    pub queued: bool, pub another: bool,
+    /// They wait for the download to bring what writes them ([`crate::welcome::waiting`]).
+    pub download: bool,
+    /// Why there are none, where they could not be written.
+    pub why: Option<String>,
+    /// Enough was said and there are none ([`unwritten`]): cut off while they were written, or saved before they could be.
+    pub missing: bool,
+}
+
+/// What is said above a saved meeting of its written notes, and whether **Write them now** is
+/// offered with it: where they can be had for the asking.  `held` tells what notes wait for just
+/// now ([`held_now`]), and is asked only where that decides.
+pub fn above(notes: &Stands, held: impl Fn() -> Option<Held>) -> (String, bool) {
+    use crate::words::{fill, t};
+    let (said, offer) = match &notes.writing {
+        Some((0, _)) => (t("Writing the notes: reading the meeting…"), false),
+        Some((1, _)) => (t("Writing the notes: 1 word so far…"), false),
+        Some((n, _)) => (fill("Writing the notes: {n} words so far…", &[("n", n)]), false),
+        None if notes.queued && notes.another => (t("I'm writing another meeting's notes first. These come next."), false),
+        None if notes.queued && held() == Some(Held::Meeting) => (t("I'll write these notes when the meeting is over."), false),
+        None if notes.queued => (t("I'll write these notes when there is enough memory free."), true),
+        None if notes.download => (crate::welcome::waiting_said(), false),
+        None => match &notes.why {
+            Some(why) => (fill("No written notes. {why}", &[("why", why)]), false),
+            None if notes.missing => (t("I didn't get to write these notes."), true),
+            None => (String::new(), false),
+        },
+    };
+    match &notes.writing { Some((_, Some(left))) => (format!("{said} {left}"), offer), _ => (said, offer) }
+}
+
 /// What `by` read the last time it wrote notes here, and the seconds it took.
 fn pace(data: &Path, by: &str) -> Option<(usize, u64)> {
     let kept: serde_json::Value = serde_json::from_slice(&std::fs::read(data.join("notes-pace.json")).ok()?).ok()?;
@@ -1157,6 +1200,32 @@ impl Drop for Job {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_line_above_a_saved_meeting_says_where_its_written_notes_stand() {
+        let said = |notes: Stands| above(&notes, || None);
+        assert_eq!(said(Stands::default()), (String::new(), false), "written, or nothing to write: nothing to say");
+        assert_eq!(said(Stands { writing: Some((0, None)), ..Stands::default() }), ("Writing the notes: reading the meeting…".into(), false));
+        assert_eq!(said(Stands { writing: Some((1, None)), ..Stands::default() }).0, "Writing the notes: 1 word so far…");
+        // About how long is left ends it, once that can be told.
+        assert_eq!(said(Stands { writing: Some((120, Some("About 2 minutes left.".into()))), queued: true, ..Stands::default() }), ("Writing the notes: 120 words so far… About 2 minutes left.".into(), false));
+        // Waiting their turn: behind another meeting's, for the meeting that is on, or for memory, and only then are they offered.
+        let queued = Stands { queued: true, missing: true, ..Stands::default() };
+        assert_eq!(above(&Stands { another: true, ..queued.clone() }, || Some(Held::Memory)), ("I'm writing another meeting's notes first. These come next.".into(), false));
+        assert_eq!(above(&queued, || Some(Held::Meeting)), ("I'll write these notes when the meeting is over.".into(), false));
+        assert_eq!(above(&queued, || Some(Held::Memory)), ("I'll write these notes when there is enough memory free.".into(), true));
+        assert_eq!(said(queued), ("I'll write these notes when there is enough memory free.".into(), true));
+        // Not waiting their turn: for the download, or not at all, and why.
+        assert_eq!(said(Stands { download: true, why: Some("Why.".into()), missing: true, ..Stands::default() }), ("The notes are written when the download is finished.".into(), false));
+        assert_eq!(said(Stands { why: Some("Too little was said to write notes from.".into()), missing: true, ..Stands::default() }), ("No written notes. Too little was said to write notes from.".into(), false));
+        assert_eq!(said(Stands { missing: true, ..Stands::default() }), ("I didn't get to write these notes.".into(), true));
+    }
+
+    #[test]
+    fn notes_that_are_asked_for_do_not_wait_for_memory_and_still_wait_for_a_meeting() {
+        assert!(Held::Meeting.holds(false) && Held::Meeting.holds(true));
+        assert!(Held::Memory.holds(false) && !Held::Memory.holds(true));
+    }
 
     #[test]
     fn a_command_of_ones_own_is_a_choice_once_one_is_given() {

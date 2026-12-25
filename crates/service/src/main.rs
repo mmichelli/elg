@@ -12,7 +12,7 @@
 //!   <- {"event":"said","about":"...","text":"..."}  (told once; "about" names which remark it is)
 #![recursion_limit = "256"]   // the state is one big json! literal
 use elg_core::editing::{Editing, Style};
-use elg_core::{asking::Shows, clock, keys, later::{self, Later}, Asked, Checker, EngineEvent, Hit, Kept, Kind, Phase, Store, Verdict, VaultIndex};
+use elg_core::{asking::Shows, clock, keys, later::{self, Later}, writer::Held, Asked, Checker, EngineEvent, Hit, Kept, Kind, Phase, Store, Verdict, VaultIndex};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{io::{BufRead, BufReader, Write}, path::PathBuf, process::{Child, Stdio}, sync::{mpsc, Arc}, thread, time::{Duration, Instant, UNIX_EPOCH}};
@@ -80,6 +80,10 @@ struct App {
     to_write: std::collections::VecDeque<PathBuf>,
     /// The meeting whose notes could not be written, and why.
     unwritten: Option<(PathBuf, String)>,
+    /// What tells whether notes wait, and for what: the meeting that is on, or memory that other programs hold.
+    held_by: fn(&std::path::Path, bool) -> Option<Held>,
+    /// The saved meeting the app read last, and whether it has enough said in it for notes and has none.
+    shown: Option<(PathBuf, bool)>,
     /// What each saved note's file held when the app last read or wrote it (spec promise 21).
     known: std::collections::HashMap<PathBuf, String>,
     /// How often the engine was started again after falling over, in this meeting.
@@ -174,7 +178,7 @@ fn event(e: &elg_core::calendar::Event) -> Value {
 impl App {
     fn new(tx: mpsc::Sender<Msg>) -> App {
         App { reading: 0, looking: false, store: None, index: Arc::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0,
-              data_dir: PathBuf::new(), engine_given: false, models: "missing", download: Default::default(), download_stopped: None, writing: None, to_write: Default::default(), unwritten: None, known: Default::default(), welcome: None, offered: PathBuf::new(), welcome_told: Value::Null, restarts: 0, job: 0, notes_from: 0, notes_rev: 0,
+              data_dir: PathBuf::new(), engine_given: false, models: "missing", download: Default::default(), download_stopped: None, writing: None, to_write: Default::default(), unwritten: None, held_by: elg_core::writer::held_now, shown: None, known: Default::default(), welcome: None, offered: PathBuf::new(), welcome_told: Value::Null, restarts: 0, job: 0, notes_from: 0, notes_rev: 0,
               editing: Editing::default(), events: vec![], events_age: 0, from_file: vec![], from_system: vec![], checker: None, later: None, later_shows: Shows::Nothing, later_checker: None, answers_told: Value::Null, newer: None, updating: false,
               draining: None, lag: 0.0, waiting: vec![], engine_in: None, engines: 0, watching: false }
     }
@@ -338,6 +342,8 @@ impl App {
         let above = self.answers();
         // The folder is looked through once for the list and for everyone in it.
         let library = s.library();
+        // About how long the notes being written will take, going by the last time.
+        let left = self.writing.as_ref().and_then(|job| job.left());
         let seg = |i: usize| { let x = &m.segments[i]; json!({"index": i, "at": clock(x.at), "speaker": x.speaker, "text": x.text,
             "kind": x.kind.label(), "keep": x.keep, "fixed": x.fixed, "lang": x.lang}) };
         let group = |k: Kind| m.summary(self.summary_upto).into_iter().filter(|&i| m.segments[i].kind == k).map(seg).collect::<Vec<_>>();
@@ -412,7 +418,13 @@ impl App {
             "waiting": {"paths": elg_core::welcome::waiting(&self.data_dir), "said": elg_core::welcome::waiting_said()},
             // The end of a stopped meeting is still being transcribed: closing now would lose it.
             "left": self.left(),
-            "writing": self.writing.as_ref().map(|j| json!({"path": j.path, "text": j.text})),
+            "writing": self.writing.as_ref().map(|j| json!({"path": j.path, "text": j.text, "left": left})),
+            // The saved meeting the app read last: what is said above it of its written notes ("" for nothing),
+            // and whether "Write them now" goes with that, which asks for them with "write_notes".
+            "saved": self.shown.as_ref().map(|(path, missing)| {
+                let (notes, write_now) = self.notes_above(path, *missing, left.clone());
+                json!({"path": path, "notes": notes, "write_now": write_now})
+            }),
         })
     }
 
@@ -555,13 +567,15 @@ impl App {
     }
 
     /// Have the notes of a saved meeting written, by the model on this computer or whoever the user chose.
-    fn write_notes(&mut self, path: &std::path::Path) -> Result<(), String> {
+    fn write_notes(&mut self, path: &std::path::Path, asked: bool) -> Result<(), String> {
         // One meeting's notes at a time: another meeting waits its turn and is not forgotten.
-        // Nor beside a meeting, where there is no memory for both.
-        if self.held() || self.writing.as_ref().is_some_and(|j| j.path != path) {
+        // Nor beside a meeting, where there is no memory for both; nor, unless they are
+        // asked for, while other programs hold the memory they take.
+        if self.held().is_some_and(|held| held.holds(asked)) || self.writing.as_ref().is_some_and(|j| j.path != path) {
             if !self.to_write.iter().any(|p| p == path) { self.to_write.push_back(path.into()) }
             return Ok(());
         }
+        self.to_write.retain(|p| p != path);
         self.unwritten.take_if(|(of, _)| of == path);
         let tx = self.tx.clone();
         self.job += 1;
@@ -573,7 +587,7 @@ impl App {
 
     /// Have a saved meeting's notes written without being asked: why not is kept for its page.
     fn write_saved_notes(&mut self, path: PathBuf) {
-        let Err(why) = self.write_notes(&path) else { return };
+        let Err(why) = self.write_notes(&path, false) else { return };
         // The model is on its way: they are written when it is here.
         if elg_core::welcome::waits(&self.data_dir, &path, &why) { return }
         elg_core::welcome::waited(&self.data_dir, &path);
@@ -581,7 +595,7 @@ impl App {
     }
     /// The next meeting that waits for its notes.  One that cannot be started does not hold up the rest.
     fn write_next(&mut self) {
-        while self.writing.is_none() && !self.held() {
+        while self.writing.is_none() && self.held().is_none() {
             let Some(path) = self.to_write.pop_front() else { return };
             self.write_saved_notes(path)
         }
@@ -594,8 +608,35 @@ impl App {
     /// Once stopped: the minutes of the meeting still to be transcribed, 0 for the last seconds.  None when all is.
     fn left(&self) -> Option<u32> { self.draining.map(|_| elg_core::engine::minutes_left(self.lag).unwrap_or(0)) }
 
-    /// Whether notes wait for the meeting that is on.
-    fn held(&self) -> bool { self.engine.is_some() && elg_core::writer::makes_way(&self.data_dir) }
+    /// What notes wait for just now: the meeting that is on, or memory that other programs hold.
+    fn held(&self) -> Option<Held> { (self.held_by)(&self.data_dir, self.engine.is_some()) }
+
+    /// The notes are done: they go into the file, and this is what the app is told of it.
+    fn notes_done(&mut self) -> Option<Value> {
+        let job = self.writing.take()?;
+        let path = job.path.clone();
+        let done = job.finish();
+        elg_core::welcome::waited(&self.data_dir, &path);
+        self.read_vault(true);
+        if let Err(why) = &done { self.unwritten = Some((path.clone(), why.to_string())) }
+        self.write_next();
+        // "ready": what a notification says of them, for an app whose window is not in front; it opens the note.
+        let ready = done.is_ok().then(|| self.store.as_ref()?.library().into_iter().find(|m| m.path == path)).flatten()
+            .and_then(|meeting| elg_core::writer::ready(&meeting.title, false)).map(|(title, body)| json!({"title": title, "body": body}));
+        Some(json!({"event": "written", "path": path, "ok": done.is_ok(), "error": done.err().map(|e| e.to_string()), "ready": ready}))
+    }
+
+    /// What is said above the saved meeting at `path` of its written notes, and whether they can be had
+    /// for the asking.  `left` is about how long the notes being written will take.
+    fn notes_above(&self, path: &std::path::Path, missing: bool, left: Option<String>) -> (String, bool) {
+        elg_core::writer::above(&elg_core::writer::Stands {
+            writing: self.writing.as_ref().filter(|job| job.path == path).map(|job| (job.text.split_whitespace().count(), left)),
+            queued: self.to_write.iter().any(|waiting| waiting == path), another: self.writing.is_some(),
+            download: elg_core::welcome::waiting(&self.data_dir).iter().any(|waiting| waiting == path),
+            why: self.unwritten.as_ref().filter(|(of, _)| of == path).map(|(_, why)| why.clone()),
+            missing,
+        }, || self.held())
+    }
 
     /// Kill the engine: what it had not answered yet is lost.
     fn stop_engine(&mut self) {
@@ -746,7 +787,7 @@ impl App {
         }
         if r.cmd == "write_notes" {
             let path = PathBuf::from(&r.path);
-            return self.write_notes(&path).map(|()| Value::Null)
+            return self.write_notes(&path, true).map(|()| Value::Null)
                 .map_err(|why| if elg_core::welcome::waits(&self.data_dir, &path, &why) { elg_core::welcome::waiting_said() } else { why });
         }
         if r.cmd == "calendar_events" {
@@ -928,6 +969,9 @@ impl App {
                 let file = std::fs::read_to_string(&path).map_err(io)?;
                 let text = elg_core::for_page(&file);
                 self.known.insert(path.clone(), file);
+                // Cut off while they were written, or saved before they could be: said where they would stand.
+                let missing = elg_core::meeting::note_of(&path).is_none() && elg_core::writer::able(&self.data_dir) && elg_core::meeting::whole(&path).is_ok_and(|whole| elg_core::writer::unwritten(&whole));
+                self.shown = Some((path.clone(), missing));
                 // The path may be the transcript itself: then "note" says where its meeting is.
                 let of = elg_core::meeting::note_of(&path);
                 let note = of.clone().unwrap_or_else(|| path.clone());
@@ -1061,15 +1105,7 @@ fn main() {
                 if let Some(j) = app.writing.as_mut() { j.text.push_str(&piece); told.due = true }
             }
             Msg::Written(_, elg_core::writer::Progress::Done(_)) => {
-                if let Some(j) = app.writing.take() {
-                    let path = j.path.clone();
-                    let done = j.finish();
-                    elg_core::welcome::waited(&app.data_dir, &path);
-                    app.read_vault(true);
-                    if let Err(why) = &done { app.unwritten = Some((path.clone(), why.to_string())) }
-                    app.write_next();
-                    send(json!({"event": "written", "path": path, "ok": done.is_ok(), "error": done.err().map(|e| e.to_string()), "state": told.news(app.state())}));
-                }
+                if let Some(mut event) = app.notes_done() { event["state"] = told.news(app.state()); send(event) }
             }
             Msg::Newer(v) => { if v != app.newer { app.newer = v; told.due = true } }
             // Downloaded and signed: installed once the app has quit, which it does when told.
@@ -1104,7 +1140,7 @@ fn main() {
                 if let Some(text) = app.question_tip() { send(json!({"event": "tip", "text": text})) }
                 app.look_at_vault();
                 // Notes that waited for a meeting to end.
-                if app.writing.is_none() && !app.to_write.is_empty() && !app.held() { app.write_next(); told.due = true }
+                if app.writing.is_none() && !app.to_write.is_empty() && app.held().is_none() { app.write_next(); told.due = true }
                 if app.answers_moved() {
                     told.due = true;
                 }
@@ -1444,6 +1480,90 @@ mod tests {
         std::fs::write(models.join("part"), vec![0u8; 3_000_000]).unwrap();
         app.models = "downloading";
         assert_eq!(app.state()["downloaded"], "3 MB");
+    }
+
+    /// A meeting with enough said in it to write notes from, saved: where its note is.
+    fn saved_meeting(app: &mut App, title: &str) -> String {
+        app.handle(req(json!({"cmd": "start", "title": title, "now": true}))).unwrap();
+        for at in 0..12 {
+            let said = format!("We decided to ship part {at} of the pricing page on Friday, and Anna writes the announcement for it.");
+            app.on_engine(&json!({"event": "segment", "at": at * 20, "chan": "system", "speaker": "Speaker 1", "text": said}).to_string());
+        }
+        app.handle(req(json!({"cmd": "stop"}))).unwrap();
+        app.handle(req(json!({"cmd": "save"}))).unwrap()["saved"].as_str().unwrap().to_string()
+    }
+    /// What the app is told of the saved meeting it reads.
+    fn read(app: &mut App, note: &str) -> Value {
+        app.handle(req(json!({"cmd": "read_saved", "path": note}))).unwrap();
+        app.state()["saved"].clone()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_saved_meeting_says_where_its_notes_stand_and_notes_asked_for_do_not_wait_for_memory() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        app.handle(req(json!({"cmd": "set_writer", "text": json!({"by": "command", "command": "cat >/dev/null; sleep 30"}).to_string()}))).unwrap();
+        // Other programs hold the memory the notes take: they wait, and can be had for the asking.
+        app.held_by = |_, _| Some(Held::Memory);
+        let first = saved_meeting(&mut app, "One");
+        assert_eq!(app.state()["writing"], Value::Null);
+        assert_eq!(read(&mut app, &first), json!({"path": first, "notes": "I'll write these notes when there is enough memory free.", "write_now": true}));
+        // Elg was closed meanwhile, and has forgotten that they waited: they are still to be had.
+        assert_eq!(read(&mut opened(&t), &first), json!({"path": first, "notes": "I didn't get to write these notes.", "write_now": true}));
+        app.handle(req(json!({"cmd": "write_notes", "path": first}))).unwrap();
+        assert_eq!(app.state()["writing"]["path"], json!(first), "asked for, they are written");
+        assert!(app.to_write.is_empty(), "and wait no longer");
+        assert_eq!(app.state()["saved"], json!({"path": first, "notes": "Writing the notes: reading the meeting\u{2026}", "write_now": false}));
+        // Another meeting's wait their turn.
+        app.held_by = |_, _| None;
+        let second = saved_meeting(&mut app, "Two");
+        assert_eq!(read(&mut app, &second), json!({"path": second, "notes": "I'm writing another meeting's notes first. These come next.", "write_now": false}));
+        // While a meeting is on where there is no memory for both, asking changes nothing.
+        app.held_by = |_, _| Some(Held::Meeting);
+        app.handle(req(json!({"cmd": "stop_writing"}))).unwrap();
+        app.handle(req(json!({"cmd": "start", "title": "Three", "now": true}))).unwrap();
+        assert_eq!(app.state()["saved"], json!({"path": second, "notes": "I'll write these notes when the meeting is over.", "write_now": false}));
+        app.handle(req(json!({"cmd": "write_notes", "path": second}))).unwrap();
+        assert_eq!(app.state()["writing"], Value::Null);
+        // Nothing in their way: they are written, and the app is told about how long is left, going by the last time.
+        app.held_by = |_, _| None;
+        std::fs::write(app.data_dir.join("notes-pace.json"), json!({"by": "_Written by your own command from your notes and the transcript._", "read": 10, "seconds": 600}).to_string()).unwrap();
+        app.write_next();
+        let state = app.state();
+        let left = state["writing"]["left"].as_str().expect("how long is left");
+        assert!(left.starts_with("About ") && left.ends_with(" minutes left."), "{left}");
+        assert_eq!(state["saved"]["notes"], json!(format!("Writing the notes: reading the meeting\u{2026} {left}")));
+        // The transcript is not the place for any of it.
+        let transcript = elg_core::meeting::transcript_path(std::path::Path::new(&second));
+        assert_eq!(read(&mut app, transcript.to_str().unwrap()), json!({"path": transcript, "notes": "", "write_now": false}));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn notes_that_are_done_come_with_what_a_notification_says_of_them() {
+        let t = tempfile::tempdir().unwrap();
+        let (data, vault) = (t.path().join("data"), t.path().join("vault"));
+        std::fs::create_dir_all(&vault).unwrap();
+        let (tx, rx) = mpsc::channel();
+        let mut app = App::new(tx);
+        app.handle(req(json!({"cmd": "open", "data_dir": data, "vault": vault}))).unwrap();
+        app.handle(req(json!({"cmd": "set_writer", "text": json!({"by": "command", "command": "cat >/dev/null; printf '### Decisions\\n- The pricing page ships on Friday.\\n'"}).to_string()}))).unwrap();
+        let note = saved_meeting(&mut app, "Pricing");
+        // As the service does with what the writer sends.
+        loop {
+            match rx.recv_timeout(Duration::from_secs(10)).expect("the notes are written") {
+                Msg::Written(_, elg_core::writer::Progress::More(piece)) => app.writing.as_mut().unwrap().text.push_str(&piece),
+                Msg::Written(_, elg_core::writer::Progress::Done(_)) => break,
+                _ => {}
+            }
+        }
+        let event = app.notes_done().unwrap();
+        assert_eq!((&event["event"], &event["path"], &event["ok"], &event["error"]), (&json!("written"), &json!(note), &json!(true), &Value::Null));
+        assert!(std::fs::read_to_string(&note).unwrap().contains("- The pricing page ships on Friday."));
+        // For an app whose window is not in front: what the notification says, and it opens the note.
+        assert_eq!(event["ready"], json!({"title": "The notes are ready", "body": "Pricing"}));
+        assert_eq!(read(&mut app, &note), json!({"path": note, "notes": "", "write_now": false}));
     }
 
     /// From here on Elg downloads with this shell script in place of its own.

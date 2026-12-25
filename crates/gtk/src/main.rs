@@ -293,7 +293,7 @@ impl Ui {
         // One meeting's notes at a time: another meeting waits its turn and is not forgotten.
         // Nor beside a meeting, where there is no memory for both; nor, unless they are
         // asked for, while other programs hold the memory they take.
-        let held = self.held().filter(|held| !(asked && *held == Held::Memory));
+        let held = self.held().filter(|held| held.holds(asked));
         if held.is_some() || self.writing.borrow().as_ref().is_some_and(|job| job.path != path) {
             let mut waiting = self.to_write.borrow_mut();
             if !waiting.iter().any(|p| p == path) { waiting.push_back(path.to_path_buf()) }
@@ -380,27 +380,16 @@ impl Ui {
     /// where they can be had for the asking, the offer to write them now.
     fn show_writing(&self) {
         let Some(path) = self.saved_path.borrow().clone() else { return };
-        let job = self.writing.borrow().as_ref().filter(|j| j.path == path).map(|j| (j.text.split_whitespace().count(), j.left()));
-        let (said, offer) = match job.as_ref().map(|(words, _)| *words) {
-            Some(0) => (t("Writing the notes: reading the meeting…"), false),
-            Some(1) => (t("Writing the notes: 1 word so far…"), false),
-            Some(n) => (fill("Writing the notes: {n} words so far…", &[("n", &n)]), false),
-            None if self.to_write.borrow().contains(&path) => {
-                if self.writing.borrow().is_some() { (t("I'm writing another meeting's notes first. These come next."), false) }
-                else if self.held() == Some(Held::Meeting) { (t("I'll write these notes when the meeting is over."), false) }
-                else { (t("I'll write these notes when there is enough memory free."), true) }
-            }
-            None if elg_core::welcome::waiting(&glib::user_data_dir().join("elg")).contains(&path) => (elg_core::welcome::waiting_said(), false),
-            None => match self.unwritten.borrow().as_ref().filter(|(of, _)| *of == path) {
-                Some((_, why)) => (fill("No written notes. {why}", &[("why", why)]), false),
-                None if self.notes_missing.get() => (t("I didn't get to write these notes."), true),
-                None => (String::new(), false),
-            },
-        };
+        let (said, offer) = elg_core::writer::above(&elg_core::writer::Stands {
+            writing: self.writing.borrow().as_ref().filter(|j| j.path == path).map(|j| (j.text.split_whitespace().count(), j.left())),
+            queued: self.to_write.borrow().contains(&path), another: self.writing.borrow().is_some(),
+            download: elg_core::welcome::waiting(&glib::user_data_dir().join("elg")).contains(&path),
+            why: self.unwritten.borrow().as_ref().filter(|(of, _)| *of == path).map(|(_, why)| why.clone()),
+            missing: self.notes_missing.get(),
+        }, || self.held());
         // In the title bar, where what Elg is doing is said: only while this meeting is on the page.
         self.saved_doing.set_visible(!said.is_empty() && self.stack.visible_child_name().as_deref() == Some("saved"));
         self.saved_offer.set_visible(offer);
-        let said = match job.and_then(|(_, left)| left) { Some(left) => format!("{said} {left}"), None => said };
         self.saved_where.set_tooltip_text((!said.is_empty()).then_some(said.as_str()));
         self.saved_where.set_text(&said);
         said::show_saved(self);
