@@ -33,7 +33,8 @@ public sealed partial class MainWindow : Window
     private readonly TextBlock status = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 14, Padding = new Thickness(8), Margin = new Thickness(0, 0, 150, 0) };
     private readonly ContentPresenter body = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly ContentPresenter footer = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
-    private readonly MarkdownBox notes = new() { PlaceholderText = "Type your notes, or what you want to find out. Ctrl+Enter turns a line into a checkbox. When it comes up, Elg adds who and when. Ctrl+Shift+Enter adds what was just said." };
+    private const string TypeHere = "Type your notes, or what you want to find out. Ctrl+Enter turns a line into a checkbox. When it comes up, Elg adds who and when. Ctrl+Shift+Enter adds what was just said.";
+    private readonly MarkdownBox notes = new() { PlaceholderText = TypeHere };
     private readonly MarkdownBox savedText = new MarkdownBox().Named("Notes");
     private readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) };
     // In the title bar on every page: shows or hides the list of meetings.
@@ -825,32 +826,37 @@ public sealed partial class MainWindow : Window
         if (title.FocusState == FocusState.Unfocused && title.Text != wanted) title.Text = wanted;
         // A red dot while recording; the time is there on hover.  Only trouble takes words.
         status.Visibility = view is "meeting" or "summary" && (phase is "recording" or "ready") ? Visibility.Visible : Visibility.Collapsed;
+        var canListen = core.State["has_engine"]?.GetValue<bool>() == true;
+        // Without its download Elg cannot listen: said before a meeting starts, and while it is on.
+        const string cannot = "Elg can't listen yet. Finish setting up on the home screen.";
+        var grey = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
         var recording = $"Listening · {Clock(core.Text("elapsed"))}";
         status.Inlines.Clear();
-        if (phase == "ready")
+        if (phase == "ready" || !canListen)
         {
-            recording = "Not listening yet";
-            status.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = recording, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
+            // A page that waits says so, and one that cannot be listened to says that, with what to do on hover.
+            // The red dot and the word Listening are for a meeting that is heard.
+            recording = !canListen ? cannot : "Not listening yet";
+            status.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = phase != "ready" ? "Only what you type is saved" : canListen ? "Not listening yet" : "Can't listen yet", Foreground = grey });
         }
         else
         {
             // Which side Elg hears, each as the core draws it: its name, its ring, and what is said of it on hover and to a
-            // screen reader.  The ring tells it as well as the colour, never a heavier word, which would push its neighbour.
-            foreach (var side in (core.State["has_engine"]?.GetValue<bool>() == true ? core.State["hears"]?["sides"]?.AsArray() : null) ?? new JsonArray())
+            // screen reader.  The ring tells it, never a heavier word, which would push its neighbour; all of it is the one
+            // grey but for a side that speaks now, and the red.
+            foreach (var side in core.State["hears"]?["sides"]?.AsArray() ?? new JsonArray())
             {
-                var (ring, ink) = side!["ring"]!.GetValue<string>() switch
-                {
-                    "filled" => ("●", "TextFillColorPrimaryBrush"),
-                    "whole" => ("○", "TextFillColorSecondaryBrush"),
-                    _ => ("◌", "TextFillColorTertiaryBrush"),
-                };
-                status.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = $"{ring} {side["name"]!.GetValue<string>()}   ", FontWeight = FontWeights.Medium, Foreground = (Brush)Application.Current.Resources[ink] });
+                var ring = side!["ring"]!.GetValue<string>() switch { "filled" => "●", "whole" => "○", _ => "◌" };
+                status.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = $"{ring} {side["name"]!.GetValue<string>()}   ", FontWeight = FontWeights.Medium,
+                    Foreground = ring == "●" ? (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"] : grey });
                 recording += "\n" + side["says"]!.GetValue<string>();
             }
-            if (core.State["has_engine"]?.GetValue<bool>() != true)
-                status.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "Only what you type is saved   ", Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
             status.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "●", Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"] });
+            status.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = " Listening", Foreground = grey });
         }
+        // An empty page says in its first line, in words, where Elg is not listening: it waits for Start, or cannot listen at all.
+        var empty = (!canListen ? cannot + "\n" : phase == "ready" ? "Elg isn't listening yet. Press Start when the meeting begins.\n" : "") + TypeHere;
+        if (notes.PlaceholderText != empty) notes.PlaceholderText = empty;
         ToolTipService.SetToolTip(status, recording);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(status, recording);
 
