@@ -59,6 +59,30 @@ public sealed partial class MainWindow
         tipStays.Start();
     }
 
+    // A message that passes: what Elg remarks and nobody has to answer.  It lies over the page's lower edge, above
+    // the bar, takes no click and no key, and goes by itself.
+    private readonly Border passing = new() { Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 560,
+        CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Padding = new Thickness(14, 8, 14, 9), Margin = new Thickness(20, 0, 20, BarRoom + 8), IsHitTestVisible = false };
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? passes;
+
+    /// Say something that passes.  One at a time, the newest; it is there for as long as it takes to read.
+    private void Pass(string text)
+    {
+        Raise(passing);
+        passing.Child = new TextBlock { Text = text, FontSize = 14, TextWrapping = TextWrapping.Wrap };
+        passing.Visibility = Visibility.Visible;
+        SayAloud(text);
+        if (passes is null)
+        {
+            passes = DispatcherQueue.CreateTimer();
+            passes.IsRepeating = false;
+            passes.Tick += (_, _) => passing.Visibility = Visibility.Collapsed;
+        }
+        passes.Stop();
+        passes.Interval = TimeSpan.FromSeconds(Math.Clamp(3 + text.Length / 14.0, 4, 12));
+        passes.Start();
+    }
+
     /// The key, on the line the cursor is on.
     private void AddSaid()
     {
@@ -181,8 +205,10 @@ public sealed partial class MainWindow
     }
 
     /// For somebody who does not see it: the keyboard stays in the notes, so a screen reader would not come upon it.
+    /// It is said from the notes on the page, or where there are none from the button the title bar always has.
     private void SayAloud(string words) =>
-        FrameworkElementAutomationPeer.CreatePeerForElement(SaidBox)?.RaiseNotificationEvent(AutomationNotificationKind.Other, AutomationNotificationProcessing.ImportantMostRecent, words, "said");
+        FrameworkElementAutomationPeer.CreatePeerForElement(shownScreen == "saved" ? savedText : shownScreen == "meeting" ? (FrameworkElement)notes : listToggle)?
+            .RaiseNotificationEvent(AutomationNotificationKind.Other, AutomationNotificationProcessing.ImportantMostRecent, words, "said");
 
     /// The key's command, in the menu of a right click in the notes.
     private void SaidInMenu(MarkdownBox box)

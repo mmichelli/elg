@@ -36,6 +36,9 @@ public sealed partial class MainWindow : Window
     private readonly MarkdownBox notes = new() { PlaceholderText = "Type your notes, or what you want to find out. Ctrl+Enter turns a line into a checkbox. When it comes up, Elg adds who and when. Ctrl+Shift+Enter adds what was just said." };
     private readonly MarkdownBox savedText = new MarkdownBox().Named("Notes");
     private readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) };
+    // In the title bar on every page: shows or hides the list of meetings.
+    private readonly Button listToggle = new() { Content = new FontIcon { Glyph = "\uE700", FontSize = 16 }, Width = 40, Height = 36, Padding = new Thickness(0), Margin = new Thickness(4, 0, 4, 0),
+        Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0) };
 
     private string screen = "meeting";      // meeting | summary | saved
     private string? savedPath;
@@ -98,6 +101,10 @@ public sealed partial class MainWindow : Window
     }
     // What the app has to say during a meeting: never a dialog, which would take the keyboard from the notes.
     private readonly InfoBar trouble = new() { IsOpen = false, IsClosable = true, Severity = InfoBarSeverity.Warning };
+    // What Elg remarks of the meeting and that stays: one side is not heard at all, or Elg has stopped listening.
+    // Which of the two it is, and the sides that were not heard when it was said.
+    private readonly InfoBar stays = new() { IsOpen = false, IsClosable = true, Severity = InfoBarSeverity.Warning };
+    private string staysAbout = "", notHeardThen = "";
     // The answer to a question that was just asked: one quiet line over the notes' lower edge.  It leaves them and the keyboard alone.
     private readonly Border answer = new() { Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Stretch, MaxWidth = 640,
         CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Padding = new Thickness(14, 8, 8, 8), Margin = new Thickness(0, 0, 0, 12) };
@@ -131,15 +138,7 @@ public sealed partial class MainWindow : Window
         welcome = new Welcome(PressWelcome);
         core.WelcomeMoved += () => { if (core.Welcome is { } page) welcome.Update(page); if (core.Welcome is not null != (shownScreen == "welcome")) Render(); };
         core.Failed += message => _ = Tell(message);
-        core.Said += message =>
-        {
-            _ = Tell(message);
-            // That a side is not heard has to be known while there is a meeting left to mend: with Elg's window
-            // behind others it is a notification as well.
-            if (inFront || core.Phase != "recording" || !SideUnheard()) return;
-            var two = message.Split(". ", 2);
-            Notify(two[0], two.Length > 1 ? two[1] : "");
-        };
+        core.Said += Remark;
         Activated += (_, e) => inFront = e.WindowActivationState != WindowActivationState.Deactivated;
         core.Tip += GiveTip;
         core.UpdateInstalling += () => Application.Current.Exit();
@@ -168,10 +167,9 @@ public sealed partial class MainWindow : Window
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         bar.ColumnDefinitions.Add(new ColumnDefinition());
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var toggle = new Button { Content = new FontIcon { Glyph = "\uE700", FontSize = 16 }, Width = 40, Height = 36, Padding = new Thickness(0), Margin = new Thickness(4, 0, 4, 0),
-            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0) }.OnClick(() => split.IsPaneOpen = !split.IsPaneOpen).Named("Show or hide the list of meetings");
-        ToolTipService.SetToolTip(toggle, "Show or hide the list of meetings");
-        bar.Children.Add(toggle);
+        listToggle.OnClick(() => split.IsPaneOpen = !split.IsPaneOpen).Named("Show or hide the list of meetings");
+        ToolTipService.SetToolTip(listToggle, "Show or hide the list of meetings");
+        bar.Children.Add(listToggle);
         var drag = new Grid { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
         var caption = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
         if (File.Exists(icon)) caption.Children.Add(new Image { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(icon)), Width = 16, Height = 16 });
@@ -199,6 +197,7 @@ public sealed partial class MainWindow : Window
         main.Children.Add(body);
         footer.VerticalAlignment = VerticalAlignment.Bottom;
         main.Children.Add(footer);
+        main.Children.Add(passing);
         split.PaneBackground = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         // In Elg's colours the page is the ground itself, with a line only towards the list of meetings; in the PC's it is a sheet on the window's Mica.
         split.Content = new Border { Child = main, CornerRadius = new CornerRadius(Theme.Worn ? 0 : 8, 0, 0, 0), BorderThickness = new Thickness(1, Theme.Worn ? 0 : 1, 0, 0),
@@ -284,7 +283,7 @@ public sealed partial class MainWindow : Window
         try
         {
             // A notification is answered where it is: Take notes opens the meeting already listening, and
-            // Stop and save stops it.  A click anywhere on it brings the app forward.
+            // Stop and save stops it.  A click anywhere else on it brings the app forward with what it is about.
             Microsoft.Windows.AppNotifications.AppNotificationManager.Default.NotificationInvoked += (_, e) =>
             {
                 var chosen = e.Arguments.TryGetValue("action", out var action) ? action : "";
@@ -293,6 +292,7 @@ public sealed partial class MainWindow : Window
                     Activate();
                     if (chosen == "start" && core.Phase == "idle") NewMeeting(now: true);
                     else if (chosen == "stop") Stop();
+                    else if (chosen == "meeting" && IsOpen) { screen = "meeting"; LeaveSaved(); Render(); }
                 });
             };
             Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Register();
@@ -315,25 +315,38 @@ public sealed partial class MainWindow : Window
     // Whether Elg's window is the one in front.
     private bool inFront = true;
 
-    /// Said as a notification as well: for what has to be known while Elg's window is behind others.
-    private void Notify(string title, string text)
+    /// What Elg remarks.  That a side is not heard at all, or that Elg has stopped listening, has to be known while
+    /// there is a meeting left to mend: a line that stays, and with Elg's window behind others a notification as
+    /// well.  Why the download stopped stands on the home screen for as long as it holds.  Everything else passes.
+    private void Remark(string about, string text)
+    {
+        if (about is "unheard" or "not_listening" && core.Phase == "recording")
+        {
+            (staysAbout, notHeardThen) = (about, NotHeard());
+            stays.Message = text;
+            stays.IsOpen = true;
+            var two = text.Split(". ", 2);
+            if (!inFront) Notify(two[0], two.Length > 1 ? two[1] : "", "action", "meeting");
+        }
+        else if (about != "download_stopped") Pass(text);
+        else if (shownScreen != "home") _ = Tell(text);
+    }
+
+    /// The sides not heard yet in the meeting that is on.
+    private string NotHeard() => string.Join(",", new[] { "you", "call" }.Where(side => core.State["hears"]?[side]?.GetValue<string>() == "not_yet"));
+
+    /// Said as a notification as well: for what has to be known while Elg's window is behind others.  A click on
+    /// it brings Elg forward with what it is about, which `key` and `value` name.
+    private void Notify(string title, string text, string key, string value)
     {
         if (!canNotify) return;
         try
         {
-            var said = new Microsoft.Windows.AppNotifications.Builder.AppNotificationBuilder().AddText(title);
+            var said = new Microsoft.Windows.AppNotifications.Builder.AppNotificationBuilder().AddArgument(key, value).AddText(title);
             if (text.Length > 0) said.AddText(text);
             Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Show(said.BuildNotification());
         }
         catch (Exception) { canNotify = false; }
-    }
-
-    /// Whether one of the two sides has not been heard yet in this meeting.
-    private bool SideUnheard()
-    {
-        if (core.State["hears"] is not JsonObject hears) return false;
-        static bool Heard(JsonNode? side) => side?.GetValue<string>() is "now" or "before";
-        return !Heard(hears["you"]) || (hears["call"] is not null && !Heard(hears["call"]));
     }
 
     /// The program that has the microphone open, as Windows records it for its
@@ -383,7 +396,7 @@ public sealed partial class MainWindow : Window
                 try
                 {
                     Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Show(
-                        new Microsoft.Windows.AppNotifications.Builder.AppNotificationBuilder().AddText("Has the call ended?").AddText("Elg is still listening.")
+                        new Microsoft.Windows.AppNotifications.Builder.AppNotificationBuilder().AddArgument("action", "meeting").AddText("Has the call ended?").AddText("Elg is still listening.")
                             // Answered where it is asked, and on the screen for as long as Windows lets a notification stay.
                             .AddButton(new Microsoft.Windows.AppNotifications.Builder.AppNotificationButton("Stop and save").AddArgument("action", "stop"))
                             .SetDuration(Microsoft.Windows.AppNotifications.Builder.AppNotificationDuration.Long).BuildNotification());
@@ -695,6 +708,8 @@ public sealed partial class MainWindow : Window
         }
         var phase = core.Phase;
         StayAwake(phase == "recording" || core.State["left"] is not null);
+        // The remark that stays is taken away once it no longer holds: the side has been heard, or the meeting is no longer listened to.
+        if (stays.IsOpen && (phase != "recording" || (staysAbout == "unheard" && NotHeard() != notHeardThen))) stays.IsOpen = false;
         if (phase != lastPhase)
         {
             // Stopped from outside: saved after a few seconds, as when the button is pressed.
@@ -1084,7 +1099,7 @@ public sealed partial class MainWindow : Window
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         g.RowDefinitions.Add(new RowDefinition());
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        if (bars.Children.Count == 0) { bars.Children.Add(ended); bars.Children.Add(trouble); }
+        if (bars.Children.Count == 0) { bars.Children.Add(ended); bars.Children.Add(stays); bars.Children.Add(trouble); }
         Detach(bars); Grid.SetRow(bars, 4); g.Children.Add(bars); held[bars] = g;
         Detach(answer); Grid.SetRow(answer, 3); Canvas.SetZIndex(answer, 1); g.Children.Add(answer); held[answer] = g;
         Detach(title); g.Children.Add(title); held[title] = g;
