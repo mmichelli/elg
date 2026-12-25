@@ -565,6 +565,5 @@
   "Elg fetches your calendar from the address you gave, and sends nothing to it.": "Elg henter kalenderen din fra adressen du oppga, og sender ingenting dit.",
   "Nothing yet. Name a speaker or correct a word in a meeting, and Elg remembers it.": "Ingenting ennå. Gi en stemme navn eller rett et ord i et møte, så husker Elg det.",
   "Voice": "Stemme",
-  "Heard as {word}": "Hørt som {word}",
-  "Name": "Navn"
+  "Heard as {word}": "Hørt som {word}"
 }

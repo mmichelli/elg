@@ -315,7 +315,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     // A long title is cut with an ellipsis while it is only shown: it never makes the window wider than the screen.
     if let Some(shown) = title.first_child().and_then(|stack| stack.first_child()).and_downcast::<gtk::Label>() { shown.set_ellipsize(pango::EllipsizeMode::End) }
     let people = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    let people_add = gtk::Entry::builder().placeholder_text(t("Names, separated by commas")).width_chars(26).build();
+    let people_add = gtk::Entry::builder().placeholder_text(t("Names, separated by commas")).width_chars(26).css_classes(["paper"]).build();
     let add_pop = gtk::Popover::builder().child(&people_add).build();
     let add_label = gtk::Label::new(Some(&t("+ Add people")));
     let add_btn = gtk::MenuButton::builder().child(&add_label).popover(&add_pop).tooltip_text(t("Add the people in this meeting")).css_classes(["flat", "add-person"]).build();
@@ -323,8 +323,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     people_row.append(&people); people_row.append(&add_btn);
     // A voice without a name: say whose it is, here and now.
     let people_text = gtk::Label::new(None);
-    let voice_name = gtk::Entry::builder().placeholder_text(t("Name")).width_chars(22).build();
-    let voice_pop = gtk::Popover::builder().child(&voice_name).build();
+    let voice_pop = gtk::Popover::new();
     let voice_btn = gtk::MenuButton::builder().child(&people_text).popover(&voice_pop).visible(false).css_classes(["flat", "who-is"]).build();
     people_row.append(&voice_btn);
     // Where they are: a call, or one room.  Chosen before the meeting listens.
@@ -595,15 +594,23 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         let on = b.is_active();
         if u.store.borrow().as_ref().is_some_and(|s| s.meeting.in_room != on) { u.with(|s| s.set_in_room(on)); }
     });
-    // The name goes to the voice it was asked about, whoever is talking once it is typed.
+    // The name goes to the voice it was asked about, whoever is talking once it is given.
     let asked = Rc::new(Cell::new(None));
-    let (u, since, name) = (ui.clone(), asked.clone(), voice_name.clone());
-    voice_pop.connect_show(move |_| { since.set(u.store.borrow().as_ref().and_then(|s| s.speaking_since())); name.set_text(""); name.grab_focus(); });
-    let (u, pop) = (ui.clone(), voice_pop.clone());
-    voice_name.connect_activate(move |e| {
-        let name = e.text().trim().to_string();
-        if name.is_empty() || u.with(|s| s.name_voice(&name, asked.get())).is_none() { return }
-        pop.popdown(); u.refresh(); u.notes.grab_focus();
+    let named: Rc<dyn Fn(&str)> = {
+        let (u, pop, asked) = (ui.clone(), voice_pop.clone(), asked.clone());
+        Rc::new(move |name: &str| {
+            let name = name.trim();
+            if name.is_empty() || u.with(|s| s.name_voice(name, asked.get())).is_none() { return }
+            pop.popdown(); u.refresh(); u.notes.grab_focus();
+        })
+    };
+    let u = ui.clone();
+    // It opens as on a saved meeting: what the voice said, once that is written down, the names it may have, and a field.
+    voice_pop.connect_show(move |pop| {
+        let store = u.store.borrow();
+        let Some(store) = store.as_ref() else { return };
+        asked.set(store.speaking_since());
+        pop.set_child(Some(&who_asks(store.voice_said(asked.get()), &store.names_now(), named.clone())));
     });
     let u = ui.clone();
     voice_pop.connect_closed(move |_| { u.people_key.borrow_mut().clear(); fill_people(&u) });
@@ -1125,6 +1132,28 @@ fn todo_row(ui: &Rc<Ui>, item: &elg_core::todo::ToDo) -> gtk::Revealer {
     fold
 }
 
+/// What opens where Elg asks who a voice is, on a saved meeting and while one runs: what the voice
+/// said, the names it may have, each a chip, and a field for another name.  `named` is given the
+/// name that is clicked or typed.
+fn who_asks(said: Option<&str>, names: &[String], named: Rc<dyn Fn(&str)>) -> gtk::Box {
+    let body = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).margin_top(6).margin_bottom(6).margin_start(6).margin_end(6).width_request(260).build();
+    if let Some(said) = said { body.append(&gtk::Label::builder().label(fill("“{words}”", &[("words", &said)])).wrap(true).max_width_chars(34).xalign(0.0).css_classes(["saying", "dim-label"]).build()) }
+    let choices = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).max_children_per_line(4).column_spacing(4).row_spacing(4).build();
+    for name in names {
+        let b = gtk::Button::builder().label(name).css_classes(["flat", "person"]).build();
+        let (named, name) = (named.clone(), name.clone());
+        b.connect_clicked(move |_| named(&name));
+        choices.append(&b);
+    }
+    if !names.is_empty() { body.append(&choices) }
+    let entry = gtk::Entry::builder().placeholder_text(t("Their name")).css_classes(["paper"]).build();
+    entry.connect_activate(move |e| named(&e.text()));
+    body.append(&entry);
+    // The field has the keyboard once this is up.
+    body.connect_map(move |_| { let entry = entry.clone(); glib::idle_add_local_once(move || { entry.grab_focus(); }); });
+    body
+}
+
 /// The voices in a saved meeting that nobody has named, each a question with an easy answer (spec promise 13b).
 pub fn fill_unnamed(ui: &Rc<Ui>, note: &std::path::Path) {
     while let Some(c) = ui.saved_people.first_child() { ui.saved_people.remove(&c) }
@@ -1133,9 +1162,7 @@ pub fn fill_unnamed(ui: &Rc<Ui>, note: &std::path::Path) {
     // Notes on their way were asked for with the old labels, and would bring them back.
     if ui.writing.borrow().as_ref().is_some_and(|job| job.path == note) { return }
     for voice in elg_core::meeting::unnamed(&elg_core::meeting::whole(&note).unwrap_or_default()) {
-        let body = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).margin_top(6).margin_bottom(6).margin_start(6).margin_end(6).width_request(260).build();
-        body.append(&gtk::Label::builder().label(fill("“{words}”", &[("words", &voice.said)])).wrap(true).max_width_chars(34).xalign(0.0).css_classes(["saying", "dim-label"]).build());
-        let pop = gtk::Popover::builder().child(&body).build();
+        let pop = gtk::Popover::new();
         let named = {
             let (u, note, label, pop) = (ui.clone(), note.clone(), voice.label.clone(), pop.clone());
             Rc::new(move |name: &str| {
@@ -1159,18 +1186,7 @@ pub fn fill_unnamed(ui: &Rc<Ui>, note: &std::path::Path) {
             })
         };
         let names = ui.store.borrow().as_ref().map(|s| s.names_for(&note)).unwrap_or_default();
-        let choices = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).max_children_per_line(4).column_spacing(4).row_spacing(4).build();
-        for name in &names {
-            let b = gtk::Button::builder().label(name).css_classes(["flat", "person"]).build();
-            let (named, name) = (named.clone(), name.clone());
-            b.connect_clicked(move |_| named(&name));
-            choices.append(&b);
-        }
-        if !names.is_empty() { body.append(&choices) }
-        let entry = gtk::Entry::builder().placeholder_text(t("Their name")).build();
-        entry.connect_activate(move |e| named(&e.text()));
-        body.append(&entry);
-        pop.connect_map(move |_| { let entry = entry.clone(); glib::idle_add_local_once(move || { entry.grab_focus(); }); });
+        pop.set_child(Some(&who_asks(Some(&voice.said), &names, named)));
         let ask = gtk::MenuButton::builder().label(fill("Who is {label}?", &[("label", &elg_core::meeting::label(&voice.label))])).popover(&pop).css_classes(["flat", "person", "who-is"]).build();
         ui.saved_people.append(&ask);
         ui.saved_people.set_visible(true);
@@ -1268,8 +1284,8 @@ pub fn fill_people(ui: &Rc<Ui>) {
     ui.people.set_visible(!people.is_empty());
     // A voice without a name: say so, next to the names it could be.
     let unknown = speaking.as_ref().is_some_and(|s| s.0.is_empty());
-    ui.people_text.set_text(&if now { t("Who's this?") } else { t("Who was that?") });
-    // Not taken away while a name is being typed.
+    // While a name is being given the question stays as it was asked, and is not taken away: the name goes to that voice.
+    if !ui.voice_btn.is_active() { ui.people_text.set_text(&if now { t("Who's this?") } else { t("Who was that?") }) }
     ui.voice_btn.set_visible(unknown || ui.voice_btn.is_active());
     ui.add_label.set_text(&if people.is_empty() { t("+ Add people") } else { "+".to_string() });
 }
@@ -1423,7 +1439,7 @@ fn rename_speaker(ui: &Rc<Ui>) {
     let who = gtk::DropDown::from_strings(&shown.iter().map(String::as_str).collect::<Vec<_>>());
     // The one most likely to want a name is the first who has none yet.
     if let Some(i) = names.iter().position(|n| elg_core::meeting::anonymous(n)) { who.set_selected(i as u32) }
-    let entry = gtk::Entry::builder().placeholder_text(t("Their name")).activates_default(true).build();
+    let entry = gtk::Entry::builder().placeholder_text(t("Their name")).activates_default(true).css_classes(["paper"]).build();
     // Something the chosen voice said, to know whose it is: as the question on the page shows it.
     let said = gtk::Label::builder().wrap(true).max_width_chars(34).xalign(0.0).css_classes(["saying", "dim-label"]).build();
     let show = {
@@ -1495,8 +1511,8 @@ fn put_word_right(ui: &Rc<Ui>) {
     if ui.writing.borrow().as_ref().is_some_and(|job| job.path == note) { ui.toast(&t(heard::WAIT)); return }
     let b = ui.saved_text.buffer();
     let marked = b.selection_bounds().map(|(from, to)| b.text(&from, &to, false).trim().to_string()).filter(|w| heard::plain(w)).unwrap_or_default();
-    let was = gtk::Entry::builder().placeholder_text(t("What Elg heard")).text(&marked).activates_default(true).build();
-    let right = gtk::Entry::builder().placeholder_text(t("What it should be")).activates_default(true).build();
+    let was = gtk::Entry::builder().placeholder_text(t("What Elg heard")).text(&marked).activates_default(true).css_classes(["paper"]).build();
+    let right = gtk::Entry::builder().placeholder_text(t("What it should be")).activates_default(true).css_classes(["paper"]).build();
     let said = gtk::Label::builder().wrap(true).xalign(0.0).css_classes(["caption", "dim-label"]).build();
     let later = gtk::CheckButton::builder().label(t("Do this in later meetings too")).active(true).build();
     let body = gtk::Box::new(gtk::Orientation::Vertical, 8);

@@ -272,6 +272,10 @@ learns a voice from everything that person says in the meeting, so the longer th
 talk, the more surely they are recognised. Naming a speaker afterwards, in a saved
 meeting, teaches it the voice as well.
 
+A voice without a name asks for one beside the row: **Who's this?** while it talks,
+**Who was that?** afterwards. Type the name there. On Linux it opens with what they said,
+once that is written down, and the names it may be, each to click, as on a saved meeting.
+
 If Elg takes somebody for a person they are not, put the name right as you would
 any other. The voice goes to the right person, and Elg still knows the one it
 took them for.

@@ -1375,17 +1375,27 @@ impl Store {
             self.pending = Some((name.trim().into(), since));
             return Ok(false);
         }
-        let room = self.meeting.in_room;
-        let theirs = self.meeting.segments.iter().enumerate().rev()
-            .filter(|(_, s)| (s.chan == Channel::System || (room && s.speaker != ME)) && s.at >= since - 2.0 && s.at <= since + 1.0)
-            .min_by(|(_, a), (_, b)| (a.at - since).abs().total_cmp(&(b.at - since).abs())).map(|(i, _)| i);
-        let Some(index) = theirs else {
+        let Some(index) = self.written(since) else {
             // Said, but not written out yet.
             self.pending = Some((name.trim().into(), since));
             return Ok(false);
         };
         self.relabel(index, name, true)?;
         Ok(true)
+    }
+    /// The line written down for the voice that began at `since`.
+    fn written(&self, since: f32) -> Option<usize> {
+        let room = self.meeting.in_room;
+        self.meeting.segments.iter().enumerate().rev()
+            .filter(|(_, s)| (s.chan == Channel::System || (room && s.speaker != ME)) && s.at >= since - 2.0 && s.at <= since + 1.0)
+            .min_by(|(_, a), (_, b)| (a.at - since).abs().total_cmp(&(b.at - since).abs())).map(|(i, _)| i)
+    }
+    /// What the voice that began at `since` said, once it is written down: "Who was that?" shows
+    /// it above the names the voice may have.
+    pub fn voice_said(&self, since: Option<f32>) -> Option<&str> {
+        let since = since?;
+        if self.talking.as_ref().or(self.said.as_ref()).is_some_and(|(began, _)| *began == since) { return None }
+        self.written(since).map(|line| self.meeting.segments[line].text.as_str())
     }
     /// When whoever `speaking` shows began.
     pub fn speaking_since(&self) -> Option<f32> {
@@ -1474,8 +1484,14 @@ impl Store {
     /// nothing under their name, then the others the user meets, most often first.
     pub fn names_for(&self, note: &Path) -> Vec<String> {
         let whole = whole(note).unwrap_or_default();
-        let speak = speakers_in(&whole);
-        let here = people_in(&whole);
+        self.names_among(&people_in(&whole), &speakers_in(&whole))
+    }
+    /// The same for a voice in the meeting that runs.
+    pub fn names_now(&self) -> Vec<String> {
+        let speak: Vec<String> = self.meeting.segments.iter().map(|s| s.speaker.clone()).collect();
+        self.names_among(&self.meeting.people, &speak)
+    }
+    fn names_among(&self, here: &[String], speak: &[String]) -> Vec<String> {
         let mut names: Vec<String> = here.iter().filter(|n| !speak.contains(n)).cloned().collect();
         for (name, _) in self.everyone() { if !names.contains(&name) && !speak.contains(&name) { names.push(name) } }
         names.truncate(6);
@@ -3943,6 +3959,32 @@ mod tests {
         s.engine_event(seg(Channel::System, "Speaker 1", "again")).unwrap();
         s.engine_event(seg(Channel::System, "Speaker 2", "and me")).unwrap();
         assert_eq!((s.meeting.segments[2].speaker.as_str(), s.meeting.segments[3].speaker.as_str()), ("Tomas", "Lena"));
+    }
+
+    #[test]
+    fn who_was_that_is_told_what_the_voice_said_and_the_names_it_may_have() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("x").unwrap();
+        s.add_people("Kari, Lina").unwrap();
+        let talk = |on, at| EngineEvent::Talking { chan: Channel::System, on, at, speaker: String::new() };
+        let said = |at, text: &str| EngineEvent::Segment { at, chan: Channel::System, speaker: "Speaker 1".into(), text: text.into(), lang: String::new() };
+        assert_eq!(s.voice_said(s.speaking_since()), None, "nobody has spoken");
+        // While the voice talks, and until its words are written down, there is nothing of it to show.
+        s.engine_event(talk(true, 20.0)).unwrap();
+        let asked = s.speaking_since();
+        assert_eq!(s.voice_said(asked), None);
+        s.engine_event(talk(false, 24.0)).unwrap();
+        assert_eq!(s.voice_said(asked), None);
+        s.engine_event(said(20.2, "We go ahead in January.")).unwrap();
+        assert_eq!(s.voice_said(asked), Some("We go ahead in January."));
+        // Somebody else talks by now: it is still the voice that was asked about.
+        s.engine_event(talk(true, 25.0)).unwrap();
+        assert_eq!(s.voice_said(asked), Some("We go ahead in January."));
+        // The names it may have: the people of the meeting who have said nothing under their name.
+        assert_eq!(s.names_now(), ["Kari", "Lina"]);
+        s.name_voice("Kari", asked).unwrap();
+        assert_eq!(s.names_now(), ["Lina"]);
     }
 
     #[test]
