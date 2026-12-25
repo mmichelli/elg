@@ -85,6 +85,8 @@ public sealed partial class MainWindow : Window
     private DateTime offeredAt;
     // When the page of a meeting that waits came up: its bar lets the second click of a double click pass.
     private long readySince;
+    // Search while it is on its way up after being opened by typing: it is given what is typed meanwhile.
+    private Action<char>? typedMore;
     private int ticks;
     // In the title bar while a saved meeting is on the page: whose its voices are and how many questions were asked,
     // what Elg is doing with its notes, and the offer to write them now.  Nothing stands above the note's title.
@@ -275,6 +277,18 @@ public sealed partial class MainWindow : Window
         {
             var ctrl = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
             if (e.Key == VirtualKey.Z && ctrl && core.Phase == "stopped") { Resume(); e.Handled = true; }
+        };
+        // A letter or a figure typed on the home screen begins a search with it.  A key held with Ctrl, Alt or the
+        // Windows key is a command; AltGr holds the first two and types a letter of its own.
+        Root.CharacterReceived += (sent, e) =>
+        {
+            bool Pressed(VirtualKey one) => Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(one).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+            if (!char.IsLetterOrDigit(e.Character) || Pressed(VirtualKey.Control) != Pressed(VirtualKey.Menu) || Pressed(VirtualKey.LeftWindows) || Pressed(VirtualKey.RightWindows)) return;
+            // Search is on its way up: what is typed before its field has the keyboard is for that field.
+            if (typedMore is { } takes) { takes(e.Character); e.Handled = true; return; }
+            if (shownScreen != "home" || e.OriginalSource is TextBox or PasswordBox or RichEditBox or AutoSuggestBox) return;
+            e.Handled = true;
+            _ = Lookup(load: false, typed: e.Character.ToString());
         };
 
         clock.Tick += (_, _) =>
@@ -1902,13 +1916,13 @@ public sealed partial class MainWindow : Window
     }
 
     /// The vault window: answers from the local index as you type.
-    private async Task Lookup(bool load)
+    private async Task Lookup(bool load, string typed = "")
     {
         if (core.Phase == "none" || Root.XamlRoot is null) return;
         if (load && !IsOpen) { await Tell("Start a meeting first"); return; }
         // Only while the meeting's notes are on screen is there somewhere to put a line.
         var typing = IsOpen && screen == "meeting";
-        var box = new TextBox { PlaceholderText = load ? "Find a note to start from" : "Search your notes" };
+        var box = new TextBox { PlaceholderText = load ? "Find a note to start from" : "Search your notes", Text = typed };
         var list = new ListView { Height = 300, SelectionMode = ListViewSelectionMode.Single };
         var count = new TextBlock { FontSize = 14, Opacity = 0.7 };
         var hits = new List<JsonNode>();
@@ -1937,6 +1951,11 @@ public sealed partial class MainWindow : Window
             count.Text = hits.Count == 0 && box.Text.Trim().Length < 2 ? "" : $"{hits.Count} note{(hits.Count == 1 ? "" : "s")}";
         });
         box.TextChanged += (_, _) => Search();
+        // Opened by typing: the field holds what was typed, with the cursor after it.  Until it has the keyboard it is
+        // given here what is typed next, and that is looked for at once: a field not yet on the screen tells of no change.
+        void ToEnd() { try { box.Select(box.Text.Length, 0); } catch (Exception) { } }
+        void Reached(object from, RoutedEventArgs got) { box.GotFocus -= Reached; typedMore = null; ToEnd(); DispatcherQueue.TryEnqueue(ToEnd); }
+        if (typed.Length > 0) { typedMore = next => { box.Text += next; ToEnd(); Search(); }; box.GotFocus += Reached; }
         var panel = new StackPanel { Spacing = 8, Width = 560 };
         panel.Children.Add(box); panel.Children.Add(count); panel.Children.Add(list);
         panel.Children.Add(new TextBlock { FontSize = 14, Text = load ? "↑ ↓ move    Enter copies the note into your notes    Esc closes"
@@ -1953,7 +1972,7 @@ public sealed partial class MainWindow : Window
         };
         Search();
         ContentDialogResult result;
-        try { result = await dialog.Raised().ShowAsync(); } catch (Exception) { return; }
+        try { result = await dialog.Raised().ShowAsync(); } catch (Exception) { return; } finally { typedMore = null; }
         var i = list.SelectedIndex;
         if (i < 0 || i >= hits.Count) return;
         var hit = hits[i];
