@@ -98,7 +98,9 @@ pub struct Ui {
     pub summary_box: gtk::Box,
     pub summary_more: gtk::Button, pub summary_copy: gtk::Button,
     pub saved_text: gtk::TextView,
+    pub saved_doing: gtk::Box,
     pub saved_where: gtk::Label,
+    pub saved_offer: gtk::Label,
     pub saved_chips: gtk::ScrolledWindow,
     pub file_name: gtk::Label,
     pub saved_title: gtk::Label,
@@ -396,11 +398,11 @@ impl Ui {
             },
         };
         // In the title bar, where what Elg is doing is said: only while this meeting is on the page.
-        self.saved_where.set_visible(!said.is_empty() && self.stack.visible_child_name().as_deref() == Some("saved"));
+        self.saved_doing.set_visible(!said.is_empty() && self.stack.visible_child_name().as_deref() == Some("saved"));
+        self.saved_offer.set_visible(offer);
         let said = match job.and_then(|(_, left)| left) { Some(left) => format!("{said} {left}"), None => said };
         self.saved_where.set_tooltip_text((!said.is_empty()).then_some(said.as_str()));
-        let said = glib::markup_escape_text(&said);
-        self.saved_where.set_markup(&if offer { format!("{said} <a href=\"write\">{}</a>", glib::markup_escape_text(&t("Write them now"))) } else { said.into() });
+        self.saved_where.set_text(&said);
         said::show_saved(self);
     }
 
@@ -1082,7 +1084,7 @@ impl Ui {
         self.title.set_editable(page == "meeting");
         self.load_btn.set_visible(page == "meeting");
         self.saved_chips.set_visible(page == "saved");
-        self.saved_where.set_visible(page == "saved" && !self.saved_where.text().is_empty());
+        self.saved_doing.set_visible(page == "saved" && !self.saved_where.text().is_empty());
         // A red dot and the word while Elg listens; the time is there on hover.
         self.status.set_visible(in_meeting && matches!(phase, Phase::Ready | Phase::Recording));
         let can_listen = self.config.borrow().engine.is_some();
@@ -1162,6 +1164,8 @@ impl Ui {
             // Under the title: the line the cursor is on shows its Markdown.
             None => b.place_cursor(&b.iter_at_line(1).unwrap_or_else(|| b.start_iter())),
         }
+        // Opened with the keyboard, the note shows where the keyboard is.
+        if self.win.gets_focus_visible() { markdown::show_cursor(&self.saved_text) }
         if let (Some(value), Some(adj)) = (if again { scrolled } else { Some(0.0) }, self.saved_text.vadjustment()) {
             glib::idle_add_local_once(move || adj.set_value(value));
         }
@@ -1373,11 +1377,19 @@ fn main() -> glib::ExitCode {
             u.write_notes(&p, true)
         });
         add("note-copy", copy::notes);
-        let u = ui.clone();
         // Tab goes on to the bar: a saved note has nothing to indent, and a tab typed into it stays in the file.
         ui.saved_text.set_accepts_tab(false);
+        // Where Tab lands in the note the cursor is seen: a note opens with it under the title, on a line a few pixels high.
+        // The keyboard's place is shown from the first such key's release on, so both are watched: the keyboard coming to the note, and its place being shown.
+        let arrives = gtk::EventControllerFocus::new();
+        let u = ui.clone();
+        arrives.connect_enter(move |_| if u.win.gets_focus_visible() { markdown::show_cursor(&u.saved_text) });
+        ui.saved_text.add_controller(arrives);
+        let u = ui.clone();
+        ui.win.connect_focus_visible_notify(move |win| if win.gets_focus_visible() && u.saved_text.has_focus() { markdown::show_cursor(&u.saved_text) });
+        let u = ui.clone();
         // Once the click is over: writing changes the line the link stands in.
-        ui.saved_where.connect_activate_link(move |_, _| {
+        ui.saved_offer.connect_activate_link(move |_, _| {
             let u = u.clone();
             glib::idle_add_local_once(move || { let _ = WidgetExt::activate_action(&u.win, "win.write", None); });
             glib::Propagation::Stop

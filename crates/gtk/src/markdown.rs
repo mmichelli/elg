@@ -442,6 +442,23 @@ fn facts(text: &str) -> std::ops::Range<usize> {
     if lines.find(|line| !line.trim().is_empty()).is_some_and(opens) { 1..heading + 1 } else { 0..0 }
 }
 
+/// Where the cursor goes to be seen, from a line it cannot be seen on: an empty line among the
+/// facts under the title is a few pixels high also with the cursor on it, which is where a
+/// note opens.  The next line with words.
+fn seen_from(text: &str, line: usize) -> Option<usize> {
+    let lines: Vec<&str> = text.split('\n').collect();
+    if !facts(text).contains(&line) || !lines.get(line)?.trim().is_empty() { return None }
+    (line + 1..lines.len()).find(|n| !lines[*n].trim().is_empty())
+}
+
+/// Puts the cursor where it can be seen: for when the keyboard comes to the note.
+pub fn show_cursor(view: &gtk::TextView) {
+    let b = view.buffer();
+    let (start, end) = b.bounds();
+    let Some(line) = seen_from(b.text(&start, &end, true).as_str(), cursor_line(&b) as usize) else { return };
+    if let Some(at) = b.iter_at_line(line as i32) { b.place_cursor(&at) }
+}
+
 fn restyle(view: &gtk::TextView) {
     let (b, base) = (view.buffer(), view.left_margin());
     let (start, end) = b.bounds();
@@ -563,6 +580,17 @@ mod tests {
         assert_eq!(facts(saved), 1..8);
         assert_eq!(facts("# Weekly \u{2013} transcript\n\nNotes: [[2026-12-22 Weekly]]\n\n## Transcript"), 1..4);
         for own in ["# Plan\n\nAsk about the price\n\n## Next", "2026-12-22 is the day\n\n## Next", "# Plan\n\n2026-12-22 is the day", ""] { assert!(facts(own).is_empty(), "{own}") }
+    }
+
+    #[test]
+    fn a_cursor_that_cannot_be_seen_goes_to_the_next_line_with_words() {
+        let saved = "# Weekly\n\n2026-12-22 \u{00b7} 24 min\n\nPeople: [[Kari]]\n\n## Notes\n\nOurs\n";
+        assert_eq!(seen_from(saved, 1), Some(2), "where a note opens, under the title");
+        assert_eq!(seen_from(saved, 3), Some(4));
+        assert_eq!(seen_from(saved, 2), None, "a line with words shows the cursor");
+        assert_eq!(seen_from(saved, 7), None, "an empty line of the notes is a whole line where the cursor is");
+        assert_eq!(seen_from("# Plan\n\nAsk about the price", 1), None, "a note of one's own has no facts");
+        assert_eq!(seen_from("# Weekly\n\n2026-12-22\n\n## Notes", 9), None);
     }
 
     #[test]

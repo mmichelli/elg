@@ -109,7 +109,7 @@ checkbutton.ticked check { animation: lands 240ms ease-out; }
 .names > viewport > box { margin: 3px; }
 .todo checkbutton:focus:focus-visible, .person:focus:focus-visible, .who-is > button:focus:focus-visible, .add-person > button:focus:focus-visible { outline: 2px solid @accent_color; outline-offset: 1px; }
 .meetings row:focus:focus-visible { outline: 2px solid @accent_color; outline-offset: -2px; }
-editablelabel.doc-title:focus:focus-visible { outline: 2px solid @accent_color; outline-offset: 2px; border-radius: 6px; }
+editablelabel.doc-title:focus:focus-visible, label:focus:focus-visible { outline: 2px solid @accent_color; outline-offset: 2px; border-radius: 6px; }
 .from:hover label { opacity: 1; color: @accent_color; }
 toast { margin-bottom: 76px; }
 .tip { padding: 8px 13px 8px 10px; border-radius: 12px; color: alpha(currentColor, 0.7); background: @popover_bg_color; box-shadow: 0 2px 10px alpha(black, 0.07), 0 0 0 1px alpha(currentColor, 0.12); }
@@ -444,7 +444,11 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let saved_text = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(motion::BELOW).css_classes(["notepad"]).build();
     say(&saved_text, &t("Notes"));
     let saved_title = gtk::Label::builder().xalign(0.0).wrap(true).lines(2).ellipsize(pango::EllipsizeMode::End).css_classes(["doc-title"]).build();
-    let saved_where = gtk::Label::builder().ellipsize(pango::EllipsizeMode::End).max_width_chars(38).visible(false).css_classes(["dim-label"]).build();
+    // What Elg is doing with the notes takes the room the title bar can spare, and is cut only where there is none; the offer after it is never cut.
+    let saved_where = gtk::Label::builder().ellipsize(pango::EllipsizeMode::End).css_classes(["dim-label"]).build();
+    let saved_offer = gtk::Label::builder().use_markup(true).label(format!("<a href=\"write\">{}</a>", glib::markup_escape_text(&t("Write them now")))).valign(gtk::Align::Center).build();
+    let saved_doing = gtk::Box::builder().spacing(5).visible(false).build();
+    saved_doing.append(&saved_where); saved_doing.append(&saved_offer);
     let new_btn = pill(&t("Follow-up"), &t("Start a meeting with the same people, from what was decided here")); new_btn.remove_css_class("flat"); new_btn.add_css_class("suggested-action");
     // What the Actions menu does has no button on the bar: each of these is never shown, and only carries the click.
     let [rename, word, open, export] = std::array::from_fn(|_| gtk::Button::new());
@@ -476,7 +480,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     for chip in [saved_people.upcast_ref::<gtk::Widget>(), asked_open.upcast_ref()] { let fit = fit.clone(); chip.connect_visible_notify(move |_| fit()); }
     // Nothing stands above a saved meeting's title: what Elg is doing with it, and what it asks, are in the title bar.
     saved_page.append(&saved_title);
-    header.pack_end(&saved_where); header.pack_end(&saved_people_row);
+    header.pack_end(&saved_doing); header.pack_end(&saved_people_row);
     saved_page.append(&gtk::ScrolledWindow::builder().child(&saved_text).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     clear_of_the_bar(&saved_text);
     for view in [&notes, &saved_text] { crate::copy::keep_marks(view) }
@@ -585,7 +589,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let ui = Rc::new(Ui {
         notes_hint: crate::markdown::hint(&notes, ""),
         win, toasts, tip, tip_text, tip_act, tip_run: RefCell::new(None), tip_turn: std::cell::Cell::new(0), split, stack, title, status, sidebar, vault_label, notes, footer, stopped_text, in_room, people, people_text, voice_btn: voice_btn.clone(), add_label, people_key: RefCell::new(String::new()),
-        mode, summary_box, summary_more, summary_copy: copy.clone(), saved_text, file_name, saved_where, saved_chips: saved_people_row, saved_title, home_list, home_text, home_people, home_earlier, over_link: Cell::new(false), saved_people, asked_open: asked_open.clone(), home_open, home_todo, newer, newer_text, newer_link, update_btn, newer_version: Default::default(), home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), to_write: Default::default(), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), has_ended: Default::default(), offered: Default::default(), call_toast: Default::default(), silent: Default::default(), silent_toast: Default::default(), awake: Default::default(), just_recorded: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: Default::default(), download_stopped: Default::default(), welcome: RefCell::new(None), welcome_box,
+        mode, summary_box, summary_more, summary_copy: copy.clone(), saved_text, file_name, saved_doing, saved_where, saved_offer, saved_chips: saved_people_row, saved_title, home_list, home_text, home_people, home_earlier, over_link: Cell::new(false), saved_people, asked_open: asked_open.clone(), home_open, home_todo, newer, newer_text, newer_link, update_btn, newer_version: Default::default(), home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), to_write: Default::default(), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), has_ended: Default::default(), offered: Default::default(), call_toast: Default::default(), silent: Default::default(), silent_toast: Default::default(), awake: Default::default(), just_recorded: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: Default::default(), download_stopped: Default::default(), welcome: RefCell::new(None), welcome_box,
         store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), checking_vault: Cell::new(false), config: RefCell::new(load_config()),
         engine: RefCell::new(None), engine_in: RefCell::new(None), draining: Cell::new(None), engines: Cell::new(0),
         after_drain: Cell::new(crate::AfterDrain::Nothing), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
