@@ -5,8 +5,8 @@ import SwiftUI
 
 /// One or two keys after each other, and the command they run.
 struct KeyBinding: Decodable { let keys: [String]; let command: String }
-/// A command that can be used now, with its key as a button shows it.
-struct Command: Decodable, Identifiable { let id: String; let title: String; let key: String }
+/// A command that can be used now, with its key as a button shows it; `note` where it is done to the saved meeting on screen.
+struct Command: Decodable, Identifiable { let id: String; let title: String; let key: String; var note: Bool? }
 
 /// Turns key presses into commands, before any field or button sees them.
 final class Keys: ObservableObject {
@@ -117,7 +117,10 @@ struct PaletteView: View {
                         Spacer()
                         Text(c.key).font(.small).foregroundStyle(Theme.muted)
                     }
-                    .padding(.vertical, 4).contentShape(Rectangle())
+                    .padding(.vertical, 4)
+                    // A line under the last of what is done to the saved meeting on screen: after it come the other commands.
+                    .overlay(alignment: .bottom) { if ends(i) { Divider().offset(y: 4) } }
+                    .contentShape(Rectangle())
                     .listRowBackground(i == selected ? Theme.accent.opacity(0.18) : Color.clear)
                     .onTapGesture { selected = i; run() }
                     .id(i)
@@ -132,6 +135,11 @@ struct PaletteView: View {
         .onChange(of: query) { _, _ in search() }
         .onKeyPress(.downArrow) { selected = min(selected + 1, max(found.count - 1, 0)); return .handled }
         .onKeyPress(.upArrow) { selected = max(selected - 1, 0); return .handled }
+    }
+
+    /// Whether row `i` is the last of what is done to the saved meeting on screen, with other commands after it.
+    private func ends(_ i: Int) -> Bool {
+        found.indices.contains(i + 1) && found[i].note == true && found[i + 1].note != true
     }
 
     private func search() {
