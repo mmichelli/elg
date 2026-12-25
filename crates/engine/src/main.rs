@@ -45,6 +45,7 @@ mod disk;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod heap;
 mod keeper;
+mod repeats;
 mod sound;
 mod speech;
 
@@ -673,17 +674,21 @@ fn run() -> Result<(), String> {
     // The Whispers load when a turn first needs them (a couple of seconds,
     // once), so a meeting pays only for the languages actually spoken.  At the
     // start only when there is no main model to take the first turns.
-    let whisper_for = |what: &'static str, (encoder, decoder, tokens): &(String, String, String), language: &'static str| {
-        let (encoder, decoder, tokens, provider) = (encoder.clone(), decoder.clone(), tokens.clone(), provider.clone());
-        later::Later::new(what, move || Recognizer::whisper(encoder.clone(), decoder.clone(), tokens.clone(), language, threads, &provider))
+    // A Whisper that is told `one` language, or that chooses among the meeting's.
+    let whisper_for = |what: &'static str, (encoder, decoder, tokens): &(String, String, String), one: Option<&'static str>| {
+        let (encoder, decoder, tokens, provider, languages) = (encoder.clone(), decoder.clone(), tokens.clone(), provider.clone(), languages.clone());
+        later::Later::new(what, move || {
+            let writes = one.map_or(speech::Writes::Any(&languages), speech::Writes::One);
+            Recognizer::whisper(encoder.clone(), decoder.clone(), tokens.clone(), writes, threads, &provider)
+        })
     };
     let whisper = match whispers.iter().max_by_key(|(p, _)| size(p)) {
-        Some((_, parts)) if service.is_none() && !asr.installed() => whisper_for("the model for other languages", parts, "").now(),
-        Some((_, parts)) => whisper_for("the model for other languages", parts, ""),
+        Some((_, parts)) if service.is_none() && !asr.installed() => whisper_for("the model for other languages", parts, None).now(),
+        Some((_, parts)) => whisper_for("the model for other languages", parts, None),
         None => later::Later::none(),
     };
     let norwegian = match norwegian_models.first() {
-        Some((_, parts)) if languages.is_empty() || languages.iter().any(|l| l == "no" || l == "nn") => whisper_for("the Norwegian model", parts, "no"),
+        Some((_, parts)) if languages.is_empty() || languages.iter().any(|l| l == "no" || l == "nn") => whisper_for("the Norwegian model", parts, Some("no")),
         _ => later::Later::none(),
     };
     if service.is_none() && !asr.installed() && !whisper.installed() && !norwegian.installed() { return Err("no speech model found in the models directory".into()) }

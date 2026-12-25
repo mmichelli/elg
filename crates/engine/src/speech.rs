@@ -95,7 +95,68 @@ pub fn calm_cpu_done(dir: &std::path::Path) {
 }
 
 /// Speech to text.
-pub struct Recognizer(OfflineRecognizer);
+pub struct Recognizer { model: OfflineRecognizer, kind: Kind }
+
+enum Kind {
+    Transducer,
+    /// A Whisper, with the languages it chooses among where it is left to
+    /// choose and the meeting names its languages.
+    Whisper { among: Option<String> },
+}
+
+/// What a Whisper is asked to write.
+pub enum Writes<'a> {
+    /// One language, which it is told: the Norwegian model.  It writes by
+    /// Whisper's rules for times, which have it begin a turn with the moment
+    /// its first words are said.  Without them it ended one turn in
+    /// twenty-five before it began (8 of 199 in a Norwegian conversation,
+    /// 100 of 1,214 seconds of speech), and a smaller model wrote those as
+    /// nonsense.  With them it writes six of the eight, and the rest as it
+    /// did (36.0% of words wrong against 35.8%), for an eighth more
+    /// processor time.
+    One(&'a str),
+    /// Whichever language a turn is in: one of the meeting's, where it names
+    /// any.  Left to choose among all ninety-nine, a small Whisper has
+    /// written German and Swedish for English and Norwegian speech.
+    Any(&'a [String]),
+}
+
+impl Writes<'_> {
+    /// How the library is to load a Whisper that writes this.
+    fn set_up(&self, encoder: String, decoder: String) -> OfflineWhisperModelConfig {
+        let (language, timed) = match self { Writes::One(language) => (*language, true), Writes::Any(_) => ("", false) };
+        OfflineWhisperModelConfig { encoder: Some(encoder), decoder: Some(decoder), language: Some(language.to_string()), task: Some("transcribe".into()),
+            tail_paddings: -1, enable_segment_timestamps: timed, ..Default::default() }
+    }
+}
+
+/// How many tokens a Whisper may write for each second of a turn.  The
+/// library stops it at six, which cut a quarter of the turns of a Norwegian
+/// conversation short (49 to 57 of about 200, of every length); at twelve
+/// what is still stopped is a click and a turn the model has lost its way in.
+const TOKENS_A_SECOND: &str = "12";
+
+/// The languages a Whisper can write, by the codes its model names them with.
+const WHISPER_WRITES: &[&str] = &[
+    "af", "am", "ar", "as", "az", "ba", "be", "bg", "bn", "bo", "br", "bs", "ca", "cs", "cy", "da", "de", "el", "en", "es",
+    "et", "eu", "fa", "fi", "fo", "fr", "gl", "gu", "ha", "haw", "he", "hi", "hr", "ht", "hu", "hy", "id", "is", "it", "ja",
+    "jw", "ka", "kk", "km", "kn", "ko", "la", "lb", "ln", "lo", "lt", "lv", "mg", "mi", "mk", "ml", "mn", "mr", "ms", "mt",
+    "my", "ne", "nl", "nn", "no", "oc", "pa", "pl", "ps", "pt", "ro", "ru", "sa", "sd", "si", "sk", "sl", "sn", "so", "sq",
+    "sr", "su", "sv", "sw", "ta", "te", "tg", "th", "tk", "tl", "tr", "tt", "uk", "ur", "uz", "vi", "yi", "yo", "zh",
+];
+
+/// What a Whisper that chooses a turn's language for itself is left to choose
+/// among, in a meeting in `languages`: those of them it can write, each once,
+/// as the library takes them.  Nothing where none is listed or none is one
+/// it writes: then it chooses among all it has.
+fn among(languages: &[String]) -> Option<String> {
+    let mut codes: Vec<&str> = Vec::new();
+    // The detector's name for Hebrew is an older one.
+    for lang in languages.iter().map(|l| if l == "iw" { "he" } else { l.as_str() }) {
+        if WHISPER_WRITES.contains(&lang) && !codes.contains(&lang) { codes.push(lang) }
+    }
+    (!codes.is_empty()).then(|| codes.join(","))
+}
 
 impl Recognizer {
     /// The main model: a NeMo transducer (Parakeet).
@@ -103,30 +164,39 @@ impl Recognizer {
         let mut config = OfflineRecognizerConfig::default();
         config.model_config.transducer = OfflineTransducerModelConfig { encoder: Some(encoder), decoder: Some(decoder), joiner: Some(joiner) };
         config.model_config.model_type = Some("nemo_transducer".into());
-        Self::open(config, tokens, threads, provider)
+        Self::open(config, tokens, threads, provider, Kind::Transducer)
     }
 
-    /// A Whisper, writing `language` ("" to let it choose).
-    pub fn whisper(encoder: String, decoder: String, tokens: String, language: &str, threads: i32, provider: &str) -> Result<Recognizer, String> {
+    /// A Whisper, for what it `writes`.
+    pub fn whisper(encoder: String, decoder: String, tokens: String, writes: Writes, threads: i32, provider: &str) -> Result<Recognizer, String> {
         let mut config = OfflineRecognizerConfig::default();
-        config.model_config.whisper = OfflineWhisperModelConfig { encoder: Some(encoder), decoder: Some(decoder),
-            language: Some(language.to_string()), task: Some("transcribe".into()), tail_paddings: -1, ..Default::default() };
-        Self::open(config, tokens, threads, provider)
+        config.model_config.whisper = writes.set_up(encoder, decoder);
+        let among = match writes { Writes::One(_) => None, Writes::Any(languages) => among(languages) };
+        Self::open(config, tokens, threads, provider, Kind::Whisper { among })
     }
 
-    fn open(mut config: OfflineRecognizerConfig, tokens: String, threads: i32, provider: &str) -> Result<Recognizer, String> {
+    fn open(mut config: OfflineRecognizerConfig, tokens: String, threads: i32, provider: &str, kind: Kind) -> Result<Recognizer, String> {
         config.model_config.tokens = Some(tokens.clone());
         config.model_config.num_threads = threads;
         config.model_config.provider = Some(provider.to_string());
         config.decoding_method = Some("greedy_search".into());
-        OfflineRecognizer::create(&config).map(Recognizer).ok_or_else(|| format!("cannot load the speech model beside {tokens}"))
+        OfflineRecognizer::create(&config).map(|model| Recognizer { model, kind }).ok_or_else(|| format!("cannot load the speech model beside {tokens}"))
     }
 
     pub fn transcribe(&self, rate: u32, samples: &[f32]) -> String {
-        let stream = self.0.create_stream();
+        let stream = self.model.create_stream();
+        if let Kind::Whisper { among } = &self.kind {
+            stream.set_option("max_tokens_per_second", TOKENS_A_SECOND);
+            if let Some(among) = among { stream.set_option("language_candidates", among) }
+        }
         stream.accept_waveform(rate as i32, samples);
-        self.0.decode(&stream);
-        stream.get_result().map(|r| r.text.trim().to_string()).unwrap_or_default()
+        self.model.decode(&stream);
+        let text = stream.get_result().map(|r| r.text.trim().to_string()).unwrap_or_default();
+        if matches!(self.kind, Kind::Transducer) { return text }
+        // A Whisper that loses its way says one thing until it is stopped.
+        let once = crate::repeats::said_once(&text);
+        if once.len() < text.len() { eprintln!("elg-engine: what a model said over and over is kept once") }
+        once
     }
 }
 
@@ -168,6 +238,46 @@ pub fn read_wav(path: &str) -> Result<(Vec<f32>, u32), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn listed(languages: &[&str]) -> Vec<String> { languages.iter().map(|l| l.to_string()).collect() }
+
+    #[test]
+    fn a_whisper_chooses_among_the_languages_of_the_meeting() {
+        assert_eq!(among(&listed(&["no", "en"])).as_deref(), Some("no,en"));
+        assert_eq!(among(&listed(&["ja"])).as_deref(), Some("ja"));
+    }
+
+    #[test]
+    fn a_whisper_told_its_language_begins_each_turn_with_a_time() {
+        let told = Writes::One("no").set_up("encoder".into(), "decoder".into());
+        assert_eq!(told.language.as_deref(), Some("no"));
+        assert!(told.enable_segment_timestamps);
+        let free = Writes::Any(&[]).set_up("encoder".into(), "decoder".into());
+        assert_eq!(free.language.as_deref(), Some(""), "it chooses");
+        assert!(!free.enable_segment_timestamps, "measured on the Norwegian model only");
+    }
+
+    #[test]
+    fn with_no_language_listed_a_whisper_chooses_among_all_it_has() {
+        assert_eq!(among(&[]), None);
+    }
+
+    #[test]
+    fn a_language_is_offered_once_and_by_the_code_whisper_knows_it_by() {
+        // The library makes nothing of a turn whose list names a language twice, or one it does not know.
+        assert_eq!(among(&listed(&["no", "en", "no"])).as_deref(), Some("no,en"));
+        assert_eq!(among(&listed(&["iw", "en", "he"])).as_deref(), Some("he,en"), "the detector calls Hebrew iw");
+        assert_eq!(among(&listed(&["ceb", "en", "gv"])).as_deref(), Some("en"));
+        assert_eq!(among(&listed(&["ceb", "eo"])), None, "none of them is one it writes: it chooses among all");
+    }
+
+    #[test]
+    fn the_languages_a_whisper_writes_are_the_ninety_nine_its_model_names() {
+        assert_eq!(WHISPER_WRITES.len(), 99);
+        assert!(WHISPER_WRITES.windows(2).all(|w| w[0] < w[1]), "in order, each once");
+        for known in ["en", "no", "nn", "he", "haw", "zh", "jw"] { assert!(WHISPER_WRITES.contains(&known), "{known}") }
+        for unknown in ["iw", "ceb", "eo", "gv", ""] { assert!(!WHISPER_WRITES.contains(&unknown), "{unknown}") }
+    }
 
     #[test]
     fn the_runtime_is_told_to_let_idle_threads_sleep_and_to_keep_no_pool_of_memory() {
