@@ -84,8 +84,8 @@ and until the transcript has caught up after **Stop**.
 
 ## Starting from the calendar, or when a call starts
 
-In **Settings**, *Calendar* takes an `.ics` file or the private address of
-one (Google Calendar: Settings, your calendar, "Secret address in iCal
+In **Settings**, under *Starting a meeting*, give the private address of your
+calendar, or an `.ics` file (Google Calendar: Settings, your calendar, "Secret address in iCal
 format"; Outlook: Calendar settings, Shared calendars, Publish, ICS link).
 When you enter it, Elg reads it at once and says how many meetings are on
 today, or why it couldn't be read: no file there, not a calendar (often a
@@ -426,8 +426,8 @@ person's name to see only what they said they would do.
 ## Questions and answers in the meeting
 
 A folder `Q&A` in the vault, next to `Meetings`, holds notes that are questions
-with their answers. *Questions and answers* in Settings names another folder
-inside the vault. The question is the note's title, and the answer is the
+with their answers. *Folder for questions and answers* in Settings (on Linux under
+**More**) names another folder inside the vault. The question is the note's title, and the answer is the
 note's text. When you want several wordings, put them in the front matter:
 
     ---
@@ -537,8 +537,11 @@ where (nothing, unless you chose a service, and then the service is named), that
 GitHub once a day whether there's a newer version (while that is switched on), and that
 your calendar is fetched from its address (if you gave one). Then comes the setting that
 matters most: the languages your meetings are held in. After that come how a meeting
-starts, your folder, what Elg remembers, how it looks, who does the work, and updates.
-Changes are used from the next time you press Start. The folder can be changed only when no meeting is open: a meeting
+starts, your folder, what Elg remembers, who does the work, and Elg itself: its language
+and whether it asks for updates. On Linux, what few people change is folded under
+**More**, the last row: the colours, the keyboard shortcuts in the notes, the folder for
+questions and answers, the model Claude writes with, and a command of your own that
+writes the notes. Changes are used from the next time you press Start. The folder can be changed only when no meeting is open: a meeting
 is finished in the folder it began in.
 
 The same settings, and a few that Elg takes care of by itself, live in `transcriber.json` in the app's data folder, which is

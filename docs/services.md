@@ -59,7 +59,10 @@ still transcribed on your computer whichever you pick, and audio is never sent.
 - **A command of my own.** Any program that reads the request on its standard
   input and prints the notes. `claude -p` (Claude Code) is one, and is how to
   use a Claude subscription rather than an API key. Give the full path if
-  the app does not find the program.
+  the app does not find the program. On Linux it is not in the menu until you
+  have given one: type it under **More**, the last row of Settings, in *A command
+  of my own writes the notes*, and it writes the notes from then on. The model
+  Claude writes with is under **More** too.
 
 A chat subscription (Claude Pro, ChatGPT Plus) does not include API access;
 the first two choices need an API key, which is billed by use.

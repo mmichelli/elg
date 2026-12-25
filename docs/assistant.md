@@ -100,8 +100,7 @@ look; the Mac and Windows apps are next.
 
 Elg speaks English and Norwegian Bokmål. It follows the language your computer
 is set to, so on a Norwegian computer it is Norwegian from the start. To
-choose for yourself, pick one under **Settings**, **Appearance**, **Elg's
-language**, or ask your assistant: "speak Norwegian", "back to
+choose for yourself, pick one in **Settings**, under **Elg's language**, or ask your assistant: "speak Norwegian", "back to
 English". The assistant sets `language` in the look, and Elg says so at once.
 Texts already on the pages change the next time Elg starts; what is said from
 then on is in the new language.

@@ -23,7 +23,8 @@ and Windows in the app's data folder). It is written as in VS Code:
 
 ## Keys in the notes
 
-**Settings → Appearance → Keys in the notes** is *Standard*, *VS Code*, *Vim* or *Emacs*.
+**Keyboard shortcuts in the notes**, under **More** in Settings (**Appearance → Keys in the
+notes** on a Mac and on Windows), is *Standard*, *VS Code*, *Vim* or *Emacs*.
 While the notes have the cursor, the chosen style's keys come before the app's
 own shortcuts: with Emacs, Ctrl+N goes down a line and does not start a
 meeting.

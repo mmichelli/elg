@@ -1,13 +1,22 @@
-//! Settings: where the vault is, how meetings are transcribed, and the
-//! voices the app remembers.  Changes are kept as they are made and used
-//! from the next time a recording starts.
+//! Settings: what leaves this computer, how meetings are transcribed, where the
+//! vault is, and the voices the app remembers.  Changes are kept as they are made
+//! and used from the next time a recording starts.
 use elg_core::editing::Style;
 use elg_core::words::{fill, t};
+use elg_core::writer::{self, By};
 use crate::{load_config, Ui};
 use adw::prelude::*;
 use gtk::glib;
 use elg_core::Transcriber;
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
+
+/// Room kept above and below what the keyboard is on, so that the row after it is seen too.
+const NEXT_ROW: f64 = 72.0;
+
+/// What Settings calls each of those who can write the notes.
+fn writer_named(kind: &str) -> String {
+    match kind { "anthropic" => t("Claude (Anthropic API)"), "openai" => t("OpenAI or similar"), "command" => t("A command of my own"), _ => t("This computer") }
+}
 
 pub fn open(ui: &Rc<Ui>) {
     let data = glib::user_data_dir().join("elg");
@@ -15,14 +24,14 @@ pub fn open(ui: &Rc<Ui>) {
     let dialog = adw::PreferencesDialog::builder().title(t("Settings")).build();
     // What is said about a setting is said here, on top, and not in the window behind.
     // Once the window is closed, what is left to say goes to the window behind.
-    let (over, behind, closed) = (dialog.clone(), ui.clone(), Rc::new(std::cell::Cell::new(false)));
+    let (over, behind, closed) = (dialog.clone(), ui.clone(), Rc::new(Cell::new(false)));
     let shut = closed.clone();
     let say = Rc::new(move |text: &str| if shut.get() { behind.toast(text) } else { over.add_toast(adw::Toast::new(text)) });
     let page = adw::PreferencesPage::new();
 
     // First what nobody can see for themselves, said anew whenever a setting below changes it.
     let leaves = adw::PreferencesGroup::builder().title(t("What leaves this computer")).build();
-    let tell = { let (leaves, data) = (leaves.clone(), data.clone()); Rc::new(move || leaves.set_description(Some(&glib::markup_escape_text(&elg_core::leaves::lines(&Transcriber::load(&data), &elg_core::writer::By::load(&data)).join("\n"))))) };
+    let tell = { let (leaves, data) = (leaves.clone(), data.clone()); Rc::new(move || leaves.set_description(Some(&glib::markup_escape_text(&elg_core::leaves::lines(&Transcriber::load(&data), &By::load(&data)).join("\n"))))) };
     tell();
 
     // Then in the order they matter to somebody new: what decides whether the transcript is any good.
@@ -34,15 +43,21 @@ pub fn open(ui: &Rc<Ui>) {
     change.connect_clicked(move |_| { d.close(); u.choose_vault() });
     vault.add_suffix(&change);
     notes.add(&vault);
-    let questions = adw::EntryRow::builder().title(fill("Questions and answers: a folder inside it ({folder} if left empty)", &[("folder", &elg_core::questions::QUESTIONS_DIR)]))
-        .use_markup(false).text(&now.questions_folder).show_apply_button(true).build();
-    notes.add(&questions);
 
-    let looks = adw::PreferencesGroup::builder().title(t("Appearance")).build();
+    // What almost nobody changes is folded under one row, the last of the page.
+    let more = adw::ExpanderRow::builder().title(t("More"))
+        .subtitle(t("Colours, keyboard shortcuts in the notes, the folder for questions and answers, and a command of your own that writes the notes.")).build();
     let colours = adw::ComboRow::builder().title(t("Colours")).subtitle(t("Light or dark follows the computer."))
         .model(&gtk::StringList::new(&["Elg", t("This computer").as_str()])).selected((now.colours == "computer") as u32).build();
-    looks.add(&colours);
-    // The language is part of the look: the file the assistant can change too, and the app follows.
+    let styles = Style::ALL.map(|(_, _, name)| name);
+    let editor = adw::ComboRow::builder().title(t("Keyboard shortcuts in the notes"))
+        .model(&gtk::StringList::new(&styles)).selected(Style::ALL.iter().position(|s| s.1 == now.editor).unwrap_or(0) as u32).build();
+    let questions = adw::EntryRow::builder().title(fill("Folder for questions and answers, in your notes ({folder} if left empty)", &[("folder", &elg_core::questions::QUESTIONS_DIR)]))
+        .use_markup(false).text(&now.questions_folder).show_apply_button(true).build();
+    for row in [colours.upcast_ref::<gtk::Widget>(), editor.upcast_ref(), questions.upcast_ref()] { more.add_row(row) }
+
+    // Elg's own language, in the file the assistant can change too, and the app follows.
+    let app = adw::PreferencesGroup::builder().title(t("Elg itself")).build();
     let look = elg_core::look::Look::load(&data).0;
     let known = elg_core::words::available(&data);
     let mut spoken = vec![t("The computer's language")];
@@ -50,7 +65,7 @@ pub fn open(ui: &Rc<Ui>) {
     let refs: Vec<&str> = spoken.iter().map(String::as_str).collect();
     let language = adw::ComboRow::builder().title(t("Elg's language")).subtitle(t("From the next time Elg starts."))
         .model(&gtk::StringList::new(&refs)).selected(known.iter().position(|(code, _)| *code == look.language).map_or(0, |at| at as u32 + 1)).build();
-    looks.add(&language);
+    app.add(&language);
     let (d, said) = (data.clone(), say.clone());
     language.connect_selected_notify(move |row| {
         let code = match row.selected() as usize { 0 => String::new(), at => known.get(at - 1).map(|(code, _)| code.clone()).unwrap_or_default() };
@@ -58,11 +73,6 @@ pub fn open(ui: &Rc<Ui>) {
         let look = elg_core::look::Look { language: code, ..elg_core::look::Look::load(&d).0 };
         if let Err(e) = look.save(&d) { said(&fill("The setting wasn't saved. ({e})", &[("e", &e)])) }
     });
-
-    let styles = Style::ALL.map(|(_, _, name)| name);
-    let editor = adw::ComboRow::builder().title(t("Keys in the notes"))
-        .model(&gtk::StringList::new(&styles)).selected(Style::ALL.iter().position(|s| s.1 == now.editor).unwrap_or(0) as u32).build();
-    looks.add(&editor);
 
     let hearing = adw::PreferencesGroup::builder().title(t("Transcription")).description(t("Used from the next time you press Start.")).build();
     let languages = adw::EntryRow::builder().title(t("Languages spoken, e.g. English, Norwegian (any if left empty)")).text(elg_core::engine::languages_shown(&now.languages)).show_apply_button(true).build();
@@ -73,22 +83,20 @@ pub fn open(ui: &Rc<Ui>) {
     let picked = if now.microphone.is_empty() { 0 } else { names.iter().position(|n| n.to_lowercase().contains(&now.microphone.to_lowercase())).unwrap_or(0) };
     let microphone = adw::ComboRow::builder().title(t("Microphone")).model(&gtk::StringList::new(&refs)).selected(picked as u32).build();
     let listen = adw::SwitchRow::builder().title(t("Transcribe the other people")).subtitle(t("Listens to what the computer plays.")).active(now.system_audio != "off").build();
-    let apart = adw::SwitchRow::builder().title(t("Tell the other speakers apart")).subtitle(t("Turn it off for one-to-one calls.")).active(now.tell_speakers_apart).build();
+    let apart = adw::SwitchRow::builder().title(t("Tell the other people apart by voice")).subtitle(t("So the transcript says who said what. Turn it off for one-to-one calls.")).active(now.tell_speakers_apart).build();
     // Who turns speech into text: the models on this computer unless the user says otherwise.
     let by_service = adw::ComboRow::builder().title(t("Meetings are transcribed by"))
         .model(&gtk::StringList::new(&[t("This computer").as_str(), t("OpenAI or similar").as_str()])).selected(if now.local() { 0 } else { 1 }).build();
-    let service_about = adw::ActionRow::builder().title(t("What is said is sent to the service"))
-        .subtitle(t("Each piece of speech, yours and the others', is sent to the service as it is said, under your own account and key. Nothing is kept here as audio. Voices are still told apart on this computer.")).build();
-    let service_key = adw::PasswordEntryRow::builder().title(if elg_core::engine::has_speech_key(&data) { t("API key (one is saved; type to replace it)") } else { t("API key") }).show_apply_button(true).build();
+    let service_key = adw::PasswordEntryRow::builder().title(if elg_core::engine::has_speech_key(&data) { t("API key (one is saved; type to replace it)") } else { t("API key (separate from a chat subscription)") }).show_apply_button(true).build();
     let service_model = adw::EntryRow::builder().title(t("Model, e.g. gpt-4o-transcribe")).text(&now.service_model).show_apply_button(true).build();
     let service_address = adw::EntryRow::builder().title(t("Address, if not OpenAI itself")).text(&now.service_address).show_apply_button(true).build();
     for row in [languages.upcast_ref::<gtk::Widget>(), microphone.upcast_ref(), listen.upcast_ref(), apart.upcast_ref()] { hearing.add(row) }
     let work = adw::PreferencesGroup::builder().title(t("Who does the work")).build();
-    for row in [by_service.upcast_ref::<gtk::Widget>(), service_about.upcast_ref(), service_key.upcast_ref(), service_model.upcast_ref(), service_address.upcast_ref()] { work.add(row) }
-    for row in [service_about.upcast_ref::<gtk::Widget>(), service_key.upcast_ref(), service_model.upcast_ref(), service_address.upcast_ref()] { row.set_visible(!now.local()) }
+    for row in [by_service.upcast_ref::<gtk::Widget>(), service_key.upcast_ref(), service_model.upcast_ref(), service_address.upcast_ref()] { work.add(row) }
+    for row in [service_key.upcast_ref::<gtk::Widget>(), service_model.upcast_ref(), service_address.upcast_ref()] { row.set_visible(!now.local()) }
 
     let starting = adw::PreferencesGroup::builder().title(t("Starting a meeting")).description(t("With a calendar, a new meeting takes its title and people from the event that is on. Whoever has a calendar's private address can read that calendar, so Elg keeps the address on this computer.")).build();
-    let calendar = adw::EntryRow::builder().title(t("Calendar: an .ics file, or its private address")).text(&now.calendar).show_apply_button(true).build();
+    let calendar = adw::EntryRow::builder().title(t("Your calendar's private address, or an .ics file")).text(&now.calendar).show_apply_button(true).build();
     let offer = adw::SwitchRow::builder().title(t("Offer to take notes when a call starts")).subtitle(t("When another app starts using the microphone. Elg doesn't listen until you say so.")).active(now.offer_on_call).build();
     let at_once = adw::SwitchRow::builder().title(t("Listen as soon as a meeting opens")).subtitle(t("When it's off, Elg waits for you to press Start.")).active(now.auto_start).build();
     starting.add(&at_once); starting.add(&calendar);
@@ -96,14 +104,13 @@ pub fn open(ui: &Rc<Ui>) {
     if elg_core::calls::can_tell() { starting.add(&offer) }
     else { starting.add(&adw::ActionRow::builder().title(offer.title()).subtitle(elg_core::calls::cannot_tell()).subtitle_selectable(true).build()) }
 
-    let newer = adw::PreferencesGroup::builder().title(t("Updates")).build();
     let updates = adw::SwitchRow::builder().title(t("Ask once a day whether there's a newer version")).subtitle(t("Elg asks GitHub, and sends nothing about you or your meetings.")).active(now.ask_for_updates).build();
-    newer.add(&updates);
+    app.add(&updates);
 
     let save = {
         let (ui, data, names) = (ui.clone(), data.clone(), names.clone());
         let (editor, colours, questions, calendar, offer, at_once, updates) = (editor.clone(), colours.clone(), questions.clone(), calendar.clone(), offer.clone(), at_once.clone(), updates.clone());
-        let (by_service, service_about, service_key, service_model, service_address) = (by_service.clone(), service_about.clone(), service_key.clone(), service_model.clone(), service_address.clone());
+        let (by_service, service_key, service_model, service_address, closed) = (by_service.clone(), service_key.clone(), service_model.clone(), service_address.clone(), closed.clone());
         let (languages, microphone, listen, apart) = (languages.clone(), microphone.clone(), listen.clone(), apart.clone());
     let say_here = say.clone();
         let (kept, tell) = (now.clone(), tell.clone());
@@ -128,7 +135,7 @@ pub fn open(ui: &Rc<Ui>) {
                 service: if by_service.selected() == 1 { "openai".into() } else { String::new() },
                 service_model: service_model.text().trim().to_string(), service_address: service_address.text().trim().to_string(),
             };
-            for row in [service_about.upcast_ref::<gtk::Widget>(), service_key.upcast_ref(), service_model.upcast_ref(), service_address.upcast_ref()] { row.set_visible(!t.local()) }
+            for row in [service_key.upcast_ref::<gtk::Widget>(), service_model.upcast_ref(), service_address.upcast_ref()] { row.set_visible(!t.local()) }
             if let Err(e) = t.save(&data) { say_here(&fill("The setting wasn't saved. ({e})", &[("e", &e)])); return }
             tell();
             crate::colours::wear();
@@ -140,7 +147,8 @@ pub fn open(ui: &Rc<Ui>) {
                     Err(e) => { say_here(&elg_core::words::t(&e.to_string())); return }
                 }
             }
-            if let Some(why) = t.service_lacks(&data) { say_here(&elg_core::words::t(why)) }
+            // An empty row asks for itself: only what is wrong with what was typed is said over it.
+            if let Some(why) = t.service_lacks(&data).filter(|why| !closed.get() && writer::said_in_settings(why)) { say_here(&elg_core::words::t(why)) }
             // Norwegian was added, and its model was not part of the first download.
             if t.languages != file.languages && elg_core::admin::norwegian_missing(&data, crate::given_engine().is_some()) { say_here(&elg_core::admin::no_norwegian()) }
             if std::env::var_os("ELG_ENGINE").is_none() { let engine = load_config().engine; ui.config.borrow_mut().engine = engine; }
@@ -183,75 +191,91 @@ pub fn open(ui: &Rc<Ui>) {
     for row in [&service_model, &service_address] { let s2 = applied.clone(); row.connect_apply(move |_| s2()); }
     for row in [&at_once, &offer, &updates, &listen, &apart] { let s = save.clone(); row.connect_active_notify(move |_| s()); }
 
-    // Who writes the notes: the model on this computer unless the user says otherwise.
-    let by = elg_core::writer::By::load(&data);
-    const KINDS: [&str; 4] = ["", "anthropic", "openai", "command"];
-    let who = adw::ComboRow::builder().title(t("Notes are written by"))
-        .model(&gtk::StringList::new(&[t("This computer").as_str(), t("Claude (Anthropic API)").as_str(), t("OpenAI or similar").as_str(), t("A command of my own").as_str()]))
-        .selected(KINDS.iter().position(|k| *k == by.by).unwrap_or(0) as u32).build();
-    let about = adw::ActionRow::new();
-    let has_key = !elg_core::writer::key(&data).is_empty();
-    let key = adw::PasswordEntryRow::builder().title(if has_key { t("API key (one is saved; type to replace it)") } else { t("API key") }).show_apply_button(true).build();
-    let model = adw::EntryRow::builder().text(&by.model).show_apply_button(true).build();
+    // Who writes the notes: this computer unless the user says otherwise.
+    let by = By::load(&data);
+    let kinds = gtk::StringList::new(&[]);
+    for kind in writer::choices(&by) { kinds.append(&writer_named(kind)) }
+    let who = adw::ComboRow::builder().title(t("Notes are written by")).model(&kinds)
+        .selected(writer::WRITERS.iter().position(|k| *k == by.by).unwrap_or(0) as u32).build();
+    let has_key = !writer::key(&data).is_empty();
+    let key = adw::PasswordEntryRow::builder().title(if has_key { t("API key (one is saved; type to replace it)") } else { t("API key (separate from a chat subscription)") }).show_apply_button(true).build();
+    // A service like OpenAI must be told which model; Claude has one unless told, so its row is with what few change.
+    let (for_claude, for_service) = if by.by == "anthropic" { (by.model.as_str(), "") } else { ("", by.model.as_str()) };
+    let model = adw::EntryRow::builder().title(t("Model, as the service names it")).text(for_service).show_apply_button(true).build();
+    let claude_model = adw::EntryRow::builder().title(fill("Claude model ({model} if left empty)", &[("model", &writer::CLAUDE)])).text(for_claude).show_apply_button(true).build();
     let address = adw::EntryRow::builder().title(t("Address, if not OpenAI itself, e.g. http://localhost:11434/v1")).text(&by.address).show_apply_button(true).build();
-    let command = adw::EntryRow::builder().title(t("Command: reads the request, prints the notes, e.g. claude -p")).text(&by.command).show_apply_button(true).build();
-    for row in [who.upcast_ref::<gtk::Widget>(), about.upcast_ref(), key.upcast_ref(), model.upcast_ref(), address.upcast_ref(), command.upcast_ref()] { work.add(row) }
+    let command = adw::EntryRow::builder().title(t("A command of my own writes the notes, e.g. claude -p")).text(&by.command).show_apply_button(true).build();
+    for row in [who.upcast_ref::<gtk::Widget>(), key.upcast_ref(), model.upcast_ref(), address.upcast_ref()] { work.add(row) }
+    more.add_row(&claude_model);
+    more.add_row(&command);
     let show = {
-        let (who, about, key, model, address, command) = (who.clone(), about.clone(), key.clone(), model.clone(), address.clone(), command.clone());
+        let (who, key, model, claude_model, address) = (who.clone(), key.clone(), model.clone(), claude_model.clone(), address.clone());
         Rc::new(move || {
-            let kind = KINDS[who.selected() as usize % 4];
+            let kind = writer::WRITERS[who.selected() as usize % 4];
             key.set_visible(kind == "anthropic" || kind == "openai");
-            model.set_visible(kind == "anthropic" || kind == "openai");
-            model.set_title(&if kind == "anthropic" { fill("Model ({model} if left empty)", &[("model", &elg_core::writer::CLAUDE)]) } else { t("Model, as the service names it") });
+            model.set_visible(kind == "openai");
+            claude_model.set_visible(kind == "anthropic");
             address.set_visible(kind == "openai");
-            command.set_visible(kind == "command");
-            // That the notes are written here, and nothing leaves, is the first line of the page.
-            about.set_visible(!kind.is_empty());
-            about.set_title(&if kind == "command" { t("Your command receives the meeting") } else { t("The meeting is sent to the service") });
-            about.set_subtitle(&if kind == "command" { t("When a meeting's notes are written, its notes and transcript are handed to the command. Where they go from there is up to the command.") }
-                else { t("When a meeting's notes are written, its notes and transcript are sent to the service, under your own account and key. Nothing else is sent, and never audio. This needs an API key, which is separate from a chat subscription.") });
         })
     };
     show();
+    // `given` is whether it is the command that was given or taken away, which chooses who writes too.
     let keep = {
-        let (ui, data, show, tell) = (ui.clone(), data.clone(), show.clone(), tell.clone());
-        let (who, key, model, address, command) = (who.clone(), key.clone(), model.clone(), address.clone(), command.clone());
-        Rc::new(move || {
-            show();
-            let by = elg_core::writer::By { by: KINDS[who.selected() as usize % 4].into(), model: model.text().trim().into(), address: address.text().trim().into(), command: command.text().trim().into() };
+        let (ui, data, show, tell, say, closed) = (ui.clone(), data.clone(), show.clone(), tell.clone(), say.clone(), closed.clone());
+        let (who, kinds, key, model, claude_model, address, command) = (who.clone(), kinds.clone(), key.clone(), model.clone(), claude_model.clone(), address.clone(), command.clone());
+        let setting = Cell::new(false);
+        Rc::new(move |given: bool| {
+            // The list below is put right by this very function, which is no choice of the user's.
+            if setting.get() { return }
+            let kind = writer::WRITERS[who.selected() as usize % 4];
+            let chosen = By { by: kind.into(), model: if kind == "anthropic" { claude_model.text() } else { model.text() }.trim().into(), address: address.text().trim().into(), command: By::load(&data).command };
+            let by = if given { chosen.with_command(&command.text()) } else { chosen };
             if let Err(e) = by.save(&data) { say(&fill("The setting wasn't saved. ({e})", &[("e", &e)])); return }
+            // A command is a choice once it is given, and the one chosen then.
+            setting.set(true);
+            let (choices, listed) = (writer::choices(&by), kinds.n_items() as usize);
+            if choices.len() > listed { kinds.append(&writer_named("command")) }
+            who.set_selected(choices.iter().position(|k| *k == by.by).unwrap_or(0) as u32);
+            if choices.len() < listed { kinds.remove(3) }
+            setting.set(false);
+            show();
             tell();
             let typed = key.text();
             if !typed.is_empty() {
-                match elg_core::writer::set_key(&data, &typed) {
+                match writer::set_key(&data, &typed) {
                     Ok(()) => { key.set_text(""); key.set_title(&t("API key (one is saved; type to replace it)")) }
                     Err(e) => { say(&t(&e.to_string())); return }
                 }
             }
-            if let Some(why) = by.lacks(&data) { say(&t(why)) }
+            if let Some(why) = by.lacks(&data).filter(|why| !closed.get() && writer::said_in_settings(why)) { say(&t(why)) }
             ui.refresh();
         })
     };
-    let typed_writer = Rc::new(std::cell::Cell::new(false));
-    for row in [&model, &address, &command] { let t = typed_writer.clone(); row.connect_changed(move |_| t.set(true)); }
+    let (typed_writer, typed_command) = (Rc::new(Cell::new(false)), Rc::new(Cell::new(false)));
+    for row in [&model, &claude_model, &address] { let t = typed_writer.clone(); row.connect_changed(move |_| t.set(true)); }
     { let t = typed_writer.clone(); key.connect_changed(move |_| t.set(true)); }
+    { let t = typed_command.clone(); command.connect_changed(move |_| t.set(true)); }
     {
-        let (save, keep, typed, typed_writer, closed) = (save.clone(), keep.clone(), typed.clone(), typed_writer.clone(), closed.clone());
+        let (save, keep, typed, typed_writer, typed_command, closed, data, say) = (save.clone(), keep.clone(), typed.clone(), typed_writer.clone(), typed_command.clone(), closed.clone(), data.clone(), say.clone());
         dialog.connect_closed(move |_| {
             closed.set(true);
             if typed.get() { save() }
-            if typed_writer.get() { keep() }
+            if typed_command.get() { keep(true) } else if typed_writer.get() { keep(false) }
+            // What a choice still lacks was not said over the row that asks for it: it is said now, behind.
+            if let Some(why) = Transcriber::load(&data).service_lacks(&data).or_else(|| By::load(&data).lacks(&data)) { say(&t(why)) }
         });
     }
-    let k = keep.clone(); who.connect_selected_notify(move |_| k());
-    let k = { let (keep, typed) = (keep.clone(), typed_writer.clone()); Rc::new(move || { typed.set(false); keep() }) };
+    // A choice made in the menu is the last word: a command typed before it and never entered does not take it back.
+    let (k, typed) = (keep.clone(), typed_command.clone()); who.connect_selected_notify(move |_| { typed.set(false); k(false) });
+    let k = { let (keep, typed) = (keep.clone(), typed_writer.clone()); Rc::new(move || { typed.set(false); keep(false) }) };
     let k2 = k.clone(); key.connect_apply(move |_| k2());
-    for row in [&model, &address, &command] { let k2 = k.clone(); row.connect_apply(move |_| k2()); }
+    for row in [&model, &claude_model, &address] { let k2 = k.clone(); row.connect_apply(move |_| k2()); }
+    { let (keep, typed) = (keep.clone(), typed_command.clone()); command.connect_apply(move |_| { typed.set(false); keep(true) }); }
 
-    let kept = adw::PreferencesGroup::builder().title(t("What Elg remembers"))
-        .description(t("People you have named are recognised in later meetings. What is kept is a list of numbers describing the voice, not audio.")).build();
     let (known, words) = ui.store.borrow().as_ref().map(|s| (s.known_voices(), s.words_put_right())).unwrap_or_default();
-    if known.is_empty() && words.is_empty() { kept.add(&adw::ActionRow::builder().title(t("Nothing yet")).subtitle(t("Name a speaker or correct a word in a meeting, and Elg remembers it.")).build()) }
+    let kept = adw::PreferencesGroup::builder().title(t("What Elg remembers"))
+        .description(if known.is_empty() && words.is_empty() { t("Nothing yet. Name a speaker or correct a word in a meeting, and Elg remembers it.") }
+            else { t("People you have named are recognised in later meetings, and a word you corrected is written your way from then on. Of a voice, Elg keeps a list of numbers that describe it, not audio.") }).build();
     let remembered = |title: &str, about: &str, forget: Box<dyn Fn(&Ui) -> bool>| {
         let row = adw::ActionRow::builder().title(title).subtitle(about).use_markup(false).build();
         let button = gtk::Button::builder().label(t("Forget")).valign(gtk::Align::Center).css_classes(["flat"]).build();
@@ -262,7 +286,23 @@ pub fn open(ui: &Rc<Ui>) {
     };
     for name in known { remembered(&name.clone(), &t("Voice"), Box::new(move |u| u.with(|s| s.forget_voice(&name)).is_some())) }
     for word in words { remembered(&word.right, &fill("Heard as {word}", &[("word", &word.heard)]), Box::new(move |u| u.with(|s| s.forget_word(&word.heard)).is_some())) }
-    for group in [&leaves, &hearing, &starting, &notes, &kept, &looks, &work, &newer] { page.add(group) }
+    let last = adw::PreferencesGroup::new();
+    last.add(&more);
+    for group in [&leaves, &hearing, &starting, &notes, &kept, &work, &app, &last] { page.add(group) }
     dialog.add(&page);
+    // What the keyboard is on is shown with room for the row after it: at the very edge, the next cannot be seen.
+    // GTK brings a row just inside the edge by itself, and would bring it back there, so that is left to these lines.
+    let mut inner = page.first_child();
+    while let Some(widget) = inner {
+        if let Some(viewport) = widget.downcast_ref::<gtk::Viewport>() { viewport.set_scroll_to_focus(false); break }
+        inner = widget.first_child();
+    }
+    let win = ui.win.clone();
+    dialog.connect_focus_widget_notify(move |d| {
+        let Some(on) = d.focus().filter(|_| win.gets_focus_visible()) else { return };
+        let Some(viewport) = on.ancestor(gtk::Viewport::static_type()).and_downcast::<gtk::Viewport>() else { return };
+        let (Some(place), Some(scroll)) = (viewport.child().and_then(|content| on.compute_bounds(&content)), viewport.vadjustment()) else { return };
+        scroll.clamp_page(f64::from(place.y()) - NEXT_ROW, f64::from(place.y() + place.height()) + NEXT_ROW);
+    });
     dialog.present(Some(&ui.win));
 }

@@ -71,6 +71,13 @@ impl By {
             _ => None,
         }
     }
+    /// These settings once the command of one's own has been given, or taken away, in Settings:
+    /// a command given writes the notes from then on, and without it this computer does again.
+    pub fn with_command(self, command: &str) -> By {
+        let command = command.trim().to_string();
+        let by = if !command.is_empty() { "command".into() } else if self.by == "command" { String::new() } else { self.by };
+        By { by, command, ..self }
+    }
     /// The line put above the written notes, saying who wrote them.
     fn line(&self) -> String {
         match self.by.as_str() {
@@ -81,6 +88,19 @@ impl By {
         }
     }
 }
+
+/// Everybody who can write the notes, as `writer.json` names them: this computer first.
+pub const WRITERS: [&str; 4] = ["", "anthropic", "openai", "command"];
+
+/// Who can be chosen to write the notes, as Settings lists them.  A command of one's own is
+/// among them only once one has been given: few have one, and it is given where few look.
+pub fn choices(by: &By) -> &'static [&'static str] {
+    if by.by == "command" || !by.command.trim().is_empty() { &WRITERS } else { &WRITERS[..3] }
+}
+
+/// Whether what a choice lacks is said while Settings is open.  Not what would only send
+/// the user to Settings: the row it asks for stands empty in front of them.
+pub fn said_in_settings(lacks: &str) -> bool { !lacks.ends_with(" in Settings") }
 
 fn key_file(data: &Path) -> PathBuf { data.join("writer-key") }
 
@@ -1119,6 +1139,41 @@ impl Drop for Job {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_command_of_ones_own_is_a_choice_once_one_is_given() {
+        let plain = By::default();
+        assert_eq!(choices(&plain), ["", "anthropic", "openai"]);
+        // Given in Settings, it writes the notes from then on, and is a choice like the others.
+        let mine = plain.with_command(" claude -p ");
+        assert_eq!((mine.by.as_str(), mine.command.as_str()), ("command", "claude -p"));
+        assert_eq!(choices(&mine), ["", "anthropic", "openai", "command"]);
+        // Somebody else may be chosen and the command stays a choice; taken away, this computer writes again.
+        let claude = By { by: "anthropic".into(), ..mine.clone() };
+        assert_eq!(choices(&claude).len(), 4);
+        assert_eq!(claude.with_command("").by, "anthropic");
+        let none = mine.with_command("");
+        assert_eq!((none.by.as_str(), choices(&none).len()), ("", 3));
+        // A file from before, where the command was chosen and never given, still shows the choice.
+        assert_eq!(choices(&By { by: "command".into(), ..By::default() }).len(), 4);
+    }
+
+    #[test]
+    fn what_only_sends_one_to_settings_is_not_said_in_settings() {
+        let t = tempfile::tempdir().unwrap();
+        let by = |by: &str, model: &str, address: &str| By { by: by.into(), model: model.into(), address: address.into(), ..By::default() };
+        // The key, the model's name, the command: the row for each stands empty in front of the user.
+        for lacking in [by("anthropic", "", ""), by("openai", "", ""), by("openai", "x", ""), by("command", "", "")] {
+            let why = lacking.lacks(t.path()).unwrap();
+            assert!(!said_in_settings(why), "{why}");
+        }
+        // What is wrong with what was typed is said where it was typed.
+        assert!(said_in_settings(by("openai", "x", "http://example.com/v1").lacks(t.path()).unwrap()));
+        let speech = crate::Transcriber { service: "openai".into(), ..Default::default() };
+        assert!(!said_in_settings(speech.service_lacks(t.path()).unwrap()));
+        let typed = crate::Transcriber { service_model: "x".into(), service_address: "http://example.com".into(), ..speech };
+        assert!(said_in_settings(typed.service_lacks(t.path()).unwrap()));
+    }
     const SAVED: &str = "# Pricing sync\n\n2026-12-15 · 3 min\n\nPeople: [[Anna]], [[Tomas]]\n\n## Notes\n\n## Pricing\n- tiers before holidays\n\n## Summary\n\n- We want the tiers live. (**Anna**, 00:29)\n\n## Decisions and action items\n\n- Decision: Two months free. (**Anna**, 00:50)\n\n## Transcript\n\n**Me** (00:08): Thanks for joining.\n\n**Anna** (00:29): We want the tiers live.\n\n";
     #[test]
     fn action_items_are_tasks_however_the_model_set_them_out() {
