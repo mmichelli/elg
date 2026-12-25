@@ -54,7 +54,6 @@ pub struct Check { pub name: &'static str, pub ok: bool, pub says: String, #[ser
 /// A check as the window lists it: what was found, and what to do about it there.
 #[derive(Debug, PartialEq)]
 pub struct Shown {
-    pub ok: bool,
     pub says: String,
     /// The command of the app that puts it right, where it has one.
     pub press: Option<&'static str>,
@@ -62,12 +61,13 @@ pub struct Shown {
     pub to_do: Option<String>,
 }
 
-/// The checks as the window lists them.  Each sentence is the terminal's own.  What to do is
-/// said for somebody in the window: a command of the app to press where it has one, and never
-/// one of Elg's to type.  Whether the window can open is not said in it.
+/// What the window lists of the checks: what needs fixing, and nothing where all is well.  Each
+/// sentence is the terminal's own.  What to do is said for somebody in the window: a command of
+/// the app to press where it has one, and never one of Elg's to type.  Whether the window can
+/// open is not said in it.
 pub fn shown(checks: &[Check]) -> Vec<Shown> {
-    checks.iter().filter(|c| c.name != "window").map(|c| {
-        let fix = c.fix.as_deref().filter(|_| !c.ok);
+    checks.iter().filter(|c| !c.ok && c.name != "window").map(|c| {
+        let fix = c.fix.as_deref();
         // What the notes and the transcription lack is put right in Settings, but for a program the computer lacks.
         let press = match c.name {
             "models" => Some("models"),
@@ -75,15 +75,30 @@ pub fn shown(checks: &[Check]) -> Vec<Shown> {
             "transcription" | "notes" if fix.is_some_and(|fix| fix.starts_with("In Elg's Settings")) => Some("settings"),
             "microphone" if fix.is_some_and(|fix| fix.starts_with("elg ")) => Some("settings"),
             _ => None,
-        }.filter(|_| !c.ok);
+        };
         let to_do = fix.filter(|_| press.is_none()).map(|fix| if matches!(c.name, "download" | "offer" | "notes") { crate::words::fill("Type this in a terminal: {command}", &[("command", &fix)]) } else { fix.to_string() });
-        Shown { ok: c.ok, says: c.says.clone(), press, to_do }
+        Shown { says: c.says.clone(), press, to_do }
     }).collect()
+}
+
+/// Who is at an address, by name: the provider itself, or else the address's host.  Nobody
+/// where that is this computer, which nothing leaves.
+fn who(address: &str) -> Option<String> {
+    let authority = address.split_once("://").map_or(address, |(_, rest)| rest).split(['/', '?', '#']).next().unwrap_or_default();
+    let named = authority.rsplit('@').next().unwrap_or_default();
+    let host = match named.strip_prefix('[') { Some(v6) => v6.split(']').next(), None => named.split(':').next() }.unwrap_or_default().to_ascii_lowercase();
+    match host.as_str() {
+        "localhost" | "::1" => None,
+        _ if host.parse::<std::net::Ipv4Addr>().is_ok_and(|ip| ip.is_loopback()) => None,
+        "api.openai.com" => Some("OpenAI".into()),
+        "api.anthropic.com" => Some("Anthropic".into()),
+        _ => Some(host),
+    }
 }
 
 /// Where Elg keeps its own things and how much room they take, as Settings says it.
 pub fn keeps(bytes: u64, folder: &Path, language: &str) -> String {
-    crate::words::fill("The download and your settings: {size} in {folder}", &[("size", &crate::words::amount(bytes, language)), ("folder", &folder.display())])
+    crate::words::fill("{size} in {folder}", &[("size", &crate::words::amount(bytes, language)), ("folder", &folder.display())])
 }
 
 /// One model Elg downloads.  `file` is in the models folder, and is there once the whole model is.
@@ -222,7 +237,7 @@ pub fn doctor(place: &Place) -> Vec<Check> {
         });
     }
 
-    let transcribed = match crate::leaves::who(&speech.service_address()).filter(|_| !speech.local()) {
+    let transcribed = match who(&speech.service_address()).filter(|_| !speech.local()) {
         Some(who) => fill("Meetings are transcribed by {who}", &[("who", &who)]),
         None => t("Meetings are transcribed on this computer"),
     };
@@ -230,7 +245,7 @@ pub fn doctor(place: &Place) -> Vec<Check> {
         Some("In Elg's Settings, or: elg config speech_transcribed_by computer".into())));
 
     let refused = if by.local() { crate::writer::refusal(crate::writer::memory()) } else { by.lacks(&place.data) };
-    let written = match crate::leaves::who(&by.address()).filter(|_| !by.local()) {
+    let written = match who(&by.address()).filter(|_| !by.local()) {
         _ if by.by == "command" => t("Notes are written by your own command"),
         Some(who) => fill("Notes are written by {who}", &[("who", &who)]),
         None => t("Notes are written on this computer"),
@@ -504,23 +519,23 @@ mod tests {
     }
 
     #[test]
-    fn the_window_lists_what_the_terminal_prints_and_says_what_to_do_there() {
+    fn the_window_lists_what_needs_fixing_and_says_what_to_do_there() {
         let t = tempfile::tempdir().unwrap();
         let mut p = place(&t);
         install_programs(&p);
         change_settings(&p.data, &json!({"microphone": "Yeti"})).unwrap();
         p.vault = None;
         let checks: Vec<Check> = doctor(&p).into_iter().filter(|c| c.name != "window").collect();
+        assert!(checks.iter().any(|c| c.ok));
         let listed = shown(&checks);
-        // The sentences are the terminal's, in its order.
-        assert_eq!(listed.iter().map(|l| &l.says).collect::<Vec<_>>(), checks.iter().map(|c| &c.says).collect::<Vec<_>>());
-        let found = |name: &str| &listed[checks.iter().position(|c| c.name == name).unwrap()];
+        // The sentences are the terminal's, in its order; what is in order is not among them.
+        let wrong: Vec<&Check> = checks.iter().filter(|c| !c.ok).collect();
+        assert_eq!(listed.iter().map(|l| &l.says).collect::<Vec<_>>(), wrong.iter().map(|c| &c.says).collect::<Vec<_>>());
+        let found = |name: &str| &listed[wrong.iter().position(|c| c.name == name).unwrap()];
         // What the app has a command for is pressed, not typed.
         assert_eq!((found("models").says.as_str(), found("models").press, &found("models").to_do), ("The download isn't finished", Some("models"), &None));
         assert_eq!((found("vault").press, found("microphone").press), (Some("vault"), Some("settings")));
         assert!(listed.iter().all(|l| !l.to_do.as_deref().unwrap_or_default().contains("elg ")), "nothing in the window is a command of Elg's to type");
-        // What is in order needs nothing.
-        assert_eq!(found("programs"), &Shown { ok: true, says: format!("Elg is installed in {}", p.programs.display()), press: None, to_do: None });
     }
 
     #[test]
@@ -530,8 +545,8 @@ mod tests {
             check("download", "Nothing to download with: neither curl nor wget is installed", "sudo apt install curl"),
             check("microphone", "No microphone found", "Plug in a microphone, or allow Elg to use one in the computer's privacy settings")];
         assert_eq!(shown(&lacks), [
-            Shown { ok: false, says: "Nothing to download with: neither curl nor wget is installed".into(), press: None, to_do: Some("Type this in a terminal: sudo apt install curl".into()) },
-            Shown { ok: false, says: "No microphone found".into(), press: None, to_do: Some("Plug in a microphone, or allow Elg to use one in the computer's privacy settings".into()) },
+            Shown { says: "Nothing to download with: neither curl nor wget is installed".into(), press: None, to_do: Some("Type this in a terminal: sudo apt install curl".into()) },
+            Shown { says: "No microphone found".into(), press: None, to_do: Some("Plug in a microphone, or allow Elg to use one in the computer's privacy settings".into()) },
         ]);
     }
 
@@ -547,7 +562,7 @@ mod tests {
         p.computer = Some(computer(&t, &["wget", "pactl", "apt"]));
         let notes = doctor(&p).into_iter().find(|c| c.name == "notes").unwrap();
         assert_eq!((notes.ok, notes.says.as_str(), notes.fix.as_deref()), (false, "I can't reach the service that writes the notes without curl.", Some("sudo apt install curl")));
-        assert_eq!(shown(&[notes]), [Shown { ok: false, says: "I can't reach the service that writes the notes without curl.".into(), press: None, to_do: Some("Type this in a terminal: sudo apt install curl".into()) }]);
+        assert_eq!(shown(&[notes]), [Shown { says: "I can't reach the service that writes the notes without curl.".into(), press: None, to_do: Some("Type this in a terminal: sudo apt install curl".into()) }]);
         // What Settings puts right is still pressed.
         let lacks = Check { name: "notes", ok: false, says: "Add your Anthropic API key in Settings".into(), fix: Some("In Elg's Settings, or have your assistant write them over Elg's MCP server".into()) };
         assert_eq!(shown(&[lacks])[0].press, Some("settings"));
@@ -556,9 +571,16 @@ mod tests {
     #[test]
     fn settings_says_where_elgs_own_things_are_and_how_much_room_they_take() {
         let folder = Path::new("/home/anna/.local/share/elg");
-        assert_eq!(keeps(4_900_000_000, folder, "en"), "The download and your settings: 4.9 GB in /home/anna/.local/share/elg");
-        assert_eq!(keeps(350_000_000, folder, "nb"), "The download and your settings: 350 MB in /home/anna/.local/share/elg");
-        assert!(keeps(1_300_000_000, folder, "nb").contains(": 1,3 GB in "));
+        assert_eq!(keeps(4_900_000_000, folder, "en"), "4.9 GB in /home/anna/.local/share/elg");
+        assert!(keeps(1_300_000_000, folder, "nb").starts_with("1,3 GB "));
+    }
+
+    #[test]
+    fn whoever_does_the_work_is_named_and_a_service_on_this_computer_is_this_computer() {
+        for (address, named) in [("https://api.anthropic.com", Some("Anthropic")), ("https://api.openai.com/v1", Some("OpenAI")), ("https://api.mistral.ai/v1/", Some("api.mistral.ai")),
+            ("http://big-laptop.tail1234.ts.net:11434/v1", Some("big-laptop.tail1234.ts.net")), ("http://localhost:11434/v1", None), ("http://127.0.0.1:8080", None), ("http://[::1]:1234/v1", None)] {
+            assert_eq!(who(address).as_deref(), named, "{address}");
+        }
     }
 
     #[test]

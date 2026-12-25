@@ -103,10 +103,9 @@ fn draw(ui: &Rc<Ui>) -> bool {
         if before.is_none_or(|b| still(b) != still(item)) { drawn.items[i].make(ui, item) }
         drawn.items[i].bring_in_line(item);
     }
-    if was.is_none_or(|w| (&w.buttons, &w.note) != (&now.buttons, &now.note)) {
+    if was.is_none_or(|w| w.buttons != now.buttons) {
         while let Some(old) = drawn.foot.first_child() { drawn.foot.remove(&old) }
         drawn.foot.append(&row_of(ui, &now.buttons, 12));
-        if !now.note.is_empty() { let note = text(&["dim-label"]); note.set_label(&now.note); note.set_hexpand(true); note.set_natural_wrap_mode(gtk::NaturalWrapMode::None); drawn.foot.append(&note) }
     }
     true
 }

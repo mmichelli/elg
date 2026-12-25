@@ -27,6 +27,7 @@ const POINTS: &[(&str, &str)] = &[("- Decision: ", "- Beslutning: "), ("- Action
 /// Where a phrase was worded otherwise before, today's words stand first and the earlier
 /// ones after them: a line is turned by the first that fits, so a note from then is still read.
 const WRITTEN: &[(&str, &str)] = &[
+    ("_Written by Elg with ", "_Skrevet av Elg med "),
     ("_Written on this computer", "_Skrevet på denne datamaskinen"),
     ("_Written by your assistant", "_Skrevet av assistenten din"),
     ("_Written by your own command", "_Skrevet av din egen kommando"),
@@ -147,6 +148,17 @@ mod tests {
 
     #[test]
     fn who_wrote_the_notes_is_said_in_the_note_s_language() {
+        for (en, nb) in [
+            ("_Written by Elg._", "_Skrevet av Elg._"),
+            ("_Written by Elg with gpt-5.2._", "_Skrevet av Elg med gpt-5.2._"),
+            ("_Written by your assistant._", "_Skrevet av assistenten din._"),
+            ("_Written by your own command._", "_Skrevet av din egen kommando._"),
+        ] {
+            let note = format!("# T\n\n## Notes\n\n{en}\n");
+            assert_eq!(localised(&note, "nb"), format!("# T\n\n## Notater\n\n{nb}\n"));
+            assert_eq!(english(&localised(&note, "nb")).0, note);
+        }
+        // As it was worded in the notes people already have.
         for (en, nb) in [
             ("_Written by your assistant from your notes and the transcript._", "_Skrevet av assistenten din ut fra notatene dine og transkripsjonen._"),
             ("_Written by your own command from your notes and the transcript._", "_Skrevet av din egen kommando ut fra notatene dine og transkripsjonen._"),

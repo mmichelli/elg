@@ -413,7 +413,7 @@ pub struct View {
     /// Which drawing: "cabin", "parcel" or "call", and what is in it.
     pub picture: &'static str, pub picture_said: String,
     pub items: Vec<Item>,
-    pub buttons: Vec<Button>, pub note: String,
+    pub buttons: Vec<Button>,
     /// What went wrong with the download, when it stopped.
     pub details: String,
     /// A meeting can be started with listening from here.
@@ -560,25 +560,21 @@ impl Welcome {
         let items = vec![folder(is), self.languages(is, known, settled), self.models(is, known, can_listen, stopped, speech, rest), sound(now, is, can_listen, &tried)];
         let start = |on| Button { act: "start", label: t("Start a meeting"), main: true, on };
         let (title, lead, picture, picture_said) = if can_start {
-            let all_here = self.engine.is_none() && Transcriber::load(&self.data).local() && crate::writer::By::load(&self.data).local();
-            let lead = if is.downloading && is.tended { t("You can hold a meeting now. The rest downloads while you talk, and leaves room on the line for the call.") }
-                else if is.downloading { t("You can hold a meeting now. The rest downloads while you talk.") }
-                else if all_here { t("Nothing you say leaves this computer.") }
-                else { String::new() };
+            let lead = if is.downloading { t("You can hold a meeting now. The rest downloads while you talk.") } else { String::new() };
             (t("Ready when you are"), lead, "call", t("Elg on a video call, smiling"))
         } else if stopped {
-            (t("Our first agenda"), t("One thing needs your help, and then we can go on."), "parcel", t("Elg taking in a parcel at the cabin door while a hare runs off through the snow"))
+            (t("Our first agenda"), String::new(), "parcel", t("Elg taking in a parcel at the cabin door while a hare runs off through the snow"))
         } else if is.downloading {
-            (t("Our first agenda"), t("Have a coffee, or carry on. This goes on by itself."), "parcel", t("Elg taking in a parcel at the cabin door while a hare runs off through the snow"))
+            (t("Our first agenda"), t("Have a coffee, or carry on."), "parcel", t("Elg taking in a parcel at the cabin door while a hare runs off through the snow"))
         } else {
             (t("Our first agenda"), t("I'm Elg. I take notes in your meetings, and what you say stays on this computer."), "cabin", t("Elg, a moose with headphones, ticking off a paper agenda beside a laptop"))
         };
         // Without speech, only somebody whose download stopped is offered to go on without it.
         let typing = is.folder.is_some() && !can_listen && (stopped || engine::fetch_models(&self.data.join("models")).is_none());
-        let (buttons, note) = if can_start { (vec![start(true), Button { act: "look", label: t("Look around first"), main: false, on: true }], String::new()) }
-            else if typing { (vec![Button { act: "type", label: t("Take notes without listening"), main: false, on: true }], t("Only what you type is saved.")) }
-            else { (vec![start(false)], String::new()) };
-        View { title, lead, picture, picture_said, items, buttons, note, details: if stopped { details(&std::fs::read_to_string(log(&self.data)).unwrap_or_default()) } else { String::new() }, can_start }
+        let buttons = if can_start { vec![start(true), Button { act: "look", label: t("Look around first"), main: false, on: true }] }
+            else if typing { vec![Button { act: "type", label: t("Take notes without listening"), main: false, on: true }] }
+            else { vec![start(false)] };
+        View { title, lead, picture, picture_said, items, buttons, details: if stopped { details(&std::fs::read_to_string(log(&self.data)).unwrap_or_default()) } else { String::new() }, can_start }
     }
 
     /// One bar for all of the download, and the time that counts: until a meeting can start, then until the end.
@@ -616,8 +612,7 @@ impl Welcome {
             buttons.push(Button { act: "why", label: t("What went wrong?"), main: false, on: true });
             return Item { state: "stopped", title, text, bars, buttons, ..Item::default() }
         }
-        let text = if can_listen { t("A meeting you hold now gets its notes when this is finished.") } else { String::new() };
-        Item { state: "now", title, text, bars, ..Item::default() }
+        Item { state: "now", title, bars, ..Item::default() }
     }
 }
 
@@ -637,13 +632,12 @@ fn sound(now: Instant, is: Now, can_listen: bool, tried: &Try) -> Item {
     let button = |label, main| Button { act: "listen", label, main, on: true };
     let another = || Button { act: "microphone", label: t("Another microphone…"), main: false, on: true };
     let item = |state, text, buttons| Item { state, title: title.clone(), text, buttons, ..Item::default() };
-    if is.folder.is_none() { return item("later", t("Say a few words, and see them written down."), vec![]) }
+    if is.folder.is_none() { return item("later", String::new(), vec![]) }
     if tried.on() {
         let silent = tried.since.is_some_and(|s| now.duration_since(s) >= QUIET) && !tried.spoke();
         let text = if !tried.saying.is_empty() { fill("“{words}…”", &[("words", &tried.saying)]) }
             else if silent { t("It's very quiet. Is this the right microphone?") }
-            else if can_listen { t("I'm listening. Say a few words.") }
-            else if tried.spoke() { t("I can hear you.") }
+            else if tried.spoke() && !can_listen { t("I can hear you.") }
             else { t("I'm listening. Say a few words.") };
         // The meter is always as wide, so nothing moves when it fills.
         let levels = std::iter::repeat_n(0.0, METER - tried.levels.len()).chain(tried.levels.iter().copied()).collect();
@@ -653,11 +647,10 @@ fn sound(now: Instant, is: Now, can_listen: bool, tried: &Try) -> Item {
     }
     if !tried.heard.is_empty() { return item("done", fill("I heard: “{words}”", &[("words", &tried.heard)]), vec![button(t("Try again"), false), another()]) }
     if tried.failed { return item("stopped", t("I can't open a microphone. Plug one in, or allow Elg to use it in the computer's privacy settings."), vec![button(t("Try again"), true), another()]) }
-    // Without the models it can only be loud or quiet.
-    if tried.spoke() && !can_listen { return item("done", t("I can hear you."), vec![button(t("Try again"), false)]) }
-    if tried.spoke() { return item("done", t("I can hear you. Now say a few words, and see them written down."), vec![button(t("Try it"), true)]) }
+    // Without the models it was only loud or quiet.
+    if tried.spoke() { return item("done", t("I can hear you."), vec![button(t("Try again"), false)]) }
     if tried.which > 0 { return item("now", t("I didn't hear anything. Is it the right microphone?"), vec![button(t("Try again"), true), another()]) }
-    item("now", if can_listen { t("Say a few words, and see them written down.") } else { t("Check that I can hear you.") }, vec![button(t("Try the microphone"), can_listen)])
+    item("now", String::new(), vec![button(t("Try the microphone"), can_listen)])
 }
 
 fn home() -> Option<PathBuf> { std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).filter(|h| !h.is_empty()).map(PathBuf::from) }
@@ -867,13 +860,16 @@ mod tests {
     }
 
     #[test]
-    fn where_the_app_tends_the_download_the_page_says_that_the_call_keeps_its_room() {
+    fn the_page_says_a_thing_once_and_nothing_that_a_button_says() {
         let t = tempfile::tempdir().unwrap();
         let mut w = Welcome::new(t.path(), None, vec![]);
         models(t.path(), SPEECH);
-        let mut lead = |tended| { w.parts = None; w.view(Instant::now(), Now { folder: Some(Path::new("/v")), offered: Path::new("/docs/Elg"), downloading: true, tended }).lead };
-        assert_eq!(lead(false), "You can hold a meeting now. The rest downloads while you talk.");
-        assert_eq!(lead(true), "You can hold a meeting now. The rest downloads while you talk, and leaves room on the line for the call.");
+        // A meeting can start while the rest downloads: that is said over the page, and not again beside the download.
+        let v = page(&mut w, Some(Path::new("/v")), true);
+        assert_eq!((v.lead.as_str(), v.items[2].text.as_str()), ("You can hold a meeting now. The rest downloads while you talk.", ""));
+        // The sound check is a title and a button until somebody speaks; and once all is here there is nothing to add.
+        assert_eq!((v.items[3].text.as_str(), acts(&v.items[3])), ("", vec!["listen"]));
+        assert_eq!(page(&mut Welcome::new(t.path(), Some("engine --x".into()), vec![]), Some(Path::new("/v")), false).lead, "");
     }
 
     #[test]

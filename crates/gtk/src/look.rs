@@ -143,7 +143,7 @@ pub fn follow(ui: &Rc<Ui>) {
         let code = words::choose(&data, &look.language, &words::system());
         if code != words::language() {
             let unread = words::set(&data, &code);
-            ui.toast(&words::fill("{language} from the next time Elg starts. Some of the text changes now.", &[("language", &spoken(&data))]));
+            ui.toast(&words::fill("{language} from the next time Elg starts.", &[("language", &spoken(&data))]));
             if let Some(unread) = unread { ui.toast(&unread) }
         }
         if let Some(wrong) = wrong { ui.toast(&wrong) }

@@ -71,10 +71,6 @@ struct AppState: Decodable {
     var update_waits: String?
     var updating: Bool?
     var can_write: Bool?
-    /// What the home screen says where something of the meetings leaves this Mac; nothing where all of it stays.
-    var leaves: String?
-    /// What Settings says of it before anything else, a line for each.
-    var what_leaves: [String]?
     /// While the download runs, what the button that started it says; and why it stopped, for as long as it stands still.
     var downloading: String?
     var download_stopped: String?

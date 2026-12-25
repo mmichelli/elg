@@ -49,8 +49,8 @@ download, and says how much is left.
 
 ## Starting a meeting
 
-**New meeting** opens a page that isn't listening yet, and says so in its
-first line, so there is time to write the agenda, talk, and wait for everyone.
+**New meeting** opens a page that isn't listening yet, so there is time to
+write the agenda, talk, and wait for everyone.
 When you're ready, press **Start** (Ctrl Shift S, or ⌘ Shift S; the same key
 stops). **Start a meeting** on the welcome page listens at once. **Close** leaves
 without listening: what you wrote is kept as a note, and an empty page leaves
@@ -548,23 +548,24 @@ the notes, see [Keys](keys.md).
 
 ## Settings
 
-**Settings** (Ctrl , or ⌘ ,) begins with what leaves your computer, in at most
-three lines that are true of your settings as they stand: what of your meetings goes
-where (nothing, unless you chose a service, and then the service is named), that Elg asks
-GitHub once a day whether there's a newer version (while that is switched on), and that
-your calendar is fetched from its address (if you gave one). Then comes the setting that
-matters most: the languages your meetings are held in. After that come how a meeting
-starts, your folder, what Elg remembers, who does the work, and Elg itself: its language,
-whether it asks for updates, and, on Linux, **Check Elg**. Check Elg is in the list of
-commands too. It says in a few lines whether everything Elg needs is in place, from the
-download to the microphone, and what to do about what is not: a button where Elg can put
-it right, a command to type where the computer lacks something. `elg doctor` prints the
-same lines in a terminal. Below it, **Elg's own files** says where Elg keeps the download
-and your settings and how much room they take, with a button that opens the folder. On Linux, what few people change is folded under
-**More**, the last row: the colours, the keyboard shortcuts in the notes, the folder for
-questions and answers, the model Claude writes with, and a command of your own that
-writes the notes. On the Mac and Windows **More** is the last group, and holds the first three. Changes are used from the next time you press Start. The folder can be changed only when no meeting is open: a meeting
-is finished in the folder it began in.
+**Settings** (Ctrl , or ⌘ ,) begins with the setting that matters most: the languages your
+meetings are held in. With it are your microphone, whether the other people are transcribed
+and told apart, and who transcribes. After that come how a meeting starts, your notes (their
+folder, and who writes them), and what Elg remembers, once it remembers something. What you
+change is used from the next time you press Start. The folder can be changed only when no
+meeting is open: a meeting is finished in the folder it began in.
+
+On Linux, the next group is Elg itself: its language, whether it checks for updates, and
+**Check Elg**, which is in the list of commands too. It looks at everything Elg needs, from
+the download to the microphone, and lists what needs fixing, with a button where Elg can put
+it right, and a command to type where the computer lacks something. `elg doctor` prints every
+check in a terminal. **Elg's own files** says where Elg keeps the download and your settings,
+and how much room they take, with a button that opens the folder.
+
+What few people change is last, under **More**: the colours, the keyboard shortcuts in the
+notes, and the folder for questions and answers. On Linux it also holds the model Claude
+writes with, and a command of your own that writes the notes; on the Mac and Windows, whether
+Elg checks for updates.
 
 The same settings, and a few that Elg takes care of by itself, live in `transcriber.json` in the app's data folder, which is
 `~/.local/share/elg` on Linux, `~/Library/Application Support/Elg`

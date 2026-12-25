@@ -10,7 +10,6 @@ final class Quitting: NSObject, NSApplicationDelegate {
         if core.state.phase == "recording" {
             let alert = NSAlert()
             alert.messageText = "Elg is listening"
-            alert.informativeText = "Quit now and the meeting is stopped and saved first."
             alert.addButton(withTitle: "Keep listening")
             alert.addButton(withTitle: "Stop, save, and quit")
             guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
@@ -24,7 +23,7 @@ final class Quitting: NSObject, NSApplicationDelegate {
             if left > 0 {
                 let alert = NSAlert()
                 alert.messageText = "Elg is still transcribing"
-                alert.informativeText = "The last \(left) min aren't written down yet. Elg saves the meeting and quits when they are."
+                alert.informativeText = "The last \(left) min aren't written down yet."
                 alert.addButton(withTitle: "Quit when done")
                 alert.addButton(withTitle: "Stay open")
                 guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
@@ -322,9 +321,9 @@ struct ContentView: View {
     /// What an empty page says.  One that waits says so first, in words: Elg is not listening yet, and Start
     /// begins it.  Where Elg cannot listen at all, that comes before everything.
     var emptyPage: String {
-        let keys = "Type your notes, or what you want to find out.\n⌘Return turns a line into a checkbox. When it comes up, Elg adds who and when.\n⇧⌘Return adds what was just said."
+        let keys = "Type your notes, or what you want to find out.\n⌘Return makes a checkbox.\n⇧⌘Return adds what was just said."
         if core.state.has_engine != true { return "\(ContentView.cannotListen)\n\(keys)" }
-        return phase == "ready" ? "Elg isn't listening yet. Press Start when the meeting begins.\n\(keys)" : keys
+        return phase == "ready" ? "Press Start when the meeting begins.\n\(keys)" : keys
     }
 
     // Title, people, notepad; one small floating bar for the controls.
@@ -394,17 +393,17 @@ struct ContentView: View {
                     Text((core.state.left ?? 0) > 0 ? "Stopped · still writing down the last \(core.state.left ?? 0) min" : countdown > 0 ? "Stopped · saving in \(countdown) s" : "Stopped · not saved yet")
                 }
                 .fontWeight(.regular).monospacedDigit().padding(.horizontal, 10)
-                Button(action: resume) { WithKey("Resume", "⌘Z") }.keyboardShortcut("z").help("Carry on listening")
+                Button(action: resume) { WithKey("Resume", "⌘Z") }.keyboardShortcut("z")
                 Button("Save now", action: save).mainButton()
             } else if phase == "ready" {
-                Button { lookup = .lookup } label: { WithKey("Look up", keys.shown["lookup"]) }.help("Find something in your notes")
-                Button("Close", action: close).help("Close without listening. What you wrote is kept as a note.")
+                Button { lookup = .lookup } label: { WithKey("Look up", keys.shown["lookup"]) }
+                Button("Close", action: close)
                 Button(action: begin) { WithKey("Start", keys.shown["start-stop"], loud: true) }
-                    .mainButton().help("Start listening")
+                    .mainButton()
             } else {
-                Button { lookup = .lookup } label: { WithKey("Look up", keys.shown["lookup"]) }.help("Find something in your notes")
-                Button { showTranscript.toggle() } label: { WithKey("Transcript", keys.shown["transcript"]) }.help("Show or hide the transcript")
-                Button(action: summarize) { WithKey("Summary", keys.shown["summary"]) }.help("Summary so far")
+                Button { lookup = .lookup } label: { WithKey("Look up", keys.shown["lookup"]) }
+                Button { showTranscript.toggle() } label: { WithKey("Transcript", keys.shown["transcript"]) }
+                Button(action: summarize) { WithKey("Summary", keys.shown["summary"]) }
                 Button(action: stop) { WithKey("Stop", keys.shown["start-stop"], loud: true) }
                     .foregroundStyle(Theme.stop)
             }
@@ -496,7 +495,7 @@ struct PeopleRow: View {
                 Button { adding = true } label: {
                     Text(people.isEmpty ? "+ Add people" : "+").fontWeight(.medium).padding(.horizontal, 12).padding(.vertical, 5).background(Color.primary.opacity(0.07), in: Capsule())
                 }
-                .buttonStyle(.plain).help("Add the people in this meeting")
+                .buttonStyle(.plain).help(people.isEmpty ? "" : "Add people").accessibilityLabel("Add people")
                 .popover(isPresented: $adding, arrowEdge: .bottom) {
                     TextField("Names, separated by commas", text: $names)
                         .textFieldStyle(.roundedBorder).frame(width: 260).padding(12)
@@ -532,7 +531,7 @@ struct PeopleRow: View {
                         Text("Everyone is in the room").fontWeight(.medium).padding(.horizontal, 12).padding(.vertical, 5).background(Color.primary.opacity(0.07), in: Capsule())
                             .overlay(Capsule().strokeBorder(Theme.accent, lineWidth: here ? 1.5 : 0))
                     }
-                    .buttonStyle(.plain).accessibilityAddTraits(here ? .isSelected : []).help("Tells apart the voices around this Mac, not only those on the call. Name your own voice once.")
+                    .buttonStyle(.plain).accessibilityAddTraits(here ? .isSelected : [])
                 }
             }
         }
@@ -678,11 +677,8 @@ struct Home: View {
         let hasVault = core.state.phase != "none"
         VStack(alignment: .leading, spacing: 10) {
             Text("Meetings").font(.heading(Scale.title))
-            // That everything stays here is said until there are meetings; that something leaves, always.
-            if (core.state.library ?? []).isEmpty || core.state.leaves != nil {
-                Text(hasVault ? core.state.leaves ?? "Notes and transcripts stay on this Mac, as plain files in your folder."
-                              : "Choose the folder your notes go in: your Obsidian vault, or any other. Notes and transcripts stay on this Mac.").foregroundStyle(Theme.muted)
-            }
+            if !hasVault { Text("Choose the folder your notes go in: your Obsidian vault, or any other.").foregroundStyle(Theme.muted) }
+            else if (core.state.library ?? []).isEmpty { Text("No meetings yet.").foregroundStyle(Theme.muted) }
             // A download that stopped says why for as long as it stands still; Elg tries again by itself.
             if let why = core.state.download_stopped { Text(why).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true) }
             if let v = core.state.newer, let page = URL(string: core.state.download ?? "") {
@@ -691,7 +687,7 @@ struct Home: View {
                         Text("Elg \(v) is out.")
                         Button(core.state.updating == true ? "Updating…" : "Update now") { core.send("update_now") }
                             .disabled(core.state.updating == true || core.state.update_waits != nil)
-                            .help(core.state.update_waits ?? "Elg restarts. Your notes and settings stay as they are.")
+                            .help(core.state.update_waits ?? "Elg restarts.")
                         Link("What's new", destination: page)
                     }
                 } else {
@@ -704,7 +700,7 @@ struct Home: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Part("Questions without an answer")
                     ForEach(open.prefix(3)) { q in
-                        Button(q.question) { openNote(q.path) }.buttonStyle(.plain).font(.reading).lineLimit(1).padding(.vertical, 3).help("Open it and write the answer")
+                        Button(q.question) { openNote(q.path) }.buttonStyle(.plain).font(.reading).lineLimit(1).padding(.vertical, 3)
                     }
                     if open.count > 3 { Text("and \(open.count - 3) more").font(.small).foregroundStyle(Theme.muted) }
                 }
@@ -721,7 +717,7 @@ struct Home: View {
                                     Text(p.name).fontWeight(.medium).padding(.horizontal, 12).padding(.vertical, 5)
                                         .foregroundStyle(person == p.name ? Theme.onFill : Color.primary)
                                         .background(person == p.name ? Theme.fill : Color.primary.opacity(0.07), in: Capsule())
-                                }.buttonStyle(.plain).help("\(p.meetings) meeting\(p.meetings == 1 ? "" : "s")")
+                                }.buttonStyle(.plain)
                             }
                         }
                     }.padding(.top, 14)
@@ -738,9 +734,9 @@ struct Home: View {
         .frame(maxWidth: Scale.column, maxHeight: .infinity, alignment: .topLeading).padding(.horizontal, 24).padding(.top, 28)
         .frame(maxWidth: .infinity)
         .floatBar {
-            if !hasVault { Button("Choose your folder…") { core.chooseVault() }.help("Your Obsidian vault, or any folder") }
-            Button(action: settings) { WithKey("Settings", keys.shown["settings"]) }.help("Folder, languages, microphone, and remembered voices")
-            if hasVault { Button(action: lookUp) { WithKey("Search", keys.shown["lookup"]) }.help("Find something in your notes") }
+            if !hasVault { Button("Choose your folder…") { core.chooseVault() } }
+            Button(action: settings) { WithKey("Settings", keys.shown["settings"]) }
+            if hasVault { Button(action: lookUp) { WithKey("Search", keys.shown["lookup"]) } }
             if hasVault && (core.state.missing_models == true || core.state.models == "downloading") {
                 let busy = core.state.models == "downloading"
                 Button(busy ? core.state.downloading ?? "Downloading…" : core.state.to_fetch ?? "Finish setting up") { core.send("get_models") }.disabled(busy)
@@ -784,7 +780,7 @@ struct MeetingRow: View {
                     .foregroundStyle(on ? Theme.onFill : Color.primary)
                     .background(on ? Theme.fill : Color.primary.opacity(0.07), in: Capsule())
             }.buttonStyle(.plain).focused($reached).opacity(over || reached || !core.picked.isEmpty ? 1 : 0)
-             .help(on ? "Your next meeting will follow this one up. Click to undo." : "Follow this up in your next meeting")
+             .help("Follow this up in your next meeting").accessibilityLabel("Follow this up in your next meeting").accessibilityAddTraits(on ? .isSelected : [])
             Text(meeting.day ?? meeting.date).font(.small).foregroundStyle(Theme.muted)
         }.onHover { over = $0 }
     }

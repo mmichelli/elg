@@ -364,7 +364,6 @@ impl App {
         let Some(s) = &self.store else { return json!({"phase": "none"}) };
         let m = &s.meeting;
         let settings = elg_core::Transcriber::load(&self.data_dir);
-        let written_by = elg_core::writer::By::load(&self.data_dir);
         let above = self.answers();
         // The folder is looked through once for the list and for everyone in it.
         let library = s.library();
@@ -436,10 +435,6 @@ impl App {
             "can_update": self.newer.as_ref().is_some_and(|n| n.signed) && elg_core::update::can_install(),
             "update_waits": self.update_waits(), "updating": self.updating,
             "can_write": elg_core::writer::able(&self.data_dir),
-            // What the home screen says where something of the meetings leaves this computer; nothing where all of it stays.
-            "leaves": elg_core::leaves::at_home(&settings, &written_by),
-            // What Settings says of it before anything else, a line for each.
-            "what_leaves": elg_core::leaves::lines(&settings, &written_by),
             // A meeting without written notes says why, where the notes would have been.
             "unwritten": self.unwritten.as_ref().map(|(path, why)| json!({"path": path, "why": why})),
             // Saved meetings whose notes are written when the model for it has arrived, and what to say of them.
@@ -1079,7 +1074,7 @@ impl App {
                     return Ok(json!({"ask": {"title": title, "text": "This can't be undone.", "yes": "Rename"}}));
                 }
                 let n = s.rename_saved_speaker(&path, &r.old, &r.name).map_err(e)?;
-                extra = json!({"renamed": n, "tell": elg_core::meeting::renamed(&r.old, &r.name, n, joining.is_some())});
+                extra = json!({"renamed": n, "tell": elg_core::meeting::renamed(&r.old, &r.name, joining.is_some())});
                 self.voices.take();
             }
             // "old" is what was heard and "name" what it should be; with "all", in later meetings too.
@@ -1664,7 +1659,7 @@ mod tests {
         assert_eq!(app.state()["writing"], Value::Null);
         // Nothing in their way: they are written, and the app is told about how long is left, going by the last time.
         app.held_by = |_, _| None;
-        std::fs::write(app.data_dir.join("notes-pace.json"), json!({"by": "_Written by your own command from your notes and the transcript._", "read": 10, "seconds": 600}).to_string()).unwrap();
+        std::fs::write(app.data_dir.join("notes-pace.json"), json!({"by": "_Written by your own command._", "read": 10, "seconds": 600}).to_string()).unwrap();
         app.write_next();
         let state = app.state();
         let left = state["writing"]["left"].as_str().expect("how long is left");
@@ -1761,7 +1756,7 @@ mod tests {
     }
 
     #[test]
-    fn the_welcome_page_knows_that_the_download_is_tended() {
+    fn the_welcome_page_says_that_a_meeting_can_be_held_while_the_rest_downloads() {
         let t = tempfile::tempdir().unwrap();
         let (data, vault) = (t.path().join("data"), t.path().join("vault"));
         std::fs::create_dir_all(&vault).unwrap();
@@ -1769,9 +1764,7 @@ mod tests {
         app.handle(req(json!({"cmd": "welcome", "data_dir": data, "path": t.path().join("Elg"), "engine": "engine"}))).unwrap();
         app.handle(req(json!({"cmd": "open", "data_dir": data, "vault": vault, "engine": "engine"}))).unwrap();
         app.models = "downloading";
-        let lead = app.welcome_moved().unwrap()["lead"].clone();
-        let tended = if cfg!(unix) { "You can hold a meeting now. The rest downloads while you talk, and leaves room on the line for the call." } else { "You can hold a meeting now. The rest downloads while you talk." };
-        assert_eq!(lead, tended);
+        assert_eq!(app.welcome_moved().unwrap()["lead"], "You can hold a meeting now. The rest downloads while you talk.");
     }
 
     #[test]
@@ -1977,27 +1970,6 @@ mod tests {
     }
 
     #[test]
-    fn the_home_screen_is_told_what_leaves_the_computer_once_something_does() {
-        let t = tempfile::tempdir().unwrap();
-        let mut app = opened(&t);
-        assert_eq!(app.state()["leaves"], Value::Null, "all of it stays here until someone else is chosen");
-        app.handle(req(json!({"cmd": "set_writer", "text": json!({"by": "command", "command": "claude -p"}).to_string()}))).unwrap();
-        assert_eq!(app.state()["leaves"], "Saved in your folder as plain files. Each meeting's notes and transcript are handed to your own command. Audio never leaves.");
-    }
-
-    #[test]
-    fn settings_say_what_leaves_the_computer_as_things_stand() {
-        let t = tempfile::tempdir().unwrap();
-        let mut app = opened(&t);
-        const GITHUB: &str = "Once a day Elg asks GitHub whether there's a newer version.";
-        assert_eq!(app.state()["what_leaves"], json!(["Nothing from your meetings.", GITHUB]));
-        app.handle(req(json!({"cmd": "set_writer", "text": json!({"by": "command", "command": "claude -p"}).to_string()}))).unwrap();
-        assert_eq!(app.state()["what_leaves"], json!(["Each meeting's notes and transcript are handed to your own command. Audio never leaves.", GITHUB]));
-        app.handle(req(json!({"cmd": "set_settings", "text": r#"{"ask_for_updates": false}"#}))).unwrap();
-        assert_eq!(app.state()["what_leaves"].as_array().unwrap().len(), 1);
-    }
-
-    #[test]
     fn two_voices_become_one_person_only_once_the_user_has_said_so() {
         let t = tempfile::tempdir().unwrap();
         let mut app = opened(&t);
@@ -2009,7 +1981,7 @@ mod tests {
         let path = app.handle(req(json!({"cmd": "save"}))).unwrap()["saved"].as_str().unwrap().to_string();
         let mut rename = |old: &str, name: &str, sure: bool| app.handle(req(json!({"cmd": "rename_speaker", "path": path, "old": old, "name": name, "sure": sure}))).unwrap();
         // A name nobody has yet is given at once.
-        assert_eq!(rename("Speaker 1", "Anna", false), json!({"renamed": 2, "tell": "Changed to Anna in the transcript and the notes."}));
+        assert_eq!(rename("Speaker 1", "Anna", false), json!({"renamed": 2, "tell": "Changed to Anna."}));
         // Somebody else's is asked about first, and nothing is changed meanwhile.
         let asked = json!({"ask": {"title": "Speaker 2 and Anna become one person", "text": "This can't be undone.", "yes": "Rename"}});
         assert_eq!(rename("Speaker 2", " Anna ", false), asked);
@@ -2040,7 +2012,7 @@ mod tests {
         }
         app.handle(req(json!({"cmd": "stop_writing"}))).unwrap();
         let renamed = app.handle(req(json!({"cmd": "rename_speaker", "path": note, "old": "Speaker 1", "name": "Anna"}))).unwrap();
-        assert_eq!(renamed["tell"], "Changed to Anna in the transcript and the notes.");
+        assert_eq!(renamed["tell"], "Changed to Anna.");
     }
 
     #[test]

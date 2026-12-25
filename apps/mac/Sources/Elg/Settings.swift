@@ -36,7 +36,7 @@ struct WrittenBy: Codable, Equatable {
     var command = ""
 }
 
-/// The part of Settings that says who writes the notes.  The key is only ever
+/// The rows of Settings that say who writes the notes.  The key is only ever
 /// sent to the core, never read back: `hasKey` says whether one is kept.
 struct WriterSettings: View {
     @EnvironmentObject var core: Core
@@ -44,35 +44,25 @@ struct WriterSettings: View {
     @Binding var hasKey: Bool
     @State private var key = ""
 
-    var about: String {
-        switch by.by {
-        case "": return "The notes are written on this Mac. Nothing leaves it."
-        case "command": return "When a meeting's notes are written, its notes and transcript are handed to the command. Where they go from there is up to the command."
-        default: return "When a meeting's notes are written, its notes and transcript are sent to the service, under your own account and key. Nothing else is sent, and never audio."
-        }
-    }
-
     var body: some View {
-        Section {
-            Picker("Notes are written by", selection: $by.by) {
-                Text("This Mac").tag("")
-                Text("Claude (Anthropic API)").tag("anthropic")
-                Text("OpenAI or similar").tag("openai")
-                Text("A command of my own").tag("command")
-            }
-            if by.by == "anthropic" || by.by == "openai" {
-                SecureField("API key", text: $key, prompt: Text(hasKey ? "one is saved; type to replace it" : "separate from a chat subscription")).onSubmit(save)
-                TextField("Model", text: $by.model, prompt: Text(by.by == "anthropic" ? "claude-opus-5-5 if left empty" : "as the service names it")).onSubmit(save)
-            }
-            if by.by == "openai" {
-                TextField("Address", text: $by.address, prompt: Text("if not OpenAI itself, e.g. http://localhost:11434/v1")).onSubmit(save)
-            }
-            if by.by == "command" {
-                TextField("Command", text: $by.command, prompt: Text("reads the request, prints the notes, e.g. claude -p")).onSubmit(save)
-            }
-        } footer: { Text(about).explains() }
+        Picker("Notes are written by", selection: $by.by) {
+            Text("This Mac").tag("")
+            Text("Claude (Anthropic API)").tag("anthropic")
+            Text("OpenAI or similar").tag("openai")
+            Text("A command of my own").tag("command")
+        }
         .onChange(of: by.by) { _, _ in save() }
         .onDisappear(perform: save)
+        if by.by == "anthropic" || by.by == "openai" {
+            SecureField("API key", text: $key, prompt: Text(hasKey ? "saved" : "")).onSubmit(save)
+            TextField("Model", text: $by.model, prompt: Text(by.by == "anthropic" ? "claude-opus-5-5 if left empty" : "")).onSubmit(save)
+        }
+        if by.by == "openai" {
+            TextField("Address", text: $by.address, prompt: Text("if not OpenAI itself, e.g. http://localhost:11434/v1")).onSubmit(save)
+        }
+        if by.by == "command" {
+            TextField("Command", text: $by.command, prompt: Text("e.g. claude -p")).onSubmit(save)
+        }
     }
 
     func save() {
@@ -85,9 +75,9 @@ struct WriterSettings: View {
     }
 }
 
-/// Settings: where the vault is, how meetings are transcribed, and the
-/// voices the app remembers.  Changes are kept as they are made and used
-/// from the next time a recording starts.
+/// Settings: how meetings are transcribed and begin, where the notes go and
+/// who writes them, and what Elg remembers.  Changes are kept as they are made
+/// and used from the next time a recording starts.
 struct SettingsView: View {
     @EnvironmentObject var core: Core
     @Environment(\.dismiss) private var dismiss
@@ -109,32 +99,35 @@ struct SettingsView: View {
                 Button("Done") { save(); dismiss() }.keyboardShortcut(.defaultAction).mainButton()
             }.padding(20)
             Form {
-                // First what nobody can see for themselves; it follows what is chosen below.
-                if let sent = core.state.what_leaves {
-                    Section("What leaves this Mac") {
-                        VStack(alignment: .leading, spacing: 4) { ForEach(sent, id: \.self) { Text($0) } }.fixedSize(horizontal: false, vertical: true)
-                    }
-                }
                 Section {
-                    TextField("Languages spoken", text: $languages, prompt: Text("e.g. English, Norwegian (any if left empty)")).onSubmit(save)
+                    TextField("Languages spoken", text: $languages, prompt: Text("e.g. English, Norwegian")).onSubmit(save)
                     Picker("Microphone", selection: $t.microphone) {
                         Text("System default").tag("")
                         ForEach(inputs, id: \.self) { Text($0).tag($0) }
                     }
-                    Toggle(isOn: Binding(get: { t.system_audio != "off" }, set: { t.system_audio = $0 ? "" : "off" })) {
-                        Text("Transcribe the other people")
-                        Text("Listens to what the computer plays.")
+                    Toggle("Transcribe the other people", isOn: Binding(get: { t.system_audio != "off" }, set: { t.system_audio = $0 ? "" : "off" }))
+                    Toggle("Tell the other people apart by voice", isOn: $t.tell_speakers_apart)
+                    Picker("Meetings are transcribed by", selection: $t.service) {
+                        Text("This Mac").tag("")
+                        Text("OpenAI or similar").tag("openai")
                     }
-                    Toggle(isOn: $t.tell_speakers_apart) { Text("Tell the other people apart by voice"); Text("So the transcript says who said what. Turn it off for one-to-one calls.") }
-                } header: { Text("Transcription") } footer: { Text("Used from the next time you press Start.").explains() }
-                Section {
-                    Toggle(isOn: $t.auto_start) { Text("Listen as soon as a meeting opens"); Text("When it's off, Elg waits for you to press Start.") }
-                    Toggle(isOn: $systemCalendar) { Text("Use this Mac's calendar"); Text("The accounts set up in the Calendar app. The Mac asks for your permission once.") }
+                    if t.service == "openai" {
+                        SecureField("API key", text: $speechKey, prompt: Text(hasSpeechKey ? "saved" : "")).onSubmit(save)
+                        TextField("Model", text: $t.service_model, prompt: Text("e.g. gpt-4o-transcribe")).onSubmit(save)
+                        TextField("Address", text: $t.service_address, prompt: Text("if not OpenAI itself")).onSubmit(save)
+                    }
+                } header: { Text("Transcription") } footer: {
+                    // Only a meeting that runs is not changed by what is chosen here.
+                    if core.state.phase == "recording" {
+                        Text("Used from the next time you press Start.").foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 10)
+                    }
+                }
+                Section("Starting a meeting") {
+                    Toggle("Listen as soon as a meeting opens", isOn: $t.auto_start)
+                    Toggle("Use this Mac's calendar", isOn: $systemCalendar)
                         .onChange(of: systemCalendar) { _, _ in SystemCalendar.read(into: core) }
                     TextField("Another calendar", text: $t.calendar, prompt: Text("its private address, or an .ics file")).onSubmit(save)
-                    Toggle(isOn: $t.offer_on_call) { Text("Offer to take notes when a call starts"); Text("When another app starts using the microphone. Elg doesn't listen until you say so.") }
-                } header: { Text("Starting a meeting") } footer: {
-                    Text("With a calendar, a new meeting takes its title and people from the event that is on. Whoever has a calendar's private address can read that calendar, so Elg keeps the address on this Mac.").explains()
+                    Toggle("Offer to take notes when a call starts", isOn: $t.offer_on_call)
                 }
                 Section("Your notes") {
                     LabeledContent("Folder") {
@@ -143,53 +136,33 @@ struct SettingsView: View {
                             Button("Change…") { dismiss(); core.chooseVault() }
                         }
                     }
+                    if loaded { WriterSettings(by: $writer, hasKey: $hasKey) }
                 }
-                Section {
-                    let known = core.state.known_voices ?? [], words = core.state.words ?? []
-                    if known.isEmpty && words.isEmpty { Text("Nothing yet. Name a speaker or correct a word in a meeting, and Elg remembers it.").foregroundStyle(Theme.muted) }
-                    ForEach(known, id: \.self) { name in
-                        LabeledContent(name) { Button("Forget") { core.send("forget_voice", ["name": name]) } }
-                    }
-                    ForEach(words) { word in
-                        LabeledContent { Button("Forget") { core.send("forget_word", ["name": word.heard]) } } label: { Text(word.right); Text("Heard as \(word.heard)") }
-                    }
-                } header: { Text("What Elg remembers") } footer: {
-                    if !(core.state.known_voices ?? []).isEmpty || !(core.state.words ?? []).isEmpty {
-                        Text("People you have named are recognised in later meetings, and a word you corrected is written your way from then on. Of a voice, Elg keeps a list of numbers that describe it, not audio.").explains()
+                let known = core.state.known_voices ?? [], words = core.state.words ?? []
+                if !known.isEmpty || !words.isEmpty {
+                    Section("What Elg remembers") {
+                        ForEach(known, id: \.self) { name in
+                            LabeledContent(name) { Button("Forget") { core.send("forget_voice", ["name": name]) } }
+                        }
+                        ForEach(words) { word in
+                            LabeledContent { Button("Forget") { core.send("forget_word", ["name": word.heard]) } } label: { Text(word.right); Text("Heard as \(word.heard)") }
+                        }
                     }
                 }
-                Section {
-                    Picker("Meetings are transcribed by", selection: $t.service) {
-                        Text("This Mac").tag("")
-                        Text("OpenAI or similar").tag("openai")
-                    }
-                    if t.service == "openai" {
-                        SecureField("API key", text: $speechKey, prompt: Text(hasSpeechKey ? "one is saved; type to replace it" : "separate from a chat subscription")).onSubmit(save)
-                        TextField("Model", text: $t.service_model, prompt: Text("e.g. gpt-4o-transcribe")).onSubmit(save)
-                        TextField("Address", text: $t.service_address, prompt: Text("if not OpenAI itself")).onSubmit(save)
-                    }
-                } header: { Text("Who does the work") } footer: {
-                    if t.service == "openai" {
-                        Text("Each piece of speech, yours and the others', is sent to the service as it is said, under your own account and key. Nothing is kept here as audio. Voices are still told apart on this Mac. Used from the next time you press Start.").explains()
-                    }
-                }
-                if loaded { WriterSettings(by: $writer, hasKey: $hasKey) }
-                Section {
-                    Toggle(isOn: $t.ask_for_updates) { Text("Ask once a day whether there's a newer version"); Text("Elg asks GitHub, and sends nothing about you or your meetings.") }
-                } header: { Text("Elg itself") }
                 // What few people change.
                 Section("More") {
-                    Picker(selection: $t.colours) {
+                    Toggle("Check for updates", isOn: $t.ask_for_updates)
+                    Picker("Colours", selection: $t.colours) {
                         Text("Elg").tag("")
                         Text("This Mac").tag("computer")
-                    } label: { Text("Colours"); Text("Light or dark follows the Mac.") }
-                    Picker(selection: $t.editor) {
+                    }
+                    Picker("Keyboard shortcuts in the notes", selection: $t.editor) {
                         Text("Standard").tag("")
                         Text("VS Code").tag("vscode")
                         Text("Vim").tag("vim")
                         Text("Emacs").tag("emacs")
-                    } label: { Text("Keyboard shortcuts in the notes") }
-                    TextField("Folder for questions and answers", text: $t.questions_folder, prompt: Text("in your notes (Q&A if left empty)")).onSubmit(save)
+                    }
+                    TextField("Folder for questions and answers", text: $t.questions_folder, prompt: Text("Q&A if left empty")).onSubmit(save)
                 }
             }.formStyle(.grouped)
         }
@@ -227,7 +200,3 @@ struct SettingsView: View {
     }
 }
 
-private extension View {
-    /// The words under a group of settings, from its left edge.
-    func explains() -> some View { foregroundStyle(Theme.muted).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 10) }
-}

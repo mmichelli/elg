@@ -29,7 +29,6 @@ struct QuestionsView: View {
             }.padding(20)
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
-                    Text("Add the ones worth keeping to your questions and answers.").foregroundStyle(Theme.muted)
                     ForEach(asked) { AskedRow(path: path, asked: $0) }
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Add a question of your own").font(.small.weight(.semibold))
@@ -123,10 +122,10 @@ struct AnswerList: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if list.found.count > 1 { Button("Next") { run("answer-find") }.help("Go to the next answer \(keys.shown["answer-find"] ?? "")") }
+            if list.found.count > 1 { Button("Next") { run("answer-find") }.help(keys.shown["answer-find"] ?? "") }
             if !list.found.isEmpty {
-                Button("Open") { run("answer-open") }.help("Open the answer \(keys.shown["answer-open"] ?? "")")
-                Button("Link") { run("answer-link") }.help("Link to it in your notes \(keys.shown["answer-link"] ?? "")")
+                Button("Open") { run("answer-open") }.help(keys.shown["answer-open"] ?? "")
+                Button("Link") { run("answer-link") }.help(keys.shown["answer-link"] ?? "")
             }
             Button { core.send("put_away") } label: { Image(systemName: "xmark").foregroundStyle(Theme.muted) }.buttonStyle(.borderless).help("Hide this answer").accessibilityLabel("Hide this answer")
         }
@@ -150,8 +149,8 @@ struct AnswerLine: View {
                 Text(answer.text).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Open") { run("answer-open") }.help("Open the answer \(keys.shown["answer-open"] ?? "")")
-            Button("Link") { run("answer-link") }.help("Link to it in your notes \(keys.shown["answer-link"] ?? "")")
+            Button("Open") { run("answer-open") }.help(keys.shown["answer-open"] ?? "")
+            Button("Link") { run("answer-link") }.help(keys.shown["answer-link"] ?? "")
             Button { core.send("put_away") } label: { Image(systemName: "xmark").foregroundStyle(Theme.muted) }.buttonStyle(.borderless).help("Hide this answer").accessibilityLabel("Hide this answer")
         }
         .focusable(false)

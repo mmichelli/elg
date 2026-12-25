@@ -269,7 +269,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
 
     // --- home: the meetings, newest first ---
     let home_title = gtk::Label::builder().label(t("Meetings")).xalign(0.0).css_classes(["doc-title"]).build();
-    let home_text = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["reading", "dim-label"]).build();
+    let home_text = gtk::Label::builder().label(t("Choose the folder your notes go in: your Obsidian vault, or any other.")).xalign(0.0).wrap(true).css_classes(["reading", "dim-label"]).build();
     let home_list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["meetings", "reading"]).build();
     let home_page = gtk::Box::new(gtk::Orientation::Vertical, 10);
     // Room below the last row, so the floating bar does not cover it.
@@ -279,7 +279,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     // A newer version, when there is one: a line to the side, gone once it is installed.
     let newer = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(8).visible(false).build();
     let newer_text = gtk::Label::builder().xalign(0.0).css_classes(["caption"]).build();
-    let update_btn = pill(&t("Update now"), &t("Elg restarts. Your notes and settings stay as they are."));
+    let update_btn = pill(&t("Update now"), &t("Elg restarts."));
     update_btn.set_action_name(Some("win.update"));
     let newer_link = gtk::LinkButton::builder().uri(elg_core::update::DOWNLOAD).css_classes(["caption"]).build();
     newer.append(&newer_text); newer.append(&update_btn); newer.append(&newer_link);
@@ -306,11 +306,11 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     home_page.append(&home_earlier);
     home_page.append(&home_list);
     let start = with_key_of(pill(&t("New meeting"), ""), "new"); start.set_action_name(Some("win.new")); start.remove_css_class("flat"); start.add_css_class("suggested-action");
-    let vault_btn = pill(&t("Choose your folder…"), &t("Your Obsidian vault, or any folder")); vault_btn.set_action_name(Some("win.vault"));
+    let vault_btn = pill(&t("Choose your folder…"), ""); vault_btn.set_action_name(Some("win.vault"));
     let models_btn = pill(&t("Finish setting up"), "");
     models_btn.set_action_name(Some("win.models"));
-    let settings_btn = with_key_of(pill(&t("Settings"), &t("Folder, languages, microphone, and remembered voices")), "settings"); settings_btn.set_action_name(Some("win.settings"));
-    let search = with_key_of(pill(&t("Search"), &t("Find something in your notes")), "lookup"); search.set_action_name(Some("win.lookup"));
+    let settings_btn = with_key_of(pill(&t("Settings"), ""), "settings"); settings_btn.set_action_name(Some("win.settings"));
+    let search = with_key_of(pill(&t("Search"), ""), "lookup"); search.set_action_name(Some("win.lookup"));
     // The page scrolls as one: a long list of things to do never pushes the meetings, or the bar, out of the window.
     let home = floating(&gtk::ScrolledWindow::builder().child(&column(&home_page, READING)).hscrollbar_policy(gtk::PolicyType::Never).build(), &[&vault_btn, &settings_btn, &search, &models_btn, &start]);
 
@@ -332,7 +332,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let people_add = gtk::Entry::builder().placeholder_text(t("Names, separated by commas")).width_chars(26).css_classes(["paper"]).build();
     let add_pop = gtk::Popover::builder().child(&people_add).build();
     let add_label = gtk::Label::new(Some(&t("+ Add people")));
-    let add_btn = gtk::MenuButton::builder().child(&add_label).popover(&add_pop).tooltip_text(t("Add the people in this meeting")).css_classes(["flat", "add-person"]).build();
+    let add_btn = gtk::MenuButton::builder().child(&add_label).popover(&add_pop).css_classes(["flat", "add-person"]).build();
     let people_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     people_row.append(&people); people_row.append(&add_btn);
     // A voice without a name: say whose it is, here and now.
@@ -341,8 +341,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let voice_btn = gtk::MenuButton::builder().child(&people_text).popover(&voice_pop).visible(false).css_classes(["flat", "who-is"]).build();
     people_row.append(&voice_btn);
     // Where they are: a call, or one room.  Chosen before the meeting listens.
-    let in_room = gtk::ToggleButton::builder().label(t("Everyone is in the room")).css_classes(["flat", "person"])
-        .tooltip_text(t("Tells apart the voices around this computer, not only those on the call. Name your own voice once.")).build();
+    let in_room = gtk::ToggleButton::builder().label(t("Everyone is in the room")).css_classes(["flat", "person"]).build();
     people_row.append(&in_room);
     // With more names than fit, the row rests at its end, where somebody is added and the room is chosen; the wheel moves it, and the cut edge fades.
     let people_scroll = gtk::ScrolledWindow::builder().child(&people_row).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).min_content_width(6).css_classes(["names"]).build();
@@ -361,15 +360,15 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
 
     let plain = |label: &str, tip: &str, action: &str| { let b = pill(label, tip); b.set_action_name(Some(action)); b };
     let rec_bar = gtk::Box::new(gtk::Orientation::Horizontal, 2);
-    rec_bar.append(&with_key_of(plain(&t("Look up"), &t("Find something in your notes"), "win.lookup"), "lookup"));
-    rec_bar.append(&with_key_of(plain(&t("Transcript"), &t("Show or hide the transcript"), "win.transcript"), "transcript"));
-    rec_bar.append(&with_key_of(plain(&t("Summary"), &t("Summary so far"), "win.summary"), "summary"));
+    rec_bar.append(&with_key_of(plain(&t("Look up"), "", "win.lookup"), "lookup"));
+    rec_bar.append(&with_key_of(plain(&t("Transcript"), "", "win.transcript"), "transcript"));
+    rec_bar.append(&with_key_of(plain(&t("Summary"), "", "win.summary"), "summary"));
     let stop = with_key_of(plain(&t("Stop"), "", "win.stop"), "start-stop"); stop.add_css_class("stop");
     rec_bar.append(&stop);
     let ready_bar = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    ready_bar.append(&with_key_of(plain(&t("Look up"), &t("Find something in your notes"), "win.lookup"), "lookup"));
-    ready_bar.append(&plain(&t("Close"), &t("Close without listening. What you wrote is kept as a note."), "win.close-meeting"));
-    let begin = with_key_of(plain(&t("Start"), &t("Start listening"), "win.begin"), "start-stop"); begin.remove_css_class("flat"); begin.add_css_class("suggested-action");
+    ready_bar.append(&with_key_of(plain(&t("Look up"), "", "win.lookup"), "lookup"));
+    ready_bar.append(&plain(&t("Close"), "", "win.close-meeting"));
+    let begin = with_key_of(plain(&t("Start"), "", "win.begin"), "start-stop"); begin.remove_css_class("flat"); begin.add_css_class("suggested-action");
     ready_bar.append(&begin);
     let stopped_bar = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     let stopped_text = gtk::Label::builder().margin_start(14).margin_end(8).css_classes(["counting"]).build();
@@ -455,15 +454,15 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let saved_offer = gtk::Label::builder().use_markup(true).label(format!("<a href=\"write\">{}</a>", glib::markup_escape_text(&t("Write them now")))).valign(gtk::Align::Center).build();
     let saved_doing = gtk::Box::builder().spacing(5).visible(false).build();
     saved_doing.append(&saved_where); saved_doing.append(&saved_offer);
-    let new_btn = pill(&t("Follow-up"), &t("Start a meeting with the same people, from what was decided here")); new_btn.remove_css_class("flat"); new_btn.add_css_class("suggested-action");
+    let new_btn = pill(&t("Follow-up"), ""); new_btn.remove_css_class("flat"); new_btn.add_css_class("suggested-action");
     // What the Actions menu does has no button on the bar: each of these is never shown, and only carries the click.
     let [rename, word, open, export] = std::array::from_fn(|_| gtk::Button::new());
-    let said = pill(&t("Transcript"), &t("What was said, line by line"));
+    let said = pill(&t("Transcript"), "");
     let saved_page = gtk::Box::new(gtk::Orientation::Vertical, 10);
     saved_page.set_margin_top(36);
     let saved_people = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     // How many questions were asked stands with who the voices are: both are for a click, or to pass by.
-    let asked_open = gtk::Button::builder().css_classes(["flat", "person"]).tooltip_text(t("See what was asked, and keep the answers")).visible(false).build();
+    let asked_open = gtk::Button::builder().css_classes(["flat", "person"]).visible(false).build();
     let chips = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     let asked_place = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     asked_place.append(&asked_open);
@@ -878,8 +877,8 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
         // Tick earlier meetings for the next one to follow.
         if let Some(path) = path {
             let on = ui.home_picked.borrow().contains(path);
-            let tip = if on { t("Your next meeting will follow this one up. Click to undo.") } else { t("Follow this up in your next meeting") };
-            let t = gtk::Button::builder().icon_name(if on { "object-select-symbolic" } else { "list-add-symbolic" }).css_classes(["flat", "person", "follow"]).valign(gtk::Align::Center).tooltip_text(&tip).build();
+            let tip = t("Follow this up in your next meeting");
+            let t = gtk::ToggleButton::builder().icon_name(if on { "object-select-symbolic" } else { "list-add-symbolic" }).active(on).css_classes(["flat", "person", "follow"]).valign(gtk::Align::Center).tooltip_text(&tip).build();
             say(&t, &tip);
             if on { t.add_css_class("talking") }
             let (u, path) = (ui.clone(), path.clone());
@@ -894,9 +893,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
         ui.home_list.append(&said_row(&h, &[title, people, sub]));
     };
     let data = glib::user_data_dir().join("elg");
-    let sent = elg_core::leaves::at_home(&elg_core::Transcriber::load(&data), &elg_core::writer::By::load(&data));
-    ui.home_text.set_text(&if ui.store.borrow().is_none() { t("Choose the folder your notes go in: your Obsidian vault, or any other. Notes and transcripts stay on this computer.") }
-        else { sent.clone().unwrap_or_else(|| t("Notes and transcripts stay on this computer, as plain files in your folder.")) });
+    ui.home_text.set_visible(ui.store.borrow().is_none());
     // What is on now.  A call that has started comes first; then the calendar.
     let now = elg_core::calendar::now();
     let (caller, events) = (ui.caller.borrow().clone().filter(|c| ui.not_now.borrow().as_ref() != Some(c)), ui.today.borrow());
@@ -916,7 +913,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     if !unanswered.is_empty() { ui.home_open.append(&part(&t("Questions without an answer"))) }
     for entry in unanswered.iter().take(3) {
         let label = gtk::Label::builder().label(&entry.questions[0]).xalign(0.0).ellipsize(pango::EllipsizeMode::End).build();
-        let b = gtk::Button::builder().child(&label).tooltip_text(t("Open it and write the answer")).css_classes(["flat", "from", "todo", "reading"]).build();
+        let b = gtk::Button::builder().child(&label).css_classes(["flat", "from", "todo", "reading"]).build();
         let (u, path) = (ui.clone(), entry.path.clone());
         b.connect_clicked(move |_| lookup::open_note(&u, &path));
         ui.home_open.append(&b);
@@ -935,7 +932,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     if let (false, Some(what)) = (downloading, missing) { ui.models_btn.set_label(&what) }
 
     let guard = ui.store.borrow();
-    let Some(store) = guard.as_ref() else { ui.home_text.set_visible(true); ui.sidebar.remove_all(); ui.home_list.remove_all(); LISTED.set(0); return };
+    let Some(store) = guard.as_ref() else { ui.sidebar.remove_all(); ui.home_list.remove_all(); LISTED.set(0); return };
     let n = ui.home_picked.borrow().len();
     rename_button(&ui.home_start, &match n { 0 => t("New meeting"), 1 => t("Follow up 1 meeting"), n => fill("Follow up {n} meetings", &[("n", &n)]) });
     let open = match store.meeting.phase { Phase::Ready => Some(t("Not started yet")), Phase::Recording => Some(t("Listening now")), Phase::Stopped => Some(t("Stopped, not saved yet")), Phase::Idle => None };
@@ -956,8 +953,6 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     let day = |date: &str| elg_core::calendar::day_said(date, today);
     today.hash(&mut h);
     let library = store.library();
-    // That everything stays here is said until there are meetings; that something leaves, always.
-    ui.home_text.set_visible(sent.is_some() || library.is_empty());
     ui.home_earlier.set_visible(!library.is_empty());
     if n > 0 { ui.home_list.add_css_class("picking") } else { ui.home_list.remove_css_class("picking") }
     for m in &library { (&m.path, &m.people).hash(&mut h) }
@@ -965,8 +960,8 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     if LISTED.replace(shown) == shown { return }
     ui.sidebar.remove_all();
     ui.home_list.remove_all();
-    // An empty list says where meetings will be.  (Set after `remove_all`, which takes it away too.)
-    ui.home_list.set_placeholder(Some(&gtk::Label::builder().label(t("No meetings yet. Your first one lands here.")).xalign(0.0).valign(gtk::Align::Start).margin_top(8).css_classes(["dim-label"]).build()));
+    // An empty list says so.  (Set after `remove_all`, which takes it away too.)
+    ui.home_list.set_placeholder(Some(&gtk::Label::builder().label(t("No meetings yet.")).xalign(0.0).valign(gtk::Align::Start).margin_top(8).css_classes(["dim-label"]).build()));
     if let Some(state) = open.as_deref() {
         side_row(&store.meeting.title, state); paths.push(None);
         if person.is_none() { home_row(&store.meeting.title, "", state, None); home_paths.push(None) }
@@ -982,8 +977,8 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     if home_hidden > 0 { ui.home_list.append(&show_all_row(home_hidden)) }
     // Everyone met so far: click a person to see only their meetings.
     while let Some(c) = ui.home_people.first_child() { ui.home_people.remove(&c) }
-    for (name, n) in store.everyone() {
-        let b = gtk::Button::builder().label(&name).css_classes(["flat", "person"]).tooltip_text(if n == 1 { t("1 meeting") } else { fill("{n} meetings", &[("n", &n)]) }).build();
+    for (name, _) in store.everyone() {
+        let b = gtk::Button::builder().label(&name).css_classes(["flat", "person"]).build();
         let lit = person.as_ref() == Some(&name);
         if lit { b.add_css_class("talking") }
         let u = ui.clone();
@@ -1093,7 +1088,6 @@ fn make_todo(ui: &Rc<Ui>, list: Vec<elg_core::todo::ToDo>) {
     }
     if !folded.is_empty() {
         let back = quiet(fill("{n} done", &[("n", &folded.len())]));
-        back.set_tooltip_text(Some(&t("Show what you've ticked off")));
         let u = ui.clone();
         back.connect_clicked(move |_| { FOLDED.take(); let u = u.clone(); glib::idle_add_local_once(move || { let list = todo_now(&u); make_todo(&u, list) }); });
         foot.append(&back);
@@ -1107,15 +1101,14 @@ fn todo_row(ui: &Rc<Ui>, item: &elg_core::todo::ToDo) -> gtk::Revealer {
     let words = if item.who.is_empty() { item.what.clone() } else { format!("{}: {}", elg_core::meeting::label(&item.who), item.what) };
     let text = gtk::Label::builder().label(&words).xalign(0.0).hexpand(true).wrap(true).build();
     if item.done { crate::motion::strike(&text) }
-    let tip = |done: bool| if done { t("Untick it") } else { t("Tick it off, here and in the note") };
-    let tick = gtk::CheckButton::builder().child(&text).active(item.done).hexpand(true).tooltip_text(tip(item.done)).build();
+    let tick = gtk::CheckButton::builder().child(&text).active(item.done).hexpand(true).build();
     // A long title is cut, never the day; and the longer the words are, the less of the title is kept beside them.
     let room = (58 - words.chars().count() as i32).clamp(6, 18);
     let from = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     let day = elg_core::calendar::day_in_line(&item.date, today, &elg_core::words::language());
     from.append(&gtk::Label::builder().label(&item.title).ellipsize(pango::EllipsizeMode::End).max_width_chars(room).css_classes(["caption", "dim-label"]).build());
     from.append(&gtk::Label::builder().label(format!(" · {day}")).css_classes(["caption", "dim-label"]).build());
-    let open = gtk::Button::builder().child(&from).valign(gtk::Align::Center).css_classes(["flat", "from"]).tooltip_text(t("Open the note")).build();
+    let open = gtk::Button::builder().child(&from).valign(gtk::Align::Center).css_classes(["flat", "from"]).build();
     say(&open, &format!("{} · {day}", item.title));
     let (u, path) = (ui.clone(), item.path.clone());
     open.connect_clicked(move |_| u.open_saved(path.clone()));
@@ -1143,7 +1136,6 @@ fn todo_row(ui: &Rc<Ui>, item: &elg_core::todo::ToDo) -> gtk::Revealer {
     tick.connect_toggled(move |tick| {
         if u.with(|s| s.tick(&key, today)).is_none() { return }
         let done = tick.is_active();
-        tick.set_tooltip_text(Some(&tip(done)));
         // This row shows it already: the list is not made again under the click.
         TODO.set((todo_now(&u), TODO_ALL.get()));
         if !done { return crate::motion::unstrike(&text) }
@@ -1199,7 +1191,7 @@ pub fn fill_unnamed(ui: &Rc<Ui>, note: &std::path::Path) {
                         let done = u.store.borrow().as_ref().map(|s| s.rename_saved_speaker(&note, &label, &name));
                         let shown = u.saved_path.borrow().clone();
                         match done {
-                            Some(Ok(n)) => { u.toast(&elg_core::meeting::renamed(&label, &name, n, joined)); u.reindex(); if let Some(path) = shown { u.open_saved(path) } }
+                            Some(Ok(_)) => { u.toast(&elg_core::meeting::renamed(&label, &name, joined)); u.reindex(); if let Some(path) = shown { u.open_saved(path) } }
                             Some(Err(e)) => u.toast(&e.to_string()),
                             None => {}
                         }
@@ -1311,6 +1303,8 @@ pub fn fill_people(ui: &Rc<Ui>) {
     if !ui.voice_btn.is_active() { ui.people_text.set_text(&if now { t("Who's this?") } else { t("Who was that?") }) }
     ui.voice_btn.set_visible(unknown || ui.voice_btn.is_active());
     ui.add_label.set_text(&if people.is_empty() { t("+ Add people") } else { "+".to_string() });
+    // The sign alone says what it is for on hover.
+    if let Some(add) = ui.add_label.ancestor(gtk::MenuButton::static_type()) { add.set_tooltip_text((!people.is_empty()).then(|| t("Add people")).as_deref()); say(&add, &t("Add people")) }
 }
 
 /// Where a turn of the wheel takes a row of names that is cut, from `at`: 48 px along.  None where
@@ -1443,8 +1437,8 @@ pub fn name_speaking(ui: &Rc<Ui>, name: &str) {
 fn ask_to_join(ui: &Rc<Ui>, question: &str, go: impl Fn() + 'static) {
     let d = adw::AlertDialog::new(Some(question), Some(&t("This can't be undone.")));
     d.add_responses(&[("cancel", t("Cancel").as_str()), ("rename", t("Rename").as_str())]);
-    d.set_response_appearance("rename", adw::ResponseAppearance::Suggested);
-    d.set_default_response(Some("rename"));
+    // Enter, pressed twice after a name, joins nobody.
+    d.set_default_response(Some("cancel"));
     d.set_close_response("cancel");
     d.connect_response(None, move |_, resp| if resp == "rename" { go() });
     d.present(Some(&ui.win));
@@ -1480,7 +1474,7 @@ fn rename_speaker(ui: &Rc<Ui>) {
     // As wide as Correct a word, so that the two buttons stand side by side in Norwegian as well.
     let body = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).width_request(324).build();
     body.append(&who); body.append(&said); body.append(&entry);
-    let d = adw::AlertDialog::new(Some(&t("Rename a speaker")), Some(&t("Every line by this speaker in this meeting is renamed.")));
+    let d = adw::AlertDialog::new(Some(&t("Rename a speaker")), None);
     d.set_extra_child(Some(&body));
     d.add_responses(&[("cancel", t("Cancel").as_str()), ("rename", t("Rename").as_str())]);
     d.set_response_appearance("rename", adw::ResponseAppearance::Suggested);
@@ -1513,7 +1507,7 @@ fn rename_speaker(ui: &Rc<Ui>) {
             move || {
                 let done = u.store.borrow().as_ref().map(|s| s.rename_saved_speaker(&path, &old, &new));
                 match done {
-                    Some(Ok(n)) => { u.open_saved(path.clone()); u.toast(&elg_core::meeting::renamed(&old, &new, n, joined)) }
+                    Some(Ok(_)) => { u.open_saved(path.clone()); u.toast(&elg_core::meeting::renamed(&old, &new, joined)) }
                     Some(Err(e)) => u.toast(&e.to_string()),
                     None => {}
                 }
@@ -1541,7 +1535,7 @@ fn put_word_right(ui: &Rc<Ui>) {
     let later = gtk::CheckButton::builder().label(t("Do this in later meetings too")).active(true).build();
     let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
     for part in [was.upcast_ref::<gtk::Widget>(), right.upcast_ref(), said.upcast_ref(), later.upcast_ref()] { body.append(part) }
-    let d = adw::AlertDialog::new(Some(&t("Correct a word")), Some(&t("For a name or a word Elg heard wrongly. It is changed in the transcript and in what Elg wrote, never in what you typed.")));
+    let d = adw::AlertDialog::new(Some(&t("Correct a word")), None);
     d.set_extra_child(Some(&body));
     d.add_responses(&[("cancel", t("Cancel").as_str()), ("right", t("Correct it").as_str())]);
     d.set_response_appearance("right", adw::ResponseAppearance::Suggested);

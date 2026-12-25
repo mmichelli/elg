@@ -1465,8 +1465,8 @@ impl Store {
         let Hearing { you, call, .. } = self.hearing();
         let said = match (you, call) {
             (Hears::NotYet, None | Some(Hears::NotYet)) => "I haven't heard anything yet. Is the right microphone chosen in Settings?",
-            (Hears::NotYet, _) if self.ears[1].turns >= TALKS => "I hear the call, but I haven't heard you yet. If you've said something, check the microphone in Settings.",
-            (_, Some(Hears::NotYet)) if self.ears[0].turns >= TALKS => "I hear you, but nothing from the call yet. If others are talking, check that you can hear them on this computer.",
+            (Hears::NotYet, _) if self.ears[1].turns >= TALKS => "I hear the call, but not you yet. Is the right microphone chosen in Settings?",
+            (_, Some(Hears::NotYet)) if self.ears[0].turns >= TALKS => "I hear you, but not the call yet. Can you hear the others on this computer?",
             _ => return None,
         };
         Some(said)
@@ -1632,15 +1632,14 @@ pub fn joining(whole: &str, old: &str, new: &str) -> Option<String> {
     joins.then(|| fill("{old} and {new} become one person", &[("old", &label(old)), ("new", &new)]))
 }
 
-/// What is said once the voice `old` has the name `new` in `lines` lines of a saved meeting,
-/// and has become one person with another voice where they are `joined`.
-pub fn renamed(old: &str, new: &str, lines: usize, joined: bool) -> String {
+/// What is said once the voice `old` has the name `new` in a saved meeting, and has become
+/// one person with another voice where they are `joined`.
+pub fn renamed(old: &str, new: &str, joined: bool) -> String {
     use crate::words::fill;
     let new = new.trim();
     if joined { return fill("{old} and {new} are one person now.", &[("old", &label(old)), ("new", &new)]) }
-    if anonymous(old) { return fill("Changed to {name} in the transcript and the notes.", &[("name", &new)]) }
-    if lines == 1 { return fill("Renamed 1 line. Write the notes again, and they'll say {new} too.", &[("new", &new)]) }
-    fill("Renamed {n} lines. Write the notes again, and they'll say {new} too.", &[("n", &lines), ("new", &new)])
+    if anonymous(old) { return fill("Changed to {name}.", &[("name", &new)]) }
+    fill("Changed to {name} in the transcript. Write the notes again, and they'll say {name} too.", &[("name", &new)])
 }
 
 /// Rename a speaker in a saved meeting file.  The file is re-read and written
@@ -3048,10 +3047,9 @@ mod tests {
     #[test]
     fn what_is_said_of_a_new_name_says_whether_the_written_notes_have_it() {
         // The notes that Elg writes follow a voice that had no name; a name in them may be anybody's.
-        assert_eq!(renamed("Speaker 2", "Lena", 4, false), "Changed to Lena in the transcript and the notes.");
-        assert_eq!(renamed("Lina", " Lena ", 1, false), "Renamed 1 line. Write the notes again, and they'll say Lena too.");
-        assert_eq!(renamed("Lina", "Lena", 4, false), "Renamed 4 lines. Write the notes again, and they'll say Lena too.");
-        assert_eq!(renamed("Speaker 2", "Lena", 4, true), "Speaker 2 and Lena are one person now.");
+        assert_eq!(renamed("Speaker 2", "Lena", false), "Changed to Lena.");
+        assert_eq!(renamed("Lina", " Lena ", false), "Changed to Lena in the transcript. Write the notes again, and they'll say Lena too.");
+        assert_eq!(renamed("Speaker 2", "Lena", true), "Speaker 2 and Lena are one person now.");
     }
 
     #[test]
@@ -3508,7 +3506,7 @@ mod tests {
         speaks(&mut s, Channel::Mic, 5);
         assert_eq!(s.unheard_side(), None, "it is early yet");
         s.set_elapsed(130.0);
-        assert!(s.unheard_side().unwrap().starts_with("I hear you, but nothing from the call"));
+        assert!(s.unheard_side().unwrap().starts_with("I hear you, but not the call yet."));
         assert_eq!(s.unheard_side(), None, "once is enough");
         // The call switched off in Settings is not missed.
         s.listens(false);
@@ -3522,7 +3520,7 @@ mod tests {
         speaks(&mut s, Channel::System, 4);
         assert_eq!(s.unheard_side(), None, "I may only be listening");
         speaks(&mut s, Channel::System, 1);
-        assert!(s.unheard_side().unwrap().contains("I haven't heard you yet"));
+        assert!(s.unheard_side().unwrap().starts_with("I hear the call, but not you yet."));
     }
 
     #[test]
@@ -3610,7 +3608,7 @@ mod tests {
         assert_eq!(s.silent_side(), None, "it is early yet");
         s.set_elapsed(130.0);
         let said = s.silent_side().unwrap();
-        assert!(said.starts_with("I hear you, but nothing from the call"));
+        assert!(said.starts_with("I hear you, but not the call yet."));
         assert_eq!(s.silent_side(), Some(said), "it stays");
         // An app that says it as a message still says it once.
         assert_eq!(s.unheard_side(), Some(said));

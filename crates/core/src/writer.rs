@@ -81,10 +81,9 @@ impl By {
     /// The line put above the written notes, saying who wrote them.
     fn line(&self) -> String {
         match self.by.as_str() {
-            "anthropic" => format!("_Written by Claude ({}) from your notes and the transcript._", self.model()),
-            "openai" => format!("_Written by {} from your notes and the transcript._", self.model()),
-            "command" => "_Written by your own command from your notes and the transcript._".into(),
-            _ => "_Written on this computer from your notes and the transcript._".into(),
+            "anthropic" | "openai" => format!("_Written by Elg with {}._", self.model()),
+            "command" => "_Written by your own command._".into(),
+            _ => "_Written by Elg._".into(),
         }
     }
 }
@@ -440,9 +439,14 @@ fn closing_from(lines: &[&str], from: usize) -> usize {
     end
 }
 
-/// Whether a line is one the app puts above notes somebody wrote.
+/// Whether a line is one the app puts above written notes, in today's words or in those of the
+/// notes people already have.  A line that somebody typed is not taken for one, however like it is.
 pub(crate) fn by_line(line: &str) -> bool {
-    (line.starts_with("_Written by ") || line.starts_with("_Written on this computer ")) && (line.ends_with(" the transcript._") || line.ends_with(" the transcript below._"))
+    let today = ["_Written by Elg._", "_Written by your assistant._", "_Written by your own command._"].contains(&line)
+        || (line.starts_with("_Written by Elg with ") && line.ends_with("._"));
+    let before = (line.starts_with("_Written by ") || line.starts_with("_Written on this computer "))
+        && (line.ends_with(" the transcript._") || line.ends_with(" the transcript below._"));
+    today || before
 }
 
 /// A saved meeting taken apart: what stands above the notes, the written
@@ -1097,7 +1101,7 @@ pub fn by_assistant(whole: &str, summary: &str, decisions: &[Point], actions: &[
 
 /// The saved meeting with an assistant's summary in it, placed as written notes are.
 pub fn place_assistants(saved: &str, written: &str) -> String {
-    place_by(saved, written, "_Written by your assistant from your notes and the transcript._")
+    place_by(saved, written, "_Written by your assistant._")
 }
 
 /// The decisions and action items of a saved meeting, as bullets: from the
@@ -1157,7 +1161,7 @@ impl Job {
         let saved = crate::meeting::whole(path).map_err(|e| e.to_string())?;
         // Nothing was said: for want of the download, or of a microphone that hears.
         let request = request(&saved).ok_or(if crate::meeting::unheard(data, path) { "Elg couldn't listen: the download wasn't finished." } else { "I didn't hear anything in this meeting. Is the right microphone chosen in Settings?" })?;
-        if too_thin(&saved) { return Err("Too little was said to write notes from. All of it is in the transcript.".into()) }
+        if too_thin(&saved) { return Err("Too little was said to write notes from.".into()) }
         let read = request.len();
         let by = By::load(data);
         if let Some(why) = by.lacks(data) { return Err(why.into()) }
@@ -1224,13 +1228,12 @@ impl Job {
         let why = self.trouble.lock().unwrap().clone();
         if !why.is_empty() { return Err(std::io::Error::other(crate::words::fill("The notes couldn't be written: {why}", &[("why", &crate::words::t(&why))]))) }
         let ok = self.child.wait().is_ok_and(|s| s.success());
-        if !ok || self.text.trim().is_empty() { return Err(std::io::Error::other("I couldn't finish the notes. \"Write the notes again\" under Actions tries once more.")) }
-        if !reads_as_notes(&self.text) { return Err(std::io::Error::other("The notes came back as data, not as notes to read, so I left them out. \"Write the notes again\" under Actions tries once more.")) }
+        if !ok || self.text.trim().is_empty() || !reads_as_notes(&self.text) { return Err(std::io::Error::other("I couldn't finish the notes. \"Write the notes again\" under Actions tries once more.")) }
         let (saved, lang) = crate::notelang::english(&std::fs::read_to_string(&self.path)?);
         // Whoever wrote them, the notes keep only what the meeting bears out, and say so.
         let whole = crate::meeting::whole(&self.path).unwrap_or_else(|_| saved.clone());
         let (mut text, dropped) = honest(&whole, &self.text);
-        if text.trim().is_empty() { return Err(std::io::Error::other("The notes that came back named people and figures that weren't in the meeting, so I left them out.")) }
+        if text.trim().is_empty() { return Err(std::io::Error::other("The notes didn't match what was said, so I left them out.")) }
         match dropped {
             0 => {}
             1 => text.push_str("\n\n_One line was left out: it named somebody or a figure that wasn't in the meeting._"),
@@ -1328,7 +1331,7 @@ mod tests {
         let tidied = tidy(written, "Pricing");
         assert_eq!(tidied, "### Action Items\n\n- [ ] **Tomas Berg:** Draft the migration email.\n- [ ] **Me:** Update the pricing page.\n- [ ] Lena: book the room\n\n### Other\n\nPlain words stay plain.");
         // So the next meeting is handed every one of them.
-        let saved = place_by("# Pricing\n\n## Notes\n\n_No notes typed._\n", written, "_Written on this computer from your notes and the transcript._");
+        let saved = place("# Pricing\n\n## Notes\n\n_No notes typed._\n", written);
         assert_eq!(outcomes(&saved).len(), 3, "{saved}");
     }
 
@@ -1470,7 +1473,21 @@ mod tests {
         assert!(set_key(t.path(), "two words").is_err());
         set_key(t.path(), "").unwrap();
         assert_eq!(key(t.path()), "");
-        assert!(place_by(SAVED, "- x", &by.line()).contains("_Written by Claude (claude-opus-5-5) from your notes and the transcript._"));
+    }
+
+    #[test]
+    fn a_note_says_in_a_few_words_who_wrote_it_and_is_known_by_them() {
+        let by = |by: &str, model: &str| By { by: by.into(), model: model.into(), ..By::default() }.line();
+        assert_eq!([by("", ""), by("anthropic", ""), by("openai", "gpt-5.2"), by("command", "")],
+            ["_Written by Elg._".to_string(), format!("_Written by Elg with {CLAUDE}._"), "_Written by Elg with gpt-5.2._".into(), "_Written by your own command._".into()]);
+        const HEAD: &str = "# Pricing\n\n2026-12-16\n\n## Notes\n\n";
+        let written = |line: &str| parts(&format!("{HEAD}{line}\n\n- x\n\n## My notes\n\nmine\n")).written.is_some();
+        for line in [by("", ""), by("anthropic", ""), by("openai", "gpt-5.2"), by("command", ""), "_Written by your assistant._".into()] { assert!(written(&line), "{line}") }
+        // As it was worded in the notes people already have.
+        for line in ["_Written on this computer from your notes and the transcript._", "_Written on this computer from your notes and the transcript below._",
+            "_Written by your assistant from your notes and the transcript._", "_Written by Claude (claude-opus-5-5) from your notes and the transcript._"] { assert!(written(line), "{line}") }
+        // A line that somebody typed is theirs, and what stands under it too.
+        for line in ["_Written by Anna._", "_Written by hand on the train._", "_Written in a hurry._", "Written by Elg."] { assert!(!written(line), "{line}") }
     }
 
     #[test]
@@ -1617,7 +1634,7 @@ mod tests {
     fn norwegian_headings_for_decisions_and_action_items_are_read_as_such() {
         let written = "## Prismodell\n- Tre nivåer.\n\n## Beslutninger\n- To måneder gratis.\n\n## Oppgaver\n- Kari: sende e-posten\n";
         assert_eq!(tidy(written, "Prising"), "### Beslutninger\n\n- To måneder gratis.\n\n### Oppgaver\n\n- [ ] Kari: sende e-posten\n\n### Prismodell\n\n- Tre nivåer.");
-        let saved = place_by("# Prising\n\n## Notes\n\n_No notes typed._\n", written, "_Written on this computer from your notes and the transcript._");
+        let saved = place("# Prising\n\n## Notes\n\n_No notes typed._\n", written);
         assert_eq!(outcomes(&saved).len(), 2, "{saved}");
     }
 
@@ -1828,7 +1845,7 @@ mod tests {
     fn an_assistants_summary_is_taken_when_every_point_rests_on_the_meeting() {
         let written = by_assistant(HELD, "We settled the trial.", &[point("Two months free", "give them two  months FREE")], &[point("Me: send the offer", "I'll send the offer on Friday.")], &[]).unwrap();
         let note = place_assistants(HELD, &written);
-        assert!(note.contains("## Notes\n\n_Written by your assistant from your notes and the transcript._\n\nWe settled the trial."), "{note}");
+        assert!(note.contains("## Notes\n\n_Written by your assistant._\n\nWe settled the trial."), "{note}");
         assert!(note.contains("### Decisions\n\n- Two months free\n    - \"give them two months FREE\""), "{note}");
         assert!(note.contains("### Action items\n\n- [ ] Me: send the offer"), "{note}");
         // What the user typed and what was said stay.

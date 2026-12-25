@@ -24,7 +24,7 @@ struct TodoList: View {
                 HStack(spacing: 14) {
                     if list.count > shown { Button("Show \(list.count - shown) more") { all = true } }
                     if everything.count > list.count {
-                        Button("\(everything.count - list.count) done") { withAnimation(Motion.animation) { folded = [] } }.help("Show what you've ticked off")
+                        Button("\(everything.count - list.count) done") { withAnimation(Motion.animation) { folded = [] } }
                     }
                 }.buttonStyle(.link).font(.small)
             }
@@ -39,9 +39,9 @@ struct TodoList: View {
                     .font(.reading).foregroundStyle(item.done ? Theme.muted : Color.primary)
                     .animation(Motion.animation, value: item.done)
             }
-            .toggleStyle(.checkbox).help(item.done ? "Untick it" : "Tick it off, here and in the note")
+            .toggleStyle(.checkbox)
             Spacer(minLength: 8)
-            Button("\(item.title) · \(item.day)") { open(item.path) }.buttonStyle(.plain).font(.small).foregroundStyle(Theme.muted).lineLimit(1).help("Open the note")
+            Button("\(item.title) · \(item.day)") { open(item.path) }.buttonStyle(.plain).font(.small).foregroundStyle(Theme.muted).lineLimit(1)
         }
         .frame(minHeight: 36)
         // Gone before the next row has moved up over it.

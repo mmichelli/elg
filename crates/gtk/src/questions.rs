@@ -112,7 +112,6 @@ fn row(ui: &Rc<Ui>, note: &Path, listed: &Listed) -> gtk::Box {
 pub fn open(ui: &Rc<Ui>, note: &Path) {
     let list = gtk::Box::new(gtk::Orientation::Vertical, 26);
     list.set_margin_top(6); list.set_margin_bottom(24); list.set_margin_start(24); list.set_margin_end(24);
-    list.append(&label(&t("Add the ones worth keeping to your questions and answers."), &["dim-label"]));
     for l in listed(ui, note) { list.append(&row(ui, note, &l)) }
 
     let own = gtk::Box::new(gtk::Orientation::Vertical, 8);
@@ -126,7 +125,7 @@ pub fn open(ui: &Rc<Ui>, note: &Path) {
     own.append(&question); own.append(&frame); own.append(&keep);
     let (u, n) = (ui.clone(), note.to_path_buf());
     keep.connect_clicked(move |_| if add(&u, &n, &question.text(), &text_of(&answer)) {
-        u.toast(&t("Question added"));
+        u.toast(&t("Added to your questions and answers"));
         question.set_text("");
         answer.buffer().set_text("");
         question.grab_focus();

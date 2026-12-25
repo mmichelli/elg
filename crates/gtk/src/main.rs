@@ -837,7 +837,7 @@ impl Ui {
     }
     /// Closing in the middle of a recording is asked about: the meeting would end with it.
     fn ask_before_closing(self: &Rc<Self>) {
-        let d = adw::AlertDialog::new(Some(&t("Elg is listening")), Some(&t("Close now and the meeting is stopped and saved first.")));
+        let d = adw::AlertDialog::new(Some(&t("Elg is listening")), None);
         d.add_responses(&[("keep", t("Keep listening").as_str()), ("close", t("Stop, save, and close").as_str())]);
         d.set_response_appearance("close", adw::ResponseAppearance::Suggested);
         d.set_default_response(Some("keep"));
@@ -851,7 +851,7 @@ impl Ui {
     /// saved first; asked about when that takes minutes.
     fn close_when_transcribed(self: &Rc<Self>) {
         let Some(n) = elg_core::engine::minutes_left(self.lag.get()) else { return self.stop_and_close() };
-        let d = adw::AlertDialog::new(Some(&t("Elg is still transcribing")), Some(&fill("The last {n} min aren't written down yet. Elg saves the meeting and closes when they are.", &[("n", &n)])));
+        let d = adw::AlertDialog::new(Some(&t("Elg is still transcribing")), Some(&fill("The last {n} min aren't written down yet.", &[("n", &n)])));
         d.add_responses(&[("keep", t("Stay open").as_str()), ("close", t("Close when done").as_str())]);
         d.set_response_appearance("close", adw::ResponseAppearance::Suggested);
         d.set_default_response(Some("close"));
@@ -1252,9 +1252,9 @@ fn stays_awake(phase: Phase, catching_up: bool) -> bool { phase == Phase::Record
 /// What an empty page says.  One that waits says so first, in words: Elg is not listening
 /// yet, and Start begins it.  Where Elg cannot listen at all, that comes before everything.
 fn empty_page(phase: Phase, can_listen: bool) -> String {
-    let keys = t("Type your notes, or what you want to find out.\nCtrl+Enter turns a line into a checkbox. When it comes up, Elg adds who and when.\nCtrl+Shift+Enter adds what was just said.");
+    let keys = t("Type your notes, or what you want to find out.\nCtrl+Enter makes a checkbox.\nCtrl+Shift+Enter adds what was just said.");
     if !can_listen { format!("{}\n{keys}", cannot_listen()) }
-    else if phase == Phase::Ready { format!("{}\n{keys}", t("Elg isn't listening yet. Press Start when the meeting begins.")) }
+    else if phase == Phase::Ready { format!("{}\n{keys}", t("Press Start when the meeting begins.")) }
     else { keys }
 }
 
@@ -1549,8 +1549,7 @@ mod tests {
 
     #[test]
     fn a_remark_is_a_notification_with_its_first_sentence_as_the_title() {
-        assert_eq!(in_two("I hear you, but nothing from the call yet. If others are talking, check that you can hear them on this computer."),
-            ("I hear you, but nothing from the call yet", "If others are talking, check that you can hear them on this computer."));
+        assert_eq!(in_two("I hear you, but not the call yet. Can you hear the others on this computer?"), ("I hear you, but not the call yet", "Can you hear the others on this computer?"));
         assert_eq!(in_two("Jeg har ikke hørt noe ennå. Er riktig mikrofon valgt i Innstillinger?"), ("Jeg har ikke hørt noe ennå", "Er riktig mikrofon valgt i Innstillinger?"));
         assert_eq!(in_two("Nothing more to say"), ("Nothing more to say", ""));
     }
@@ -1566,7 +1565,7 @@ mod tests {
     #[test]
     fn a_page_that_waits_says_in_its_first_line_that_elg_is_not_listening_yet() {
         let first = |phase, can_listen| empty_page(phase, can_listen).lines().next().unwrap().to_string();
-        assert_eq!(first(Phase::Ready, true), "Elg isn't listening yet. Press Start when the meeting begins.");
+        assert_eq!(first(Phase::Ready, true), "Press Start when the meeting begins.");
         assert_eq!(first(Phase::Recording, true), "Type your notes, or what you want to find out.");
         // Without its download Elg cannot listen, before Start and after it.
         for phase in [Phase::Ready, Phase::Recording] { assert_eq!(first(phase, false), "Elg can't listen yet. Finish setting up on the home screen.") }

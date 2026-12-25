@@ -18,8 +18,8 @@ No sound is kept. Nothing leaves the computer unless a provider was chosen. No a
   question and the press is the answer. The same goes for **Start a meeting** on the
   welcome page.
 - **New meeting still waits.** Ctrl+N opens a page that is not listening, for writing an
-  agenda before the call. The page says so in its first line, in words, not only in a
-  corner. While Elg listens, the word "Listening" is there to be read.
+  agenda before the call. Its first line is "Press Start when the meeting begins." While
+  Elg listens, the word "Listening" is there to be read.
 - **The offer is also made on a waiting page.** When a call app takes the microphone while
   a page waits, Elg asks on that page, with **Start**, and as a notification when its
   window is not in front.
@@ -85,7 +85,9 @@ No sound is kept. Nothing leaves the computer unless a provider was chosen. No a
 - A click places the cursor; Tab moves on; a note opens at its top.
 - Home scrolls as one page, and a long list folds again.
 - Typing at home searches.
-- Settings begins with what leaves this computer.
+- Settings begins with the languages your meetings are held in. Each choice stands where
+  one would look for it: who transcribes under **Transcription**, who writes the notes under
+  **Your notes**. (It began with what leaves this computer for a few hours: see section 9.)
 
 ## 6. Getting it, on Linux
 
@@ -165,12 +167,72 @@ each):
   and worse (38.0% at three seconds), and reading an empty turn again from a moment later
   gave text for 3 of 16 tries: neither was built.
 - **Memory is given back.** On Linux the engine starts itself once more with the C library
-  told to hand large blocks back to the system when they are freed. Measured on one pair of
-  processor cores: 1,862 MB at most and 1,649 MB typically became 1,589 and 1,397 in the
-  English recording, and 1,869 and 1,757 became 1,725 and 1,528 in the mixed one. A setting
-  the user has made themselves stands.
-- Section 5 of the design of 16 December (the budget) stands. The figures measured against
-  it are in `DEVELOPERS.md`.
+  told to hand large blocks back to the system when they are freed. A setting the user has
+  made themselves stands.
+
+Added on the evening of 25 December. The figures for all of section 8 are in
+`docs/research/speech.md`.
+
+- **Norwegian after Norwegian is not read twice.** While the main model is in memory it
+  read every turn first, whoever spoke. A Norwegian speaker's turn that surely sounds
+  Norwegian (nine tenths of the chance, among all the languages the detector knows) goes
+  straight to the Norwegian model. The same words are right in the mixed recording, for
+  a seventh less work. The detector is not asked about an English speaker's turn, which the
+  main model reads either way: asking cost an English meeting an eighth more work, and took
+  four turns of English with a Dutch accent for Norwegian where one had been.
+- **A turn too short to tell its language keeps no model in memory.** Under a second of
+  speech says nothing, so the model it goes to is let go after a minute without a longer
+  turn. One "yes" at the start of an English meeting had kept the Norwegian model for ten
+  minutes.
+- **A turn is read with a little of the sound around it**: 0.3 seconds before it and 0.1
+  after. The detector of voices begins a turn where the voice is at its full strength, and a
+  model makes nothing of some turns that begin with their first word. A voice counts after a
+  tenth of a second, where it took a quarter, so a short "yes" is heard. The price is
+  that a sneeze may become a "Yeah."
+- **A voice is known by everything it has said.** In a meeting it was known by the first turn
+  that was long enough, whoever else spoke in it, and one person got several names. Its
+  print is now added up over the meeting, each turn by its length and ten seconds of a turn
+  at the most. Two voices are the same from 0.40 on, and a new one is taken in after
+  two seconds. In a later meeting a friend is recognised from 0.60 on: at 0.55 strangers got
+  a friend's name now and then, and at 0.60 none did, through three kinds of microphone.
+- **Each meeting teaches Elg the voices it knows.** Somebody recognised who was heard for longer
+  than ever before is known by that from now on, if it is surely the same person (0.65).
+  A name put right goes to the voice it belongs to, and a friend who was mistaken for
+  somebody keeps their own.
+- **What only describes a sound is not written**, "[Music]" or "(coughs)", and neither is a text in
+  an alphabet that none of the meeting's languages has.
+- Section 5 of the design of 16 December (the budget) stands, with the amendment of today.
+
+## 9. Say less
+
+The user, on 25 December, of "Nothing from your meetings. Once a day Elg asks GitHub whether
+there's a newer version.": "Texts like [these] are not needed, you say too much." So every
+text in the three apps was held up against one question: what would go wrong if it were not
+there? Where the answer is nothing, it goes.
+
+- **No reassurance.** The app does not say that nothing leaves, that files are plain, that
+  sound is not kept, or that a setting is safe. It is so, and the guide and the website say
+  it. The welcome page says it once, in its first sentence.
+- **A switch says what it does in its name.** No line under it repeats the name, or tells
+  what happens when it is off.
+- **A limit is said when it matters.** "Used from the next time you press Start" stands in
+  Settings only while Elg listens, and what waits for the next start of Elg is said when it
+  is chosen.
+- **A hint belongs to a button without a word.** A button that has a word shows its key and
+  nothing more.
+- **A dialog's title and its buttons are the question.** There is no line between them that
+  says the same.
+- **An empty part is not there.** What Elg remembers is listed once there is something.
+- **What went wrong is still said**, and what to do about it, in one sentence where one will
+  do.
+- **What is already seen is not counted.** Look up and Search say when nothing was found and
+  when there is more than they list, and otherwise let the list speak. **Check Elg** lists what
+  needs fixing, or says that everything is in place.
+- **A note says who wrote it in three words**, "Written by Elg.", where it said that it was
+  written on this computer from your notes and the transcript. With a service it is "Written by
+  Elg with", and the model's name. The line stays, because whoever is sent the note should know that a
+  person didn't write it, and because Elg tells its own notes from yours by it. Notes from before
+  are read as they were.
 
 ## Not decided here: the owner's steps
 

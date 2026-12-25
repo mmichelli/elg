@@ -15,6 +15,8 @@ struct LookupView: View {
     let insert: (String) -> Void
     @State private var query = ""
     @State private var hits: [Hit] = []
+    /// Something was asked for, and there is none of it.
+    @State private var nothing = false
     @State private var selected = 0
     @FocusState private var focused: Bool
 
@@ -28,7 +30,7 @@ struct LookupView: View {
                 Button("Esc") { dismiss() }.keyboardShortcut(.cancelAction)
             }.padding(14)
             Divider()
-            Text(asked ? "\(hits.count) note\(hits.count == 1 ? "" : "s")" : " ").font(.small).foregroundStyle(Theme.muted).padding(.horizontal, 14).padding(.vertical, 6)
+            Text(nothing ? "Nothing found." : " ").font(.small).foregroundStyle(Theme.muted).padding(.horizontal, 14).padding(.vertical, 6)
             ScrollViewReader { proxy in
                 List(Array(hits.enumerated()), id: \.element.id) { i, h in
                     VStack(alignment: .leading, spacing: 4) {
@@ -52,12 +54,14 @@ struct LookupView: View {
                 .listStyle(.plain)
                 .onChange(of: selected) { _, new in proxy.scrollTo(new) }
             }
-            Divider()
-            HStack(spacing: 18) {
-                Text("↑ ↓ move")
-                Text(mode == .load ? "Return copies the note into your notes" : typing ? "Return inserts the line into your notes" : "Return opens the note")
-                if mode == .lookup && typing { Button("⌘O opens the note in another program") { if hits.indices.contains(selected) { openNote(hits[selected].path) } }.keyboardShortcut("o").buttonStyle(.link) }
-            }.font(.small).padding(.horizontal, 14).padding(.vertical, 8)
+            // Return opens what is chosen, as anywhere: only where it does something else is that said, once there is something to choose.
+            if mode == .lookup && typing && !hits.isEmpty {
+                Divider()
+                HStack(spacing: 18) {
+                    Text("Return inserts it into your notes")
+                    Button("⌘O opens the note") { if hits.indices.contains(selected) { openNote(hits[selected].path) } }.keyboardShortcut("o").buttonStyle(.link)
+                }.font(.small).padding(.horizontal, 14).padding(.vertical, 8)
+            }
         }
         .font(.small)
         .frame(width: 680, height: 440)
@@ -89,6 +93,7 @@ struct LookupView: View {
     func search() {
         core.send(mode == .lookup ? "search" : "notes", ["query": query]) { reply in
             hits = reply.result?.hits ?? []
+            nothing = asked && hits.isEmpty
             selected = 0
         }
     }
@@ -256,7 +261,7 @@ struct SavedView: View {
             } else if !said, keeps, !asked.isEmpty {
                 Button { loadQuestions { questions = true } } label: {
                     Text(asked.count == 1 ? "One question from the meeting" : "\(asked.count) questions from the meeting").fontWeight(.medium).padding(.horizontal, 12).padding(.vertical, 5).background(Color.primary.opacity(0.07), in: Capsule())
-                }.buttonStyle(.plain).help("See what was asked, and keep the answers")
+                }.buttonStyle(.plain)
             }
         }
     }
@@ -278,7 +283,7 @@ struct SavedView: View {
             Button("All meetings") { showPerson(nil) }
             // What was said has a file of its own; the same button goes there and back.
             if !transcript.isEmpty {
-                Button(said ? "Notes" : "Transcript") { said.toggle(); load() }.help(said ? "Back to the notes" : "What was said, line by line")
+                Button(said ? "Notes" : "Transcript") { said.toggle(); load() }
             }
             // What is done to the note is in one menu, so that the bar holds only where to go from it.
             Menu("Actions") {
@@ -300,7 +305,7 @@ struct SavedView: View {
                 let people = core.state.library?.first { $0.path == path }?.people ?? []
                 if !people.isEmpty { Menu("Other meetings with") { ForEach(people, id: \.self) { name in Button(name) { showPerson(name) } } } }
             }.menuStyle(.button).fixedSize()
-            Button("Follow-up", action: followUp).mainButton().help("Start a meeting with the same people, from what was decided here")
+            Button("Follow-up", action: followUp).mainButton()
         }
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
@@ -345,14 +350,14 @@ struct SavedView: View {
         }
         .alert(joining?.ask.title ?? "", isPresented: Binding(get: { joining != nil }, set: { if !$0 { joining = nil } }), presenting: joining) { two in
             Button(two.ask.yes) { rename(two.old, two.name, sure: true) }
-            Button("Cancel", role: .cancel) {}
+            // Return, pressed twice after a name, joins nobody.
+            Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
         } message: { two in Text(two.ask.text) }
         .sheet(isPresented: $correcting) { PutRight(path: path, done: { load() }).environmentObject(core).raisedSheet() }
         .sheet(isPresented: $questions) { QuestionsView(path: path, asked: asked).environmentObject(core).raisedSheet() }
         .sheet(isPresented: $renaming) {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Rename a speaker").font(.small.weight(.semibold))
-                Text("Every line by this speaker in this meeting is renamed.").font(.small)
+                Text("Rename a speaker").font(.heading(Scale.h3))
                 Picker("Speaker", selection: $oldName) { ForEach(speakers, id: \.self) { Text($0).tag($0) } }
                 // Something the chosen voice said, to know whose it is: as the question on the page shows it.
                 SaidBy(label: $oldName, unnamed: $unnamed)
@@ -501,8 +506,7 @@ struct PutRight: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Correct a word").font(.small.weight(.semibold))
-            Text("For a name or a word Elg heard wrongly. It is changed in the transcript and in what Elg wrote, never in what you typed.").font(.small).fixedSize(horizontal: false, vertical: true)
+            Text("Correct a word").font(.heading(Scale.h3))
             TextField("What Elg heard", text: $heard)
             TextField("What it should be", text: $right)
             Text(blank(heard) ? " " : times == 0 ? "Elg didn't hear or write that in this meeting." : times == 1 ? "In one place in this meeting." : "In \(times) places in this meeting.")

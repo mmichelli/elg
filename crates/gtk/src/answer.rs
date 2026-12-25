@@ -38,14 +38,15 @@ pub fn line() -> Line {
     said.set_hexpand(true); said.set_valign(gtk::Align::Center);
     said.append(&status);
     for row in &rows { said.append(&row.all) }
-    let button = |b: gtk::Button, tip: &str, action: &str| { b.set_tooltip_text(Some(tip)); b.set_action_name(Some(action)); b.set_can_focus(false); b.add_css_class("flat"); b.set_valign(gtk::Align::Center); b };
-    let open = button(gtk::Button::with_label(&t("Open")), &t("Open the answer"), "win.answer-open");
-    let link = button(gtk::Button::with_label(&t("Link")), &t("Link to it in your notes"), "win.answer-link");
+    let button = |b: gtk::Button, action: &str| { b.set_action_name(Some(action)); b.set_can_focus(false); b.add_css_class("flat"); b.set_valign(gtk::Align::Center); b };
+    let open = button(gtk::Button::with_label(&t("Open")), "win.answer-open");
+    let link = button(gtk::Button::with_label(&t("Link")), "win.answer-link");
     commands::show_key("answer-open", &open, None);
     commands::show_key("answer-link", &link, None);
-    let next = button(gtk::Button::with_label(&t("Next")), &t("Go to the next answer"), "win.answer-find");
+    let next = button(gtk::Button::with_label(&t("Next")), "win.answer-find");
     commands::show_key("answer-find", &next, None);
-    let away = button(gtk::Button::from_icon_name("window-close-symbolic"), &t("Hide this answer"), "win.answer-away");
+    let away = button(gtk::Button::from_icon_name("window-close-symbolic"), "win.answer-away");
+    away.set_tooltip_text(Some(&t("Hide this answer")));
     said.set_hexpand(true);
     let row = gtk::Box::builder().spacing(4).css_classes(["floatbar", "answer"]).build();
     row.append(&said); row.append(&next); row.append(&open); row.append(&link); row.append(&away);

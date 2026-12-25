@@ -59,6 +59,14 @@ pub fn follow_typing(ui: &Rc<Ui>) {
     ui.win.add_controller(keys);
 }
 
+/// What stands over the list where the list does not say it itself: that nothing was found, or
+/// that these are not all.  Nothing until something is `asked`.
+fn over_the_list(asked: bool, found: usize, more: bool) -> String {
+    if !asked { return String::new() }
+    if found == 0 { return t("Nothing found.") }
+    if more { fill("The {n} that fit best", &[("n", &found)]) } else { String::new() }
+}
+
 /// The window, and the field in it.
 fn show(ui: &Rc<Ui>, mode: Mode) -> Option<gtk::SearchEntry> {
     if ui.store.borrow().is_none() { ui.toast(&t("Choose a folder for your notes first")); return None }
@@ -68,10 +76,10 @@ fn show(ui: &Rc<Ui>, mode: Mode) -> Option<gtk::SearchEntry> {
     entry.set_search_delay(0);
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Browse).build();
     let count = gtk::Label::builder().xalign(0.0).css_classes(["caption", "dim-label", "beside"]).build();
-    let hint = gtk::Label::builder().xalign(0.0).css_classes(["caption", "dim-label", "beside"]).margin_bottom(8).margin_top(4)
-        .label(if mode == Mode::Lookup && typing { t("Enter inserts the line into your notes  \u{00b7}  Ctrl O opens the note in another program") }
-               else if mode == Mode::Lookup { t("Enter opens the note") }
-               else { t("Enter copies the note into your notes") }).build();
+    // Enter opens what is chosen, as anywhere: only where it does something else is that said, once there is something to choose.
+    let says_keys = mode == Mode::Lookup && typing;
+    let hint = gtk::Label::builder().label(t("Enter inserts it into your notes  \u{00b7}  Ctrl O opens the note"))
+        .xalign(0.0).css_classes(["caption", "dim-label", "beside"]).margin_bottom(8).margin_top(4).build();
     let body = gtk::Box::new(gtk::Orientation::Vertical, 6);
     body.append(&entry); body.append(&count);
     body.append(&gtk::ScrolledWindow::builder().child(&list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
@@ -83,7 +91,7 @@ fn show(ui: &Rc<Ui>, mode: Mode) -> Option<gtk::SearchEntry> {
 
     let hits: Rc<RefCell<Vec<Hit>>> = Rc::default();
     let fill = {
-        let (ui, list, hits, count) = (ui.clone(), list.clone(), hits.clone(), count.clone());
+        let (ui, list, hits, count, hint) = (ui.clone(), list.clone(), hits.clone(), count.clone(), hint.clone());
         move |q: &str| {
             // One more than is shown is asked for, to know whether there were more.
             let shown = if mode == Mode::Lookup { 20 } else { 50 };
@@ -111,9 +119,9 @@ fn show(ui: &Rc<Ui>, mode: Mode) -> Option<gtk::SearchEntry> {
                 list.append(&row);
             }
             if let Some(first) = list.row_at_index(0) { list.select_row(Some(&first)) }
-            count.set_text(&if mode == Mode::Lookup && !elg_core::vault::asks(q) { String::new() }
-                else if more { fill("The {n} that fit best", &[("n", &shown)]) }
-                else if found.len() == 1 { t("1 note") } else { fill("{n} notes", &[("n", &found.len())]) });
+            let asked = if mode == Mode::Lookup { elg_core::vault::asks(q) } else { !q.trim().is_empty() };
+            count.set_text(&over_the_list(asked, found.len(), more));
+            hint.set_visible(says_keys && !found.is_empty());
             *hits.borrow_mut() = found;
         }
     };
@@ -167,4 +175,16 @@ fn show(ui: &Rc<Ui>, mode: Mode) -> Option<gtk::SearchEntry> {
     win.add_controller(keys);
     win.present(Some(&ui.win));
     Some(entry)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_list_that_shows_what_was_found_is_not_counted() {
+        assert_eq!([over_the_list(true, 1, false), over_the_list(true, 7, false), over_the_list(false, 50, true), over_the_list(false, 0, false)], [""; 4]);
+        assert_eq!(over_the_list(true, 0, false), "Nothing found.");
+        assert_eq!(over_the_list(true, 20, true), "The 20 that fit best");
+    }
 }

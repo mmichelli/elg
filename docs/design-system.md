@@ -123,8 +123,10 @@ the page is not finished.
 
 - **A thing is said once.** A saved note opens with its own title and its own list of people, so
   the page puts neither above it. The file's name is in the title bar.
-- **What is obvious is left unsaid.** No line explains a button that explains itself. What is
-  recorded, and what leaves the computer, is always said: nobody can see that for themselves.
+- **Elg says as little as it can.** A text earns its place when somebody would be stuck, or
+  wrong, without it. No line explains a button that explains itself, none says that all is well,
+  and none tells what Elg does by itself, or what it doesn't do: the guide does. A tip on a
+  button is for one that has no words.
 - **One kind of row.** A thing to do and a meeting are set alike: the words on the left, where and
   when in small type on the right, no boxes around them. What can be done to a row shows when it
   is pointed at or reached with the keyboard.

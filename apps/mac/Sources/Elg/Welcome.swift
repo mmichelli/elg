@@ -6,7 +6,7 @@ struct Welcome: Decodable, Equatable {
     struct Bar: Decodable, Equatable { let share: Double; let left: String; let right: String }
     struct Item: Decodable, Equatable { let state: String; let title: String; let text: String; let bars: [Bar]; let levels: [Double]?; let buttons: [Press] }
     let title: String; let lead: String; let picture: String; let picture_said: String
-    let items: [Item]; let buttons: [Press]; let note: String; let details: String; let can_start: Bool
+    let items: [Item]; let buttons: [Press]; let details: String; let can_start: Bool
 }
 
 struct WelcomePage: View {
@@ -64,10 +64,7 @@ struct WelcomePage: View {
                 Divider()
                 row(item).padding(.vertical, 16)
             }
-            HStack(spacing: 12) {
-                ForEach(page.buttons, id: \.act) { button($0) }
-                Text(page.note).foregroundStyle(Theme.muted)
-            }.padding(.top, 14)
+            HStack(spacing: 12) { ForEach(page.buttons, id: \.act) { button($0) } }.padding(.top, 14)
         }
     }
 

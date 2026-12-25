@@ -116,7 +116,7 @@ jobs:
               osascript -e 'tell application "System Events"' -e 'keystroke "pr"' -e 'delay 0.4' -e 'keystroke "icing"' -e 'end tell' || true; sleep 3
               shot home-typed
             fi
-            # The end of Settings: who does the work, Elg itself, and what few people change.
+            # The end of Settings: your notes, and what few people change.
             if [ $screen = settings ]; then osascript -l JavaScript scripts/ci-scroll.js 512 420 -60 || true; sleep 2; shot settings-end; fi
             pkill Elg || true
             sleep 2

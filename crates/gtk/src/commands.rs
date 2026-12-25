@@ -31,6 +31,8 @@ fn load(ui: &Ui) {
         let key = map.shown(s.action);
         match &s.beside {
             Some(label) => label.set_label(&key),
+            // A button with a word on it needs no more than its key.
+            None if s.tip.is_empty() => s.button.set_tooltip_text((!key.is_empty()).then_some(key.as_str())),
             None if key.is_empty() => s.button.set_tooltip_text(Some(&s.tip)),
             None => s.button.set_tooltip_text(Some(&format!("{} ({key})", s.tip))),
         }
@@ -120,16 +122,12 @@ pub fn check(ui: &Rc<Ui>) {
     glib::spawn_future_local(async move {
         // Aside: the microphones are asked for, which takes a moment.
         let Ok(found) = gio::spawn_blocking(move || elg_core::admin::shown(&elg_core::admin::doctor(&place))).await else { return };
-        dialog.set_heading(Some(&if found.iter().all(|line| line.ok) { t("Everything is in place") } else { t("Something needs fixing") }));
+        dialog.set_heading(Some(&if found.is_empty() { t("Everything is in place") } else { t("Something needs fixing") }));
         for line in &found {
-            let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-            row.append(&gtk::Image::builder().icon_name(if line.ok { "object-select-symbolic" } else { "dialog-warning-symbolic" })
-                .accessible_role(gtk::AccessibleRole::Presentation).valign(gtk::Align::Start).margin_top(3).build());
             let words = gtk::Box::new(gtk::Orientation::Vertical, 2);
             words.append(&gtk::Label::builder().label(&line.says).wrap(true).wrap_mode(pango::WrapMode::WordChar).xalign(0.0).build());
             if let Some(to_do) = &line.to_do { words.append(&gtk::Label::builder().label(to_do).selectable(true).wrap(true).wrap_mode(pango::WrapMode::WordChar).xalign(0.0).css_classes(["dim-label"]).build()) }
-            row.append(&words);
-            list.append(&row);
+            list.append(&words);
         }
         // What the app can put right itself is a button, once for each of its commands that can be given now.
         let mut presses: Vec<&str> = found.iter().filter_map(|line| line.press).collect();

@@ -70,12 +70,11 @@ public sealed class Welcome
         while (rows.Count < all.Count) { var row = new Row(); rows.Add(row); items.Children.Add(row.Place); }
         var filled = Filled(page);
         for (var i = 0; i < all.Count; i++) Update(rows[i], all[i]!, filled.Step == i ? filled.Act : "");
-        var now = List(page, "buttons").ToJsonString() + Text(page, "note") + (filled.Step == -1 ? filled.Act : "");
+        var now = List(page, "buttons").ToJsonString() + (filled.Step == -1 ? filled.Act : "");
         if (now == footShown) return;
         footShown = now;
         foot.Children.Clear();
         foreach (var b in List(page, "buttons")) foot.Children.Add(Press(b!, filled.Step == -1 && Text(b, "act") == filled.Act));
-        if (Text(page, "note").Length > 0) foot.Children.Add(new TextBlock { Text = Text(page, "note"), Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
     }
 
     /// The one button that is filled: the first that can be pressed in a step still to be done, and the

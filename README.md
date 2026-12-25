@@ -145,7 +145,7 @@ plays, so it works with Zoom, Teams, Google Meet, and any other call app. The
 transcript and the notes are made on your computer, and the audio isn't kept.
 
 You can choose a cloud service to transcribe or write the notes. That's off
-until you switch it on, and the home screen says so while it's on.
+until you switch it on.
 
 Nobody else can see that Elg is listening, so tell them. Press Stop for anything
 that shouldn't be on the record. If you carry on, the note and the transcript

@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The core files whose texts the app shows, and so says through `words`.
-const CORE: &[&str] = &["asking.rs", "page.rs", "words.rs", "look.rs", "keys.rs", "engine.rs", "meeting.rs", "writer.rs", "welcome.rs", "calendar.rs", "admin.rs", "tools.rs", "calls.rs", "leaves.rs"];
+const CORE: &[&str] = &["asking.rs", "page.rs", "words.rs", "look.rs", "keys.rs", "engine.rs", "meeting.rs", "writer.rs", "welcome.rs", "calendar.rs", "admin.rs", "tools.rs", "calls.rs"];
 
 /// What reads like a call that says a text: `t`, `fill`, and a refusal of the store.
 const SAY: &[&str] = &["t", "fill", "WrongPhase"];
@@ -24,19 +24,18 @@ const FROM_CORE: &[(&str, &[&str])] = &[
         "The update couldn't be installed. Get it from the website instead.",
         "You can update once the meeting is closed and its notes are written.", "You can update once the download is finished."]),
     ("meeting.rs", &["I haven't heard anything yet. Is the right microphone chosen in Settings?",
-        "I hear the call, but I haven't heard you yet. If you've said something, check the microphone in Settings.",
-        "I hear you, but nothing from the call yet. If others are talking, check that you can hear them on this computer."]),
+        "I hear the call, but not you yet. Is the right microphone chosen in Settings?",
+        "I hear you, but not the call yet. Can you hear the others on this computer?"]),
     ("meeting.rs", &["A name is plain words, at most 60 letters: no * [ ] | # ^ ` < > and no line breaks."]),
     ("writer.rs", &[
         "Add your Anthropic API key in Settings", "Enter the model's name in Settings", "The service's address must start with https://", "Add the service's API key in Settings", "Enter the command in Settings",
         "That doesn't look like an API key", "The service reported an error", "The service declined to write these notes",
         "I didn't hear anything in this meeting. Is the right microphone chosen in Settings?", "Elg couldn't listen: the download wasn't finished.",
-        "Too little was said to write notes from. All of it is in the transcript.",
+        "Too little was said to write notes from.",
         "Elg can't write notes yet. Press \"Finish setting up\" on the home screen.",
         "This computer doesn't have enough memory to write notes. Choose who writes them in Settings, or ask your own assistant.",
         "The notes couldn't be started", "I couldn't finish the notes. \"Write the notes again\" under Actions tries once more.",
-        "The notes came back as data, not as notes to read, so I left them out. \"Write the notes again\" under Actions tries once more.",
-        "The notes that came back named people and figures that weren't in the meeting, so I left them out.",
+        "The notes didn't match what was said, so I left them out.",
     ]),
     ("engine.rs", &["Enter the transcription model's name in Settings", "The transcription service's address must start with https://", "Add the transcription service's API key in Settings", ]),
     ("questions.rs", &["Write the question first", "That question already has an answer"]),
