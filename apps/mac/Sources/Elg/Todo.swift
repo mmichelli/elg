@@ -60,19 +60,29 @@ struct TodoList: View {
     }
 }
 
-/// Beside the red dot: which side Elg hears.
+/// Beside the red dot: which side Elg hears.  Each name stands after a mark that is drawn and is no letter, so
+/// the marks are one size and no word moves when one changes: a disc where somebody speaks now, a ring where the
+/// side is heard, and a dotted ring where it is not heard yet or has given no sound for a minute.
 struct HearingView: View {
     let hears: Hearing
     var body: some View {
         HStack(spacing: 10) {
-            side(hears.room ? "Room" : "You", hears.you)
-            if let call = hears.call { side("Call", call) }
+            ForEach(hears.sides ?? [], id: \.name) { side in
+                // Told by the mark as well as by how strong the word is, not by colour alone.
+                HStack(spacing: 4) {
+                    mark(side.ring).frame(width: 9, height: 9)
+                    Text(side.name).fontWeight(.medium)
+                }
+                .opacity(side.ring == "filled" ? 1 : 0.65)
+                .accessibilityElement(children: .ignore).accessibilityLabel(side.says).help(side.says)
+            }
         }.font(.small)
     }
-    private func side(_ name: String, _ how: String) -> some View {
-        // Told by the ring as well as by how strong the word is, not by colour alone.
-        let (ring, said, strength) = how == "now" ? ("●", "speaking now", 1.0) : how == "before" ? ("○", "heard", 0.65) : ("◌", "not heard yet", 0.65)
-        return Text("\(ring) \(name)").fontWeight(.medium).opacity(strength).help("\(name): \(said)").accessibilityLabel("\(name): \(said)")
+    /// The dotted ring is six round dots.
+    @ViewBuilder private func mark(_ ring: String) -> some View {
+        if ring == "filled" { Circle() }
+        else if ring == "whole" { Circle().strokeBorder(lineWidth: 1.5) }
+        else { Circle().strokeBorder(style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [0.01, 3.92])) }
     }
 }
 

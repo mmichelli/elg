@@ -277,19 +277,41 @@ struct ContentView: View {
         Text(open && screen != .meeting ? (core.state.title ?? "") : "").font(.small.weight(.semibold))
     }
 
+    /// Said where Elg cannot listen at all: there is nothing to listen with until the download is done.
+    static let cannotListen = "Elg can't listen yet. Finish setting up on the home screen."
+
     var status: some View {
         Group {
-            if phase == "ready" && screen == .meeting { Text("Not listening yet").font(.small).foregroundStyle(Theme.muted).padding(6) }
-            // A red dot while recording; the time is there on hover.  Only trouble takes words.
+            let canListen = core.state.has_engine == true
+            if phase == "ready" && screen == .meeting {
+                if canListen { Text("Not listening yet").font(.small).foregroundStyle(Theme.muted).padding(6) }
+                else { Text("Can't listen yet").font(.small).foregroundStyle(Theme.muted).padding(6).help(ContentView.cannotListen) }
+            }
+            // While it listens: which side is heard, then the red dot and the word; the time is there on hover.
+            // At its own width: where the title bar offers a hair less, no name is cut short.
             if phase == "recording" {
-                let recording = "Listening · \(core.state.elapsed ?? "")"
-                HStack(spacing: 6) {
-                    if core.state.has_engine == true, let hears = core.state.hears { HearingView(hears: hears) }
-                    if core.state.has_engine != true { Text("Only what you type is saved").font(.small).foregroundStyle(Theme.muted) }
-                    Image(systemName: "circle.fill").font(.system(size: 8)).foregroundStyle(Theme.stop).accessibilityLabel(recording)
-                }.padding(6).contentShape(Rectangle()).help(recording)
+                if canListen {
+                    let listening = "Listening · \(core.state.elapsed ?? "")"
+                    HStack(spacing: 10) {
+                        if let hears = core.state.hears { HearingView(hears: hears) }
+                        HStack(spacing: 4) {
+                            Image(systemName: "circle.fill").font(.system(size: 8)).foregroundStyle(Theme.stop)
+                            Text("Listening").font(.small).foregroundStyle(Theme.muted)
+                        }.accessibilityElement(children: .ignore).accessibilityLabel(listening)
+                    }.fixedSize().padding(6).contentShape(Rectangle()).help(listening)
+                } else {
+                    Text("Only what you type is saved").font(.small).foregroundStyle(Theme.muted).padding(6).help(ContentView.cannotListen)
+                }
             }
         }
+    }
+
+    /// What an empty page says.  One that waits says so first, in words: Elg is not listening yet, and Start
+    /// begins it.  Where Elg cannot listen at all, that comes before everything.
+    var emptyPage: String {
+        let keys = "Type your notes, or what you want to find out.\n⌘Return turns a line into a checkbox. When it comes up, Elg adds who and when.\n⇧⌘Return adds what was just said."
+        if core.state.has_engine != true { return "\(ContentView.cannotListen)\n\(keys)" }
+        return phase == "ready" ? "Elg isn't listening yet. Press Start when the meeting begins.\n\(keys)" : keys
     }
 
     // Title, people, notepad; one small floating bar for the controls.
@@ -317,7 +339,7 @@ struct ContentView: View {
             })
                 .overlay(alignment: .topLeading) {
                     if notes.isEmpty {
-                        Text("Type your notes, or what you want to find out.\n⌘Return turns a line into a checkbox. When it comes up, Elg adds who and when.\n⇧⌘Return adds what was just said.")
+                        Text(emptyPage)
                             .font(.reading).lineSpacing(NoteMark.air).foregroundStyle(Theme.muted).padding(.top, 6).allowsHitTesting(false)
                     }
                 }

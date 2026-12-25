@@ -74,7 +74,7 @@ at once.
 While it listens, Elg shows which side it hears, beside the red dot and the
 word *Listening*: **You** and **Call** (or **Room**). A full dot is somebody
 speaking now, a ring somebody it has heard, a dotted ring a side not heard
-yet. On Linux and Windows the ring is dotted again when a side has given no sound for a
+yet. The ring is dotted again when a side has given no sound for a
 minute; point at it to see for how long. If the others are talking while their
 ring stays dotted, choose the same headset or loudspeaker in the call app as
 the computer uses. If one side has not been heard at all after two minutes,
