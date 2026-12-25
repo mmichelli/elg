@@ -42,12 +42,8 @@ fn log(data: &Path) -> PathBuf { data.join("models-download.log") }
 /// The user asked for the models, and they are not all here yet.
 pub fn wanted(data: &Path) -> bool { wish(data).exists() }
 
-/// Download the models, or go on where it stopped.  What the script says
-/// goes to a file and not to us, so the download survives the app being closed.
-pub fn download(data: &Path) -> Result<Child, String> {
-    spawn(data, engine::fetch_models(&data.join("models")).ok_or_else(|| t("This copy of Elg is incomplete. Install it again from elg.michelli.no."))?)
-}
-
+/// Start the script that downloads.  What it says goes to a file and not to us, so the
+/// download survives the app being closed.
 fn spawn(data: &Path, mut command: Command) -> Result<Child, String> {
     let started = std::fs::create_dir_all(data).and_then(|_| std::fs::write(wish(data), "")).and_then(|_| std::fs::File::create(log(data)))
         .and_then(|said| command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(said).spawn());
@@ -159,6 +155,13 @@ impl Default for Download {
 }
 
 impl Download {
+    /// Whether a download can be held back while a meeting listens: where the script and what it
+    /// started can be stopped together, which Windows has no one command for.
+    pub const EASES: bool = cfg!(unix);
+
+    /// A download that fetches with `script` in place of Elg's own: for a test of what follows it.
+    pub fn with(script: fn(&Path) -> Option<Command>) -> Download { Download { script, ..Download::default() } }
+
     pub fn running(&self) -> bool { self.job.is_some() }
 
     /// Speech is here: a meeting can listen though the rest is still on its way (spec promise 27).
@@ -188,7 +191,7 @@ impl Download {
     /// be done, as on Windows, where the script and its programs are not one group.
     fn halt(&mut self) -> bool {
         let Some(job) = self.job.as_mut() else { return true };
-        let halted = cfg!(unix) && Command::new("kill").args(["-TERM", "--", &format!("-{}", job.id())]).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+        let halted = Self::EASES && Command::new("kill").args(["-TERM", "--", &format!("-{}", job.id())]).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
         if halted { let _ = job.wait(); self.job = None }
         halted
     }
@@ -424,7 +427,8 @@ pub struct Now<'a> {
     /// The folder offered to somebody who has none: Elg in their documents.
     pub offered: &'a Path,
     pub downloading: bool,
-    /// The app tends the download: it takes up one that stopped by itself, and holds it back while a meeting listens.
+    /// The app tends the download: it takes up one that stopped by itself, and holds it back while a
+    /// meeting listens, where that can be done ([`Download::EASES`]).
     pub tended: bool,
 }
 
@@ -557,7 +561,7 @@ impl Welcome {
         let start = |on| Button { act: "start", label: t("Start a meeting"), main: true, on };
         let (title, lead, picture, picture_said) = if can_start {
             let all_here = self.engine.is_none() && Transcriber::load(&self.data).local() && crate::writer::By::load(&self.data).local();
-            let lead = if is.downloading && is.tended { t("You can hold a meeting now. The rest downloads while you talk, and leaves room on the line for the call.") }
+            let lead = if is.downloading && is.tended && Download::EASES { t("You can hold a meeting now. The rest downloads while you talk, and leaves room on the line for the call.") }
                 else if is.downloading { t("You can hold a meeting now. The rest downloads while you talk.") }
                 else if all_here { t("Nothing you say leaves this computer.") }
                 else { String::new() };
@@ -869,7 +873,8 @@ mod tests {
         models(t.path(), SPEECH);
         let mut lead = |tended| { w.parts = None; w.view(Instant::now(), Now { folder: Some(Path::new("/v")), offered: Path::new("/docs/Elg"), downloading: true, tended }).lead };
         assert_eq!(lead(false), "You can hold a meeting now. The rest downloads while you talk.");
-        assert_eq!(lead(true), "You can hold a meeting now. The rest downloads while you talk, and leaves room on the line for the call.");
+        // Only where Elg can hold the download back is the room on the line promised.
+        assert_eq!(lead(true), if Download::EASES { "You can hold a meeting now. The rest downloads while you talk, and leaves room on the line for the call." } else { "You can hold a meeting now. The rest downloads while you talk." });
     }
 
     #[test]

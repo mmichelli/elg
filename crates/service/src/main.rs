@@ -51,7 +51,7 @@ struct Req {
 #[derive(Deserialize)]
 struct Given { title: String, start: i64, end: i64, #[serde(default)] people: Vec<String> }
 
-enum Msg { Line(String), Engine(String), Models(bool), Written(u32, elg_core::writer::Progress), Calendar(Vec<elg_core::calendar::Event>), Checked(Asked, Verdict), EngineEnded(u32), Tick,
+enum Msg { Line(String), Engine(String), Written(u32, elg_core::writer::Progress), Calendar(Vec<elg_core::calendar::Event>), Checked(Asked, Verdict), EngineEnded(u32), Tick,
     /// The vault as it was read aside, and which reading that was; nothing when it had not changed.
     Indexed(u32, Option<VaultIndex>),
     Control, Eof,
@@ -72,6 +72,8 @@ struct App {
     tx: mpsc::Sender<Msg>, since: Option<Instant>, base: f32, summary_upto: usize,
     /// Where the app keeps its data, and whether the speech models are "ready", "missing", "downloading" or "failed".
     data_dir: PathBuf, engine_given: bool, models: &'static str,
+    /// The download while Elg is open, and what is said of one that stopped, until it goes on.
+    download: elg_core::welcome::Download, download_stopped: Option<String>,
     /// The notes being written for a saved meeting, if any.
     writing: Option<elg_core::writer::Job>,
     /// Saved meetings whose notes are written once those are done, in order.
@@ -151,7 +153,8 @@ fn todo(s: &Store) -> Value {
 /// transcription service was not reached), "no_norwegian" (Norwegian is not downloaded),
 /// "not_started" (the transcription did not start), "listening_again" and "not_listening"
 /// (the engine ended, and was or was not started again), "unkept" (the meeting is not being
-/// kept on disk), "calendar" (what came of reading one) and "update" (why none was installed).
+/// kept on disk), "calendar" (what came of reading one), "update" (why none was installed),
+/// "download_stopped" (why the download stopped) and "ready" (all of the download is here).
 fn said(about: &str, text: &str) -> Value { json!({"event": "said", "about": about, "text": text}) }
 
 /// Which side is heard, and each side as it is drawn: its name, its ring ("filled", "whole" or
@@ -171,7 +174,7 @@ fn event(e: &elg_core::calendar::Event) -> Value {
 impl App {
     fn new(tx: mpsc::Sender<Msg>) -> App {
         App { reading: 0, looking: false, store: None, index: Arc::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0,
-              data_dir: PathBuf::new(), engine_given: false, models: "missing", writing: None, to_write: Default::default(), unwritten: None, known: Default::default(), welcome: None, offered: PathBuf::new(), welcome_told: Value::Null, restarts: 0, job: 0, notes_from: 0, notes_rev: 0,
+              data_dir: PathBuf::new(), engine_given: false, models: "missing", download: Default::default(), download_stopped: None, writing: None, to_write: Default::default(), unwritten: None, known: Default::default(), welcome: None, offered: PathBuf::new(), welcome_told: Value::Null, restarts: 0, job: 0, notes_from: 0, notes_rev: 0,
               editing: Editing::default(), events: vec![], events_age: 0, from_file: vec![], from_system: vec![], checker: None, later: None, later_shows: Shows::Nothing, later_checker: None, answers_told: Value::Null, newer: None, updating: false,
               draining: None, lag: 0.0, waiting: vec![], engine_in: None, engines: 0, watching: false }
     }
@@ -384,6 +387,10 @@ impl App {
             "cut_off": s.cut_off(),
             // How much of the models is here while they download, as "350 MB".
             "downloaded": (self.models == "downloading").then(|| elg_core::words::amount(elg_core::engine::downloaded(&self.data_dir.join("models")), "en")),
+            // While the download runs, what the button that started it says: how much of how much, and about how long.
+            "downloading": self.download.running().then(|| self.download.said()),
+            // What is said of a download that stopped, for as long as it stands still: why, and what to type where a program is missing.
+            "download_stopped": self.download_stopped,
             // The keys a notepad asks about with "edit_key"; with "typing", also every letter, Enter and Backspace.
             "editor": {"wants": self.editing.wanted(MAC), "typing": self.editing.takes_typing(), "mode": self.editing.mode()},
             "calendar": {
@@ -451,21 +458,41 @@ impl App {
         self.engine_cmd = elg_core::engine::bundled(&self.data_dir.join("models"), &elg_core::Transcriber::load(&self.data_dir)).unwrap_or_default();
     }
 
-    /// Download the speech models; the app hears about the result as a "changed" event.
+    /// Download what Elg needs (the user asked), or go on where it stopped; how it goes is in the state.
     fn get_models(&mut self) -> Result<(), String> {
-        if self.models == "downloading" { return Ok(()) }
-        let mut child = elg_core::welcome::download(&self.data_dir)?;
-        self.models = "downloading";
-        let tx = self.tx.clone();
-        thread::spawn(move || { let ok = child.wait().is_ok_and(|s| s.success()); let _ = tx.send(Msg::Models(ok)); });
+        if self.download.running() { return Ok(()) }
+        self.download.start(&self.data_dir)?;
+        (self.models, self.download_stopped) = ("downloading", None);
         Ok(())
     }
 
-    /// Speech comes first, and is used as soon as it is here (spec promise 27).  True if it just came.
-    fn speech_came(&mut self) -> bool {
-        if self.models != "downloading" || !self.engine_cmd.is_empty() || !elg_core::welcome::parts(&self.data_dir).0.here { return false }
-        self.models_changed();
-        !self.engine_cmd.is_empty()
+    /// The download, looked at once a second: one that stopped is taken up again by itself, and while
+    /// a meeting listens it leaves the call most of the line.  True when the app has something new to
+    /// draw, and with it what there is to tell the user once.
+    fn follow_download(&mut self, now: Instant) -> (bool, Option<Value>) {
+        use elg_core::welcome::Came;
+        let was = self.download.running();
+        let listening = self.store.as_ref().is_some_and(|s| s.meeting.phase == Phase::Recording);
+        match self.download.look(&self.data_dir, now, listening) {
+            Came::Nothing => (false, None),
+            Came::Going => {
+                // Elg took it up again by itself: what was said of the stop holds no longer.
+                if !was { (self.models, self.download_stopped) = ("downloading", None) }
+                // Speech comes first, and is used as soon as it is here (spec promise 27).
+                let speech = self.engine_cmd.is_empty() && self.download.speech_here() && { self.models_changed(); !self.engine_cmd.is_empty() };
+                (speech || !was, None)
+            }
+            came => {
+                self.models = if came == Came::Finished { "ready" } else { "failed" };
+                self.models_changed();
+                self.write_waiting();
+                // A stop is said once, and stays until the download goes on: the tries Elg makes by itself
+                // afterwards are made quietly.  While the welcome page is up, its own line says both.
+                let told = self.welcome.is_none() && (came == Came::Finished || self.download.asked());
+                self.download_stopped = (told && came == Came::Stopped).then(|| elg_core::welcome::stopped(&self.data_dir, true));
+                (true, told.then(|| match &self.download_stopped { Some(why) => said("download_stopped", why), None => said("ready", "Elg is ready.") }))
+            }
+        }
     }
     /// Look for the engine again.  A meeting already open is listened to, and its agenda followed, from here on.
     fn models_changed(&mut self) {
@@ -481,7 +508,7 @@ impl App {
     /// The welcome page as it is now, when it is not what the app was last told.
     fn welcome_moved(&mut self) -> Option<Value> {
         let now = match self.welcome.as_mut() {
-            Some((w, _)) => json!(w.view(Instant::now(), elg_core::welcome::Now { folder: self.store.as_ref().map(|s| s.vault()), offered: &self.offered, downloading: self.models == "downloading", tended: false })),
+            Some((w, _)) => json!(w.view(Instant::now(), elg_core::welcome::Now { folder: self.store.as_ref().map(|s| s.vault()), offered: &self.offered, downloading: self.models == "downloading", tended: true })),
             None => Value::Null,
         };
         (now != self.welcome_told).then(|| { self.welcome_told = now.clone(); now })
@@ -1028,13 +1055,6 @@ fn main() {
             Msg::Engine(l) => { if app.on_engine(&l) { told.due = true } }
             Msg::Checked(asked, verdict) => { if app.on_checked(asked, verdict) { told.due = true } }
             Msg::Indexed(which, index) => { if app.indexed(which, index) { app.answers_moved(); told.due = true } }
-            Msg::Models(ok) => {
-                app.models = if ok { "ready" } else { "failed" };
-                elg_core::welcome::downloaded(&app.data_dir, ok);
-                app.models_changed();
-                app.write_waiting();
-                told.due = true;
-            }
             Msg::Welcome => {}
             Msg::Written(job, _) if job != app.job => {}
             Msg::Written(_, elg_core::writer::Progress::More(piece)) => {
@@ -1091,7 +1111,9 @@ fn main() {
             }
             // A program beside the app (the assistant's server) asked for a meeting to be started or stopped.
             Msg::Control => {
-                if app.speech_came() { told.due = true }
+                let (moved, remark) = app.follow_download(Instant::now());
+                if let Some(remark) = remark { send(remark) }
+                if moved { told.due = true }
                 // Every second: answers the user asked for may have waited long enough for a speaker or the checker.
                 if app.store.as_ref().is_some_and(|s| s.looking() || s.page_shows() != Shows::Nothing || app.later_shows != Shows::Nothing) && app.answers_moved() { told.due = true }
                 let Some(asked) = (if app.store.is_some() { elg_core::control::take(&app.data_dir) } else { None }) else { continue };
@@ -1422,6 +1444,75 @@ mod tests {
         std::fs::write(models.join("part"), vec![0u8; 3_000_000]).unwrap();
         app.models = "downloading";
         assert_eq!(app.state()["downloaded"], "3 MB");
+    }
+
+    /// From here on Elg downloads with this shell script in place of its own.
+    #[cfg(unix)]
+    fn fetching(app: &mut App, script: &str) {
+        std::fs::create_dir_all(&app.data_dir).unwrap();
+        std::fs::write(app.data_dir.join("fetch.sh"), script).unwrap();
+        app.download = elg_core::welcome::Download::with(|models| { let mut c = std::process::Command::new("sh"); c.arg(models.parent()?.join("fetch.sh")); Some(c) });
+    }
+    /// What Elg tells of the download once it has ended, looked at as often as it takes.
+    #[cfg(unix)]
+    fn ended(app: &mut App) -> Option<Value> {
+        for _ in 0..400 { if let (true, remark) = app.follow_download(Instant::now()) { return remark } thread::sleep(Duration::from_millis(25)) }
+        panic!("the download never ended")
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_download_says_how_far_it_is_why_it_stopped_and_that_it_is_done() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        let state = app.state();
+        assert_eq!((&state["downloading"], &state["download_stopped"]), (&Value::Null, &Value::Null));
+        // A copy without its script: pressing the button says so.
+        assert_eq!(app.handle(req(json!({"cmd": "get_models"}))).unwrap_err(), "This copy of Elg is incomplete. Install it again from elg.michelli.no.");
+        // The line goes down in the middle of it.
+        fetching(&mut app, "echo 'curl: (6) Could not resolve host: github.com' >&2; sleep 0.2; exit 1");
+        app.handle(req(json!({"cmd": "get_models"}))).unwrap();
+        let state = app.state();
+        assert_eq!(state["models"], "downloading");
+        assert!(state["downloading"].as_str().is_some_and(|said| said.starts_with("Downloading\u{2026} 0 MB of ")), "the button says how much of how much: {}", state["downloading"]);
+        let stopped = "The download stopped. This computer seems to be offline. I'll try again in a few minutes.";
+        assert_eq!(ended(&mut app), Some(said("download_stopped", stopped)));
+        let state = app.state();
+        assert_eq!((&state["models"], &state["downloading"], &state["download_stopped"]), (&json!("failed"), &Value::Null, &json!(stopped)), "it stays until the download goes on");
+        // A few minutes on Elg takes it up again by itself; what stops then is not said again.
+        let later = Instant::now() + elg_core::welcome::AGAIN;
+        assert_eq!(app.follow_download(later), (true, None));
+        let state = app.state();
+        assert_eq!((&state["models"], &state["download_stopped"]), (&json!("downloading"), &Value::Null));
+        while app.download.running() { app.follow_download(later); thread::sleep(Duration::from_millis(25)) }
+        assert_eq!((app.state()["models"].clone(), app.state()["download_stopped"].clone()), (json!("failed"), Value::Null), "the tries Elg makes by itself are made quietly");
+        // A computer with nothing to download with: the sentence is core's, with what to type where that is known.
+        fetching(&mut app, "echo 'nothing to download with: this computer has neither curl nor wget.' >&2; exit 1");
+        app.handle(req(json!({"cmd": "get_models"}))).unwrap();
+        let told = ended(&mut app).unwrap();
+        assert_eq!(told["about"], "download_stopped");
+        assert!(told["text"].as_str().unwrap().contains("This computer has nothing to download with."), "{told}");
+        assert_eq!(app.state()["download_stopped"], told["text"]);
+        // Asked for again it goes on, and when all of it is here Elg says so.
+        fetching(&mut app, "exit 0");
+        app.handle(req(json!({"cmd": "get_models"}))).unwrap();
+        assert_eq!(app.state()["download_stopped"], Value::Null);
+        assert_eq!(ended(&mut app), Some(said("ready", "Elg is ready.")));
+        assert_eq!((app.state()["models"].clone(), app.state()["downloading"].clone()), (json!("ready"), Value::Null));
+    }
+
+    #[test]
+    fn the_welcome_page_knows_that_the_download_is_tended() {
+        let t = tempfile::tempdir().unwrap();
+        let (data, vault) = (t.path().join("data"), t.path().join("vault"));
+        std::fs::create_dir_all(&vault).unwrap();
+        let mut app = App::new(mpsc::channel().0);
+        app.handle(req(json!({"cmd": "welcome", "data_dir": data, "path": t.path().join("Elg"), "engine": "engine"}))).unwrap();
+        app.handle(req(json!({"cmd": "open", "data_dir": data, "vault": vault, "engine": "engine"}))).unwrap();
+        app.models = "downloading";
+        let lead = app.welcome_moved().unwrap()["lead"].clone();
+        let tended = if cfg!(unix) { "You can hold a meeting now. The rest downloads while you talk, and leaves room on the line for the call." } else { "You can hold a meeting now. The rest downloads while you talk." };
+        assert_eq!(lead, tended);
     }
 
     #[test]
