@@ -1018,7 +1018,8 @@ public sealed partial class MainWindow : Window
             var said = Plain(onNotes ? "Transcript" : "Back to notes", onNotes ? "What was said, line by line" : "", () => OpenSaved(onNotes ? savedTranscript : saved));
             said.Visibility = savedTranscript.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             footer.Content = FloatBar(
-                Plain("All meetings", "", () => ShowPerson(null)),
+                // Back to the list as it was left: one person's meetings are still theirs.
+                Plain("All meetings", "", () => ShowPerson(homePerson)),
                 said,
                 actions,
                 Plain("Follow-up", "Start a meeting with the same people, from what was decided here", () => FollowUp(saved), accent: true));

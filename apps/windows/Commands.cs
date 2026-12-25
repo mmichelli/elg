@@ -83,7 +83,8 @@ public sealed partial class MainWindow
         {
             case "palette": _ = Palette(); break;
             case "new": if (!IsOpen) NewMeeting(); break;
-            case "home": if (!IsOpen) ShowPerson(null); break;
+            // The list as it was left on the way back from a meeting; asked for on the list itself, everyone's.
+            case "home": if (!IsOpen) ShowPerson(shownScreen == "home" ? null : homePerson); break;
             case "start-stop": if (core.Phase == "ready") Begin(); else Stop(); break;
             case "resume": if (core.Phase == "stopped" || (shownScreen == "saved" && SavedTold?["can_resume"]?.GetValue<bool>() == true)) Resume(); break;
             case "save": Save(); break;

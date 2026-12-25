@@ -412,8 +412,8 @@ into your notes.
 Every saved meeting lists who was in it (`People: [[Tomas]], [[Lena]]`, so in
 Obsidian each person's page links back to their meetings). The home screen
 shows everyone you have met; click a person to see only their meetings, and
-again to see everyone's. On Linux and the Mac the list is still theirs when you come back
-from one of the meetings. The
+again to see everyone's. The list is still theirs when you come back from one
+of the meetings. The
 people on a saved meeting are clickable the same way. **Follow-up** on a saved
 meeting starts a new one with the same people already listed and the earlier
 decisions and action items copied into the notes.
