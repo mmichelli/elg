@@ -2048,10 +2048,20 @@ public sealed partial class MainWindow : Window
         var names = savedSpeakers;
         if (names.Count == 0) { await Tell("This meeting has no transcript"); return; }
         var who = new ComboBox { ItemsSource = names, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        // Something the chosen voice said, to know whose it is, where it has no name yet: as the question in the title bar shows it.
+        var spoke = new TextBlock { FontSize = 14, FontStyle = FontStyle.Italic, Opacity = 0.7, TextWrapping = TextWrapping.Wrap };
+        void Spoke()
+        {
+            var words = who.SelectedIndex < 0 ? null : savedUnnamed.FirstOrDefault(voice => voice?["label"]?.GetValue<string>() == names[who.SelectedIndex])?["said"]?.GetValue<string>();
+            spoke.Text = words is null ? "" : $"“{words}”";
+            spoke.Visibility = words is null ? Visibility.Collapsed : Visibility.Visible;
+        }
+        who.SelectionChanged += (_, _) => Spoke();
+        Spoke();
         var name = new TextBox { PlaceholderText = "Their name" };
         var panel = new StackPanel { Spacing = 8, Width = 320 };
         panel.Children.Add(new TextBlock { Text = "Every line by this speaker in this meeting is renamed.", TextWrapping = TextWrapping.Wrap, FontSize = 14 });
-        panel.Children.Add(who); panel.Children.Add(name);
+        panel.Children.Add(who); panel.Children.Add(spoke); panel.Children.Add(name);
         var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Rename a speaker", Content = panel, PrimaryButtonText = "Rename", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary };
         ContentDialogResult result;
         try { result = await dialog.Raised().ShowAsync(); } catch (Exception) { return; }
