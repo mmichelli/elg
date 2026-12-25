@@ -256,7 +256,7 @@ final class Core: ObservableObject {
     /// Held while Elg listens and until the transcript has caught up: the Mac does not go to sleep on a meeting.
     private var awake: NSObjectProtocol?
     private func stayAwake(_ on: Bool) {
-        if on, awake == nil { awake = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Elg is listening to a meeting") }
+        if on, awake == nil { awake = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Elg is taking notes of a meeting") }
         if !on, let held = awake { ProcessInfo.processInfo.endActivity(held); awake = nil }
     }
 
