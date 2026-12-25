@@ -205,7 +205,8 @@ fn press(ui: &Rc<Ui>, act: &str, on: &gtk::Button) {
         "listen" => try_it(ui, |about| about.listen()),
         "quiet" => try_it(ui, |about| about.hush()),
         "microphone" => return microphones(ui, on),
-        "start" => ui.new_meeting(crate::auto_start()),
+        // Having pressed "Start a meeting", it listens.
+        "start" => ui.new_meeting(true),
         "type" => { leave(ui); ui.new_meeting(crate::auto_start()) }
         "look" => { leave(ui); ui.show_meeting() }
         _ => {}

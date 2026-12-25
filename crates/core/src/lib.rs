@@ -23,6 +23,7 @@ pub mod todo;
 pub mod trace;
 pub mod meeting;
 pub mod notelang;
+pub mod offer;
 pub mod page;
 pub mod questions;
 pub mod shown;

@@ -177,13 +177,15 @@ fn go_on_with_the_list(b: &gtk::TextBuffer) -> bool {
 }
 
 /// What an empty page says, until something is typed.
-pub fn hint(view: &gtk::TextView, text: &str) {
+pub fn hint(view: &gtk::TextView, text: &str) -> gtk::Label {
     // No wider than the column: a long hint would stretch the page, and it would jump at the first letter.
     let label = gtk::Label::builder().label(text).xalign(0.0).can_target(false).wrap(true).width_request(560).max_width_chars(58).css_classes(["dim-label"]).build();
     view.add_overlay(&label, view.left_margin(), 0);
     let b = view.buffer();
     label.set_visible(b.char_count() == 0);
-    b.connect_changed(move |b| label.set_visible(b.char_count() == 0));
+    let shown = label.clone();
+    b.connect_changed(move |b| shown.set_visible(b.char_count() == 0));
+    label
 }
 
 /// Where the hidden part of a line with a box starts: its indent goes too, as the box is moved in instead.

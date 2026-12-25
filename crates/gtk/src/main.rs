@@ -81,6 +81,8 @@ pub struct Ui {
     pub sidebar: gtk::ListBox,
     pub vault_label: gtk::Label,
     pub notes: gtk::TextView,
+    /// What the empty notes say: on a page that waits, first of all that Elg is not listening yet.
+    pub notes_hint: gtk::Label,
     /// Vim's mode, when its keys are the chosen ones.
     pub mode: gtk::Label,
     pub footer: gtk::Stack,
@@ -140,8 +142,14 @@ pub struct Ui {
     /// The call the open meeting is recording, and for how many checks it has been gone.
     pub on_call: RefCell<Option<String>>, pub call_gone: Cell<u8>,
     pub ended: RefCell<Option<adw::Toast>>,
-    /// The question has been put in this meeting: once is enough.
-    pub asked_ended: Cell<bool>,
+    /// Whether the meeting is over has been asked, and when: Elg asks, and not too often.
+    pub has_ended: RefCell<elg_core::offer::Ended>,
+    /// The offer to take notes of a call, as it has been made; and its line on a page that waits.
+    pub offered: RefCell<elg_core::offer::Offer>, pub call_toast: RefCell<Option<adw::Toast>>,
+    /// What is being said of a side that is not heard, and the line that says it.
+    pub silent: Cell<Option<&'static str>>, pub silent_toast: RefCell<Option<adw::Toast>>,
+    /// What the desktop answered when it was asked to stay awake, for as long as it is asked.
+    pub awake: Cell<Option<u32>>,
     /// The call whose meeting has just been saved: no new offer for it until it lets go of the microphone.
     pub just_recorded: RefCell<Option<String>>,
     /// The notes being written for a saved meeting, and where its words arrive.
@@ -281,7 +289,9 @@ impl Ui {
                     return
                 }
                 elg_core::welcome::waited(&data, path);
-                let why = t(&why);
+                // Without its download Elg heard nothing: that is the reason, not the microphone.
+                let deaf = self.config.borrow().engine.is_none() && !elg_core::meeting::transcript_path(path).exists();
+                let why = if deaf { t("Elg couldn't listen: its download wasn't here.") } else { t(&why) };
                 if asked { self.toast(&why) } else { *self.unwritten.borrow_mut() = Some((path.to_path_buf(), why)); self.show_writing() }
                 return
             }
@@ -353,7 +363,12 @@ impl Ui {
     }
 
     /// A message.  Its words are shown as they are: a name with `&` or `<` in it is a name, not markup.
-    pub fn toast(&self, text: &str) { self.toasts.add_toast(adw::Toast::builder().title(text).use_markup(false).build()) }
+    /// It passes over a line that stays, which comes back after it.
+    pub fn toast(&self, text: &str) {
+        let stays = self.ended.borrow().is_some() || self.call_toast.borrow().is_some() || self.silent_toast.borrow().is_some();
+        let priority = if stays { adw::ToastPriority::High } else { adw::ToastPriority::Normal };
+        self.toasts.add_toast(adw::Toast::builder().title(text).use_markup(false).priority(priority).build())
+    }
 
     /// A tip: an offer in the corner that goes away by itself.  One at a time, the newest;
     /// `offer` is what it can do for the user, done on a click.
@@ -521,6 +536,12 @@ impl Ui {
         self.title.start_editing();
     }
 
+    /// The answer to "Take notes of this call?": the meeting listens from the press.  One that
+    /// waits is started; with none open, one is opened listening.
+    pub fn take_notes(self: &Rc<Self>) {
+        if self.phase() == Phase::Ready { self.show_meeting(); self.begin() } else { self.new_meeting(true) }
+    }
+
     /// A new meeting is open: start its clock and the engine, or hold them until it begins.
     fn opened(self: &Rc<Self>, listening: bool) {
         self.base_elapsed.set(0.0);
@@ -535,13 +556,15 @@ impl Ui {
         if self.phase() != Phase::Ready { return }
         // The page is filled again from the store: what was just typed goes there first.
         self.flush_notes();
-        if self.with(|s| s.begin()).is_some() { self.opened(true); self.say_what_is_followed() }
+        if self.with(|s| s.begin()).is_some() { self.offer_is_off(); self.opened(true); self.say_what_is_followed() }
     }
 
     /// At the start of a meeting, a friendly tip when the agenda could be
     /// followed and is not: the models are not there, or nothing in the notes
     /// is a checkbox.  A tip, never a complaint.
     fn say_what_is_followed(self: &Rc<Self>) {
+        // A tip is for a meeting that is heard.
+        if self.config.borrow().engine.is_none() { return }
         // First of all, that what they say can be written down.
         if elg_core::admin::norwegian_missing(&glib::user_data_dir().join("elg"), given_engine().is_some()) { self.tip(&elg_core::admin::no_norwegian(), None); return }
         let buffer = self.notes.buffer();
@@ -630,58 +653,111 @@ impl Ui {
     }
 
     /// Notice a call starting: a program other than this one has opened the
-    /// microphone.  Offer to take notes, here and as a desktop notification.
+    /// microphone.  Offer to take notes, here and as a desktop notification.  And while Elg
+    /// listens, ask whether the meeting is over when it looks that way.
     fn watch_for_calls(self: &Rc<Self>, app: &adw::Application) {
         let offers = elg_core::Transcriber::load(&glib::user_data_dir().join("elg")).offer_on_call;
-        if self.phase() != Phase::Recording || !offers {
-            if self.phase() != Phase::Recording { self.asked_ended.set(false) }
+        let phase = self.phase();
+        if phase != Phase::Recording || !offers {
+            if phase != Phase::Recording { self.has_ended.take(); }
             self.on_call.take();
             if let Some(t) = self.ended.take() { t.dismiss(); app.withdraw_notification("ended"); }
         } else {
-            // The call ends: offer to stop.  Never stop by itself, a call app can let go of
-            // the microphone for a moment.
-            match elg_core::calls::using_microphone() {
-                Some(name) => {
-                    *self.just_recorded.borrow_mut() = Some(name.clone());
-                    *self.on_call.borrow_mut() = Some(name); self.call_gone.set(0);
-                    if let Some(t) = self.ended.take() { t.dismiss(); app.withdraw_notification("ended"); }
-                }
-                None if self.on_call.borrow().is_some() => {
-                    self.call_gone.set(self.call_gone.get() + 1);
-                    if self.call_gone.get() == 2 && !self.asked_ended.replace(true) {
-                        let name = self.on_call.take().unwrap_or_default();
-                        let text = fill("{name} has left the microphone. Has the call ended?", &[("name", &name)]);
-                        let toast = adw::Toast::builder().title(&text).button_label(t("Stop and save")).action_name("win.stop").timeout(0).build();
-                        self.toasts.add_toast(toast.clone());
-                        *self.ended.borrow_mut() = Some(toast);
-                        let n = gio::Notification::new(&t("Has the call ended?"));
-                        n.set_body(Some(&t("Elg is still listening.")));
-                        n.set_default_action("app.stop-notes");
-                        n.add_button(&t("Stop and save"), "app.stop-notes");
-                        // With the notes in front, the line in the window is enough.
-                        if !self.win.is_active() { app.send_notification(Some("ended"), &n) }
-                    }
-                }
-                None => {}
+            // Elg asks, and never stops by itself: a call app can let go of the microphone
+            // for a moment, and people can sit quiet.
+            let using = elg_core::calls::using_microphone();
+            if let Some(name) = &using {
+                *self.just_recorded.borrow_mut() = Some(name.clone());
+                *self.on_call.borrow_mut() = Some(name.clone());
+            }
+            let gone = using.is_none() && self.on_call.borrow().is_some();
+            self.call_gone.set(if gone { self.call_gone.get().saturating_add(1) } else { 0 });
+            let left = self.call_gone.get() >= 2;
+            let quiet = self.store.borrow().as_ref().map_or(std::time::Duration::ZERO, Store::quiet_for);
+            // The call app is back, or somebody spoke: the question goes with its reason.
+            if !elg_core::offer::Ended::stands(left, quiet) { if let Some(t) = self.ended.take() { t.dismiss(); app.withdraw_notification("ended"); } }
+            if self.has_ended.borrow_mut().ask(left, quiet, Instant::now()) {
+                if let Some(t) = self.ended.take() { t.dismiss() }
+                let name = self.on_call.borrow().clone().unwrap_or_default();
+                let (text, title) = if left { (fill("{name} has left the microphone. Has the call ended?", &[("name", &name)]), t("Has the call ended?")) }
+                    else { (t("It's been quiet for a while. Has the meeting ended?"), t("Has the meeting ended?")) };
+                let toast = adw::Toast::builder().title(&text).use_markup(false).button_label(t("Stop and save")).action_name("win.stop").timeout(0).priority(adw::ToastPriority::High).build();
+                // Put away, it is answered: the notification goes with it.
+                let u = self.clone();
+                toast.connect_dismissed(move |_| { u.ended.take(); if let Some(app) = u.win.application() { app.withdraw_notification("ended") } });
+                self.toasts.add_toast(toast.clone());
+                *self.ended.borrow_mut() = Some(toast);
+                // With the notes in front, the line in the window is enough.
+                if !self.win.is_active() { app.send_notification(Some("ended"), &notice(&title, &t("Elg is still listening."), Some((&t("Stop and save"), "app.stop-notes")))) }
             }
         }
-        if self.phase() != Phase::Idle || !offers {
-            if self.caller.take().is_some() { self.refresh() }
+        // The offer is for the home screen, and for a page that waits.
+        if !matches!(phase, Phase::Idle | Phase::Ready) || !offers {
+            if self.caller.take().is_some() { self.offer_is_off(); self.refresh() }
             return;
         }
         let mut caller = elg_core::calls::using_microphone();
         if caller.is_none() { self.just_recorded.take(); } else if caller == *self.just_recorded.borrow() { caller = None }
-        if caller == *self.caller.borrow() { return }
-        if caller.is_none() { self.not_now.take(); app.withdraw_notification("call"); }
-        if let Some(name) = &caller {
-            let n = gio::Notification::new(&fill("{name} is using the microphone", &[("name", name)]));
-            n.set_body(Some(&t("Take notes of this call?")));
-            n.set_default_action("app.start-notes");
-            n.add_button(&t("Take notes"), "app.start-notes");
-            app.send_notification(Some("call"), &n);
+        let ask = self.offered.borrow_mut().ask(caller.as_deref(), Instant::now());
+        if caller != *self.caller.borrow() {
+            if caller.is_none() { self.not_now.take(); }
+            self.offer_is_off();
+            *self.caller.borrow_mut() = caller.clone();
+            self.refresh();
         }
-        *self.caller.borrow_mut() = caller;
-        self.refresh();
+        // A page closed with its line still up: from here on the home screen asks.
+        if phase == Phase::Idle { if let Some(t) = self.call_toast.take() { t.dismiss() } }
+        let Some(name) = caller.filter(|_| ask) else { return };
+        if phase == Phase::Ready { self.offer_on_the_page(&name) }
+        // With a page that waits in front, its line is enough.
+        if phase == Phase::Idle || !self.win.is_active() {
+            app.send_notification(Some("call"), &notice(&fill("{name} is using the microphone", &[("name", &name)]), &t("Take notes of this call?"), Some((&t("Take notes"), "app.start-notes"))));
+        }
+    }
+
+    /// The offer on a page that waits: one line at the lower edge, with Start.  Put away by
+    /// hand it is answered; taken away by Elg it is not.
+    fn offer_on_the_page(self: &Rc<Self>, name: &str) {
+        if self.call_toast.borrow().is_some() { return }
+        let toast = adw::Toast::builder().title(fill("{app} is using the microphone. Take notes of this call?", &[("app", &name)])).use_markup(false)
+            .button_label(t("Start")).action_name("app.start-notes").timeout(0).priority(adw::ToastPriority::High).build();
+        let u = self.clone();
+        toast.connect_dismissed(move |_| if u.call_toast.take().is_some() { u.offered.borrow_mut().answered() });
+        self.toasts.add_toast(toast.clone());
+        *self.call_toast.borrow_mut() = Some(toast);
+    }
+
+    /// The offer is taken away: the call is over, or it has its answer.
+    fn offer_is_off(&self) {
+        if let Some(t) = self.call_toast.take() { t.dismiss() }
+        if let Some(app) = self.win.application() { app.withdraw_notification("call") }
+    }
+
+    /// A side that is not heard at all.  It is no tip: the line stays until that side is
+    /// heard or the line is put away, whatever Settings says of tips, and with the window
+    /// not in front it is a notification as well.
+    fn say_silent_side(self: &Rc<Self>, app: &adw::Application) {
+        let silent = self.store.borrow().as_ref().and_then(Store::silent_side);
+        if silent == self.silent.replace(silent) { return }
+        if let Some(t) = self.silent_toast.take() { t.dismiss(); app.withdraw_notification("silent") }
+        let Some(said) = silent.map(t) else { return };
+        // The whole sentence, in a window of any width.
+        let words = gtk::Label::builder().label(&said).wrap(true).max_width_chars(56).xalign(0.0).css_classes(["heading"]).build();
+        let toast = adw::Toast::builder().title(&said).custom_title(&words).timeout(0).build();
+        let u = self.clone();
+        toast.connect_dismissed(move |_| { u.silent_toast.take(); });
+        self.toasts.add_toast(toast.clone());
+        *self.silent_toast.borrow_mut() = Some(toast);
+        if !self.win.is_active() { let (title, body) = in_two(&said); app.send_notification(Some("silent"), &notice(title, body, None)) }
+    }
+
+    /// The computer stays awake while Elg listens and until the transcript has caught up:
+    /// it is let go at Stop, once the last words are in.
+    fn keep_awake(&self, app: &adw::Application) {
+        let needed = stays_awake(self.phase(), self.draining.get().is_some());
+        if needed == self.awake.get().is_some() { return }
+        if needed { self.awake.set(Some(app.inhibit(Some(&self.win), gtk::ApplicationInhibitFlags::SUSPEND, Some(&t("Elg is taking notes of a meeting"))))) }
+        else if let Some(asked) = self.awake.take().filter(|&asked| asked != 0) { app.uninhibit(asked) }
     }
 
     /// Start a meeting that follows one or more saved ones.
@@ -890,7 +966,8 @@ impl Ui {
         use elg_core::meeting::Hears;
         let Some(hearing) = self.store.borrow().as_ref().map(|s| s.hearing()) else { return };
         let lag = self.lag.get();
-        let trouble = if self.config.borrow().engine.is_none() { t("Only what you type is saved") }
+        let deaf = self.config.borrow().engine.is_none();
+        let trouble = if deaf { t("Only what you type is saved") }
             else if lag >= 120.0 { fill("Transcript is {n} min behind", &[("n", &(lag / 60.0).round())]) }
             else if lag >= 1.0 { fill("Transcript is {n} s behind", &[("n", &lag.round())]) } else { String::new() };
         let mut words = vec![];
@@ -904,8 +981,10 @@ impl Ui {
                 words.push(match hears { Hears::Now => fill("{side}: speaking now", &[("side", &name)]), Hears::Before => fill("{side}: heard", &[("side", &name)]), Hears::NotYet => fill("{side}: not heard yet", &[("side", &name)]) });
             }
         } else { marks = format!("<span alpha=\"70%\">{}</span>  ", glib::markup_escape_text(&trouble)); words.push(trouble) }
-        self.status.set_markup(&format!("{marks}<span foreground=\"#e01b24\">●</span>"));
-        let said = format!("{}\n{}", fill("Listening \u{00b7} {time}", &[("time", &clock(self.elapsed()))]), words.join("\n"));
+        // The red dot and the word are for a meeting that is heard.
+        let listening = if deaf { String::new() } else { format!("<span foreground=\"#e01b24\">●</span> <span alpha=\"70%\">{}</span>", glib::markup_escape_text(&t("Listening"))) };
+        self.status.set_markup(&format!("{marks}{listening}"));
+        let said = if deaf { cannot_listen() } else { format!("{}\n{}", fill("Listening \u{00b7} {time}", &[("time", &clock(self.elapsed()))]), words.join("\n")) };
         self.status.set_tooltip_text(Some(&said));
         self.status.update_property(&[gtk::accessible::Property::Label(&said)]);
     }
@@ -918,9 +997,15 @@ impl Ui {
         self.title.set_visible(page != "home" && page != "welcome");
         self.title.set_editable(page == "meeting");
         self.load_btn.set_visible(page == "meeting");
-        // A red dot while recording; the time is there on hover.  Only trouble takes words.
+        // A red dot and the word while Elg listens; the time is there on hover.
         self.status.set_visible(in_meeting && matches!(phase, Phase::Ready | Phase::Recording));
-        if phase == Phase::Ready { self.status.set_tooltip_text(None); self.status.set_markup(&format!("<span alpha=\"70%\">{}</span>", glib::markup_escape_text(&t("Not listening yet")))) } else { self.show_status() }
+        let can_listen = self.config.borrow().engine.is_some();
+        if phase == Phase::Ready {
+            self.status.set_tooltip_text((!can_listen).then(cannot_listen).as_deref());
+            let waits = if can_listen { t("Not listening yet") } else { t("Can't listen yet") };
+            self.status.set_markup(&format!("<span alpha=\"70%\">{}</span>", glib::markup_escape_text(&waits)))
+        } else { self.show_status() }
+        self.notes_hint.set_label(&empty_page(phase, can_listen));
         self.in_room.set_visible(phase == Phase::Ready);
         // The file on the page is named in the title bar.
         let file = self.saved_path.borrow().as_ref().filter(|_| page == "saved").and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -1056,6 +1141,35 @@ impl Ui {
     }
 }
 
+/// A notification the desktop is asked to keep until it is answered; `answer` is its button
+/// and what the button does.
+fn notice(title: &str, body: &str, answer: Option<(&str, &str)>) -> gio::Notification {
+    let n = gio::Notification::new(title);
+    if !body.is_empty() { n.set_body(Some(body)) }
+    if let Some((label, action)) = answer { n.set_default_action(action); n.add_button(label, action) }
+    n.set_priority(gio::NotificationPriority::Urgent);
+    n
+}
+
+/// A remark as a notification: its first sentence is the title, the rest is under it.
+fn in_two(said: &str) -> (&str, &str) { said.split_once(". ").unwrap_or((said, "")) }
+
+/// Whether the computer is asked to stay awake: while Elg listens, and after Stop until the
+/// transcript has caught up.
+fn stays_awake(phase: Phase, catching_up: bool) -> bool { phase == Phase::Recording || catching_up }
+
+/// What an empty page says.  One that waits says so first, in words: Elg is not listening
+/// yet, and Start begins it.  Where Elg cannot listen at all, that comes before everything.
+fn empty_page(phase: Phase, can_listen: bool) -> String {
+    let keys = t("Type your notes, or what you want to find out.\nCtrl+Enter turns a line into a checkbox. When it comes up, Elg adds who and when.\nCtrl+Shift+Enter adds what was just said.");
+    if !can_listen { format!("{}\n{keys}", cannot_listen()) }
+    else if phase == Phase::Ready { format!("{}\n{keys}", t("Elg isn't listening yet. Press Start when the meeting begins.")) }
+    else { keys }
+}
+
+/// Without its download Elg cannot listen: said before a meeting starts, and while it is on.
+fn cannot_listen() -> String { t("Elg can't listen until its download is here. Get it on the home screen.") }
+
 /// Whether a new meeting listens as soon as it is opened: the user's setting.
 pub fn auto_start() -> bool { elg_core::Transcriber::load(&glib::user_data_dir().join("elg")).auto_start }
 
@@ -1102,6 +1216,9 @@ fn main() -> glib::ExitCode {
         add("palette", commands::palette);
         add("keymap", commands::edit_keymap);
         add("new", |u| u.new_meeting(auto_start()));
+        // The offer on the home screen: a call that is on is listened to from the press, and the
+        // calendar's meeting opens as New meeting does.
+        add("take-notes", |u| if u.caller.borrow().is_some() { u.take_notes() } else { u.new_meeting(auto_start()) });
         add("home", |u| pages::show_person(u, None));
         add("stop", |u| u.stop());
         add("begin", |u| u.begin());
@@ -1133,11 +1250,11 @@ fn main() -> glib::ExitCode {
         gtk::Window::set_default_icon_name("com.github.mmichelli.Elg");
         add("vault", |u| u.choose_vault());
         add("models", |u| u.get_models());
-        add("not-now", |u| { let c = u.caller.borrow().clone(); *u.not_now.borrow_mut() = c; u.refresh() });
-        // From the notification: come forward and start.
+        add("not-now", |u| { let c = u.caller.borrow().clone(); *u.not_now.borrow_mut() = c; u.offered.borrow_mut().answered(); u.offer_is_off(); u.refresh() });
+        // From the notification: come forward and listen.
         let start = gio::SimpleAction::new("start-notes", None);
         let u = ui.clone();
-        start.connect_activate(move |_, _| { u.win.present(); u.new_meeting(auto_start()) });
+        start.connect_activate(move |_, _| { u.win.present(); u.take_notes() });
         app.add_action(&start);
         let stop = gio::SimpleAction::new("stop-notes", None);
         let u = ui.clone();
@@ -1234,8 +1351,8 @@ fn main() -> glib::ExitCode {
             // The disk stopped taking the open meeting: said once, as long as it lasts.
             let unkept = u.store.borrow().as_ref().and_then(Store::unkept);
             if !u.told_unkept.replace(unkept.is_some()) { if let Some(why) = unkept { u.toast(&why) } }
-            let unheard = u.store.borrow_mut().as_mut().and_then(Store::unheard_side);
-            if let Some(said) = unheard { u.tip(&t(said), None) }
+            u.say_silent_side(&app2);
+            u.keep_awake(&app2);
             let key = commands::key_of("said");
             if look::now().tips && !key.is_empty() && u.store.borrow_mut().as_mut().is_some_and(Store::question_tip) {
                 u.tip(&fill("Good question. When you hear the answer, press {key} and I'll put it under your question.", &[("key", &key)]), None)
@@ -1311,5 +1428,32 @@ mod tests {
         keep_vault(&file, std::path::Path::new("/new")).unwrap();
         let kept = kept_config(&file);
         assert_eq!((kept.vault, kept.engine), (Some("/new".into()), Some("my-engine --fast".into())));
+    }
+
+    #[test]
+    fn a_remark_is_a_notification_with_its_first_sentence_as_the_title() {
+        assert_eq!(in_two("I hear you, but nothing from the call yet. If others are talking, check that you can hear them on this computer."),
+            ("I hear you, but nothing from the call yet", "If others are talking, check that you can hear them on this computer."));
+        assert_eq!(in_two("Jeg har ikke hørt noe ennå. Er riktig mikrofon valgt i Innstillinger?"), ("Jeg har ikke hørt noe ennå", "Er riktig mikrofon valgt i Innstillinger?"));
+        assert_eq!(in_two("Nothing more to say"), ("Nothing more to say", ""));
+    }
+
+    #[test]
+    fn the_computer_stays_awake_while_elg_listens_and_until_the_transcript_has_caught_up() {
+        assert!(stays_awake(Phase::Recording, false));
+        assert!(stays_awake(Phase::Stopped, true), "the end of the meeting is still being written down");
+        assert!(stays_awake(Phase::Idle, true), "saved, and the last words are still on their way");
+        for phase in [Phase::Idle, Phase::Ready, Phase::Stopped] { assert!(!stays_awake(phase, false), "{phase:?}") }
+    }
+
+    #[test]
+    fn a_page_that_waits_says_in_its_first_line_that_elg_is_not_listening_yet() {
+        let first = |phase, can_listen| empty_page(phase, can_listen).lines().next().unwrap().to_string();
+        assert_eq!(first(Phase::Ready, true), "Elg isn't listening yet. Press Start when the meeting begins.");
+        assert_eq!(first(Phase::Recording, true), "Type your notes, or what you want to find out.");
+        // Without its download Elg cannot listen, before Start and after it.
+        for phase in [Phase::Ready, Phase::Recording] { assert_eq!(first(phase, false), "Elg can't listen until its download is here. Get it on the home screen.") }
+        // What the keys do is said under it, whatever the first line is.
+        for (phase, can_listen) in [(Phase::Ready, true), (Phase::Ready, false), (Phase::Recording, true)] { assert!(empty_page(phase, can_listen).ends_with("Ctrl+Shift+Enter adds what was just said.")) }
     }
 }

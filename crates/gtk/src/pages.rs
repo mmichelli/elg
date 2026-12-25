@@ -140,10 +140,31 @@ fn say(widget: &impl IsA<gtk::Accessible>, name: &str) {
 fn rename_button(b: &gtk::Button, name: &str) {
     if let Some(l) = b.child().and_then(|c| c.first_child()).and_downcast::<gtk::Label>() { l.set_label(name) }
 }
+thread_local! {
+    /// When the page on screen, or the bar of a meeting, last changed.
+    static CHANGED: Cell<Option<std::time::Instant>> = const { Cell::new(None) };
+}
+
+/// Whether a bar that has stood for `shown` takes a click, where a double click takes `double`
+/// milliseconds: the second click of one was meant for the button that stood there before.
+fn takes_clicks(shown: std::time::Duration, double: i32) -> bool { shown.as_millis() > double.max(0) as u128 }
+
+/// A bar that has only just appeared lets a click pass.
+fn rests(bar: &impl IsA<gtk::Widget>) {
+    let early = gtk::GestureClick::new();
+    early.set_propagation_phase(gtk::PropagationPhase::Capture);
+    early.connect_pressed(|click, _, _, _| {
+        let double = gtk::Settings::default().map_or(400, |s| s.gtk_double_click_time());
+        if CHANGED.get().is_some_and(|at| !takes_clicks(at.elapsed(), double)) { click.set_state(gtk::EventSequenceState::Claimed); }
+    });
+    bar.add_controller(early);
+}
+
 /// A page with one small floating bar of controls over its lower edge.
 fn floating(page: &impl IsA<gtk::Widget>, controls: &[&dyn AsRef<gtk::Widget>]) -> gtk::Overlay {
     let bar = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(2).halign(gtk::Align::Center).valign(gtk::Align::End).margin_bottom(22).css_classes(["floatbar"]).build();
     for b in controls { bar.append((*b).as_ref()) }
+    rests(&bar);
     let o = gtk::Overlay::builder().child(page).build();
     o.add_overlay(&bar);
     o
@@ -228,7 +249,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let offer = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(8).css_classes(["offer"]).visible(false).build();
     let offer_text = gtk::Label::builder().xalign(0.0).hexpand(true).wrap(true).build();
     let offer_no = pill(&t("Not now"), ""); offer_no.set_action_name(Some("win.not-now"));
-    let offer_start = pill(&t("Take notes"), ""); offer_start.set_action_name(Some("win.new")); commands::show_key("new", &offer_start, None); offer_start.remove_css_class("flat"); offer_start.add_css_class("suggested-action");
+    let offer_start = pill(&t("Take notes"), ""); offer_start.set_action_name(Some("win.take-notes")); offer_start.remove_css_class("flat"); offer_start.add_css_class("suggested-action");
     offer.append(&offer_text); offer.append(&offer_no); offer.append(&offer_start);
     home_page.append(&offer);
     // Questions nobody could answer, until somebody has.
@@ -304,6 +325,8 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     footer.add_named(&ready_bar, Some("ready"));
     footer.add_named(&rec_bar, Some("recording"));
     footer.add_named(&stopped_bar, Some("stopped"));
+    rests(&footer);
+    footer.connect_visible_child_notify(|_| CHANGED.set(Some(std::time::Instant::now())));
     let notes_side = gtk::Overlay::builder().child(&column(&pad, READING)).hexpand(true).build();
     let (answer, said_list) = (crate::answer::line(), crate::said::list());
     let below = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).valign(gtk::Align::End).halign(gtk::Align::Center).margin_bottom(22).build();
@@ -460,8 +483,9 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
 
     for action in &note_actions { win.add_action(action) }
     let ui = Rc::new(Ui {
+        notes_hint: crate::markdown::hint(&notes, ""),
         win, toasts, tip, tip_text, tip_act, tip_run: RefCell::new(None), tip_turn: std::cell::Cell::new(0), split, stack, title, status, sidebar, vault_label, notes, footer, stopped_text, in_room, people, people_text, voice_btn: voice_btn.clone(), add_label, people_key: RefCell::new(String::new()),
-        mode, summary_box, summary_more, summary_copy: copy.clone(), saved_text, file_name, saved_where, saved_title, home_list, home_text, home_people, home_earlier, over_link: Cell::new(false), saved_people, asked_open: asked_open.clone(), home_open, home_todo, newer, newer_text, newer_link, update_btn, newer_version: Default::default(), home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), to_write: Default::default(), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), asked_ended: Cell::new(false), just_recorded: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None), welcome: RefCell::new(None), welcome_box,
+        mode, summary_box, summary_more, summary_copy: copy.clone(), saved_text, file_name, saved_where, saved_title, home_list, home_text, home_people, home_earlier, over_link: Cell::new(false), saved_people, asked_open: asked_open.clone(), home_open, home_todo, newer, newer_text, newer_link, update_btn, newer_version: Default::default(), home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), to_write: Default::default(), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), has_ended: Default::default(), offered: Default::default(), call_toast: Default::default(), silent: Default::default(), silent_toast: Default::default(), awake: Default::default(), just_recorded: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: RefCell::new(None), welcome: RefCell::new(None), welcome_box,
         store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), checking_vault: Cell::new(false), config: RefCell::new(load_config()),
         engine: RefCell::new(None), engine_in: RefCell::new(None), draining: Cell::new(None), engines: Cell::new(0),
         after_drain: Cell::new(crate::AfterDrain::Nothing), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
@@ -474,7 +498,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         ui.tip_act.connect_clicked(move |_| { let run = u.tip_run.borrow_mut().take(); if let Some(run) = run { run() }; u.hide_tip() });
         // A tip belongs to the page it was given on.
         let u = ui.clone();
-        ui.stack.connect_visible_child_notify(move |_| u.hide_tip());
+        ui.stack.connect_visible_child_notify(move |_| { u.hide_tip(); CHANGED.set(Some(std::time::Instant::now())) });
     }
 
 
@@ -527,7 +551,6 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         if on_moment { show_moment(&u, at.line() as usize) }
     });
     ui.notes.add_controller(click);
-    crate::markdown::hint(&ui.notes, &t("Type your notes, or what you want to find out.\nCtrl+Enter turns a line into a checkbox. When it comes up, Elg adds who and when.\nCtrl+Shift+Enter adds what was just said."));
     // Tab in the title goes to the notes, like Enter: what is typed next must land there.
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -1362,6 +1385,15 @@ mod tests {
         assert_eq!(listed(14, true), (14, Fold::Fewer));
         // Once enough are ticked off, there is nothing left to fold.
         assert_eq!(listed(5, true), (5, Fold::Nothing));
+    }
+
+    #[test]
+    fn a_bar_that_has_just_appeared_takes_no_click() {
+        use std::time::Duration;
+        assert!(!takes_clicks(Duration::from_millis(200), 400), "the second click of a double click on New meeting");
+        assert!(!takes_clicks(Duration::from_millis(400), 400));
+        assert!(takes_clicks(Duration::from_millis(401), 400));
+        assert!(takes_clicks(Duration::from_secs(5), 400));
     }
 
     #[test]

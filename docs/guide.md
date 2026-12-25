@@ -38,13 +38,18 @@ version, you never see it: **Finish setting up** on the home screen is the same 
 
 ## Starting a meeting
 
-**New meeting** opens a page that isn't listening yet, so there is time to
-write the agenda, talk, and wait for everyone. When you're ready, press
-**Start** (Ctrl Shift S, or ⌘ Shift S; the same key stops). **Close** leaves
+**New meeting** opens a page that isn't listening yet, and says so in its
+first line, so there is time to write the agenda, talk, and wait for everyone.
+When you're ready, press **Start** (Ctrl Shift S, or ⌘ Shift S; the same key
+stops). **Start a meeting** on the welcome page listens at once. **Close** leaves
 without listening: what you wrote is kept as a note, and an empty page leaves
 nothing behind. So does a follow-up you opened and wrote nothing in: what it
 showed is still in the meeting it follows. A page that is waiting is still
 waiting after a restart.
+
+Until its download is here, Elg cannot listen. The page says so before you
+press **Start**, and a meeting held that way is saved with what you typed and
+says why it has no written notes.
 
 Elg follows checkbox lines. If you press Start and your notes have none, a tip
 offers **Make my lines checkboxes**, which turns each line and bullet into one
@@ -55,11 +60,16 @@ To skip that step, turn on *Listen as soon as a meeting opens* in
 **Settings**. A meeting an assistant starts for you through MCP always listens
 at once.
 
-While it records, Elg shows which side it hears, beside the red dot: **You** and
-**Call** (or **Room**). A full dot is somebody speaking now, a ring somebody it has
-heard, a dotted ring nobody yet. If one side stays silent while the other talks,
-Elg says so once, with what to look at. Without *Transcribe the other people* there
-is no **Call**.
+While it listens, Elg shows which side it hears, beside the red dot and the
+word *Listening*: **You** and **Call** (or **Room**). A full dot is somebody
+speaking now, a ring somebody it has heard, a dotted ring nobody yet. If one
+side stays silent while the other talks, Elg says so with what to look at, in
+a line that stays until that side is heard or you close it, and as a
+notification when Elg's window is behind others. Without *Transcribe the other
+people* there is no **Call**.
+
+On Linux, Elg asks the computer not to go to sleep by itself while it listens,
+and until the transcript has caught up after **Stop**.
 
 ## Starting from the calendar, or when a call starts
 
@@ -80,11 +90,18 @@ title, the new one follows it.
 *Offer to take notes when a call starts* (on by default) watches for another
 program opening the microphone: Zoom, Teams, a browser tab in a call. Only
 the list of programs using the microphone is read; nothing is listened to
-until you start. On Linux this needs `pactl` (PulseAudio or PipeWire).
+until you start. Answer the offer with **Take notes**, on the home screen or
+in the notification, and the meeting opens already listening. On a page that
+is waiting, the offer is a line at the lower edge with **Start**. The
+notification stays until you answer it, where the desktop allows that, and if
+you don't, Elg asks once more after a minute and then leaves it. Elg has to be
+open to notice a call. On Linux this needs `pactl` (PulseAudio or PipeWire).
 
 When Elg is listening and the call app lets go of the microphone, the
 app asks *Has the call ended?* with a **Stop and save** button, in the window
-and as a notification. It never stops by itself, and a stop can be undone for
+and as a notification that stays until you answer it. It asks again when
+nobody has made a sound for ten minutes, in a room as well, and after that at
+most every half hour. It never stops by itself, and a stop can be undone for
 a few seconds as always.
 
 On the Mac, *Use this Mac's calendar* in Settings reads today's meetings from

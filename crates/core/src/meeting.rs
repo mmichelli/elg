@@ -250,6 +250,8 @@ pub struct Store {
     ears: [Ear; 2],
     /// The call is listened to; and what has been said of a side that is not heard.
     hears_call: bool, unheard_said: bool,
+    /// When anybody last made a sound, on either side, since Elg began to listen.
+    sound: Option<Instant>,
     /// The tip on questions may still be given in this meeting, and the user has just left a line.
     tip_due: bool, left_line: bool,
     /// The notepad line the user is on, as the app last said: nothing is noted there.
@@ -428,7 +430,7 @@ impl Store {
             let last: Option<chrono::DateTime<chrono::Local>> = fs::metadata(&current).and_then(|m| m.modified()).ok().map(Into::into);
             meeting.stopped_at = last.map_or_else(time_of_day, |t| t.format("%H:%M").to_string());
         }
-        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, cut_off, asking: Asking::default(), talking: None, said: None, saying: vec![], pending: None, people_cache: Default::default(), todo_cache: Default::default(), ticked: Default::default(), ears: Default::default(), hears_call: true, unheard_said: false, tip_due: false, left_line: false, editing_line: None, made: 0, made_at: Default::default(), hint: None, hint_also: 0, seek: None, found: None, trace: Default::default(), unkept: Default::default(), ev: std::cell::Cell::new("unlabelled") };
+        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, cut_off, asking: Asking::default(), talking: None, said: None, saying: vec![], pending: None, people_cache: Default::default(), todo_cache: Default::default(), ticked: Default::default(), ears: Default::default(), hears_call: true, unheard_said: false, sound: None, tip_due: false, left_line: false, editing_line: None, made: 0, made_at: Default::default(), hint: None, hint_also: 0, seek: None, found: None, trace: Default::default(), unkept: Default::default(), ev: std::cell::Cell::new("unlabelled") };
         s.persist()?;
         let mut s = s;
         if let Some(path) = std::env::var_os("ELG_TRACE") { let _ = s.trace_to(Path::new(&path)); }
@@ -915,6 +917,7 @@ impl Store {
     pub fn engine_event(&mut self, ev: EngineEvent) -> Result<()> {
         self.doing("segment");
         self.open_meeting()?;
+        if matches!(ev, EngineEvent::Segment { .. } | EngineEvent::Talking { .. } | EngineEvent::Saying { .. } | EngineEvent::Heard { .. }) { self.sound = Some(Instant::now()) }
         // The turn is answered, or everything is: what was being said is said.
         match &ev {
             EngineEvent::Segment { chan, .. } | EngineEvent::Nothing { chan } => self.saying.retain(|s| s.chan != *chan),
@@ -1274,7 +1277,7 @@ impl Store {
     }
 
     /// Whether the call is listened to in this recording; from the start of an engine on.
-    pub fn listens(&mut self, call: bool) { (self.hears_call, self.ears[0].on, self.ears[1].on) = (call, false, false) }
+    pub fn listens(&mut self, call: bool) { (self.hears_call, self.ears[0].on, self.ears[1].on, self.sound) = (call, false, false, Some(Instant::now())) }
 
     /// Which side is heard (spec promise 13a).
     pub fn hearing(&self) -> Hearing {
@@ -1301,12 +1304,21 @@ impl Store {
         true
     }
 
-    /// What to tell the user of a side that is not heard at all.  Once in a meeting, and
-    /// only when it is odd: the other side has been talking, or nobody has for a while.
-    pub fn unheard_side(&mut self) -> Option<&'static str> {
+    /// For how long nobody has made a sound on either side, while Elg listens.
+    pub fn quiet_for(&self) -> Duration { self.quiet_at(Instant::now()) }
+    fn quiet_at(&self, now: Instant) -> Duration {
+        match self.sound {
+            Some(then) if self.meeting.phase == Phase::Recording && !self.ears.iter().any(|ear| ear.on) => now.saturating_duration_since(then),
+            _ => Duration::ZERO,
+        }
+    }
+
+    /// What to tell the user of a side that is not heard at all, for as long as that is so;
+    /// and only when it is odd: the other side has been talking, or nobody has for a while.
+    pub fn silent_side(&self) -> Option<&'static str> {
         const A_WHILE: f32 = 120.0;
         const TALKS: u32 = 5;
-        if self.unheard_said || self.meeting.phase != Phase::Recording || self.meeting.elapsed < A_WHILE { return None }
+        if self.meeting.phase != Phase::Recording || self.meeting.elapsed < A_WHILE { return None }
         let Hearing { you, call, .. } = self.hearing();
         let said = match (you, call) {
             (Hears::NotYet, None | Some(Hears::NotYet)) => "I haven't heard anything yet. Is the right microphone chosen in Settings?",
@@ -1314,6 +1326,13 @@ impl Store {
             (_, Some(Hears::NotYet)) if self.ears[0].turns >= TALKS => "I hear you, but nothing from the call yet. If others are talking, check that you can hear them on this computer.",
             _ => return None,
         };
+        Some(said)
+    }
+
+    /// The same, once in a meeting: for an app that says it as a message it cannot take back.
+    pub fn unheard_side(&mut self) -> Option<&'static str> {
+        if self.unheard_said { return None }
+        let said = self.silent_side()?;
         self.unheard_said = true;
         Some(said)
     }
@@ -3199,6 +3218,57 @@ mod tests {
         assert_eq!(s.unheard_side(), None, "I may only be listening");
         speaks(&mut s, Channel::System, 1);
         assert!(s.unheard_side().unwrap().contains("I haven't heard you yet"));
+    }
+
+    #[test]
+    fn a_side_that_is_not_heard_is_said_for_as_long_as_it_is_not() {
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::open(&t.path().join("data"), t.path()).unwrap();
+        s.start("Call").unwrap();
+        s.listens(true);
+        speaks(&mut s, Channel::Mic, 5);
+        assert_eq!(s.silent_side(), None, "it is early yet");
+        s.set_elapsed(130.0);
+        let said = s.silent_side().unwrap();
+        assert!(said.starts_with("I hear you, but nothing from the call"));
+        assert_eq!(s.silent_side(), Some(said), "it stays");
+        // An app that says it as a message still says it once.
+        assert_eq!(s.unheard_side(), Some(said));
+        assert_eq!(s.unheard_side(), None);
+        assert_eq!(s.silent_side(), Some(said));
+        speaks(&mut s, Channel::System, 1);
+        assert_eq!(s.silent_side(), None, "the call is heard: nothing is left to say");
+        // Nor is anything said of a meeting that has stopped.
+        s.stop().unwrap(); s.engine_gone().unwrap(); s.save().unwrap();
+        s.start("Next").unwrap();
+        s.listens(true);
+        s.set_elapsed(130.0);
+        assert!(s.silent_side().unwrap().starts_with("I haven't heard anything yet"));
+        s.stop().unwrap();
+        assert_eq!(s.silent_side(), None);
+    }
+
+    #[test]
+    fn how_long_nobody_has_made_a_sound_is_known_while_elg_listens() {
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::open(&t.path().join("data"), t.path()).unwrap();
+        let later = Instant::now() + Duration::from_secs(700);
+        assert_eq!(s.quiet_at(later), Duration::ZERO, "no meeting");
+        s.start("Room").unwrap();
+        s.listens(false);
+        assert!(s.quiet_at(later) >= Duration::from_secs(699), "nobody has said a word since it began to listen");
+        assert!(s.quiet_for() < Duration::from_secs(5));
+        s.engine_event(talking(Channel::Mic, true)).unwrap();
+        assert_eq!(s.quiet_at(later), Duration::ZERO, "somebody is talking, however long the turn");
+        s.engine_event(talking(Channel::Mic, false)).unwrap();
+        assert!(s.quiet_at(later) >= Duration::from_secs(699));
+        // An engine that only sends finished turns is heard by them.
+        let much_later = later + Duration::from_secs(700);
+        assert!(s.quiet_at(much_later) >= Duration::from_secs(1399));
+        s.engine_event(EngineEvent::Segment { at: 1.0, chan: Channel::System, speaker: String::new(), text: "Shall we stop here?".into(), lang: String::new() }).unwrap();
+        assert!(s.quiet_at(Instant::now() + Duration::from_secs(60)) <= Duration::from_secs(61));
+        s.stop().unwrap();
+        assert_eq!(s.quiet_at(later), Duration::ZERO, "nobody is listened to");
     }
 
     #[test]
