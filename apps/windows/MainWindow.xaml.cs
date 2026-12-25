@@ -139,6 +139,7 @@ public sealed partial class MainWindow : Window
         core.WelcomeMoved += () => { if (core.Welcome is { } page) welcome.Update(page); if (core.Welcome is not null != (shownScreen == "welcome")) Render(); };
         core.Failed += message => _ = Tell(message);
         core.Said += Remark;
+        core.Written += NotesReady;
         Activated += (_, e) => inFront = e.WindowActivationState != WindowActivationState.Deactivated;
         core.Tip += GiveTip;
         core.UpdateInstalling += () => Application.Current.Exit();
@@ -287,12 +288,14 @@ public sealed partial class MainWindow : Window
             Microsoft.Windows.AppNotifications.AppNotificationManager.Default.NotificationInvoked += (_, e) =>
             {
                 var chosen = e.Arguments.TryGetValue("action", out var action) ? action : "";
+                var written = e.Arguments.TryGetValue("note", out var note) ? note : null;
                 DispatcherQueue.TryEnqueue(() =>
                 {
                     Activate();
                     if (chosen == "start" && core.Phase == "idle") NewMeeting(now: true);
                     else if (chosen == "stop") Stop();
                     else if (chosen == "meeting" && IsOpen) { screen = "meeting"; LeaveSaved(); Render(); }
+                    else if (written is not null) OpenSaved(written);
                 });
             };
             Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Register();
@@ -330,6 +333,16 @@ public sealed partial class MainWindow : Window
         }
         else if (about != "download_stopped") Pass(text);
         else if (shownScreen != "home") _ = Tell(text);
+    }
+
+    /// A meeting's notes are written.  With Elg in front that is a word that passes; behind other windows the
+    /// person has gone back to other work, and is called back to the notes themselves.
+    private void NotesReady(string path, JsonNode? ready)
+    {
+        if (ready is null) return;
+        var says = ready["title"]!.GetValue<string>();
+        if (inFront) Pass(says);
+        else Notify(says, ready["body"]!.GetValue<string>(), "note", path);
     }
 
     /// The sides not heard yet in the meeting that is on.
@@ -834,7 +847,7 @@ public sealed partial class MainWindow : Window
         if (!changed) return;
         FillOffer();
         // What the home screen tells of may come in after it was made.  A tick changes its own row.
-        var tells = $"{core.LibraryRead}|{allMeetings}|" + string.Join("|", new[] { "everyone", "open_questions", "newer", "can_update", "updating", "update_waits", "leaves" }.Select(k => core.State[k]?.ToJsonString()));
+        var tells = $"{core.LibraryRead}|{allMeetings}|" + string.Join("|", new[] { "everyone", "open_questions", "newer", "can_update", "updating", "update_waits", "leaves", "download_stopped" }.Select(k => core.State[k]?.ToJsonString()));
         if (view == "home" && tells != homeKey) { homeKey = tells; shownScreen = ""; }
         if (view == "summary") { body.Content = SummaryPage(); }
         else if (view != shownScreen)
@@ -919,8 +932,8 @@ public sealed partial class MainWindow : Window
         else if (view == "home" && (core.State["missing_models"]?.GetValue<bool>() == true || core.Text("models") == "downloading"))
         {
             var busy = core.Text("models") == "downloading";
-            var downloaded = core.Text("downloaded");
-            var get = Plain(!busy ? (core.Text("to_fetch") is { Length: > 0 } what ? what : "Finish setting up") : downloaded == "" ? "Downloading…" : $"Downloading… {downloaded} so far", "", () => core.Send("get_models"));
+            // While it runs, the button says how much of how much is here and about how long is left, as the core tells it.
+            var get = Plain(!busy ? (core.Text("to_fetch") is { Length: > 0 } what ? what : "Finish setting up") : core.Text("downloading") is { Length: > 0 } going ? going : "Downloading…", "", () => core.Send("get_models"));
             get.IsEnabled = !busy;
             footer.Content = FloatBar(Plain("Settings", "Folder, languages, microphone, and remembered voices", () => Settings(), key: KeyOf("settings")), Plain("Search", "Find something in your notes", () => _ = Lookup(load: false), key: KeyOf("lookup")), get, Plain(homePicked.Count == 0 ? "New meeting" : $"Follow up {homePicked.Count} meeting{(homePicked.Count == 1 ? "" : "s")}", "", () => NewMeeting(), accent: true, key: KeyOf("new")));
         }
@@ -982,6 +995,9 @@ public sealed partial class MainWindow : Window
             }
             else p.Children.Add(new HyperlinkButton { Content = $"Elg {newer} is out. Get it from the website.", NavigateUri = page, Padding = new Thickness(0) });
         }
+        // Why the download stopped, for as long as it stands still.  Elg takes it up again by itself, and the button in the bar does so now.
+        if (core.Text("download_stopped") is { Length: > 0 } stopped)
+            p.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Warning, Message = stopped, Margin = new Thickness(0, 4, 0, 0) });
         // A new bar with each home page: a control can sit in one page only.
         offer = new InfoBar { IsOpen = false, Severity = InfoBarSeverity.Informational, IsIconVisible = false, Margin = new Thickness(0, 4, 0, 6) };
         offer.CloseButtonClick += (_, _) => { notNow = caller; Render(); };
