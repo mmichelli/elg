@@ -500,7 +500,8 @@ public sealed partial class MainWindow : Window
         if (ask) { offeredTimes++; offeredAt = now; }
         if (found != caller)
         {
-            if (found is null) notNow = null;
+            // The call is over, or Elg listens now: its notification is taken back.  A new call's takes the old one's place.
+            if (found is null) { notNow = null; WithdrawOffer(); }
             caller = found;
             callLine.IsOpen = false;
             Render();
@@ -520,13 +521,21 @@ public sealed partial class MainWindow : Window
             Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Show(
                 new Microsoft.Windows.AppNotifications.Builder.AppNotificationBuilder().AddArgument("action", "start").AddText($"{found} is using the microphone").AddText("Take notes of this call?")
                     .AddButton(new Microsoft.Windows.AppNotifications.Builder.AppNotificationButton("Take notes").AddArgument("action", "start"))
-                    .SetDuration(Microsoft.Windows.AppNotifications.Builder.AppNotificationDuration.Long).BuildNotification());
+                    // It stays on the screen until it is answered or put away; asked again, it takes the first one's place.
+                    .SetTag("call").SetScenario(Microsoft.Windows.AppNotifications.Builder.AppNotificationScenario.Reminder).BuildNotification());
         }
         catch (Exception) { canNotify = false; }
     }
 
     /// The offer has its answer, yes or not now: this call is not asked about again.
-    private void OfferAnswered() { if (offeredTimes > 0) offeredTimes = 2; }
+    private void OfferAnswered() { if (offeredTimes > 0) offeredTimes = 2; WithdrawOffer(); }
+
+    /// The offer's notification is taken back: it has its answer, or the call it was about is over.
+    private void WithdrawOffer()
+    {
+        if (!canNotify) return;
+        try { _ = Microsoft.Windows.AppNotifications.AppNotificationManager.Default.RemoveByTagAsync("call"); } catch (Exception) { }
+    }
 
     /// The offer on the home screen, from the call that has started and the calendar.
     private void FillOffer()
@@ -816,6 +825,8 @@ public sealed partial class MainWindow : Window
         StayAwake(phase == "recording" || core.State["left"] is not null);
         // The remark that stays is taken away once it no longer holds: the side has been heard, or the meeting is no longer listened to.
         if (stays.IsOpen && (phase != "recording" || (staysAbout == "unheard" && NotHeard() != notHeardThen))) stays.IsOpen = false;
+        // The offer on a page that waits goes with the waiting.
+        if (callLine.IsOpen && phase != "ready") callLine.IsOpen = false;
         if (phase != lastPhase)
         {
             // Stopped from outside: saved after a few seconds, as when the button is pressed.
@@ -843,7 +854,7 @@ public sealed partial class MainWindow : Window
         title.IsReadOnly = view != "meeting";
         var wanted = view == "saved" ? Path.GetFileNameWithoutExtension(savedPath) ?? "" : core.Text("title");
         if (title.FocusState == FocusState.Unfocused && title.Text != wanted) title.Text = wanted;
-        // A red dot while recording; the time is there on hover.  Only trouble takes words.
+        // While Elg listens: the sides, a red dot and the word Listening; the time is there on hover.
         status.Visibility = view is "meeting" or "summary" && (phase is "recording" or "ready") ? Visibility.Visible : Visibility.Collapsed;
         var canListen = core.State["has_engine"]?.GetValue<bool>() == true;
         // Without its download Elg cannot listen: said before a meeting starts, and while it is on.
