@@ -86,6 +86,8 @@ struct App {
     shown: Option<(PathBuf, bool)>,
     /// What each saved note's file held when the app last read or wrote it (spec promise 21).
     known: std::collections::HashMap<PathBuf, String>,
+    /// The voices Elg knows by name and the words put right, as the state gives them.
+    voices: AsRead, words: AsRead,
     /// How often the engine was started again after falling over, in this meeting.
     restarts: u8,
     /// The welcome page while it is the first thing shown (spec: FirstRun.tla), with what keeps
@@ -161,6 +163,20 @@ fn todo(s: &Store) -> Value {
 /// "download_stopped" (why the download stopped) and "ready" (all of the download is here).
 fn said(about: &str, text: &str) -> Value { json!({"event": "said", "about": about, "text": text}) }
 
+/// What a file held when it was read last, as the state gives it, with the file's time and length
+/// then.  Nothing before it is read, and after Elg changed the file itself.
+type AsRead = std::cell::RefCell<Option<(Option<(std::time::SystemTime, u64)>, Value)>>;
+
+/// What `file` holds, by `read`: read again only when the file's time or length has changed since.
+fn as_read(last: &AsRead, file: &std::path::Path, read: impl FnOnce() -> Value) -> Value {
+    let seen = std::fs::metadata(file).ok().and_then(|f| Some((f.modified().ok()?, f.len())));
+    let mut last = last.borrow_mut();
+    if let Some((_, held)) = last.as_ref().filter(|(was, _)| *was == seen) { return held.clone() }
+    let held = read();
+    *last = Some((seen, held.clone()));
+    held
+}
+
 /// The note of a saved meeting, of which the app may show the transcript.
 fn note_of(shown: &std::path::Path) -> PathBuf { elg_core::meeting::note_of(shown).unwrap_or_else(|| shown.into()) }
 
@@ -183,7 +199,7 @@ impl App {
         App { reading: 0, looking: false, store: None, index: Arc::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0,
               data_dir: PathBuf::new(), engine_given: false, models: "missing", download: Default::default(), download_stopped: None, writing: None, to_write: Default::default(), unwritten: None,
               // A test never asks this computer how much memory it has free: there nothing holds notes unless the test says so.
-              held_by: if cfg!(test) { |_, _| None } else { elg_core::writer::held_now }, shown: None, known: Default::default(), welcome: None, offered: PathBuf::new(), welcome_told: Value::Null, restarts: 0, job: 0, notes_from: 0, notes_rev: 0,
+              held_by: if cfg!(test) { |_, _| None } else { elg_core::writer::held_now }, shown: None, known: Default::default(), voices: Default::default(), words: Default::default(), welcome: None, offered: PathBuf::new(), welcome_told: Value::Null, restarts: 0, job: 0, notes_from: 0, notes_rev: 0,
               editing: Editing::default(), events: vec![], events_age: 0, from_file: vec![], from_system: vec![], checker: None, later: None, later_shows: Shows::Nothing, later_checker: None, answers_told: Value::Null, newer: None, updating: false,
               draining: None, lag: 0.0, waiting: vec![], engine_in: None, engines: 0, watching: false }
     }
@@ -364,9 +380,9 @@ impl App {
             // What the button that fetches it says.
             "to_fetch": elg_core::admin::to_fetch(&self.data_dir, self.engine_given),
             "last_remote": s.last_remote().map(|(index, speaker, unnamed)| json!({"index": index, "speaker": speaker, "unnamed": unnamed, "text": s.meeting.segments[index].text})),
-            "known_voices": s.known_voices(),
+            "known_voices": as_read(&self.voices, &elg_core::voices::VoiceBook::path(&self.data_dir), || json!(s.known_voices())),
             // The words the user has put right, each as it was heard and as it should be.
-            "words": s.words_put_right(),
+            "words": as_read(&self.words, &self.data_dir.join(elg_core::heard::FILE), || json!(s.words_put_right())),
             // Which side the engine hears: "now", "before" or "not_yet".  Without "call" the call is not listened to.
             // "no_sound": for how many whole minutes you, and the call, have given no sound at all, from one on.
             // "sides": the sides as they are drawn, so that an app decides neither the ring nor the words.
@@ -980,12 +996,12 @@ impl App {
             "add_people" => s.add_people(&r.name).map_err(e)?,
             "remove_person" => s.remove_person(&r.name).map_err(e)?,
             "name_speaking" => { s.name_voice(&r.name, r.since.or(s.speaking_since())).map_err(e)?; }
-            "forget_voice" => { s.forget_voice(&r.name).map_err(e)?; }
-            "forget_word" => { s.forget_word(&r.name).map_err(e)?; }
+            "forget_voice" => { s.forget_voice(&r.name).map_err(e)?; self.voices.take(); }
+            "forget_word" => { s.forget_word(&r.name).map_err(e)?; self.words.take(); }
             // An item on the home screen's list is ticked, or that is taken back; "name" is its key.
             "tick_todo" => s.tick(&r.name, elg_core::calendar::now().date_naive()).map_err(e)?,
             "toggle_keep" => { s.toggle_keep(r.index).map_err(e)?; }
-            "relabel" => { s.relabel(r.index, &r.name, r.all).map_err(e)?; }
+            "relabel" => { s.relabel(r.index, &r.name, r.all).map_err(e)?; self.voices.take(); }
             "summarize" => self.summary_upto = s.meeting.segments.len(),
             "search" => extra = json!({"hits": self.index.look_up(&r.query, 20).iter().map(hit).collect::<Vec<_>>()}),
             "notes" => extra = json!({"hits": self.index.notes(&r.query, 50).iter().map(hit).collect::<Vec<_>>()}),
@@ -1041,7 +1057,7 @@ impl App {
                     }
                 }
             }
-            "rename_speaker" => extra = json!({"renamed": s.rename_saved_speaker(&PathBuf::from(&r.path), &r.old, &r.name).map_err(e)?}),
+            "rename_speaker" => { extra = json!({"renamed": s.rename_saved_speaker(&PathBuf::from(&r.path), &r.old, &r.name).map_err(e)?}); self.voices.take(); }
             // "old" is what was heard and "name" what it should be; with "all", in later meetings too.
             "word_times" => extra = json!({"times": elg_core::heard::times(&PathBuf::from(&r.path), &r.old, &r.name)}),
             "put_right" => {
@@ -1050,6 +1066,7 @@ impl App {
                 let note = elg_core::meeting::note_of(&path).unwrap_or_else(|| path.clone());
                 if self.writing.as_ref().is_some_and(|job| job.path == note) { return Err(elg_core::heard::WAIT.into()) }
                 extra = json!({"times": s.put_right(&path, &r.old, &r.name, r.all).map_err(e)?});
+                self.words.take();
             }
             other => return Err(format!("Unknown command: {other}")),
         }
@@ -2377,5 +2394,22 @@ mod tests {
         tick(&mut app, 6, 2);
         assert!(!app.on_checked(asked, elg_core::Verdict { about: vec![0], ..Default::default() }));
         assert_eq!(app.state()["notes"], "Agenda\n- [ ] pricing\n- [ ] roadmap\n");
+    }
+
+    #[test]
+    fn what_a_file_holds_is_read_again_only_when_the_file_has_changed_or_elg_changed_it() {
+        let t = tempfile::tempdir().unwrap();
+        let (file, names, reads) = (t.path().join("voices.json"), AsRead::default(), std::cell::Cell::new(0));
+        let ask = || as_read(&names, &file, || { reads.set(reads.get() + 1); json!(std::fs::read_to_string(&file).unwrap_or_default()) });
+        // A file that is not there is asked for once, and not again while there is none.
+        assert_eq!((ask(), ask(), reads.get()), (json!(""), json!(""), 1));
+        std::fs::write(&file, "Kari").unwrap();
+        assert_eq!((ask(), ask(), reads.get()), (json!("Kari"), json!("Kari"), 2));
+        // A change shows in the length as well as the time: one within the same tick of the clock is seen.
+        std::fs::write(&file, "Kari, Ola").unwrap();
+        assert_eq!((ask(), ask(), reads.get()), (json!("Kari, Ola"), json!("Kari, Ola"), 3));
+        // What Elg changed itself is read again whatever the file looks like.
+        names.take();
+        assert_eq!((ask(), reads.get()), (json!("Kari, Ola"), 4));
     }
 }
