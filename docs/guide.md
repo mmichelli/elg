@@ -680,7 +680,8 @@ To try the app without a microphone, use the scripted demo engine:
 
 Your notes are never touched: they are plain files in the folder you chose, and
 they stay there. Removing Elg takes the app away. The download stays too, in a
-folder of its own with what Elg remembers, until you delete that folder.
+folder of its own with what Elg remembers, until you delete that folder; only
+on Windows are you asked whether it should go with the app.
 
 - **Linux.** Run `~/.local/lib/elg/uninstall.sh`. It removes the programs, the
   two commands in `~/.local/bin`, Elg among your applications, and the font its
@@ -690,7 +691,9 @@ folder of its own with what Elg remembers, until you delete that folder.
 - **Mac.** Drag Elg from Applications to the Bin. The download stays in
   `~/Library/Application Support/Elg`.
 - **Windows.** In Windows' Settings, under Apps, choose Elg and then Uninstall.
-  The download and your settings stay in `%LOCALAPPDATA%\Elg`.
+  You are asked whether what Elg downloaded should be deleted as well. If you
+  answer No, it stays in `%LOCALAPPDATA%\Elg`; your settings and what Elg
+  remembers stay there either way.
 
 Delete those folders to get the 4.5 GB back, or keep them, and Elg is ready at
 once when you install it again.
