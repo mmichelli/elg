@@ -723,6 +723,12 @@ pub fn too_thin(saved: &str) -> bool {
     said + own_notes(saved).split_whitespace().count() < 40
 }
 
+/// Whether a saved meeting, read with its transcript, has enough said in it to write notes
+/// from and has none: the writing was cut off, or never begun.
+pub fn unwritten(whole: &str) -> bool {
+    parts(whole).written.is_none() && !too_thin(whole) && section(whole, "## Transcript").is_some_and(|said| said.iter().any(|l| l.starts_with("**")))
+}
+
 /// Whether what a writer sent back is notes to read, and not data: a model given a very
 /// long meeting sometimes answers with a JSON object in place of Markdown.
 pub fn reads_as_notes(written: &str) -> bool {
@@ -1378,6 +1384,18 @@ mod tests {
         let why = refusal(Some(4_000_000_000)).unwrap();
         assert!(why.contains("Settings") && why.contains("assistant"), "{why}");
         assert!(refusal(Some(16_000_000_000)).is_none());
+    }
+
+    #[test]
+    fn a_meeting_with_enough_said_and_no_written_notes_is_known() {
+        let said = format!("**Anna** (00:29): {}", "We want the tiers live before the holidays. ".repeat(6));
+        let saved = format!("# Pricing\n\n## Notes\n\n- tiers\n\n## Transcript\n\n{said}\n");
+        assert!(unwritten(&saved));
+        // Written, by whoever: there is nothing to offer.
+        assert!(!unwritten(&place(&saved, "### Decisions\n- The tiers go live.")));
+        // Nothing was said, or too little to write from: nothing to offer either.
+        assert!(!unwritten("# Pricing\n\n## Notes\n\n- tiers\n"));
+        assert!(!unwritten("# Pricing\n\n## Notes\n\n- tiers\n\n## Transcript\n\n**Anna** (00:29): Hello.\n"));
     }
 
     const WRITTEN: &str = "## Pricing Sync - Meeting Notes\n\n### Pricing\n* Tiers go live on 21 December.\n\n### Decisions\n* Two months free.\n\n### Action Items\n* **Tomas:** Draft the email by Friday.\n";

@@ -171,6 +171,8 @@ pub struct Ui {
     pub saved_path: RefCell<Option<PathBuf>>,
     /// The meeting whose notes could not be written after it was saved, and why.
     pub unwritten: RefCell<Option<(PathBuf, String)>>,
+    /// The saved meeting on screen has enough said in it for notes, has none, and they can be written.
+    pub notes_missing: Cell<bool>,
     /// What the saved note's file held when it was last read or written here.
     pub saved_known: RefCell<String>,
     /// Goes between a saved meeting's notes and its transcript.
@@ -321,24 +323,27 @@ impl Ui {
         });
     }
 
-    /// Above a saved meeting: that its notes are being written, or why there are none.
+    /// Above a saved meeting: that its notes are being written, or why there are none; and
+    /// where they can be had for the asking, the offer to write them now.
     fn show_writing(&self) {
         let Some(path) = self.saved_path.borrow().clone() else { return };
         let words = self.writing.borrow().as_ref().filter(|j| j.path == path).map(|j| j.text.split_whitespace().count());
-        let said = match words {
-            Some(0) => t("Writing the notes: reading the meeting…"),
-            Some(1) => t("Writing the notes: 1 word so far…"),
-            Some(n) => fill("Writing the notes: {n} words so far…", &[("n", &n)]),
-            None if self.held() && self.to_write.borrow().contains(&path) => t("I'll write these notes when the meeting is over."),
-            None if self.to_write.borrow().contains(&path) => t("I'm writing another meeting's notes first. These come next."),
-            None if elg_core::welcome::waiting(&glib::user_data_dir().join("elg")).contains(&path) => elg_core::welcome::waiting_said(),
+        let (said, offer) = match words {
+            Some(0) => (t("Writing the notes: reading the meeting…"), false),
+            Some(1) => (t("Writing the notes: 1 word so far…"), false),
+            Some(n) => (fill("Writing the notes: {n} words so far…", &[("n", &n)]), false),
+            None if self.held() && self.to_write.borrow().contains(&path) => (t("I'll write these notes when the meeting is over."), false),
+            None if self.to_write.borrow().contains(&path) => (t("I'm writing another meeting's notes first. These come next."), false),
+            None if elg_core::welcome::waiting(&glib::user_data_dir().join("elg")).contains(&path) => (elg_core::welcome::waiting_said(), false),
             None => match self.unwritten.borrow().as_ref().filter(|(of, _)| *of == path) {
-                Some((_, why)) => fill("No written notes. {why}", &[("why", why)]),
-                None => String::new(),
+                Some((_, why)) => (fill("No written notes. {why}", &[("why", why)]), false),
+                None if self.notes_missing.get() => (t("I didn't get to write these notes."), true),
+                None => (String::new(), false),
             },
         };
         self.saved_where.set_visible(!said.is_empty());
-        self.saved_where.set_text(&said);
+        let said = glib::markup_escape_text(&said);
+        self.saved_where.set_markup(&if offer { format!("{said} <a href=\"write\">{}</a>", glib::markup_escape_text(&t("Write them now"))) } else { said.into() });
         said::show_saved(self);
     }
 
@@ -984,6 +989,8 @@ impl Ui {
             glib::idle_add_local_once(move || adj.set_value(value));
         }
         pages::fill_unnamed(self, &note);
+        // Cut off while they were written, or saved before they could be: said once, where they would stand.
+        self.notes_missing.set(of.is_none() && elg_core::writer::able(&glib::user_data_dir().join("elg")) && elg_core::meeting::whole(&note).is_ok_and(|whole| elg_core::writer::unwritten(&whole)));
         self.loading.set(false);
         // On the meeting itself, not on its transcript.
         questions::show_count(self, of.is_none().then_some(note.as_path()));
@@ -1142,6 +1149,13 @@ fn main() -> glib::ExitCode {
             u.write_notes(&p, true)
         });
         add("note-copy", copy::notes);
+        let u = ui.clone();
+        // Once the click is over: writing changes the line the link stands in.
+        ui.saved_where.connect_activate_link(move |_, _| {
+            let u = u.clone();
+            glib::idle_add_local_once(move || { let _ = WidgetExt::activate_action(&u.win, "win.write", None); });
+            glib::Propagation::Stop
+        });
         add("settings", settings::open);
         add("transcript", |u| { u.transcript_rev.set_reveal_child(!u.transcript_rev.reveals_child()); u.watch(); pages::fill_transcript(u) });
         add("sidebar", |u| u.split.set_show_sidebar(!u.split.shows_sidebar()));

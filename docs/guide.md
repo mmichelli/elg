@@ -277,6 +277,10 @@ as `Meetings/Transcripts/<meeting> transcript.md`, linked from the note, and the
 **Transcript** button on a saved meeting shows it (and **Notes** goes back).
 Meetings saved by earlier versions, with the transcript in the note, still work.
 
+A meeting whose notes were never written, because Elg was closed while it wrote
+them or could not write them then, says so in one line on its page, with **Write them
+now**.
+
 **Write the notes again**, under **Actions** on a saved meeting, does it again, for
 example after renaming a speaker. Tasks you ticked in the written notes stay
 ticked; one the new notes no longer have is kept, ticked, under **Already done**.
