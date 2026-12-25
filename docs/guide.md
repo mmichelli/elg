@@ -196,6 +196,8 @@ During a meeting the notes keep the keyboard and stay where they are:
   saved meeting: click it to tick or untick, and press Backspace right
   after it to take it away. The note itself stays plain Markdown.
 - Enter after an item starts the next one; Enter on an empty item ends the list.
+- In a saved meeting Tab goes on to the buttons and Shift+Tab comes back (on Linux).
+  In a meeting's notes Tab moves an item in, so there Ctrl+Tab is the way out.
 - On Mac and Windows, if the app's core stops, the window says so and keeps
   what you type in `unsaved-notes.md` in the app's data folder.
 

@@ -365,8 +365,8 @@ impl Boxes {
     }
 
     fn make(self: &Rc<Self>) {
-        // Typing goes on in the text after a click: the box never takes the keyboard.
-        let check = gtk::CheckButton::builder().focusable(false).focus_on_click(false).cursor(&gtk::gdk::Cursor::from_name("pointer", None).unwrap()).build();
+        // Typing goes on in the text after a click: the box never takes the keyboard, and Tab passes it by.
+        let check = gtk::CheckButton::builder().can_focus(false).focus_on_click(false).cursor(&gtk::gdk::Cursor::from_name("pointer", None).unwrap()).build();
         let line = Rc::new(Cell::new(0));
         let (x, n) = (Rc::downgrade(self), line.clone());
         check.connect_toggled(move |check| {

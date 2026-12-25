@@ -446,6 +446,8 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         let (row, chips) = (saved_people_row.clone(), chips.clone());
         move || {
             let (row, chips) = (row.clone(), chips.clone());
+            // With no chip in it the row is no stop for Tab.
+            row.set_can_focus(std::iter::successors(chips.first_child(), |chip| chip.next_sibling()).any(|chip| chip.is_visible()));
             // Once every chip is in place.
             glib::idle_add_local_once(move || {
                 let spare = row.root().map_or(0, |window| window.width()) - 520;
