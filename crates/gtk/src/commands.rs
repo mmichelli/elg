@@ -105,6 +105,39 @@ pub fn edit_keymap(ui: &Rc<Ui>) {
     });
 }
 
+/// Check Elg: what `elg doctor` finds, listed in the window, each with what to do about it.
+pub fn check(ui: &Rc<Ui>) {
+    let dialog = adw::AlertDialog::new(Some(&t("Checking…")), None);
+    dialog.add_response("close", &t("Close"));
+    dialog.present(Some(&ui.win));
+    let mut place = elg_core::admin::Place::here();
+    // The folder the app has open, which it may not have written down yet.
+    if let Some(vault) = ui.store.borrow().as_ref().map(|s| s.vault().to_path_buf()) { place.vault = Some(vault) }
+    let ui = ui.clone();
+    glib::spawn_future_local(async move {
+        // Aside: the microphones are asked for, which takes a moment.
+        let Ok(found) = gio::spawn_blocking(move || elg_core::admin::shown(&elg_core::admin::doctor(&place))).await else { return };
+        dialog.set_heading(Some(&if found.iter().all(|line| line.ok) { t("Everything is in place") } else { t("Something to put right") }));
+        let list = gtk::Box::new(gtk::Orientation::Vertical, 10);
+        for line in &found {
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+            row.append(&gtk::Image::builder().icon_name(if line.ok { "object-select-symbolic" } else { "dialog-warning-symbolic" })
+                .accessible_role(gtk::AccessibleRole::Presentation).valign(gtk::Align::Start).margin_top(3).build());
+            let words = gtk::Box::new(gtk::Orientation::Vertical, 2);
+            words.append(&gtk::Label::builder().label(&line.says).wrap(true).wrap_mode(pango::WrapMode::WordChar).xalign(0.0).build());
+            if let Some(to_do) = &line.to_do { words.append(&gtk::Label::builder().label(to_do).selectable(true).wrap(true).wrap_mode(pango::WrapMode::WordChar).xalign(0.0).css_classes(["dim-label"]).build()) }
+            row.append(&words);
+            list.append(&row);
+        }
+        dialog.set_extra_child(Some(&list));
+        // What the app can put right itself is a button, once for each of its commands that can be given now.
+        let mut presses: Vec<&str> = found.iter().filter_map(|line| line.press).collect();
+        presses.dedup();
+        for action in keys::ACTIONS.iter().filter(|a| presses.contains(&a.id) && ui.win.lookup_action(a.id).is_some_and(|action| action.is_enabled())) { dialog.add_response(action.id, &t(action.title)) }
+        dialog.connect_response(None, move |_, id| if id != "close" { run(&ui, id) });
+    });
+}
+
 /// The key of a command as a button shows it; empty when it has none.
 pub fn key_of(id: &str) -> String { KEYMAP.with_borrow(|map| map.shown(id)) }
 

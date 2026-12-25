@@ -56,6 +56,7 @@ pub const ACTIONS: &[Action] = &[
     action("sidebar", "Show or hide the list of meetings", "f9"),
     action("vault", "Choose the folder for your notes", ""),
     action("models", "Finish setting up", ""),
+    action("check", "Check Elg", ""),
     // Ctrl+Q is how Linux desktops quit; the Mac has Cmd+Q and Windows Alt+F4 of their own.
     action("quit", "Quit Elg", if cfg!(target_os = "linux") { "mod+q" } else { "" }),
 ];
@@ -257,6 +258,7 @@ pub fn can(id: &str, phase: Phase, answer: bool) -> bool {
         // Only the Linux app runs these so far.
         "voice" => cfg!(target_os = "linux") && phase == Phase::Recording,
         "people" | "leave-notes" => cfg!(target_os = "linux") && phase != Phase::Idle,
+        "check" => cfg!(target_os = "linux"),
         _ => true,
     }
 }
@@ -291,6 +293,12 @@ mod tests {
     use super::*;
 
     fn key(s: &str) -> Key { Key::parse(s, false).unwrap() }
+
+    #[test]
+    fn check_elg_is_a_command_whatever_the_meeting_is_doing() {
+        assert!(ACTIONS.iter().any(|a| a.id == "check" && a.title == "Check Elg"));
+        for phase in [Phase::Idle, Phase::Ready, Phase::Recording, Phase::Stopped] { assert_eq!(can("check", phase, false), cfg!(target_os = "linux"), "{phase:?}") }
+    }
     fn map(json: &str) -> Keymap { Keymap::read(json, false).0 }
 
     #[test]

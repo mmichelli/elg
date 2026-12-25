@@ -1297,6 +1297,7 @@ fn main() -> glib::ExitCode {
         if let Some(wrong) = wrong_words { ui.toast(&wrong) }
         add("palette", commands::palette);
         add("keymap", commands::edit_keymap);
+        add("check", commands::check);
         add("new", |u| u.new_meeting(auto_start()));
         // The offer on the home screen: a call that is on is listened to from the press, and the
         // calendar's meeting opens as New meeting does.

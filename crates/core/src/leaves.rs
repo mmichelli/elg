@@ -24,7 +24,7 @@ pub fn lines(speech: &Transcriber, notes: &By) -> Vec<String> {
 
 /// Who is at an address, by name: the provider itself, or else the address's host.  Nobody
 /// where that is this computer, which nothing leaves.
-fn who(address: &str) -> Option<String> {
+pub(crate) fn who(address: &str) -> Option<String> {
     let authority = address.split_once("://").map_or(address, |(_, rest)| rest).split(['/', '?', '#']).next().unwrap_or_default();
     let named = authority.rsplit('@').next().unwrap_or_default();
     let host = match named.strip_prefix('[') { Some(v6) => v6.split(']').next(), None => named.split(':').next() }.unwrap_or_default().to_ascii_lowercase();

@@ -106,6 +106,12 @@ pub fn open(ui: &Rc<Ui>) {
 
     let updates = adw::SwitchRow::builder().title(t("Ask once a day whether there's a newer version")).subtitle(t("Elg asks GitHub, and sends nothing about you or your meetings.")).active(now.ask_for_updates).build();
     app.add(&updates);
+    let check = adw::ActionRow::builder().title(t("Check Elg")).subtitle(t("Whether everything Elg needs is in place, and what to do about what is not.")).build();
+    let look = gtk::Button::builder().label(t("Check")).valign(gtk::Align::Center).css_classes(["flat"]).build();
+    let (u, d) = (ui.clone(), dialog.clone());
+    look.connect_clicked(move |_| { d.close(); let _ = WidgetExt::activate_action(&u.win, "win.check", None); });
+    check.add_suffix(&look);
+    app.add(&check);
 
     let save = {
         let (ui, data, names) = (ui.clone(), data.clone(), names.clone());

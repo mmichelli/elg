@@ -51,6 +51,35 @@ impl Place {
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Check { pub name: &'static str, pub ok: bool, pub says: String, #[serde(skip_serializing_if = "Option::is_none")] pub fix: Option<String> }
 
+/// A check as the window lists it: what was found, and what to do about it there.
+#[derive(Debug, PartialEq)]
+pub struct Shown {
+    pub ok: bool,
+    pub says: String,
+    /// The command of the app that puts it right, where it has one.
+    pub press: Option<&'static str>,
+    /// Or else what to do, in words; a command to type where that is what it takes.
+    pub to_do: Option<String>,
+}
+
+/// The checks as the window lists them.  Each sentence is the terminal's own.  What to do is
+/// said for somebody in the window: a command of the app to press where it has one, and never
+/// one of Elg's to type.  Whether the window can open is not said in it.
+pub fn shown(checks: &[Check]) -> Vec<Shown> {
+    checks.iter().filter(|c| c.name != "window").map(|c| {
+        let fix = c.fix.as_deref().filter(|_| !c.ok);
+        let press = match c.name {
+            "models" => Some("models"),
+            "vault" => Some("vault"),
+            "transcription" | "notes" => Some("settings"),
+            "microphone" if fix.is_some_and(|fix| fix.starts_with("elg ")) => Some("settings"),
+            _ => None,
+        }.filter(|_| !c.ok);
+        let to_do = fix.filter(|_| press.is_none()).map(|fix| if matches!(c.name, "download" | "offer") { crate::words::fill("Type this in a terminal: {command}", &[("command", &fix)]) } else { fix.to_string() });
+        Shown { ok: c.ok, says: c.says.clone(), press, to_do }
+    }).collect()
+}
+
 /// One model Elg downloads.  `file` is in the models folder, and is there once the whole model is.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Model { pub name: &'static str, pub file: &'static str, pub needed: bool, pub installed: bool, pub bytes: u64 }
@@ -118,7 +147,7 @@ fn programs_missing(programs: &Path) -> Vec<&'static str> {
 /// download with, and one that tells which programs have the microphone.  `path` is where
 /// the computer's programs are looked for.  The installer reads these three out.
 fn computer_checks(path: Option<&std::ffi::OsStr>, programs: &Path) -> Vec<Check> {
-    use crate::tools::{self, among, Fetcher};
+    use crate::{tools::{self, among}, words::t};
     use std::process::{Command, Stdio};
     let check = |name, ok, says: String, package: Option<[&str; 4]>| Check { name, ok, says, fix: package.filter(|_| !ok).and_then(|p| tools::how_among(path, p)) };
     let mut all = vec![];
@@ -131,14 +160,10 @@ fn computer_checks(path: Option<&std::ffi::OsStr>, programs: &Path) -> Vec<Check
             Err(e) => check("window", false, format!("Elg's window can't open: {e}"), None),
         });
     }
-    let fetcher = tools::fetcher_among(path);
-    all.push(check("download", fetcher.is_some(), match fetcher {
-        Some(Fetcher::Curl) => "Elg downloads with curl".into(),
-        Some(Fetcher::Wget) => "Elg downloads with wget".into(),
-        None => "Nothing to download with: neither curl nor wget is installed".into(),
-    }, Some(tools::CURL)));
+    let fetches = tools::fetcher_among(path).is_some();
+    all.push(check("download", fetches, if fetches { t("Elg can download what it needs") } else { t("Nothing to download with: neither curl nor wget is installed") }, Some(tools::CURL)));
     let tells = among(path, "pactl") || among(path, "pw-dump");
-    all.push(check("offer", tells, if tells { "Elg can tell when a call starts".into() } else { "Elg can't tell when a call starts: neither pactl nor pw-dump is installed".into() }, Some(tools::PACTL)));
+    all.push(check("offer", tells, if tells { t("Elg can tell when a call starts") } else { t("Elg can't tell when a call starts: neither pactl nor pw-dump is installed") }, Some(tools::PACTL)));
     all
 }
 
@@ -155,48 +180,57 @@ fn window_lacks(said: &str) -> (String, Option<[&'static str; 4]>) {
     (said.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or_default().to_string(), None)
 }
 
-/// Everything Elg needs, checked, each with what puts it right.
+/// Everything Elg needs, checked, each with what puts it right.  A sentence stands by itself
+/// and keeps Elg's insides out of it: the window lists the same ones ([`shown`]).
 pub fn doctor(place: &Place) -> Vec<Check> {
-    let check = |name, ok, says: String, fix: Option<&str>| Check { name, ok, says, fix: if ok { None } else { fix.map(str::to_string) } };
-    let (t, by) = (crate::Transcriber::load(&place.data), crate::writer::By::load(&place.data));
+    use crate::words::{fill, t};
+    let check = |name, ok, says: String, fix: Option<String>| Check { name, ok, says, fix: fix.filter(|_| !ok) };
+    let (speech, by) = (crate::Transcriber::load(&place.data), crate::writer::By::load(&place.data));
     let mut all = vec![];
 
-    let missing = programs_missing(&place.programs);
+    let (missing, programs) = (programs_missing(&place.programs), place.programs.display());
     all.push(check("programs", missing.is_empty(),
-        if missing.is_empty() { format!("Installed in {}", place.programs.display()) } else { format!("Missing from {}: {}", place.programs.display(), missing.join(", ")) },
-        Some("Install Elg again: https://elg.michelli.no")));
+        if missing.is_empty() { fill("Elg is installed in {folder}", &[("folder", &programs)]) } else { fill("Parts of Elg are missing from {folder}: {parts}", &[("folder", &programs), ("parts", &missing.join(", "))]) },
+        Some(t("Install Elg again: https://elg.michelli.no"))));
     if cfg!(target_os = "linux") { all.extend(computer_checks(place.computer.as_deref(), &place.programs)) }
 
     let vault_ok = place.vault.as_ref().is_some_and(|v| v.is_dir());
     all.push(check("vault", vault_ok,
-        match &place.vault { Some(v) if vault_ok => format!("Notes are saved in {}", v.display()), Some(v) => format!("The folder {} isn't there", v.display()), None => "No folder chosen yet".into() },
-        Some("Open Elg and choose the folder your notes go in")));
+        match &place.vault {
+            Some(v) if vault_ok => fill("Your notes are saved in {folder}", &[("folder", &v.display())]),
+            Some(v) => fill("The folder {folder} isn't there", &[("folder", &v.display())]),
+            None => t("No folder chosen yet"),
+        },
+        Some("Open Elg and choose the folder your notes go in".into())));
 
-    let lacking: Vec<_> = models(&place.data).into_iter().filter(|m| m.needed && !m.installed).map(|m| m.name).collect();
-    all.push(check("models", lacking.is_empty(),
-        if lacking.is_empty() { "Every model these settings use is installed".into() } else { format!("Missing: {}", lacking.join(", ")) }, Some(GET)));
+    let complete = models(&place.data).iter().all(|m| m.installed || !m.needed);
+    all.push(check("models", complete, if complete { t("The download is complete") } else { t("The download isn't finished") }, Some(GET.into())));
 
     if let Some(inputs) = place.with_inputs() {
-        let wanted = t.microphone.trim().to_lowercase();
-        let found = if wanted.is_empty() { !inputs.is_empty() } else { inputs.iter().any(|i| i.to_lowercase().contains(&wanted)) };
-        let says = match (found, wanted.is_empty()) {
-            (true, true) => "The computer's usual microphone".into(),
-            (true, false) => inputs.iter().find(|i| i.to_lowercase().contains(&wanted)).cloned().unwrap_or_default(),
-            (false, true) => "No microphone found".into(),
-            (false, false) => format!("No microphone called \"{}\"; found: {}", t.microphone, if inputs.is_empty() { "none".into() } else { inputs.join(", ") }),
-        };
-        all.push(check("microphone", found, says, Some(if wanted.is_empty() { "Plug in a microphone, or allow Elg to use one in the computer's privacy settings" } else { "elg config microphone \"\"" })));
+        let wanted = speech.microphone.trim().to_lowercase();
+        all.push(match inputs.iter().find(|i| !wanted.is_empty() && i.to_lowercase().contains(&wanted)) {
+            Some(name) => check("microphone", true, fill("The microphone is {name}", &[("name", name)]), None),
+            None if inputs.is_empty() => check("microphone", false, t("No microphone found"), Some(t("Plug in a microphone, or allow Elg to use one in the computer's privacy settings"))),
+            None if wanted.is_empty() => check("microphone", true, t("The microphone is the computer's usual one"), None),
+            None => check("microphone", false, fill("There is no microphone called \"{name}\". Elg found: {others}", &[("name", &speech.microphone), ("others", &inputs.join(", "))]), Some("elg config microphone \"\"".into())),
+        });
     }
 
-    let lacks = t.service_lacks(&place.data);
-    all.push(check("transcription", lacks.is_none(),
-        lacks.map_or_else(|| if t.local() { "On this computer".into() } else { format!("By {}", t.service_address()) }, str::to_string),
-        Some("In Elg's Settings, or: elg config speech_transcribed_by computer")));
+    let transcribed = match crate::leaves::who(&speech.service_address()).filter(|_| !speech.local()) {
+        Some(who) => fill("Meetings are transcribed by {who}", &[("who", &who)]),
+        None => t("Meetings are transcribed on this computer"),
+    };
+    all.push(check("transcription", speech.service_lacks(&place.data).is_none(), speech.service_lacks(&place.data).map_or(transcribed, t),
+        Some("In Elg's Settings, or: elg config speech_transcribed_by computer".into())));
 
-    let notes = if by.local() { crate::writer::refusal(crate::writer::memory()).map(str::to_string) } else { by.lacks(&place.data).map(str::to_string) };
-    all.push(check("notes", notes.is_none(),
-        notes.clone().unwrap_or_else(|| if by.local() { "Written on this computer".into() } else { format!("Written by {}", by.by) }),
-        Some("In Elg's Settings, or have your assistant write them over Elg's MCP server")));
+    let refused = if by.local() { crate::writer::refusal(crate::writer::memory()) } else { by.lacks(&place.data) };
+    let written = match crate::leaves::who(&by.address()).filter(|_| !by.local()) {
+        _ if by.by == "command" => t("Notes are written by your own command"),
+        Some(who) => fill("Notes are written by {who}", &[("who", &who)]),
+        None => t("Notes are written on this computer"),
+    };
+    all.push(check("notes", refused.is_none(), refused.map_or(written, t),
+        Some("In Elg's Settings, or have your assistant write them over Elg's MCP server".into())));
     all
 }
 
@@ -456,7 +490,53 @@ mod tests {
         assert_eq!(lacking(&["apt"]), [("download", "sudo apt install curl".to_string()), ("offer", "sudo apt install pulseaudio-utils".to_string())]);
         assert_eq!(lacking(&["curl", "pacman"]), [("offer", "sudo pacman -S libpulse".to_string())]);
         let said = computer_checks(Some(&computer(&t, &["wget", "pw-dump"])), &p.programs).into_iter().map(|c| c.says).collect::<Vec<_>>();
-        assert_eq!(said, ["Elg downloads with wget", "Elg can tell when a call starts"]);
+        assert_eq!(said, ["Elg can download what it needs", "Elg can tell when a call starts"]);
+    }
+
+    #[test]
+    fn the_window_lists_what_the_terminal_prints_and_says_what_to_do_there() {
+        let t = tempfile::tempdir().unwrap();
+        let mut p = place(&t);
+        install_programs(&p);
+        change_settings(&p.data, &json!({"microphone": "Yeti"})).unwrap();
+        p.vault = None;
+        let checks: Vec<Check> = doctor(&p).into_iter().filter(|c| c.name != "window").collect();
+        let listed = shown(&checks);
+        // The sentences are the terminal's, in its order.
+        assert_eq!(listed.iter().map(|l| &l.says).collect::<Vec<_>>(), checks.iter().map(|c| &c.says).collect::<Vec<_>>());
+        let found = |name: &str| &listed[checks.iter().position(|c| c.name == name).unwrap()];
+        // What the app has a command for is pressed, not typed.
+        assert_eq!((found("models").says.as_str(), found("models").press, &found("models").to_do), ("The download isn't finished", Some("models"), &None));
+        assert_eq!((found("vault").press, found("microphone").press), (Some("vault"), Some("settings")));
+        assert!(listed.iter().all(|l| !l.to_do.as_deref().unwrap_or_default().contains("elg ")), "nothing in the window is a command of Elg's to type");
+        // What is in order needs nothing.
+        assert_eq!(found("programs"), &Shown { ok: true, says: format!("Elg is installed in {}", p.programs.display()), press: None, to_do: None });
+    }
+
+    #[test]
+    fn what_the_computer_lacks_is_a_command_to_type_in_the_window_too() {
+        let check = |name, says: &str, fix: &str| Check { name, ok: false, says: says.into(), fix: Some(fix.into()) };
+        let lacks = [check("window", "Elg's window can't open: GTK 4 isn't installed", "sudo apt install libgtk-4-1"),
+            check("download", "Nothing to download with: neither curl nor wget is installed", "sudo apt install curl"),
+            check("microphone", "No microphone found", "Plug in a microphone, or allow Elg to use one in the computer's privacy settings")];
+        assert_eq!(shown(&lacks), [
+            Shown { ok: false, says: "Nothing to download with: neither curl nor wget is installed".into(), press: None, to_do: Some("Type this in a terminal: sudo apt install curl".into()) },
+            Shown { ok: false, says: "No microphone found".into(), press: None, to_do: Some("Plug in a microphone, or allow Elg to use one in the computer's privacy settings".into()) },
+        ]);
+    }
+
+    #[test]
+    fn each_sentence_of_the_doctor_stands_by_itself() {
+        let t = tempfile::tempdir().unwrap();
+        let p = place(&t);
+        install_programs(&p);
+        install_models(&p);
+        let said: Vec<String> = doctor(&p).into_iter().filter(|c| !["window", "download", "offer"].contains(&c.name)).map(|c| c.says).collect();
+        assert_eq!(said, [format!("Elg is installed in {}", p.programs.display()), format!("Your notes are saved in {}", t.path().join("vault").display()),
+            "The download is complete".to_string(), "The microphone is the computer's usual one".into(), "Meetings are transcribed on this computer".into(), "Notes are written on this computer".into()]);
+        crate::writer::By { by: "anthropic".into(), ..Default::default() }.save(&p.data).unwrap();
+        crate::writer::set_key(&p.data, "k").unwrap();
+        assert_eq!(doctor(&p).last().map(|c| c.says.clone()).as_deref(), Some("Notes are written by Anthropic"));
     }
 
     #[test]
