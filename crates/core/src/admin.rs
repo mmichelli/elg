@@ -28,6 +28,8 @@ pub struct Place {
     pub vault: Option<PathBuf>,
     /// The folder the app's programs are in.
     pub programs: PathBuf,
+    /// Where the computer's own programs are looked for: its PATH.
+    pub computer: Option<std::ffi::OsString>,
     /// The audio inputs the engine found; None when it could not be asked.
     pub inputs: Option<Vec<String>>,
 }
@@ -37,7 +39,7 @@ impl Place {
     pub fn here() -> Place {
         let data = data_dir();
         let programs = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)).unwrap_or_default();
-        Place { vault: vault(&data), data, programs, inputs: None }
+        Place { vault: vault(&data), data, programs, computer: std::env::var_os("PATH"), inputs: None }
     }
     /// The same, with the microphones asked for: that starts the engine, so only the checks do it.
     fn with_inputs(&self) -> Option<Vec<String>> {
@@ -163,7 +165,7 @@ pub fn doctor(place: &Place) -> Vec<Check> {
     all.push(check("programs", missing.is_empty(),
         if missing.is_empty() { format!("Installed in {}", place.programs.display()) } else { format!("Missing from {}: {}", place.programs.display(), missing.join(", ")) },
         Some("Install Elg again: https://elg.michelli.no")));
-    if cfg!(target_os = "linux") { all.extend(computer_checks(std::env::var_os("PATH").as_deref(), &place.programs)) }
+    if cfg!(target_os = "linux") { all.extend(computer_checks(place.computer.as_deref(), &place.programs)) }
 
     let vault_ok = place.vault.as_ref().is_some_and(|v| v.is_dir());
     all.push(check("vault", vault_ok,
@@ -393,7 +395,8 @@ mod tests {
     fn place(t: &tempfile::TempDir) -> Place {
         let (data, vault, programs) = (t.path().join("data"), t.path().join("vault"), t.path().join("bin"));
         for d in [&data, &vault, &programs] { std::fs::create_dir_all(d).unwrap() }
-        Place { data, vault: Some(vault), programs, inputs: Some(vec!["Built-in microphone".into()]) }
+        // A computer with what Elg uses, whatever the one the tests run on has.
+        Place { data, vault: Some(vault), programs, computer: Some(computer(t, &["curl", "pactl"])), inputs: Some(vec!["Built-in microphone".into()]) }
     }
     fn touch(p: &Path) { std::fs::create_dir_all(p.parent().unwrap()).unwrap(); std::fs::write(p, "x").unwrap() }
     fn install_programs(p: &Place) { for f in ["elg-engine", crate::ONNX_RUNTIME] { touch(&p.programs.join(f)) } }
