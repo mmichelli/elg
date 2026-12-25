@@ -131,7 +131,16 @@ public sealed partial class MainWindow : Window
         welcome = new Welcome(PressWelcome);
         core.WelcomeMoved += () => { if (core.Welcome is { } page) welcome.Update(page); if (core.Welcome is not null != (shownScreen == "welcome")) Render(); };
         core.Failed += message => _ = Tell(message);
-        core.Said += message => _ = Tell(message);
+        core.Said += message =>
+        {
+            _ = Tell(message);
+            // That a side is not heard has to be known while there is a meeting left to mend: with Elg's window
+            // behind others it is a notification as well.
+            if (inFront || core.Phase != "recording" || !SideUnheard()) return;
+            var two = message.Split(". ", 2);
+            Notify(two[0], two.Length > 1 ? two[1] : "");
+        };
+        Activated += (_, e) => inFront = e.WindowActivationState != WindowActivationState.Deactivated;
         core.Tip += GiveTip;
         core.UpdateInstalling += () => Application.Current.Exit();
         AppWindow.Closing += (_, e) => { if (!ReadyToClose()) e.Cancel = true; };
@@ -302,6 +311,29 @@ public sealed partial class MainWindow : Window
 
     private bool IsOpen => core.Phase is "ready" or "recording" or "stopped";
     private bool canNotify;
+    // Whether Elg's window is the one in front.
+    private bool inFront = true;
+
+    /// Said as a notification as well: for what has to be known while Elg's window is behind others.
+    private void Notify(string title, string text)
+    {
+        if (!canNotify) return;
+        try
+        {
+            var said = new Microsoft.Windows.AppNotifications.Builder.AppNotificationBuilder().AddText(title);
+            if (text.Length > 0) said.AddText(text);
+            Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Show(said.BuildNotification());
+        }
+        catch (Exception) { canNotify = false; }
+    }
+
+    /// Whether one of the two sides has not been heard yet in this meeting.
+    private bool SideUnheard()
+    {
+        if (core.State["hears"] is not JsonObject hears) return false;
+        static bool Heard(JsonNode? side) => side?.GetValue<string>() is "now" or "before";
+        return !Heard(hears["you"]) || (hears["call"] is not null && !Heard(hears["call"]));
+    }
 
     /// The program that has the microphone open, as Windows records it for its
     /// privacy settings: a use that has started and not stopped.  Not this app.
