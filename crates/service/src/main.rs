@@ -821,8 +821,11 @@ impl App {
             let map = self.keymap().0;
             let phase = self.store.as_ref().map_or(Phase::Idle, |s| s.meeting.phase);
             let answer = self.store.as_ref().is_some_and(|s| s.answer_up().is_some());
-            let found = keys::find(&r.query).into_iter().filter(|a| keys::can(a.id, phase, answer) || (r.on && a.id == "said"));
-            return Ok(json!({"commands": found.map(|a| json!({"id": a.id, "title": a.title, "key": map.shown(a.id)})).collect::<Vec<_>>()}));
+            // As on Linux: the stop of the saved meeting on screen can be undone for as long as its note is still only the meeting.
+            let found = keys::listed(&r.query, phase, answer, r.on, |id| id != "resume" || phase == Phase::Stopped
+                || self.store.as_ref().is_some_and(|s| self.shown.as_ref().is_some_and(|(shown, _)| s.resumable(&note_of(shown)))));
+            // "note": it is done with the saved meeting on screen; those come first, as the list on Linux has them.
+            return Ok(json!({"commands": found.iter().map(|a| json!({"id": a.id, "title": a.title, "key": map.shown(a.id), "note": keys::of_the_note(a.id)})).collect::<Vec<_>>()}));
         }
         if r.cmd == "keymap_file" {
             if self.store.is_none() { return Err("Choose a folder for your notes first".into()) }
@@ -1949,7 +1952,49 @@ mod tests {
         assert!(idle.contains(&"new".into()) && !idle.contains(&"transcript".into()));
         app.handle(req(json!({"cmd": "start", "title": "Sync"}))).unwrap();
         let found = app.handle(req(json!({"cmd": "commands", "query": "transcript"}))).unwrap();
-        assert_eq!(found["commands"], json!([{"id": "transcript", "title": "Show or hide the transcript", "key": "F2 F3"}]));
+        assert_eq!(found["commands"], json!([{"id": "transcript", "title": "Show or hide the transcript", "key": "F2 F3", "note": false}]));
+    }
+
+    #[test]
+    fn the_list_of_commands_hides_what_cannot_be_used_where_the_app_is() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        let listed = |app: &mut App, on: bool| app.handle(req(json!({"cmd": "commands", "on": on}))).unwrap()["commands"].as_array().unwrap().iter()
+            .map(|c| c["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        let has = |ids: &[String], id: &str| ids.iter().any(|listed| listed == id);
+        // Only the Linux app runs these so far.
+        let linux = cfg!(target_os = "linux");
+        // The home screen: nothing that is done with a note, and nothing of a meeting.
+        let home = listed(&mut app, false);
+        for id in ["said", "note-copy", "write", "resume", "voice", "people", "leave-notes"] { assert!(!has(&home, id), "{id} on the home screen") }
+        assert_eq!(has(&home, "check"), linux);
+        // A meeting that listens.
+        app.handle(req(json!({"cmd": "start", "title": "Pricing", "now": true}))).unwrap();
+        app.on_engine(&json!({"event": "segment", "at": 5, "chan": "system", "speaker": "Speaker 1", "text": "We raise the price."}).to_string());
+        let listening = listed(&mut app, false);
+        for id in ["note-copy", "write", "resume"] { assert!(!has(&listening, id), "{id} while Elg listens") }
+        assert!(has(&listening, "said"));
+        for id in ["voice", "people", "leave-notes", "check"] { assert_eq!(has(&listening, id), linux, "{id} while Elg listens") }
+        // Stopped: it can go on.
+        app.handle(req(json!({"cmd": "stop"}))).unwrap();
+        let stopped = listed(&mut app, false);
+        assert!(has(&stopped, "resume") && has(&stopped, "said") && !has(&stopped, "voice") && !has(&stopped, "note-copy"), "{stopped:?}");
+        // Saved, and on screen: what is done with the note comes first, and is marked; what was said can be shown, and the stop undone.
+        let note = app.handle(req(json!({"cmd": "save"}))).unwrap()["saved"].as_str().unwrap().to_string();
+        app.handle(req(json!({"cmd": "read_saved", "path": note}))).unwrap();
+        let saved = app.handle(req(json!({"cmd": "commands", "on": true}))).unwrap()["commands"].clone();
+        assert_eq!((&saved[0]["id"], &saved[0]["note"]), (&json!("write"), &json!(true)));
+        assert!(saved.as_array().unwrap().iter().any(|c| c["id"] == "said" && c["note"] == false));
+        let saved = listed(&mut app, true);
+        for id in ["note-copy", "said", "resume"] { assert!(has(&saved, id), "{id} on a saved meeting") }
+        for id in ["voice", "people", "leave-notes"] { assert!(!has(&saved, id), "{id} on a saved meeting") }
+        // The app back on the home screen.
+        let home = listed(&mut app, false);
+        for id in ["said", "note-copy", "write", "resume"] { assert!(!has(&home, id), "{id} on the home screen") }
+        // Once the note is no longer as Elg wrote it, the stop stays.
+        std::fs::write(&note, format!("{}\nMore.\n", std::fs::read_to_string(&note).unwrap())).unwrap();
+        let changed = listed(&mut app, true);
+        assert!(!has(&changed, "resume") && has(&changed, "note-copy"), "{changed:?}");
     }
 
     #[test]

@@ -162,10 +162,8 @@ pub fn palette(ui: &Rc<Ui>) {
             // Notes are written for the meeting on screen.
             let saved = ui.stack.visible_child_name().as_deref() == Some("saved");
             let answer = ui.store.borrow().as_ref().is_some_and(|s| s.answer_up().is_some());
-            let mut now: Vec<&Action> = keys::find(typed).into_iter()
-                .filter(|a| (keys::can(a.id, phase, answer) || (saved && matches!(a.id, "said" | "resume"))) && ui.win.lookup_action(a.id).is_some_and(|action| action.is_enabled()) && (saved || !keys::of_the_note(a.id))).collect();
-            // What is done with the note on screen comes first; `sort_by_key` keeps the order within each.
-            now.sort_by_key(|a| !keys::of_the_note(a.id));
+            let now = keys::listed(typed, phase, answer, saved, |id| ui.win.lookup_action(id).is_some_and(|action| action.is_enabled()));
+            // What is done with the note on screen comes first.
             let rest = now.iter().position(|a| !keys::of_the_note(a.id)).filter(|at| *at > 0);
             list.remove_all();
             // Nothing fits what was typed: say so, rather than show an empty box.  (Set after

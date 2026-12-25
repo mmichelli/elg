@@ -267,6 +267,18 @@ pub fn can(id: &str, phase: Phase, answer: bool) -> bool {
 /// nothing to do anywhere else.
 pub fn of_the_note(id: &str) -> bool { id == "write" || id.starts_with("note-") }
 
+/// The actions the palette lists for what was typed, best first, where each can be used now,
+/// with what is done with the note on screen before the rest.  `saved` is whether a saved
+/// meeting is on screen: there what was said can be shown and the stop undone.  `enabled`
+/// is asked of every action: the app knows more than the phase, and whether that stop still can be.
+pub fn listed(typed: &str, phase: Phase, answer: bool, saved: bool, enabled: impl Fn(&str) -> bool) -> Vec<&'static Action> {
+    let mut now: Vec<&Action> = find(typed).into_iter()
+        .filter(|a| (can(a.id, phase, answer) || (saved && matches!(a.id, "said" | "resume"))) && enabled(a.id) && (saved || !of_the_note(a.id))).collect();
+    // `sort_by_key` keeps the order within each.
+    now.sort_by_key(|a| !of_the_note(a.id));
+    now
+}
+
 /// Whether a key pressed on the home screen begins a search with what it types: a letter or
 /// a figure.  Space is for the button the keyboard is on, and a key held with Ctrl, Alt or
 /// Cmd (`command`) is a command.
@@ -293,6 +305,30 @@ mod tests {
     use super::*;
 
     fn key(s: &str) -> Key { Key::parse(s, false).unwrap() }
+
+    #[test]
+    fn the_list_has_only_what_can_be_used_where_the_user_is_and_a_notes_own_first() {
+        let ids = |phase: Phase, saved: bool, resumes: bool| listed("", phase, false, saved, |id| id != "resume" || phase == Phase::Stopped || resumes).iter().map(|a| a.id).collect::<Vec<_>>();
+        // The home screen: nothing that is done with a note, and nothing of a meeting.
+        let home = ids(Phase::Idle, false, true);
+        assert!(home.contains(&"new") && !home.iter().any(|id| of_the_note(id) || matches!(*id, "said" | "resume" | "save")), "{home:?}");
+        // A saved meeting on screen: what is done with its note first, then the rest, with what was said.
+        let saved = ids(Phase::Idle, true, false);
+        let rest = saved.iter().position(|id| !of_the_note(id)).unwrap();
+        assert_eq!(saved[..rest], ["write", "note-transcript", "note-rename", "note-word", "note-copy", "note-open", "note-download", "note-questions", "note-follow-up"]);
+        assert!(saved[rest..].contains(&"said") && saved[rest..].contains(&"new") && !saved[rest..].iter().any(|id| of_the_note(id) || *id == "resume"), "{saved:?}");
+        // Its stop is undone only where the app says it still can be.
+        assert!(ids(Phase::Idle, true, true).contains(&"resume"));
+        // While a meeting is on, a saved one on screen has what was said, and nothing done with its note.
+        let beside = ids(Phase::Recording, true, false);
+        assert!(beside.contains(&"said") && !beside.iter().any(|id| of_the_note(id) || *id == "resume"), "{beside:?}");
+        assert!(ids(Phase::Stopped, false, false).contains(&"resume"));
+        // What the app has switched off is not listed, whatever the phase.
+        assert!(!listed("", Phase::Recording, false, false, |id| id != "start-stop").iter().any(|a| a.id == "start-stop"));
+        // And what was typed still chooses among them.
+        assert_eq!(listed("copy the notes", Phase::Idle, false, true, |_| true)[0].id, "note-copy");
+        assert!(listed("copy the notes", Phase::Idle, false, false, |_| true).iter().all(|a| a.id != "note-copy"));
+    }
 
     #[test]
     fn check_elg_is_a_command_whatever_the_meeting_is_doing() {
