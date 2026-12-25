@@ -553,7 +553,8 @@ is finished in the folder it began in.
 
 The same settings, and a few that Elg takes care of by itself, live in `transcriber.json` in the app's data folder, which is
 `~/.local/share/elg` on Linux, `~/Library/Application Support/Elg`
-on Mac and `%LOCALAPPDATA%\Elg\data` on Windows.
+on Mac and `%LOCALAPPDATA%\Elg\data` on Windows. Removing Elg from Windows asks whether
+what it downloaded should go as well, several gigabytes of it; your notes stay where they are.
 
     {
       "languages": ["en", "no"],

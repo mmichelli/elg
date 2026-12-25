@@ -34,3 +34,19 @@ Name: "desktopicon"; Description: "Put a shortcut on the desktop"; Flags: unchec
 Filename: "{app}\Elg.exe"; Description: "Start Elg"; Flags: nowait postinstall skipifsilent
 ; Installed from the app's "Update now": start the new version in its place.
 Filename: "{app}\Elg.exe"; Flags: nowait skipifnotsilent
+
+[Code]
+// Removing Elg takes the program.  What Elg downloaded to listen and to write with is several
+// gigabytes more, and whether that goes as well is asked, once.  The notes are never touched,
+// and neither are the settings.  Nothing is asked and nothing more is deleted when the
+// uninstaller runs without a window.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Downloaded: String;
+begin
+  if CurUninstallStep <> usUninstall then Exit;
+  Downloaded := ExpandConstant('{localappdata}\Elg\data\models');
+  if UninstallSilent or not DirExists(Downloaded) then Exit;
+  if MsgBox('Also delete what Elg downloaded? It is several gigabytes. Your notes stay where they are.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    DelTree(Downloaded, True, True, True);
+end;
