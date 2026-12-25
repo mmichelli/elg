@@ -28,6 +28,23 @@ its current theme, followed as it changes.
 Space Grotesk 500/700 for headings, Inter 400/600 for everything else.
 Headings in sentence case, tight tracking (`-.035em`), balanced wrapping.
 
+In the apps the type is the design, and it is one scale: each size 1.2 times the last, from
+the 17 px the notes are read at.
+
+| Size | Used for |
+|---|---|
+| 14.17 | asides and what is pressed: times, keys, who spoke, the bar, chips, where and when |
+| 17 | what is read and written: notes, a thing to do, a meeting in a list |
+| 20.4 | the third heading, and a heading over a part of a page |
+| 24.48 | the second heading |
+| 29.38 | the first heading, and a page's title |
+
+Reading text is set 1.5 apart and headings 1.15 to 1.25, measured against the size of the
+letters, in a column of 640 px; a blank line is half a line. Four weights, each with a job:
+400 reads, 500 can be pressed, 600 stresses, 700 heads. Secondary text is one grey, the ink at
+seven tenths, which is `--muted` in any palette. The sizes follow the size of text the computer
+is set to. The system's own dialogs and Settings keep the system's sizes.
+
 ## Scenes
 
 Every page that isn't small print opens on one finished drawing: the front

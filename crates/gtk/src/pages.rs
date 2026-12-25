@@ -6,18 +6,17 @@ use elg_core::{clock, Kind, Phase, VaultIndex};
 use std::{path::PathBuf, cell::{Cell, RefCell}, rc::Rc, sync::{Arc, RwLock}};
 
 // The type is the design.  One scale, each step 1.2 times the last, from the size the notes
-// are read at (17 px where the system's is 16): 0.833 for asides (times, keys, who spoke),
-// 1 for reading, 1.2 / 1.44 / 1.728 for the three headings; the title of a page is the
-// largest of them.  Reading text is set open (1.5), headings close (1.15 to 1.25) and the
-// large ones a little tighter between the letters; times are set in figures of one width.
+// are read at (17 px): 0.833 for asides (times, keys, who spoke, what is pressed), 1 for
+// reading, 1.2 / 1.44 / 1.728 for the three headings; the title of a page is the largest of
+// them.  Reading text is set open (1.5), headings close (1.15 to 1.25) and the large ones a
+// little tighter between the letters; times are set in figures of one width.  The sizes and
+// how far apart the lines stand are the look's (look.rs): nothing here names a size.
+// Four weights, each with a job: 400 reads, 500 can be pressed, 600 stresses, 700 heads.
 const CSS: &str = "
-.first-title { font-size: 2.2em; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
-.first-lead { font-size: 1.0625em; line-height: 1.5; }
 .first-item { border-top: 1px solid alpha(currentColor, 0.12); padding: 18px 0; }
-.first-item label { line-height: 1.45; }
 .first-item .trouble { color: @warning_color; }
 .first-item progressbar trough, .first-item progressbar progress { min-height: 8px; border-radius: 4px; }
-.first-tick { min-width: 24px; min-height: 24px; border-radius: 6px; box-shadow: inset 0 0 0 2px alpha(currentColor, 0.45); }
+.first-tick { min-width: 24px; min-height: 24px; border-radius: 6px; box-shadow: inset 0 0 0 2px alpha(currentColor, 0.55); }
 .first-tick.now { box-shadow: inset 0 0 0 2px @accent_bg_color; }
 .first-tick.stopped { box-shadow: inset 0 0 0 2px @warning_color; }
 .first-tick.done { background: @accent_bg_color; color: @accent_fg_color; box-shadow: none; }
@@ -25,9 +24,10 @@ const CSS: &str = "
 .first-meter { color: @accent_color; }
 .quiet-pill { background: none; box-shadow: inset 0 0 0 1px alpha(currentColor, 0.2); }
 .counting { font-feature-settings: 'tnum'; }
-.notepad { font-size: 1.0625em; line-height: 1.5; }
 .notepad text { background: none; }
-.doc-title { font-size: 1.836em; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
+.doc-title { font-weight: 700; letter-spacing: -0.02em; }
+button.pill, .elg .from, .elg toast .heading { font-weight: 500; }
+.elg .heading { font-weight: 600; }
 .person, .person > button { border-radius: 999px; }
 .person { padding: 2px 12px; min-height: 26px; font-weight: 500; background: alpha(currentColor, 0.07); }
 .person.talking { background: @accent_bg_color; color: @accent_fg_color; }
@@ -50,9 +50,10 @@ toastoverlay.answering toast { margin-bottom: 170px; }
 .said-row { border-radius: 10px; }
 .said-row label { font-weight: normal; font-variant-numeric: tabular-nums; }
 .answer-row.chosen { background: alpha(@accent_bg_color, 0.14); }
-/* Quiet text is the ink at seven tenths: the design system's muted, in any palette, and easy enough to read. */
-.dim-label { opacity: 0.7; }
-.key { font-size: 0.833em; font-weight: 400; opacity: 0.7; }
+/* Quiet text is the ink at seven tenths: the design system's muted, in any palette, and easy enough to read.
+   It is the one grey: of Elg's own asides, and of the system's (a row's second line, an empty field). */
+.dim-label, .dimmed, row .subtitle, placeholder { opacity: 0.7; }
+.key { font-weight: 400; opacity: 0.7; }
 .suggested-action .key, .stop .key { opacity: 0.9; }
 /* The edge of an empty box is what shows it is one. */
 checkbutton check:not(:checked):not(:indeterminate) { box-shadow: inset 0 0 0 2px alpha(currentColor, 0.55); }
@@ -64,11 +65,10 @@ checkbutton.ticked check { animation: lands 240ms ease-out; }
 /* A menu button is a box around a button: the chip is the button. */
 .who-is, .add-person { background: none; padding: 0; }
 .add-person > button { border-radius: 999px; padding: 2px 12px; min-height: 26px; font-weight: 500; background: alpha(currentColor, 0.07); }
-.who-is > button { border-radius: 999px; padding: 2px 12px; min-height: 26px; color: @accent_color; background: alpha(@accent_bg_color, 0.12); }
+.who-is > button { border-radius: 999px; padding: 2px 12px; min-height: 26px; font-weight: 500; color: @accent_color; background: alpha(@accent_bg_color, 0.12); }
 .saying { font-style: italic; }
-.who { font-weight: 700; font-size: 0.833em; letter-spacing: 0.01em; }
-.transcript { line-height: 1.45; }
-.section { font-weight: 700; font-size: 1.2em; letter-spacing: -0.005em; }
+.who { font-weight: 500; }
+.section { font-weight: 700; letter-spacing: -0.005em; }
 .quiet { font-weight: 400; opacity: 0.7; }
 .meetings { background: none; }
 .offer { padding: 10px 10px 10px 16px; border-radius: 12px; background: alpha(@accent_bg_color, 0.12); }
@@ -83,10 +83,10 @@ checkbutton.ticked check { animation: lands 240ms ease-out; }
 .from { padding: 0; min-height: 0; background: none; }
 .from:hover label { opacity: 1; color: @accent_color; }
 toast { margin-bottom: 76px; }
-.tip { padding: 8px 13px 8px 10px; border-radius: 12px; font-size: 0.9em; line-height: 1.35; color: alpha(currentColor, 0.72); background: @popover_bg_color; box-shadow: 0 2px 10px alpha(black, 0.07), 0 0 0 1px alpha(currentColor, 0.06); }
+.tip { padding: 8px 13px 8px 10px; border-radius: 12px; color: alpha(currentColor, 0.7); background: @popover_bg_color; box-shadow: 0 2px 10px alpha(black, 0.07), 0 0 0 1px alpha(currentColor, 0.06); }
 .tip image { color: @accent_color; }
-.tip-act { padding: 0 2px; min-height: 0; font-weight: 600; color: @accent_color; }
-.spot entry { font-size: 1.25em; min-height: 44px; background: none; box-shadow: none; outline: none; }
+.tip-act { padding: 0 2px; min-height: 0; font-weight: 500; color: @accent_color; }
+.spot entry { min-height: 44px; background: none; box-shadow: none; outline: none; }
 .spot list { background: none; }
 .spot row { border-radius: 10px; margin: 0 8px; }
 ";
@@ -206,9 +206,9 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
 
     // --- home: the meetings, newest first ---
     let home_title = gtk::Label::builder().label(t("Meetings")).xalign(0.0).css_classes(["doc-title"]).build();
-    let home_text = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["dim-label"]).build();
+    let home_text = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["reading", "dim-label"]).build();
     // Room below the last row, so the floating bar does not cover it.
-    let home_list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).margin_bottom(110).css_classes(["meetings"]).build();
+    let home_list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).margin_bottom(110).css_classes(["meetings", "reading"]).build();
     let home_page = gtk::Box::new(gtk::Orientation::Vertical, 10);
     home_page.set_margin_top(36);
     let home_people = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -331,7 +331,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     meeting.append(&notes_side); meeting.append(&transcript_rev);
 
     // --- summary ---
-    let summary_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    let summary_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).css_classes(["reading"]).build();
     // Says since when once there is a summary to add to.
     let summary_more = pill("", "");
     let copy = pill(&t("Copy"), "");
@@ -430,7 +430,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
     view.set_content(Some(&toasts));
-    let split = adw::OverlaySplitView::builder().sidebar(&side).content(&view).show_sidebar(false).pin_sidebar(true).min_sidebar_width(240.0).build();
+    let split = adw::OverlaySplitView::builder().sidebar(&side).content(&view).show_sidebar(false).pin_sidebar(true).min_sidebar_width(240.0).css_classes(["elg"]).build();
     let win = adw::ApplicationWindow::builder().application(app).title("Elg").default_width(1100).default_height(760).width_request(360).height_request(420).content(&split).build();
     // When the widest button bar has no room beside the sidebar, the sidebar slides over the page
     // instead; when it has no room at all, the two buttons that can be done without go.
@@ -748,7 +748,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     if !unanswered.is_empty() { ui.home_open.append(&part(&t("Questions without an answer"))) }
     for entry in unanswered.iter().take(3) {
         let label = gtk::Label::builder().label(&entry.questions[0]).xalign(0.0).ellipsize(pango::EllipsizeMode::End).build();
-        let b = gtk::Button::builder().child(&label).tooltip_text(t("Open it and write the answer")).css_classes(["flat", "from", "todo"]).build();
+        let b = gtk::Button::builder().child(&label).tooltip_text(t("Open it and write the answer")).css_classes(["flat", "from", "todo", "reading"]).build();
         let (u, path) = (ui.clone(), entry.path.clone());
         b.connect_clicked(move |_| lookup::open_note(&u, &path));
         ui.home_open.append(&b);
@@ -892,9 +892,9 @@ fn make_todo(ui: &Rc<Ui>, list: Vec<elg_core::todo::ToDo>) {
     // One more is shown rather than hidden behind a button of its own size.
     let first = if TODO_ALL.get() || shown.len() == TODO_FIRST + 1 { shown.len() } else { TODO_FIRST };
     for item in shown.iter().take(first) { ui.home_todo.append(&todo_row(ui, item)) }
-    if shown.is_empty() { ui.home_todo.append(&gtk::Label::builder().label(t("Nothing left. Well done.")).xalign(0.0).css_classes(["dim-label"]).build()) }
+    if shown.is_empty() { ui.home_todo.append(&gtk::Label::builder().label(t("Nothing left. Well done.")).xalign(0.0).css_classes(["reading", "dim-label"]).build()) }
     let foot = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    let quiet = |label: String| gtk::Button::builder().label(label).css_classes(["flat", "caption", "foot"]).build();
+    let quiet = |label: String| gtk::Button::builder().label(label).css_classes(["flat", "caption", "foot", "dim-label"]).build();
     if shown.len() > first {
         let more = quiet(fill("Show {n} more", &[("n", &(shown.len() - first))]));
         let u = ui.clone();
@@ -923,7 +923,7 @@ fn todo_row(ui: &Rc<Ui>, item: &elg_core::todo::ToDo) -> gtk::Revealer {
     let open = gtk::Button::builder().child(&from).valign(gtk::Align::Center).css_classes(["flat", "from"]).tooltip_text(t("Open the note")).build();
     let (u, path) = (ui.clone(), item.path.clone());
     open.connect_clicked(move |_| u.open_saved(path.clone()));
-    let row = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(8).css_classes(["todo"]).build();
+    let row = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(8).css_classes(["todo", "reading"]).build();
     row.append(&tick); row.append(&open);
     let fold = gtk::Revealer::builder().child(&row).reveal_child(true).transition_type(gtk::RevealerTransitionType::SlideDown).transition_duration(crate::motion::CHANGE.as_millis() as u32).build();
     // A few seconds to change one's mind; then the row folds away.

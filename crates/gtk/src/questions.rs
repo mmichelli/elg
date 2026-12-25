@@ -136,7 +136,7 @@ pub fn open(ui: &Rc<Ui>, note: &Path) {
     let view = adw::ToolbarView::new();
     view.add_top_bar(&adw::HeaderBar::new());
     view.set_content(Some(&gtk::ScrolledWindow::builder().child(&list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build()));
-    adw::Dialog::builder().title(t("Questions from this meeting")).content_width(620).content_height(620).child(&view).build().present(Some(&ui.win));
+    adw::Dialog::builder().title(t("Questions from this meeting")).content_width(620).content_height(620).child(&view).css_classes(["elg"]).build().present(Some(&ui.win));
 }
 
 /// The questions without an answer, for the home screen.

@@ -28,7 +28,7 @@ fn text(classes: &[&str]) -> gtk::Label { gtk::Label::builder().xalign(0.0).wrap
 
 /// Show the page, until it is left.
 pub fn open(ui: &Rc<Ui>) {
-    let (title, lead) = (text(&["first-title"]), text(&["first-lead", "dim-label"]));
+    let (title, lead) = (text(&["doc-title"]), text(&["reading", "dim-label"]));
     let main = gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).valign(gtk::Align::Start).build();
     lead.set_margin_top(12);
     lead.set_margin_bottom(22);

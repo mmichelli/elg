@@ -35,27 +35,34 @@ fn patterns() -> &'static [(Regex, &'static str, usize); 5] {
 /// larger than the one below it, and links in the look's colour if it has one.
 pub fn wear(view: &gtk::TextView, look: &elg_core::look::Look) {
     let tags = view.buffer().tag_table();
-    for (name, scale) in ["h3", "h2", "h1"].into_iter().zip(look.headings()) {
-        if let Some(tag) = tags.lookup(name) { tag.set_scale(scale) }
+    for ((name, scale), close) in ["h3", "h2", "h1"].into_iter().zip(look.headings()).zip(crate::look::HEADINGS) {
+        if let Some(tag) = tags.lookup(name) { tag.set_scale(scale); tag.set_line_height(crate::look::line(close) as f32) }
     }
-    colour_links(view, look);
+    colour(view, look);
     // Bullets and hanging lines are placed by the width of the letters, which has just changed:
     // once the new size is in the view, they are placed again.
     let view = view.clone();
     glib::timeout_add_local_once(std::time::Duration::from_millis(150), move || if tags.lookup("h1").is_some() { restyle(&view) });
 }
 
-/// Give links the look's colour, or else the accent of the colours the app wears now: by day, by
-/// night, and in the computer's own theme.
-#[allow(deprecated)] // GTK has no other way to ask what a named colour is.
-pub fn colour_links(view: &gtk::TextView, look: &elg_core::look::Look) {
-    let accent = || view.style_context().lookup_color("accent_color").unwrap_or(LINK);
-    let link = gtk::gdk::RGBA::parse(&look.accent).unwrap_or_else(|_| accent());
-    if let Some(tag) = view.buffer().tag_table().lookup("link").filter(|tag| tag.foreground_rgba() != Some(link)) { tag.set_foreground_rgba(Some(&link)) }
+/// The one grey of everything that is beside the point: the ink at seven tenths, as `.dim-label` is.
+pub fn muted(view: &gtk::TextView) -> gtk::gdk::RGBA {
+    let ink = view.color();
+    ink.with_alpha(ink.alpha() * 0.7)
 }
 
-/// The colour of who and when beside an item.
-pub const MOMENT: gtk::gdk::RGBA = gtk::gdk::RGBA::new(0.42, 0.47, 0.56, 1.0);
+/// Give links the look's colour, or else the accent of the colours the app wears now, and asides
+/// their grey: by day, by night, and in the computer's own theme.
+#[allow(deprecated)] // GTK has no other way to ask what a named colour is.
+pub fn colour(view: &gtk::TextView, look: &elg_core::look::Look) {
+    let accent = || view.style_context().lookup_color("accent_color").unwrap_or(LINK);
+    let link = gtk::gdk::RGBA::parse(&look.accent).unwrap_or_else(|_| accent());
+    let tags = view.buffer().tag_table();
+    for (name, colour) in [("link", link), ("fact", muted(view)), ("mark", muted(view)), ("moment", muted(view))] {
+        if let Some(tag) = tags.lookup(name).filter(|tag| tag.foreground_rgba() != Some(colour)) { tag.set_foreground_rgba(Some(&colour)) }
+    }
+}
+
 /// The colour of a link when no accent is known.
 const LINK: gtk::gdk::RGBA = gtk::gdk::RGBA::new(0.18, 0.37, 0.68, 1.0);
 
@@ -64,24 +71,23 @@ const LINK: gtk::gdk::RGBA = gtk::gdk::RGBA::new(0.18, 0.37, 0.68, 1.0);
 /// with [`toggle()`], and the box follows the text.
 pub fn attach(view: &gtk::TextView, toggle: impl Fn(i32) + 'static) {
     let b = view.buffer();
-    let grey = gtk::gdk::RGBA::new(0.5, 0.5, 0.5, 1.0);
-    // The scale of pages.rs: each heading 1.2 times the one below it, set closer than the
-    // text, with air above.  (A tag cannot bring letters closer together; a label can.)
-    b.create_tag(Some("h1"), &[("weight", &800), ("scale", &1.728), ("line-height", &1.15f32), ("pixels-below-lines", &4)]);
-    b.create_tag(Some("h2"), &[("weight", &700), ("scale", &1.44), ("line-height", &1.2f32), ("pixels-above-lines", &6), ("pixels-below-lines", &2)]);
-    b.create_tag(Some("h3"), &[("weight", &700), ("scale", &1.2), ("line-height", &1.25f32), ("pixels-above-lines", &2)]);
-    b.create_tag(Some("bold"), &[("weight", &650)]);
+    // The scale of look.rs: each heading 1.2 times the one below it, set closer than the
+    // text, with air above.  How large and how close is the look's, given in `wear`.
+    b.create_tag(Some("h1"), &[("weight", &700), ("pixels-below-lines", &4)]);
+    b.create_tag(Some("h2"), &[("weight", &700), ("pixels-above-lines", &6), ("pixels-below-lines", &2)]);
+    b.create_tag(Some("h3"), &[("weight", &700), ("pixels-above-lines", &2)]);
+    b.create_tag(Some("bold"), &[("weight", &600)]);
     b.create_tag(Some("gap"), &[("scale", &0.5)]);
     b.create_tag(Some("close"), &[("scale", &0.12)]);
-    b.create_tag(Some("fact"), &[("scale", &0.833), ("foreground-rgba", &grey)]);
+    b.create_tag(Some("fact"), &[("scale", &0.833)]);
     b.create_tag(Some("italic"), &[("style", &gtk::pango::Style::Italic)]);
     b.create_tag(Some("code"), &[("family", &"monospace"), ("scale", &0.92)]);
     b.create_tag(Some("link"), &[("foreground-rgba", &LINK)]);
     b.create_tag(Some("quote"), &[("style", &gtk::pango::Style::Italic), ("left-margin", &14)]);
-    b.create_tag(Some("mark"), &[("foreground-rgba", &grey)]);
+    b.create_tag(Some("mark"), &[]);
     b.create_tag(Some("hide"), &[("invisible", &true)]);
     // When an item came up: a quiet aside after the words, its digits all one width.
-    b.create_tag(Some("moment"), &[("foreground-rgba", &MOMENT), ("scale", &0.833), ("weight", &500), ("font-features", &"tnum"), ("letter-spacing", &(gtk::pango::SCALE / 5))]);
+    b.create_tag(Some("moment"), &[("scale", &0.833), ("weight", &500), ("font-features", &"tnum"), ("letter-spacing", &(gtk::pango::SCALE / 5))]);
     b.create_tag(Some("moment-room"), &[("letter-spacing", &(ICON_ROOM * gtk::pango::SCALE))]);
     let line = Rc::new(Cell::new(-1));
     let boxes = attach_boxes(view, Rc::new(toggle));
@@ -226,10 +232,10 @@ fn tabs() -> gtk::pango::TabArray {
 }
 
 /// The checkboxes and bullets over a text view, reused as lines come and go.
-struct Boxes { view: gtk::TextView, talked: RefCell<Vec<gtk::Image>>, bullets: RefCell<Vec<gtk::Label>>, made: RefCell<Vec<(gtk::CheckButton, Rc<Cell<i32>>)>>, placing: Cell<bool>, due: Cell<bool>, toggle: Rc<dyn Fn(i32)> }
+struct Boxes { view: gtk::TextView, talked: RefCell<Vec<gtk::Image>>, balloon: RefCell<Option<(gtk::gdk::RGBA, gtk::gdk::Texture)>>, bullets: RefCell<Vec<gtk::Label>>, made: RefCell<Vec<(gtk::CheckButton, Rc<Cell<i32>>)>>, placing: Cell<bool>, due: Cell<bool>, toggle: Rc<dyn Fn(i32)> }
 
 fn attach_boxes(view: &gtk::TextView, toggle: Rc<dyn Fn(i32)>) -> Rc<Boxes> {
-    let boxes = Rc::new(Boxes { view: view.clone(), talked: RefCell::default(), bullets: RefCell::default(), made: RefCell::default(), placing: Cell::new(false), due: Cell::new(false), toggle: toggle.clone() });
+    let boxes = Rc::new(Boxes { view: view.clone(), talked: RefCell::default(), balloon: RefCell::default(), bullets: RefCell::default(), made: RefCell::default(), placing: Cell::new(false), due: Cell::new(false), toggle: toggle.clone() });
     // Lines move when the width changes and as GTK measures a long note.
     for bar in [view.hadjustment(), view.vadjustment()].into_iter().flatten() {
         let x = boxes.clone();
@@ -296,8 +302,17 @@ impl Boxes {
         let marks: Vec<(i32, usize)> = lines_of(text).enumerate().filter(|(_, (_, code))| !code)
             .filter_map(|(n, (l, _))| { let from = moment_span(l)?.0; talked_mark(l, from).map(|_| (n as i32, from + 1)) }).collect();
         let mut icons = self.talked.borrow_mut();
+        // The balloon is drawn in the grey of the time beside it, by day and by night.
+        let grey = muted(&self.view);
+        let drawn = self.balloon.borrow().as_ref().filter(|(of, _)| *of == grey).map(|(_, balloon)| balloon.clone());
+        let balloon = drawn.or_else(|| {
+            let balloon = gtk::gdk::Texture::from_bytes(&glib::Bytes::from_owned(talked_icon(grey))).ok()?;
+            for icon in icons.iter() { icon.set_paintable(Some(&balloon)) }
+            self.balloon.replace(Some((grey, balloon.clone())));
+            Some(balloon)
+        });
         while icons.len() < marks.len() {
-            let icon = match gtk::gdk::Texture::from_bytes(&glib::Bytes::from_static(TALKED_ICON)) { Ok(t) => gtk::Image::from_paintable(Some(&t)), Err(_) => gtk::Image::new() };
+            let icon = gtk::Image::from_paintable(balloon.as_ref());
             icon.set_pixel_size(15);
             icon.set_can_target(false);
             self.view.add_overlay(&icon, 0, 0);
@@ -376,7 +391,10 @@ fn hang(at: i32, before: i32, mark: i32, dash_shown: bool) -> (i32, i32) {
 
 /// Room for the icon that says an item came up, and the icon: a speech bubble.
 const ICON_ROOM: i32 = 20;
-const TALKED_ICON: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 16 16"><path fill="none" stroke="#6b788f" stroke-width="1.4" stroke-linejoin="round" d="M3.5 2.5h9a2 2 0 0 1 2 2v4.5a2 2 0 0 1-2 2H8.2L5 13.8V11H3.500a2 2 0 0 1-2-2V4.5a2 2 0 0 1 2-2z"/></svg>"##;
+fn talked_icon(grey: gtk::gdk::RGBA) -> Vec<u8> {
+    let part = |c: f32| (c * 255.0).round() as u8;
+    format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 16 16"><path fill="none" stroke="#{:02x}{:02x}{:02x}" stroke-opacity="{:.2}" stroke-width="1.4" stroke-linejoin="round" d="M3.5 2.5h9a2 2 0 0 1 2 2v4.5a2 2 0 0 1-2 2H8.2L5 13.8V11H3.500a2 2 0 0 1-2-2V4.5a2 2 0 0 1 2-2z"/></svg>"##, part(grey.red()), part(grey.green()), part(grey.blue()), grey.alpha()).into_bytes()
+}
 
 /// How long the mark for "this came up" is in a line whose moment starts at `from`, when it has one.
 fn talked_mark(line: &str, from: usize) -> Option<usize> {

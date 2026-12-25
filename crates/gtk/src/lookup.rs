@@ -55,6 +55,7 @@ pub fn open(ui: &Rc<Ui>, mode: Mode) {
     let win = adw::Dialog::builder().content_width(680).content_height(440)
         .title(if mode == Mode::Lookup { t("Look up in your notes") } else { t("Start from one of your notes") }).child(&body).focus_widget(&entry).build();
     win.add_css_class("spot");
+    win.add_css_class("elg");
 
     let hits: Rc<RefCell<Vec<Hit>>> = Rc::default();
     let fill = {

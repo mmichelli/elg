@@ -119,7 +119,7 @@ pub fn palette(ui: &Rc<Ui>) {
     let scroll = gtk::ScrolledWindow::builder().child(&list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).margin_bottom(8).build();
     body.append(&scroll);
     let on_note = ui.stack.visible_child_name().as_deref() == Some("saved");
-    let dialog = adw::Dialog::builder().title(if on_note { t("Actions") } else { t("Commands") }).content_width(520).content_height(420).child(&body).focus_widget(&entry).css_classes(["spot"]).build();
+    let dialog = adw::Dialog::builder().title(if on_note { t("Actions") } else { t("Commands") }).content_width(520).content_height(420).child(&body).focus_widget(&entry).css_classes(["spot", "elg"]).build();
 
     let found: Rc<RefCell<Vec<&'static Action>>> = Rc::default();
     let fill = {

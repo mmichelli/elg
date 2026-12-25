@@ -894,11 +894,11 @@ impl Ui {
             let you = if hearing.room { t("Room") } else { t("You") };
             for (name, hears) in std::iter::once((you, hearing.you)).chain(hearing.call.map(|c| (t("Call"), c))) {
                 // Told by the ring as well as by how strong the word is, not by colour alone.
-                let (ring, alpha, weight) = match hears { Hears::Now => ("●", 100, 700), Hears::Before => ("○", 65, 400), Hears::NotYet => ("◌", 45, 400) };
+                let (ring, alpha, weight) = match hears { Hears::Now => ("●", 100, 700), Hears::Before => ("○", 70, 400), Hears::NotYet => ("◌", 70, 400) };
                 marks += &format!("<span alpha=\"{alpha}%\" weight=\"{weight}\">{ring} {}</span>   ", glib::markup_escape_text(&name));
                 words.push(match hears { Hears::Now => fill("{side}: speaking now", &[("side", &name)]), Hears::Before => fill("{side}: heard", &[("side", &name)]), Hears::NotYet => fill("{side}: not heard yet", &[("side", &name)]) });
             }
-        } else { marks = format!("<span alpha=\"60%\">{}</span>  ", glib::markup_escape_text(&trouble)); words.push(trouble) }
+        } else { marks = format!("<span alpha=\"70%\">{}</span>  ", glib::markup_escape_text(&trouble)); words.push(trouble) }
         self.status.set_markup(&format!("{marks}<span foreground=\"#e01b24\">●</span>"));
         let said = format!("{}\n{}", fill("Listening \u{00b7} {time}", &[("time", &clock(self.elapsed()))]), words.join("\n"));
         self.status.set_tooltip_text(Some(&said));
@@ -915,7 +915,7 @@ impl Ui {
         self.load_btn.set_visible(page == "meeting");
         // A red dot while recording; the time is there on hover.  Only trouble takes words.
         self.status.set_visible(in_meeting && matches!(phase, Phase::Ready | Phase::Recording));
-        if phase == Phase::Ready { self.status.set_tooltip_text(None); self.status.set_markup(&format!("<span alpha=\"60%\">{}</span>", glib::markup_escape_text(&t("Not listening yet")))) } else { self.show_status() }
+        if phase == Phase::Ready { self.status.set_tooltip_text(None); self.status.set_markup(&format!("<span alpha=\"70%\">{}</span>", glib::markup_escape_text(&t("Not listening yet")))) } else { self.show_status() }
         self.in_room.set_visible(phase == Phase::Ready);
         // The file on the page is named in the title bar.
         let file = self.saved_path.borrow().as_ref().filter(|_| page == "saved").and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();

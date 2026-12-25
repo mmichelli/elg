@@ -191,7 +191,7 @@ fn step(view: &gtk::TextView) -> bool {
                             unfade(&b, &from, &to);
                             let text = b.text(&from, &to, true);
                             if passed < CHANGE { if let Some((at, _)) = moment_span(&text) {
-                                if let Some(at) = b.iter_at_line_index(n, at as i32) { b.apply_tag(&faded(&b, crate::markdown::MOMENT, settling(passed, CHANGE)), &at, &to) }
+                                if let Some(at) = b.iter_at_line_index(n, at as i32) { b.apply_tag(&faded(&b, crate::markdown::muted(view), settling(passed, CHANGE)), &at, &to) }
                             } }
                             let (top, height) = view.line_yrange(&from);
                             // Around the words, and never so wide that it would push the page.

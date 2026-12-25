@@ -3,12 +3,13 @@
 
 use crate::Ui;
 use elg_core::{look::{Look, FILE}, words};
-use gtk::glib;
-use std::{cell::RefCell, rc::Rc, time::SystemTime};
+use gtk::{glib, pango, prelude::*};
+use std::{cell::{Cell, RefCell}, rc::Rc, time::SystemTime};
 
 thread_local! {
     static WORN: gtk::CssProvider = gtk::CssProvider::new();
     static NOW: RefCell<Look> = RefCell::new(Look::default());
+    static OWN_NOW: Cell<f64> = const { Cell::new(OWN) };
     /// The columns text is set in, on every page.
     static COLUMNS: RefCell<Vec<adw::Clamp>> = const { RefCell::new(Vec::new()) };
 }
@@ -21,14 +22,44 @@ pub fn column(clamp: &adw::Clamp) {
     COLUMNS.with_borrow_mut(|all| all.push(clamp.clone()));
 }
 
-/// The look as styles.  `system` is the size of the system's text in pixels:
-/// the app's sizes are given against it, so that text the user has asked
-/// their computer to enlarge is enlarged here too.  `variables` is whether
-/// this GTK knows CSS variables.
-fn css(look: &Look, system: f64, variables: bool) -> String {
-    let em = look.text / system;
-    let [h3, _, h1] = look.headings();
-    let mut css = format!(".notepad {{ font-size: {em:.4}em; line-height: {:.3}; }}\n.doc-title {{ font-size: {:.4}em; }}\n.section {{ font-size: {h3:.3}em; }}\n", look.line, em * h1);
+/// How close each heading is set, from the smallest, as multiples of its own size.
+pub const HEADINGS: [f64; 3] = [1.25, 1.2, 1.15];
+/// How far apart the system's own face sets its lines, where it cannot be asked: Adwaita Sans.
+const OWN: f64 = 1.21;
+
+/// The factor GTK is to be given for lines that stand `apart` times the size of their letters.
+/// It takes a line height as a multiple of the face's own, which is more than the size (1.21
+/// times in Adwaita Sans), so that 1.5 asked for plainly comes out as 1.82.
+pub fn line(apart: f64) -> f64 { apart / OWN_NOW.get() }
+
+/// How far apart the face in use sets its own lines, as a multiple of its size.
+fn own_line(on: &impl IsA<gtk::Widget>, font: &str) -> f64 {
+    let context = on.pango_context();
+    let mut face = context.font_description().unwrap_or_default();
+    if !font.is_empty() { face.set_family(font) }
+    // Large, so that rounding to whole pixels does not show.
+    let size = 100 * pango::SCALE;
+    face.set_absolute_size(size as f64);
+    let metrics = context.metrics(Some(&face), None);
+    let own = (metrics.ascent() + metrics.descent()) as f64 / size as f64;
+    if own > 0.5 { own } else { OWN }
+}
+
+/// The look as styles: the one scale every page is set in.  Five sizes, each `scale` times the
+/// last: asides, the text that is read, and three headings, of which a page's title is the largest.
+/// `system` is the size of the system's text in pixels; the sizes are given against it (a rem is
+/// the system's text), so that text the user has asked their computer to enlarge is enlarged here
+/// too.  `own` is how far apart the face sets its own lines.  `variables` is whether this GTK
+/// knows CSS variables.
+fn css(look: &Look, system: f64, own: f64, variables: bool) -> String {
+    let text = look.text / system;
+    let [h3, _, title] = look.headings().map(|h| h * text);
+    let small = text / look.scale;
+    let [close_h3, _, close_title] = HEADINGS.map(|h| h / own);
+    let read = look.line / own;
+    let mut css = format!(".elg, .elg .caption, .elg .person {{ font-size: {small:.4}rem; }}\n.notepad, .reading {{ font-size: {text:.4}rem; line-height: {read:.3}; }}\n.section {{ font-size: {h3:.4}rem; line-height: {close_h3:.3}; }}\n.spot entry {{ font-size: {h3:.4}rem; }}\n.doc-title {{ font-size: {title:.4}rem; line-height: {close_title:.3}; }}\n.transcript, .first-item {{ line-height: {read:.3}; }}\n.tip {{ line-height: {:.3}; }}\n", 1.35 / own);
+    // The system's own dimmed text (Settings, an empty field) in the same grey as Elg's.
+    if variables { css += ":root { --dim-opacity: 0.7; }\n" }
     if !look.font.is_empty() { css += &format!("window, popover, dialog, toast, tooltip {{ font-family: \"{}\"; }}\n", look.font) }
     if !look.accent.is_empty() {
         let a = &look.accent;
@@ -48,7 +79,9 @@ fn system_text() -> f64 {
 
 fn wear(ui: &Ui, look: &Look) {
     let variables = (gtk::major_version(), gtk::minor_version()) >= (4, 16);
-    WORN.with(|w| w.load_from_string(&css(look, system_text(), variables)));
+    let own = own_line(&ui.win, &look.font);
+    OWN_NOW.set(own);
+    WORN.with(|w| w.load_from_string(&css(look, system_text(), own, variables)));
     COLUMNS.with_borrow(|all| for c in all { c.set_maximum_size(look.column as i32) });
     for view in [&ui.notes, &ui.saved_text] { crate::markdown::wear(view, look) }
     if !look.tips { ui.hide_tip() }
@@ -93,7 +126,7 @@ pub fn follow(ui: &Rc<Ui>) {
         let at = changed();
         if at != seen { seen = at; read(&ui) }
         // The colours may have changed: evening came, or another theme was chosen.
-        for view in [&ui.notes, &ui.saved_text] { crate::markdown::colour_links(view, &now()) }
+        for view in [&ui.notes, &ui.saved_text] { crate::markdown::colour(view, &now()) }
         glib::ControlFlow::Continue
     });
 }
@@ -104,16 +137,19 @@ mod tests {
 
     #[test]
     fn the_look_is_worn_as_styles_and_nothing_is_added_that_was_not_asked_for() {
-        // Elg's own look, where the system's text is 16 px: the sizes the app comes with.
-        assert_eq!(css(&Look::default(), 16.0, true), ".notepad { font-size: 1.0625em; line-height: 1.500; }\n.doc-title { font-size: 1.8360em; }\n.section { font-size: 1.200em; }\n");
+        // Elg's own look, where the system's text is 16 px and the face sets its own lines 1.21 apart:
+        // 14.17, 17, 20.4 and 29.38 px (24.48 is the notes' second heading), read 1.5 apart.
+        assert_eq!(css(&Look::default(), 16.0, 1.21, true), ".elg, .elg .caption, .elg .person { font-size: 0.8854rem; }\n.notepad, .reading { font-size: 1.0625rem; line-height: 1.240; }\n.section { font-size: 1.2750rem; line-height: 1.033; }\n.spot entry { font-size: 1.2750rem; }\n.doc-title { font-size: 1.8360rem; line-height: 0.950; }\n.transcript, .first-item { line-height: 1.240; }\n.tip { line-height: 1.116; }\n:root { --dim-opacity: 0.7; }\n");
         let look = Look { text: 20.0, font: "Atkinson Hyperlegible".into(), accent: "#aa3355".into(), keys: false, ..Look::default() };
-        let worn = css(&look, 16.0, false);
-        assert!(worn.contains(".notepad { font-size: 1.2500em;"));
+        let worn = css(&look, 16.0, 1.21, false);
+        assert!(worn.contains(".notepad, .reading { font-size: 1.2500rem;"));
         assert!(worn.contains("font-family: \"Atkinson Hyperlegible\";"));
-        assert!(worn.contains("@define-color accent_bg_color #aa3355;") && !worn.contains(":root"));
+        assert!(worn.contains("@define-color accent_bg_color #aa3355;") && !worn.contains(":root"), "an older GTK is given no variables");
         assert!(worn.contains(".key { font-size: 0;"));
-        assert!(css(&look, 16.0, true).contains(":root { --accent-bg-color: #aa3355;"));
+        assert!(css(&look, 16.0, 1.21, true).contains(":root { --accent-bg-color: #aa3355;"));
         // Where the system's text is smaller, the same pixels are more of it.
-        assert!(css(&Look::default(), 14.0, true).starts_with(".notepad { font-size: 1.2143em;"));
+        assert!(css(&Look::default(), 14.0, 1.21, true).contains(".notepad, .reading { font-size: 1.2143rem;"));
+        // A face that sets its own lines further apart is given a smaller factor for the same 1.5.
+        assert!(css(&Look::default(), 16.0, 1.36, true).contains("font-size: 1.0625rem; line-height: 1.103;"));
     }
 }
