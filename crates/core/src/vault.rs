@@ -5,7 +5,8 @@ use crate::meeting::{note_of, MEETINGS_DIR};
 use crate::questions::{self, Entry};
 use std::{collections::{HashMap, HashSet}, fs, path::{Path, PathBuf}, sync::Arc, time::SystemTime};
 
-struct Doc { path: PathBuf, title: String, folder: String, modified: SystemTime, size: u64, lines: Vec<String> }
+/// `front` is how many of the lines are the note's front matter: its own words start after them.
+struct Doc { path: PathBuf, title: String, folder: String, modified: SystemTime, size: u64, lines: Vec<String>, front: usize }
 
 #[derive(Default)]
 pub struct VaultIndex {
@@ -121,7 +122,7 @@ impl VaultIndex {
                 let ids = ix.words.entry(word).or_default();
                 if ids.last() != Some(&id) { ids.push(id) }
             }
-            ix.docs.push(Arc::new(Doc { path, title, folder, modified, size, lines }));
+            ix.docs.push(Arc::new(Doc { path, title, folder, modified, size, lines, front: front_matter(&text) }));
         }
         for (word, ids) in &self.words {
             let mut still = ids.iter().filter_map(|&id| moved[id as usize]).peekable();
@@ -238,8 +239,21 @@ impl VaultIndex {
             .filter(|(d, title)| title.to_lowercase().contains(&f) || d.title.to_lowercase().contains(&f)).collect();
         v.sort_by_key(|(d, _)| std::cmp::Reverse(d.modified));
         v.into_iter().take(limit).map(|(d, title)| Hit { path: d.path.clone(), title, folder: d.folder.clone(),
-            modified: d.modified, excerpt: d.lines.first().cloned().unwrap_or_default(), link: d.title.clone(), note: None }).collect()
+            modified: d.modified, excerpt: d.lines.get(d.front).cloned().unwrap_or_default(), link: d.title.clone(), note: None }).collect()
     }
+}
+
+/// How many lines with something on them a note's front matter has: what stands between `---` and
+/// `---` at its top.  None where the top is not closed.
+fn front_matter(text: &str) -> usize {
+    let mut lines = text.strip_prefix('\u{feff}').unwrap_or(text).lines().map(str::trim);
+    if lines.next() != Some("---") { return 0 }
+    let mut front = 0;
+    for line in lines {
+        if line == "---" { return front }
+        if !line.is_empty() { front += 1 }
+    }
+    0
 }
 
 #[cfg(test)]
@@ -249,6 +263,21 @@ mod tests {
     fn one_letter_is_not_yet_a_word_to_look_for() {
         for typed in ["", " ", "b", "a b", "-"] { assert!(!asks(typed), "{typed:?}") }
         for typed in ["bo", "b nordvik", "12"] { assert!(asks(typed), "{typed:?}") }
+    }
+
+    #[test]
+    fn a_note_to_start_from_shows_its_first_line_of_words_and_never_its_front_matter() {
+        let t = tempfile::tempdir().unwrap();
+        std::fs::write(t.path().join("Pricing.md"), "---\nquestion: [What does it cost?, What is the price?]\n\ntags: sales\n---\n\nThe Team plan is 49 a month.\n").unwrap();
+        std::fs::write(t.path().join("Plain.md"), "A note that starts with its words.\n\n---\n\nAnd has a rule in it.\n").unwrap();
+        std::fs::write(t.path().join("Open.md"), "---\nonly a rule at the top\n").unwrap();
+        let ix = VaultIndex::build(t.path(), &t.path().join("Q&A"));
+        let first = |name: &str| ix.notes(name, 10)[0].excerpt.clone();
+        assert_eq!(first("pricing"), "The Team plan is 49 a month.");
+        assert_eq!(first("plain"), "A note that starts with its words.");
+        assert_eq!(first("open"), "only a rule at the top");
+        // What stands in the front matter is still found when it is looked for.
+        assert_eq!(ix.search("price", 10)[0].title, "Pricing");
     }
 
     #[cfg(unix)]
