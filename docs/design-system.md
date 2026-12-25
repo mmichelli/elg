@@ -122,6 +122,9 @@ the page is not finished.
 - **One kind of row.** A thing to do and a meeting are set alike: the words on the left, where and
   when in small type on the right, no boxes around them. What can be done to a row shows when it
   is pointed at or reached with the keyboard.
+- **The keyboard's place can always be seen:** a ring two pixels wide in the accent at its full
+  strength, on a row, a chip, a button, and the title. A ring is never cut off by an edge, and
+  it stands off a chip, so that it is not taken for the mark of who spoke last.
 - **One kind of heading** over the parts of a page. What narrows a list stands beside that list's heading.
 - **The bar holds buttons**, and at most the seconds left to change one's mind. What Elg is
   doing is said at the top right; who is in the meeting, and where, is beside the names.

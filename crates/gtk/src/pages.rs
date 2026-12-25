@@ -70,9 +70,9 @@ checkbutton.ticked check { animation: lands 240ms ease-out; }
 .who { font-weight: 500; }
 .section { font-weight: 700; letter-spacing: -0.005em; }
 .quiet { font-weight: 400; opacity: 0.7; }
-.meetings { background: none; }
+.meetings { background: none; margin: 0 -8px; }
 .offer { padding: 10px 10px 10px 16px; border-radius: 12px; background: alpha(@accent_bg_color, 0.12); }
-.meetings row { padding: 0; min-height: 36px; background: none; }
+.meetings row { padding: 0 8px; min-height: 36px; background: none; border-radius: 8px; }
 .meeting-name { font-weight: 500; }
 .meetings row:hover .meeting-name { color: @accent_color; }
 .meetings .follow { opacity: 0; transition: opacity 150ms; }
@@ -81,9 +81,18 @@ checkbutton.ticked check { animation: lands 240ms ease-out; }
 /* A row of names that is cut fades where there are more. */
 .names > undershoot.left { background: linear-gradient(to right, @window_bg_color, alpha(@window_bg_color, 0) 40px); }
 .names > undershoot.right { background: linear-gradient(to left, @window_bg_color, alpha(@window_bg_color, 0) 40px); }
-.todo { min-height: 36px; }
-.todo checkbutton { padding: 0; margin-left: -1px; }
-.from { padding: 0; min-height: 0; background: none; }
+.todo { min-height: 32px; padding: 2px 8px; }
+.todo checkbutton { padding: 0; margin-left: -1px; border-radius: 6px; }
+.from { padding: 2px 6px; margin-right: -6px; min-height: 0; background: none; border-radius: 6px; }
+/* The keyboard's place can always be seen: a ring in the accent at its full strength, with room to be drawn
+   where a row folds or a list scrolls. A chip's ring stands off it, so the ring of who spoke last is not taken for it. */
+*:focus:focus-visible, entry:focus-within { outline-color: @accent_color; }
+.folds { margin: 0 -8px; }
+.names { margin: -3px; }
+.names > viewport > box { margin: 3px; }
+.todo checkbutton:focus:focus-visible, .person:focus:focus-visible, .who-is > button:focus:focus-visible, .add-person > button:focus:focus-visible { outline: 2px solid @accent_color; outline-offset: 1px; }
+.meetings row:focus:focus-visible { outline: 2px solid @accent_color; outline-offset: -2px; }
+editablelabel.doc-title:focus:focus-visible { outline: 2px solid @accent_color; outline-offset: 2px; border-radius: 6px; }
 .from:hover label { opacity: 1; color: @accent_color; }
 toast { margin-bottom: 76px; }
 .tip { padding: 8px 13px 8px 10px; border-radius: 12px; color: alpha(currentColor, 0.7); background: @popover_bg_color; box-shadow: 0 2px 10px alpha(black, 0.07), 0 0 0 1px alpha(currentColor, 0.06); }
@@ -294,7 +303,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let in_room = gtk::ToggleButton::builder().label(t("Everyone is in the room")).css_classes(["flat", "person"])
         .tooltip_text(t("Tells apart the voices around this computer, not only those on the call. Name your own voice once.")).build();
     people_row.append(&in_room);
-    let people_scroll = gtk::ScrolledWindow::builder().child(&people_row).vscrollbar_policy(gtk::PolicyType::Never).build();
+    let people_scroll = gtk::ScrolledWindow::builder().child(&people_row).vscrollbar_policy(gtk::PolicyType::Never).css_classes(["names"]).build();
     let notes = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(motion::BELOW).css_classes(["notepad"]).build();
     say(&notes, &t("Your notes"));
     let pad = gtk::Box::new(gtk::Orientation::Vertical, 10);
@@ -386,7 +395,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let chips = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     chips.append(&saved_people); chips.append(&asked_open);
     // Many people scroll sideways: the row never makes the page wider than the window.
-    let saved_people_row = gtk::ScrolledWindow::builder().child(&chips).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).build();
+    let saved_people_row = gtk::ScrolledWindow::builder().child(&chips).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).css_classes(["names"]).build();
     saved_page.append(&saved_title); saved_page.append(&saved_where); saved_page.append(&saved_people_row);
     saved_page.append(&gtk::ScrolledWindow::builder().child(&saved_text).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     clear_of_the_bar(&saved_text);
@@ -969,7 +978,7 @@ fn todo_row(ui: &Rc<Ui>, item: &elg_core::todo::ToDo) -> gtk::Revealer {
     open.connect_clicked(move |_| u.open_saved(path.clone()));
     let row = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(8).css_classes(["todo", "reading"]).build();
     row.append(&tick); row.append(&open);
-    let fold = gtk::Revealer::builder().child(&row).reveal_child(true).transition_type(gtk::RevealerTransitionType::SlideDown).transition_duration(crate::motion::CHANGE.as_millis() as u32).build();
+    let fold = gtk::Revealer::builder().child(&row).css_classes(["folds"]).reveal_child(true).transition_type(gtk::RevealerTransitionType::SlideDown).transition_duration(crate::motion::CHANGE.as_millis() as u32).build();
     // A few seconds to change one's mind; then the row folds away.
     let (u, key, folds, ticks) = (ui.clone(), item.key.clone(), fold.downgrade(), tick.downgrade());
     let fold_later = move || {
