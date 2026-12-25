@@ -16,6 +16,10 @@ final class Keys: ObservableObject {
     private var monitor: Any?
     /// The keys of the editor the user chose, in the notes.
     let editing = Editing()
+    /// Asked when a letter or figure is typed where nothing is written: true where Search opens with it, as on the home screen.
+    var opensSearch: () -> Bool = { false }
+    /// What was typed to open Search, until its field has taken it, so that the letters that follow all arrive.
+    static var typed = ""
 
     func take(_ result: ReplyResult) {
         bindings = result.keys ?? []
@@ -43,7 +47,14 @@ final class Keys: ObservableObject {
         if first == nil, key != "escape", onList(key, run) { return nil }
         if first == nil, editing.press(event, named: key, again: again) { return nil }
         if first == nil, onList(key, run) { return nil }
-        return press(key, run) ? nil : event
+        if press(key, run) { return nil }
+        // A letter or figure typed where nothing is written, as on the home screen: Search opens with it.
+        if !(window.firstResponder is NSText), event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+           let sign = event.characters, sign.count == 1, let letter = sign.first, letter.isLetter || letter.isNumber, opensSearch() {
+            Keys.typed += sign
+            return nil
+        }
+        return event
     }
 
     /// The keys of the list of what was said, while it is up: a number picks, Escape puts it away.
