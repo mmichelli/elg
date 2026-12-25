@@ -316,8 +316,18 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
 
     // --- meeting: title, people, notepad; one small floating bar for the controls ---
     title.add_css_class("doc-title");
-    // A long title is cut with an ellipsis while it is only shown: it never makes the window wider than the screen.
-    if let Some(shown) = title.first_child().and_then(|stack| stack.first_child()).and_downcast::<gtk::Label>() { shown.set_ellipsize(pango::EllipsizeMode::End) }
+    // A long title goes on to a second line while it is only shown, as it does once the meeting is saved, and is cut
+    // with an ellipsis after that: it never makes the window wider than the screen.
+    if let Some(stack) = std::iter::successors(title.first_child(), |part| part.next_sibling()).find_map(|part| part.downcast::<gtk::Stack>().ok()) {
+        if let Some(shown) = stack.first_child().and_downcast::<gtk::Label>() {
+            shown.set_wrap(true);
+            shown.set_wrap_mode(pango::WrapMode::WordChar);
+            shown.set_lines(2);
+            shown.set_ellipsize(pango::EllipsizeMode::End);
+        }
+        // While it is typed in it is one line, where the first of the two was.
+        if let Some(typed) = stack.last_child() { typed.set_valign(gtk::Align::Start) }
+    }
     let people = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     let people_add = gtk::Entry::builder().placeholder_text(t("Names, separated by commas")).width_chars(26).css_classes(["paper"]).build();
     let add_pop = gtk::Popover::builder().child(&people_add).build();
