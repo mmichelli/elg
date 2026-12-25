@@ -623,6 +623,8 @@ impl App {
         elg_core::welcome::waited(&self.data_dir, &path);
         self.read_vault(true);
         if let Err(why) = &done { self.unwritten = Some((path.clone(), why.to_string())) }
+        // Written, they are not missing any more where this meeting is the one on screen.
+        if let Some((_, missing)) = self.shown.as_mut().filter(|(shown, _)| done.is_ok() && *shown == path) { *missing = false }
         self.write_next();
         // "ready": what a notification says of them, for an app whose window is not in front; it opens the note.
         let ready = done.is_ok().then(|| self.store.as_ref()?.library().into_iter().find(|m| m.path == path)).flatten()
@@ -1641,6 +1643,7 @@ mod tests {
         app.handle(req(json!({"cmd": "open", "data_dir": data, "vault": vault}))).unwrap();
         app.handle(req(json!({"cmd": "set_writer", "text": json!({"by": "command", "command": "cat >/dev/null; printf '### Decisions\\n- The pricing page ships on Friday.\\n'"}).to_string()}))).unwrap();
         let note = saved_meeting(&mut app, "Pricing");
+        assert_eq!(above(&read(&mut app, &note)), ("Writing the notes: reading the meeting\u{2026}".into(), false));
         // As the service does with what the writer sends.
         loop {
             match rx.recv_timeout(Duration::from_secs(10)).expect("the notes are written") {
@@ -1654,6 +1657,8 @@ mod tests {
         assert!(std::fs::read_to_string(&note).unwrap().contains("- The pricing page ships on Friday."));
         // For an app whose window is not in front: what the notification says, and it opens the note.
         assert_eq!(event["ready"], json!({"title": "The notes are ready", "body": "Pricing"}));
+        // The line above the meeting has nothing more to say, before the app has read the note again.
+        assert_eq!(above(&app.state()["saved"]), (String::new(), false));
         assert_eq!(above(&read(&mut app, &note)), ("".into(), false));
     }
 
