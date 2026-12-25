@@ -697,7 +697,8 @@ impl Store {
     }
 
     /// Undo that stop: the note and the transcript are taken back, and the meeting is on again
-    /// where it stopped.  Saved again, it has the same name.
+    /// where it stopped.  One that was closed before it was started waits for its start, as it did.
+    /// Saved again, it has the same name.
     pub fn resume_saved(&mut self, shown: &Path) -> Result<()> {
         let can = self.resumable(shown);
         let Some(saved) = self.saved.take().filter(|_| can) else { return Err(Error::WrongPhase("There is no stopped meeting to resume")) };
@@ -705,6 +706,11 @@ impl Store {
         // A file that will not go stays a note: nothing is lost by it.
         let _ = fs::remove_file(&saved.note);
         if saved.said.is_some() { let _ = fs::remove_file(transcript_path(&saved.note)); }
+        if self.meeting.stopped_at.is_empty() {
+            self.doing("prepare");
+            self.meeting.phase = Phase::Ready;
+            return self.persist()
+        }
         self.resume()
     }
 
@@ -2853,6 +2859,20 @@ mod tests {
         s.follow_up(&[last], false).unwrap();
         assert_eq!(s.meeting.phase, Phase::Ready);
         assert_eq!(s.meeting.people, ["Anna"]);
+    }
+
+    #[test]
+    fn a_meeting_closed_before_it_was_started_can_wait_for_its_start_again() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.prepare("Ideas").unwrap();
+        s.set_notes("- pricing\n").unwrap();
+        let note = s.close().unwrap().unwrap();
+        assert!(s.resumable(&note));
+        s.resume_saved(&note).unwrap();
+        assert_eq!((s.meeting.phase, s.meeting.title.as_str(), s.meeting.notes.as_str(), note.exists()), (Phase::Ready, "Ideas", "- pricing\n", false));
+        s.begin().unwrap();
+        assert!(s.meeting.pauses.is_empty(), "it was not on before, so nothing was paused");
     }
 
     #[test]

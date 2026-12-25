@@ -267,6 +267,17 @@ pub fn can(id: &str, phase: Phase, answer: bool) -> bool {
 /// nothing to do anywhere else.
 pub fn of_the_note(id: &str) -> bool { id == "write" || id.starts_with("note-") }
 
+/// Whether such an action has anything to do in the meeting at `note`.  Where nothing was said, because the
+/// meeting was closed before it was started or nothing was heard, there are no notes to write, nobody to name,
+/// and no transcript to read.
+pub fn of_use(id: &str, note: &Path) -> bool {
+    match id {
+        "write" | "note-rename" => crate::meeting::whole(note).is_ok_and(|whole| !crate::meeting::speakers_in(&whole).is_empty()),
+        "note-transcript" => crate::meeting::transcript_path(note).exists(),
+        _ => true,
+    }
+}
+
 /// The actions the palette lists for what was typed, best first, where each can be used now,
 /// with what is done with the note on screen before the rest.  `saved` is whether a saved
 /// meeting is on screen: there what was said can be shown and the stop undone.  `enabled`
@@ -510,6 +521,25 @@ mod tests {
         assert_eq!(ids("nytt møte")[0], "new");
         assert_eq!(ids("new meeting")[0], "new");
         assert_eq!(ids("").len(), ACTIONS.len() - 1);
+    }
+
+    #[test]
+    fn a_meeting_in_which_nothing_was_said_has_no_notes_to_write_and_nobody_to_name() {
+        let t = tempfile::tempdir().unwrap();
+        let note = t.path().join("2026-12-25 Ideas.md");
+        let all = ["write", "note-transcript", "note-rename", "note-word", "note-copy"];
+        let useful = || all.into_iter().filter(|id| of_use(id, &note)).collect::<Vec<_>>();
+        std::fs::write(&note, "# Ideas\n\n- pricing\n").unwrap();
+        assert_eq!(useful(), ["note-word", "note-copy"]);
+        // What was said stands beside the note.
+        let (said, transcript) = ("## Transcript\n\n**Anna** (00:01): We raise the price.\n", crate::meeting::transcript_path(&note));
+        std::fs::create_dir_all(transcript.parent().unwrap()).unwrap();
+        std::fs::write(&transcript, said).unwrap();
+        assert_eq!(useful(), all);
+        // A meeting saved by an earlier version has it in the note.
+        std::fs::remove_file(&transcript).unwrap();
+        std::fs::write(&note, format!("# Ideas\n\n{said}")).unwrap();
+        assert_eq!(useful(), ["write", "note-rename", "note-word", "note-copy"]);
     }
 
     #[test]

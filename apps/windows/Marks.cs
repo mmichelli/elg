@@ -82,13 +82,53 @@ public sealed partial class MarkdownBox
         base.OnApplyTemplate();
         if (VisualTreeHelper.GetChildrenCount(this) == 0 || VisualTreeHelper.GetChild(this, 0) is not Grid root) return;
         over = new Canvas();
-        if (root.RowDefinitions.Count > 0) Grid.SetRowSpan(over, root.RowDefinitions.Count);
-        if (root.ColumnDefinitions.Count > 0) Grid.SetColumnSpan(over, root.ColumnDefinitions.Count);
-        root.Children.Add(over);
+        above = Edge(VerticalAlignment.Top);
+        below = Edge(VerticalAlignment.Bottom);
+        foreach (var layer in new FrameworkElement[] { over, above, below })
+        {
+            if (root.RowDefinitions.Count > 0) Grid.SetRowSpan(layer, root.RowDefinitions.Count);
+            if (root.ColumnDefinitions.Count > 0) Grid.SetColumnSpan(layer, root.ColumnDefinitions.Count);
+            root.Children.Add(layer);
+        }
         scroll = GetTemplateChild("ContentElement") as ScrollViewer;
-        if (scroll is not null) scroll.ViewChanged += (_, _) => PlaceMarks();
+        if (scroll is not null) scroll.ViewChanged += (_, _) => { SoftenEdges(); PlaceMarks(); };
         PlaceMarks();
     }
+
+    // Where the text goes on above or below the box, the end of what is seen passes into the page: no line is cut
+    // through the middle.  A contrast theme keeps its plain edge, and so do the PC's colours, whose page is see-through.
+    private const double SoftEdge = 24;
+    private Border? above, below;
+    private Windows.UI.Color softInto;
+    private static Border Edge(VerticalAlignment side) => new() { Height = SoftEdge, VerticalAlignment = side, IsHitTestVisible = false, Opacity = 0 };
+
+    private void SoftenEdges()
+    {
+        if (scroll is null || above is null || below is null) return;
+        if (Theme.Contrast || Theme.Ground is not SolidColorBrush ground) { above.Opacity = below.Opacity = 0; return; }
+        if (above.Background is null || softInto != ground.Color)
+        {
+            softInto = ground.Color;
+            var clear = Windows.UI.Color.FromArgb(0, softInto.R, softInto.G, softInto.B);
+            (above.Background, below.Background) = (Downwards(softInto, clear), Downwards(clear, softInto));
+        }
+        // At the end of the text there is nothing more to come, and its last line is seen in full.
+        above.Opacity = Math.Clamp(Scrolled / SoftEdge, 0, 1);
+        below.Opacity = Math.Clamp((scroll.ScrollableHeight - Scrolled) / SoftEdge, 0, 1);
+        if (FocusState == FocusState.Unfocused) return;
+        // So is the line being written on, wherever on the page it is.
+        Document.Selection.GetPoint(HorizontalCharacterAlignment.Left, VerticalCharacterAlignment.Baseline, PointOptions.ClientCoordinates | PointOptions.AllowOffClient, out var cursor);
+        var baseline = Padding.Top + cursor.Y - Scrolled;
+        var (top, bottom) = (baseline - FontSize, baseline + FontSize / 2);
+        if (bottom > 0 && top < SoftEdge) above.Opacity = 0;
+        if (top < ActualHeight && bottom > ActualHeight - SoftEdge) below.Opacity = 0;
+    }
+
+    private static LinearGradientBrush Downwards(Windows.UI.Color from, Windows.UI.Color to) => new()
+    {
+        StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(0, 1),
+        GradientStops = { new GradientStop { Offset = 0, Color = from }, new GradientStop { Offset = 1, Color = to } },
+    };
 
     /// Lay the marks where their lines are now, once the text has its place on the page.
     private void PlaceMarks()
@@ -102,6 +142,7 @@ public sealed partial class MarkdownBox
     private void LayMarks()
     {
         if (over is null) return;
+        SoftenEdges();
         over.Children.Clear();
         over.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, ActualWidth, ActualHeight) };
         var contrast = Theme.Contrast;

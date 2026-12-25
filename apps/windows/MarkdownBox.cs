@@ -79,6 +79,8 @@ public sealed partial class MarkdownBox : RichEditBox
             if (styling) return;
             var line = CursorLine(Raw);
             if (line != cursorLine) Restyle();
+            // Once the page has followed the cursor.
+            else DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, SoftenEdges);
         };
     }
 

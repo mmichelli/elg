@@ -835,8 +835,8 @@ public sealed partial class MainWindow : Window
         {
             // Stopped from outside: saved after a few seconds, as when the button is pressed.
             if (lastPhase == "recording" && phase == "stopped" && countdown == 0) countdown = 5;
-            // Started from outside while a saved meeting was on screen: show the meeting.
-            if (lastPhase == "idle" && phase == "recording" && screen == "saved") { screen = "meeting"; LeaveSaved(); }
+            // Started from outside while a saved meeting was on screen, or that meeting open again: show it.
+            if (lastPhase == "idle" && phase is "recording" or "ready" && screen == "saved") { screen = "meeting"; LeaveSaved(); }
             if (phase == "ready") readySince = Environment.TickCount64;
             if (phase == "recording") (lastSound, heardSegments) = (null, Segments);
             lastPhase = phase;
@@ -1115,7 +1115,8 @@ public sealed partial class MainWindow : Window
             }
             // The stop undone, for as long as the note is still only what the meeting was.
             if (SavedTold?["can_resume"]?.GetValue<bool>() == true) { Does("Resume the meeting", true, Resume); does.Items.Add(new MenuFlyoutSeparator()); }
-            if (core.State["can_write"]?.GetValue<bool>() == true) Does("Write the notes again", nowWriting is null, () =>
+            // Where nothing was said there is nothing to write them from.
+            if (core.State["can_write"]?.GetValue<bool>() == true && savedSpeakers.Count > 0) Does("Write the notes again", nowWriting is null, () =>
             {
                 if (!onNotes) OpenSaved(saved);
                 core.Send("write_notes", new JsonObject { ["path"] = saved });
@@ -1173,7 +1174,8 @@ public sealed partial class MainWindow : Window
     {
         var line = new TextBlock { FontSize = 14 };
         line.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = who, FontWeight = FontWeights.Medium });
-        line.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "\u2009" + when, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
+        // As wide as half a letter is high: after a thinner space "Speaker 2" and "1:59:24" read as "Speaker 21:59:24".
+        line.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "\u2002" + when, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
         return line;
     }
 

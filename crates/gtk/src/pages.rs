@@ -1354,7 +1354,8 @@ fn wheel_along(row: &gtk::ScrolledWindow) {
 
 /// Who said it and when (once it is known), in the one form the app has for it: the name, then the time in grey.
 fn by_line(speaker: &str, at: Option<f32>) -> gtk::Box {
-    let line = gtk::Box::new(gtk::Orientation::Horizontal, 5);
+    // Wide enough that "Speaker 2" and "1:59:24" don't read as "Speaker 21:59:24".
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 7);
     line.append(&gtk::Label::builder().label(elg_core::meeting::label(speaker)).css_classes(["caption", "who"]).build());
     if let Some(at) = at { line.append(&gtk::Label::builder().label(clock(at)).css_classes(["caption", "dim-label", "numeric"]).build()) }
     line
@@ -1479,7 +1480,7 @@ fn rename_speaker(ui: &Rc<Ui>) {
     if ui.writing.borrow().as_ref().is_some_and(|job| job.path == note) { ui.toast(&t(elg_core::heard::WAIT)); return }
     let whole = elg_core::meeting::whole(&note).unwrap_or_default();
     let names = elg_core::meeting::speakers_in(&whole);
-    if names.is_empty() { ui.toast(&t("This meeting has no transcript")); return }
+    if names.is_empty() { return }
     // Each is shown in the user's language, and renamed by the label the transcript keeps.
     let shown: Vec<String> = names.iter().map(|name| elg_core::meeting::label(name)).collect();
     let who = gtk::DropDown::from_strings(&shown.iter().map(String::as_str).collect::<Vec<_>>());

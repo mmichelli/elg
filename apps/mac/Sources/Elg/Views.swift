@@ -291,13 +291,14 @@ struct SavedView: View {
                 Button(said ? "Notes" : "Transcript") { said.toggle(); load() }
             }
             // What is done to the note is in one menu, so that the bar holds only where to go from it.
-            Menu("Actions") {
+            Menu {
                 // For as long as the note is still only what the meeting was, its stop can be undone.
                 if above?.can_resume == true {
                     Button("Resume the meeting") { core.send("resume") }
                     Divider()
                 }
-                if core.state.can_write == true {
+                // Where nothing was said there is nothing to write them from.
+                if core.state.can_write == true, !speakers.isEmpty {
                     Button("Write the notes again") { if said { said = false; load() }; core.send("write_notes", ["path": path]) }.disabled(writingWords != nil)
                 }
                 Button("Correct a word") { correcting = true }.disabled(writingWords != nil)
@@ -309,7 +310,9 @@ struct SavedView: View {
                 Button("Save a copy…", action: download)
                 let people = core.state.library?.first { $0.path == path }?.people ?? []
                 if !people.isEmpty { Menu("Other meetings with") { ForEach(people, id: \.self) { name in Button(name) { showPerson(name) } } } }
-            }.menuStyle(.button).fixedSize()
+            } label: { Text("Actions").font(.small.weight(.medium)) }
+                // The plain style writes the label as it is given; the borderless one, in the Mac's own small letters.
+                .menuStyle(.button).buttonStyle(.plain).fixedSize()
             Button("Follow-up", action: followUp).mainButton()
         }
         .overlay(alignment: .bottom) {

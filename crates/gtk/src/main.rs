@@ -879,20 +879,23 @@ impl Ui {
     }
 
     /// The stop undone after the save, from the page of the note: the note is the meeting
-    /// again, and Elg listens.  Its notes are written when it is saved again.
+    /// again, and Elg listens, or waits for its start if it was closed before that.  Its
+    /// notes are written when it is saved again.
     fn resume_saved(self: &Rc<Self>) {
         let Some(note) = self.saved_note().filter(|_| self.resumes_saved()) else { return };
         // As with a stop: the window follows the meeting, also when the disk would not take it.
-        if self.with(|s| s.resume_saved(&note)).is_none() && self.phase() != Phase::Recording { return }
+        if self.with(|s| s.resume_saved(&note)).is_none() && self.phase() == Phase::Idle { return }
         self.writing.borrow_mut().take_if(|job| job.path == note);
         self.to_write.borrow_mut().retain(|waiting| *waiting != note);
         self.unwritten.borrow_mut().take_if(|(of, _)| *of == note);
         elg_core::welcome::waited(&glib::user_data_dir().join("elg"), &note);
         self.saved_path.take();
         self.base_elapsed.set(self.store.borrow().as_ref().map_or(0.0, |s| s.meeting.elapsed));
-        self.running_since.set(Some(Instant::now()));
-        self.restarts.set(0);
-        self.start_engine();
+        if self.phase() == Phase::Recording {
+            self.running_since.set(Some(Instant::now()));
+            self.restarts.set(0);
+            self.start_engine();
+        }
         self.reindex();
         self.show_meeting();
     }
@@ -1064,6 +1067,11 @@ impl Ui {
         }
     }
 
+    /// Whether a command can be used now: one that can't is in no menu, and not in the list of commands.
+    fn enable(&self, id: &str, on: bool) {
+        if let Some(action) = self.win.lookup_action(id).and_downcast::<gio::SimpleAction>() { action.set_enabled(on) }
+    }
+
     /// Bring every label in line with the state.
     pub fn refresh(self: &Rc<Self>) {
         let page = self.stack.visible_child_name().unwrap_or_default();
@@ -1086,9 +1094,8 @@ impl Ui {
         self.notes_hint.set_label(&empty_page(phase, can_listen));
         // Resume is there for a stopped meeting, and after the save for as long as its note is still only the meeting.
         // And a voice is named while there is one to name.
-        for (id, on) in [("resume", phase == Phase::Stopped || self.resumes_saved()), ("voice", self.voice_btn.is_visible())] {
-            if let Some(action) = self.win.lookup_action(id).and_downcast::<gio::SimpleAction>() { action.set_enabled(on) }
-        }
+        self.enable("resume", phase == Phase::Stopped || self.resumes_saved());
+        self.enable("voice", self.voice_btn.is_visible());
         self.in_room.set_visible(phase == Phase::Ready);
         // The file on the page is named in the title bar.
         let file = self.saved_path.borrow().as_ref().filter(|_| page == "saved").and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -1133,6 +1140,7 @@ impl Ui {
         let note = of.clone().unwrap_or_else(|| path.clone());
         self.said_btn.set_label(&if of.is_some() { t("Notes") } else { t("Transcript") });
         self.said_btn.set_visible(of.is_some() || elg_core::meeting::transcript_path(&note).exists());
+        for id in ["write", "note-rename", "note-transcript"] { self.enable(id, elg_core::keys::of_use(id, &note)) }
         self.loading.set(true);
         *self.saved_known.borrow_mut() = text.clone();
         // The same note read in again (written notes arrived, another program changed it) keeps the

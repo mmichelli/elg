@@ -847,9 +847,16 @@ impl App {
             let map = self.keymap().0;
             let phase = self.store.as_ref().map_or(Phase::Idle, |s| s.meeting.phase);
             let answer = self.store.as_ref().is_some_and(|s| s.answer_up().is_some());
-            // As on Linux: the stop of the saved meeting on screen can be undone for as long as its note is still only the meeting.
-            let found = keys::listed(&r.query, phase, answer, r.on, |id| id != "resume" || phase == Phase::Stopped
-                || self.store.as_ref().is_some_and(|s| self.shown.as_ref().is_some_and(|(shown, _)| s.resumable(&note_of(shown)))));
+            // As on Linux: what has nothing to do in the saved meeting on screen is left out, and the stop of
+            // that meeting can be undone for as long as its note is still only the meeting.
+            let note = self.shown.as_ref().filter(|_| r.on).map(|(shown, _)| note_of(shown));
+            let found = keys::listed(&r.query, phase, answer, r.on, |id| match (id, &note) {
+                ("resume", _) if phase == Phase::Stopped => true,
+                ("resume", note) => self.store.as_ref().is_some_and(|s| note.as_ref().is_some_and(|note| s.resumable(note))),
+                ("note-questions", Some(note)) => self.questions_dir().is_ok_and(|dir| elg_core::questions::of_meeting(note, &dir).is_ok_and(|listed| !listed.is_empty())),
+                (id, Some(note)) => keys::of_use(id, note),
+                _ => true,
+            });
             // "note": it is done with the saved meeting on screen; those come first, as the list on Linux has them.
             return Ok(json!({"commands": found.iter().map(|a| json!({"id": a.id, "title": a.title, "key": map.shown(a.id), "note": keys::of_the_note(a.id)})).collect::<Vec<_>>()}));
         }
@@ -937,12 +944,15 @@ impl App {
             "close" => { if let Some(p) = s.close().map_err(e)? { self.read_vault(true); extra = json!({"saved": p}) } }
             "stop" => { s.set_elapsed(elapsed); s.stop().map_err(e)?; self.base = elapsed; self.since = None; self.finish_engine() }
             "resume" => {
+                // One that was closed before it was started waits for its start again.
+                let mut listens = true;
                 if s.meeting.phase == Phase::Idle {
                     // The stop undone after the save, from the page of the saved meeting: the note is the
                     // meeting again, and its notes are written when it is saved again.
                     let note = self.shown.as_ref().map(|(shown, _)| note_of(shown)).unwrap_or_default();
                     // As with a stop: the app follows the meeting, also when the disk would not take it.
-                    if let Err(why) = s.resume_saved(&note) { if s.meeting.phase != Phase::Recording { return Err(e(why)) } }
+                    if let Err(why) = s.resume_saved(&note) { if s.meeting.phase == Phase::Idle { return Err(e(why)) } }
+                    listens = s.meeting.phase == Phase::Recording;
                     self.writing.take_if(|job| job.path == note);
                     self.to_write.retain(|waiting| *waiting != note);
                     self.unwritten.take_if(|(of, _)| *of == note);
@@ -950,7 +960,7 @@ impl App {
                     self.shown = None;
                     self.read_vault(true);
                 } else { s.resume().map_err(e)? }
-                self.restarts = 0; self.since = Some(Instant::now()); self.start_engine()
+                if listens { self.restarts = 0; self.since = Some(Instant::now()); self.start_engine() }
             }
             "save" => { let p = s.save().map_err(e)?; self.read_vault(true); extra = json!({"saved": p}); write = Some(p) }
             "set_notes" => {
@@ -1597,6 +1607,22 @@ mod tests {
     /// What is said above a saved meeting of its written notes, and whether "Write them now" goes with it.
     fn above(saved: &Value) -> (String, bool) { (saved["notes"].as_str().unwrap().to_string(), saved["write_now"] == true) }
 
+    #[test]
+    fn a_meeting_closed_before_it_was_started_waits_again_and_does_not_listen_yet() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        app.handle(req(json!({"cmd": "start", "title": "Ideas"}))).unwrap();
+        app.handle(req(json!({"cmd": "set_notes", "text": "- pricing\n"}))).unwrap();
+        let note = app.handle(req(json!({"cmd": "close"}))).unwrap()["saved"].as_str().unwrap().to_string();
+        assert_eq!(read(&mut app, &note)["can_resume"], true);
+        app.handle(req(json!({"cmd": "resume"}))).unwrap();
+        let state = app.state();
+        assert_eq!((&state["phase"], &state["title"], &state["notes"], &state["saved"]), (&json!("ready"), &json!("Ideas"), &json!("- pricing\n"), &Value::Null));
+        assert!(app.since.is_none(), "its clock stands still until it is started");
+        app.handle(req(json!({"cmd": "begin"}))).unwrap();
+        assert_eq!(app.state()["phase"], "recording");
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_stop_can_be_undone_from_the_saved_meeting_while_its_note_is_as_elg_wrote_it() {
@@ -2075,6 +2101,14 @@ mod tests {
         std::fs::write(&note, format!("{}\nMore.\n", std::fs::read_to_string(&note).unwrap())).unwrap();
         let changed = listed(&mut app, true);
         assert!(!has(&changed, "resume") && has(&changed, "note-copy"), "{changed:?}");
+        // Closed before it was started, or nothing heard: there are no notes to write, nobody to name, and no transcript.
+        app.handle(req(json!({"cmd": "start", "title": "Ideas"}))).unwrap();
+        app.handle(req(json!({"cmd": "set_notes", "text": "- pricing\n"}))).unwrap();
+        let note = app.handle(req(json!({"cmd": "close"}))).unwrap()["saved"].as_str().unwrap().to_string();
+        app.handle(req(json!({"cmd": "read_saved", "path": note}))).unwrap();
+        let unheard = listed(&mut app, true);
+        for id in ["write", "note-transcript", "note-rename", "note-questions"] { assert!(!has(&unheard, id), "{id} of a meeting in which nothing was said") }
+        for id in ["note-word", "note-copy", "note-open", "note-download", "note-follow-up"] { assert!(has(&unheard, id), "{id} of a meeting in which nothing was said") }
     }
 
     #[test]

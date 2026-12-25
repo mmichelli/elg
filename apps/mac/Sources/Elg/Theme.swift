@@ -55,24 +55,34 @@ extension View {
 
 /// By day the button most people press next is the Mac's own filled button, with the accent as its tint.  In the
 /// dark the Mac keeps white words on it, which the light accent of the dark does not carry: there Elg fills it
-/// itself, the accent with the ground's colour on it, as high as the Mac's own.
+/// itself, the accent with the ground's colour on it, as high as the Mac's own.  So it does in the bar at the
+/// foot of a page, where the button is round as the bar is, and as far from its end as from its edges.
 private struct MainButton: ViewModifier {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.inFloatBar) private var inBar
     @ViewBuilder func body(content: Content) -> some View {
-        if Theme.elg && scheme == .dark { content.buttonStyle(Filled()) }
+        if Theme.elg && inBar { content.buttonStyle(Filled(round: true)).padding(.trailing, -6) }
+        else if Theme.elg && scheme == .dark { content.buttonStyle(Filled(round: false)) }
         else { content.buttonStyle(.borderedProminent).tint(Theme.fill) }
     }
 }
 
+/// Whether a button stands in the bar at the foot of a page.
+private struct InFloatBar: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var inFloatBar: Bool { get { self[InFloatBar.self] } set { self[InFloatBar.self] = newValue } }
+}
+
 private struct Filled: ButtonStyle {
+    let round: Bool
     @Environment(\.controlSize) private var size
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         let large = size == .large
         return configuration.label
             .foregroundStyle(Theme.onFill)
-            .padding(.horizontal, large ? 10 : 8).frame(height: large ? 28 : 20)
-            .background(Theme.fill.opacity(configuration.isPressed ? 0.8 : 1), in: RoundedRectangle(cornerRadius: large ? 6 : 5))
+            .padding(.horizontal, round ? 14 : large ? 10 : 8).frame(height: large ? 28 : 20)
+            .background(Theme.fill.opacity(configuration.isPressed ? 0.8 : 1), in: RoundedRectangle(cornerRadius: round ? 14 : large ? 6 : 5))
             .opacity(enabled ? 1 : 0.45)
     }
 }

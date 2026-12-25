@@ -29,6 +29,9 @@ No sound is kept. Nothing leaves the computer unless a provider was chosen. No a
 - A double click on **New meeting** cannot start listening.
 - Without its download Elg cannot listen. It says so before a meeting starts, and afterwards
   gives that as the reason, not the microphone.
+- **A meeting closed by mistake can be had back.** Close stands beside Start. For a meeting that was closed
+  before it was started, **Resume the meeting** on its page gives it back as it was, waiting for Start.
+  It began to listen at once, and the transcript said that it had been paused.
 
 ## 2. During
 
@@ -98,6 +101,9 @@ No sound is kept. Nothing leaves the computer unless a provider was chosen. No a
 ## 5. The saved page, home and Settings
 
 - A click places the cursor; Tab moves on; a note opens at its top.
+- What a meeting has no use for isn't offered. Where nothing was said, because it was closed before it
+  was started or nothing was heard, there are no notes to write, nobody to name, and no transcript to
+  read, in the menu or in the list of commands.
 - Home scrolls as one page, and a long list folds again.
 - Typing at home searches.
 - Settings begins with the languages your meetings are held in. Each choice stands where
@@ -121,7 +127,13 @@ No sound is kept. Nothing leaves the computer unless a provider was chosen. No a
 - **One card above the bar**, in one width and one radius, one at a time.
 - **Nothing above a saved meeting's title.**
 - **A name and its time go to the next line together**, on Linux and the Mac. Windows' text box
-  has no means for it.
+  has no means for it. Where they stand over a line of the transcript there is room between them:
+  after a thin space "Speaker 2" and "1:59:24" read as "Speaker 21:59:24".
+- **No line is cut through the middle.** Where a text goes on beyond what is seen, it runs under the
+  bar, or, in Windows' text box, passes into the page over the last 24 pixels, at the top as well. The
+  end of the text and the line being written on are always seen in full. A contrast theme keeps the
+  plain edge.
+- **The main button in a bar is round as the bar is**, and as far from its end as from its edges.
 - **The keyboard's place can always be seen.**
 - **Windows is the same page as the others**: notes on snow, the bar a pill of words at the
   bottom, chips as pills, the tip in the corner.

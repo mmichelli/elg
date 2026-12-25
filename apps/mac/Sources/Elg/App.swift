@@ -152,7 +152,7 @@ struct ContentView: View {
             // A stop can be undone for a few seconds; then the meeting is saved.
             // A meeting found again after a restart leaves time to press Resume: the call may still be going on.
             if new == "stopped" { countdown = old == "recording" ? 5 : 30 }
-            if new == "recording" || new == "stopped" { if case .saved = screen { screen = .meeting } }
+            if ["ready", "recording", "stopped"].contains(new) { if case .saved = screen { screen = .meeting } }
             // The next meeting has notes of its own.
             if new == "idle" { DispatchQueue.main.async { place.left = nil } }
         }
@@ -551,8 +551,8 @@ extension View {
     func floatBar<Controls: View>(@ViewBuilder _ controls: () -> Controls) -> some View {
         overlay(alignment: .bottom) {
             HStack(spacing: 12) { controls() }
-                .buttonStyle(.borderless).buttonBorderShape(.capsule).controlSize(.large).tint(Color.primary)
-                .font(.small.weight(.medium))
+                .buttonStyle(.borderless).controlSize(.large).tint(Color.primary)
+                .font(.small.weight(.medium)).environment(\.inFloatBar, true)
                 .padding(.horizontal, 14).padding(.vertical, 8)
                 .floats(in: Capsule())
                 .padding(.bottom, 20)
@@ -616,8 +616,9 @@ struct ByLine: View {
     var lead = ""
     let who: String, at: String
     var body: some View {
+        // As wide as half a letter is high: after a thinner space "Speaker 2" and "1:59:24" read as "Speaker 21:59:24".
         (Text(lead).foregroundColor(Theme.muted) + Text(who).fontWeight(.medium).foregroundColor(.primary)
-            + Text((who.isEmpty ? "" : " ") + at).foregroundColor(Theme.muted))
+            + Text((who.isEmpty ? "" : "\u{2002}") + at).foregroundColor(Theme.muted))
             .font(.small.monospacedDigit())
     }
 }
