@@ -83,6 +83,8 @@ public sealed partial class MainWindow : Window
     private string? offeredTo;
     private int offeredTimes;
     private DateTime offeredAt;
+    // The sheet the page is on.  Its colours are set in code, and set again when Windows turns light or dark.
+    private readonly Border sheet = new();
     // When the page of a meeting that waits came up: its bar lets the second click of a double click pass.
     private long readySince;
     // Search while it is on its way up after being opened by typing: it is given what is typed meanwhile.
@@ -227,7 +229,6 @@ public sealed partial class MainWindow : Window
 
         // The transcript stands beside the notes with a hairline between them.
         transcriptScroll.BorderThickness = new Thickness(1, 0, 0, 0);
-        transcriptScroll.BorderBrush = Theme.Contrast ? (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"] : Theme.Ink(0.1);
 
         // --- the page, and its commands in a pill that floats over its lower edge ---
         var main = new Grid();
@@ -237,9 +238,13 @@ public sealed partial class MainWindow : Window
         main.Children.Add(passing);
         split.PaneBackground = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         // In Elg's colours the page is the ground itself, with a line only towards the list of meetings; in the PC's it is a sheet on the window's Mica.
-        split.Content = new Border { Child = main, CornerRadius = new CornerRadius(Theme.Worn ? 0 : 8, 0, 0, 0), BorderThickness = new Thickness(1, Theme.Worn ? 0 : 1, 0, 0),
-            Background = (Brush)Application.Current.Resources["LayerFillColorDefaultBrush"], BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"] };
-        if (Theme.Ground is { } ground) Root.Background = ground;
+        sheet.Child = main;
+        sheet.CornerRadius = new CornerRadius(Theme.Worn ? 0 : 8, 0, 0, 0);
+        sheet.BorderThickness = new Thickness(1, Theme.Worn ? 0 : 1, 0, 0);
+        split.Content = sheet;
+        Colour();
+        // Windows turns light or dark while Elg is open: what is coloured in code is coloured again, and at once.
+        Root.ActualThemeChanged += (_, _) => { Colour(); ColourCaption(); shownScreen = ""; renderKey = ""; paneKey = ""; peopleKey = "\u0000"; Render(); };
         Root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Root.RowDefinitions.Add(new RowDefinition());
         Root.Children.Add(bar);
@@ -1071,6 +1076,31 @@ public sealed partial class MainWindow : Window
         var minutes = int.Parse(found.Groups[1].Value);
         return minutes < 60 ? found.Value : $"{minutes / 60}:{minutes % 60:00}:{found.Groups[2].Value}";
     });
+
+    /// The colours that are set in code and not by a style: those of light or of dark, as it is now.
+    private void Colour()
+    {
+        transcriptScroll.BorderBrush = Theme.Contrast ? (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"] : Theme.Ink(0.1);
+        sheet.Background = (Brush)Application.Current.Resources["LayerFillColorDefaultBrush"];
+        sheet.BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"];
+        if (Theme.Ground is { } ground) Root.Background = ground;
+    }
+
+    /// The window's own three buttons are drawn by Windows, in the colours of the start: after a change of light or
+    /// dark they are given the new ones.  A contrast theme keeps Windows' own.
+    private void ColourCaption()
+    {
+        if (Theme.Contrast) return;
+        var dark = ((SolidColorBrush)Application.Current.Resources["TextFillColorPrimaryBrush"]).Color.R > 128;
+        var ink = dark ? Microsoft.UI.Colors.White : Microsoft.UI.Colors.Black;
+        var buttons = AppWindow.TitleBar;
+        buttons.ButtonForegroundColor = ink;
+        buttons.ButtonHoverForegroundColor = ink;
+        buttons.ButtonPressedForegroundColor = ink;
+        buttons.ButtonInactiveForegroundColor = Windows.UI.Color.FromArgb(255, 138, 138, 138);
+        buttons.ButtonHoverBackgroundColor = Windows.UI.Color.FromArgb(24, ink.R, ink.G, ink.B);
+        buttons.ButtonPressedBackgroundColor = Windows.UI.Color.FromArgb(16, ink.R, ink.G, ink.B);
+    }
 
     // Show the meetings list, for one person or (null) everyone.
     private void ShowPerson(string? person)

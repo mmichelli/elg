@@ -189,6 +189,19 @@ jobs:
             }
           }
           Look "dark" ("home", "meeting", "saved", "actions", "questions", "settings")
+          # Windows turns light while Elg is open in the dark: what the app colours in code follows at once.
+          $env:ELG_SHOW = "home"
+          $p = Start-Process -FilePath out\Elg.exe -PassThru
+          Start-Sleep -Seconds 11
+          foreach ($what in "AppsUseLightTheme", "SystemUsesLightTheme") { Set-ItemProperty $look $what 1 -Type DWord -Force }
+          Add-Type -Namespace Win -Name Told -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageTimeout(IntPtr to, uint what, UIntPtr w, string l, uint how, uint wait, out UIntPtr answer);'
+          $answer = [UIntPtr]::Zero
+          [Win.Told]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [UIntPtr]::Zero, "ImmersiveColorSet", 2, 2000, [ref]$answer) | Out-Null
+          Start-Sleep -Seconds 5
+          if ($p.HasExited -or (Test-Path "$env:LOCALAPPDATA\Elg\crash.txt")) { Get-Content "$env:LOCALAPPDATA\Elg\crash.txt" -ErrorAction SilentlyContinue; throw "Elg reported an error when Windows turned light" }
+          Shot "turned-light"
+          Stop-Process -Id $p.Id; Start-Sleep -Seconds 2
+          Remove-Item "$data\current.json" -ErrorAction SilentlyContinue
           foreach ($what in "AppsUseLightTheme", "SystemUsesLightTheme") { Set-ItemProperty $look $what 1 -Type DWord -Force }
           # A film of what moves: something is ticked, an item comes up, the notes are written.
           $day = Get-Date -Format yyyy-MM-dd; $utf8 = New-Object System.Text.UTF8Encoding $false
