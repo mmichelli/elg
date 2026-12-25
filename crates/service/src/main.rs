@@ -982,6 +982,11 @@ impl App {
             "summarize" => self.summary_upto = s.meeting.segments.len(),
             "search" => extra = json!({"hits": self.index.look_up(&r.query, 20).iter().map(hit).collect::<Vec<_>>()}),
             "notes" => extra = json!({"hits": self.index.notes(&r.query, 50).iter().map(hit).collect::<Vec<_>>()}),
+            "copy_notes" => {
+                // As Linux puts them on the clipboard: formatted for whatever shows that, a mail or a chat, and plain for everything else.
+                let notes = elg_core::copied::notes(&std::fs::read_to_string(note_of(&PathBuf::from(&r.path))).map_err(|x| e(x.into()))?);
+                extra = json!({"html": notes.html, "plain": notes.plain})
+            }
             "read_saved" => {
                 // The note is what is shown and edited; who spoke comes from the transcript beside it.
                 let path = PathBuf::from(&r.path);
@@ -1520,6 +1525,30 @@ mod tests {
         app.handle(req(json!({"cmd": "read_saved", "path": note}))).unwrap();
         app.state()["saved"].clone()
     }
+    #[test]
+    fn the_notes_of_a_saved_meeting_are_handed_to_the_app_as_they_are_copied_on_linux() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        app.handle(req(json!({"cmd": "start", "title": "Pricing", "now": true}))).unwrap();
+        app.handle(req(json!({"cmd": "set_notes", "text": "- [ ] ask **Lena** about the tiers\n"}))).unwrap();
+        app.on_engine(&json!({"event": "segment", "at": 5, "chan": "system", "speaker": "Speaker 1", "text": "We raise the price."}).to_string());
+        app.handle(req(json!({"cmd": "stop"}))).unwrap();
+        let note = app.handle(req(json!({"cmd": "save"}))).unwrap()["saved"].as_str().unwrap().to_string();
+        let copied = app.handle(req(json!({"cmd": "copy_notes", "path": note}))).unwrap();
+        let like = elg_core::copied::notes(&std::fs::read_to_string(&note).unwrap());
+        assert_eq!(copied, json!({"html": like.html, "plain": like.plain}));
+        // Formatted for what shows it, and plain with its marks; neither has the link to the transcript.
+        let (html, plain) = (copied["html"].as_str().unwrap(), copied["plain"].as_str().unwrap());
+        assert!(html.starts_with("<h1>Pricing</h1>") && html.contains("☐ ask <b>Lena</b> about the tiers") && !html.contains("transcript"), "{html}");
+        assert!(plain.starts_with("Pricing\n\n") && plain.contains("- [ ] ask Lena about the tiers") && !plain.contains("[["), "{plain}");
+        // From the page of its transcript they are the same notes.
+        let transcript = elg_core::meeting::transcript_path(std::path::Path::new(&note));
+        assert_eq!(app.handle(req(json!({"cmd": "copy_notes", "path": transcript}))).unwrap(), copied);
+        // A note that is gone is said as on Linux.
+        let gone = app.handle(req(json!({"cmd": "copy_notes", "path": t.path().join("vault").join("Gone.md")}))).unwrap_err();
+        assert!(gone.starts_with("A file or folder I needed is gone."), "{gone}");
+    }
+
     /// What is said above a saved meeting of its written notes, and whether "Write them now" goes with it.
     fn above(saved: &Value) -> (String, bool) { (saved["notes"].as_str().unwrap().to_string(), saved["write_now"] == true) }
 
