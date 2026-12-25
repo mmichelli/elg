@@ -255,6 +255,16 @@ there? Where the answer is nothing, it goes.
   Elg with", and the model's name. The line stays, because whoever is sent the note should know that a
   person didn't write it, and because Elg tells its own notes from yours by it. Notes from before
   are read as they were.
+- **The website is held to the same question.** A thing is said once, on the page it belongs to.
+  No page names the models or tells how they are used, except the credits, and none says that the
+  ticking is yours. "How it works" told the same meeting as the guide: it is gone, and its address
+  leads there. What leaves the computer, where Elg falls short, how to get it past the warnings of a
+  Mac and of Windows, and what the law says all stay.
+- **The website is about the app people can download.** It leads with the key that adds what was
+  said, which no release before 0.5.0 has: until 0.5.0 is the newest release, the first page, the
+  download page, and the page about your questions say that it comes with the next version, and the
+  guide says which version it is for. What else is new waits its turn (`since` in `web/build.py`).
+  All of it changes by itself when the site is built for that release.
 
 ## Not decided here: the owner's steps
 

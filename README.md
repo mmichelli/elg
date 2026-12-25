@@ -25,6 +25,10 @@ Elg listens on your own computer. No bot joins the call, there is no account,
 and the audio isn't kept. Your notes are plain Markdown files in a folder you
 choose, such as your Obsidian vault. Elg is Norwegian for moose.
 
+This page is about the next version, 0.5.0. The one you can download today doesn't
+have the key yet, can't correct a word, and doesn't gather what's still to do on the
+home screen.
+
 ## "I came to find out one thing, and I left without it"
 
 Write your question in the notes. When you hear the answer, press
@@ -41,8 +45,8 @@ On any other line, the same key puts in the last thing said. A saved meeting tel
 you how many of your questions are still open, and looks through all of it for the
 answers.
 
-It happens on your computer. In our tests on real meetings in English, the answer was
-among the three about six times in ten; the rest is in the transcript.
+In our tests on real meetings in English, the answer was among the three about six
+times in ten; the rest is in the transcript.
 
 [More about your questions](https://elg.michelli.no/agenda/#questions)
 
@@ -69,9 +73,6 @@ You can see what's left while there's still time to deal with it.
 
 <p align="center"><sub>The pictures are from the Linux app.</sub></p>
 
-That is all Elg does to the agenda. It never ticks a box; you do, with
-**Ctrl+Enter** (**⌘Return** on a Mac) on the line. You can also click the box.
-
 It doesn't catch every item: about two in three in our tests on real
 conversations, sometimes a little early or late. It struggles in a meeting
 where every item is about the same thing.
@@ -89,20 +90,16 @@ where every item is about the same thing.
 
 So is the transcript. Tell Elg which languages your meetings use, and each line
 is written in the language it was said in, even when people switch mid-meeting.
-A quick "ok" won't confuse it. With the transcript open you see the words in
-grey while somebody is still talking; the finished line replaces them, and only
-that is kept.
+A quick "ok" won't confuse it.
 
 Norwegian goes to NB-Whisper, the speech model from the National Library of
 Norway. English and 24 other European languages go to Parakeet, from NVIDIA.
 Notes from a Norwegian meeting are written in Norwegian.
 
-No speech model knows how your colleagues and customers spell their names. Correct
-a name once, and it is right throughout the transcript and the notes,
-and in later meetings too. What you typed yourself is never touched.
+Correct a name once, and it is right throughout the transcript and the notes,
+and in later meetings too.
 
-On Linux, Elg itself speaks Norwegian too, either because your computer
-does or because you chose it in Settings, under Elg's language.
+On Linux, Elg itself speaks Norwegian too.
 
 [Languages and voices](https://elg.michelli.no/languages/)
 
@@ -116,20 +113,14 @@ item links to that moment in it.
 <p align="center"><img src="site/img/guide/after.webp" width="640" alt="The notes from the meeting in Elg: decisions, and action items for Lina and Me"></p>
 
 What nobody has ticked off yet is gathered on the home screen, your own action
-items first. Tick one there and it is ticked in the note.
+items first.
 
-The notes are written by a small language model, so read them through. It can
-get a detail wrong, and the transcript is there to check against. Elg checks
-them first: a line with a figure nobody said, or a task for somebody who
-wasn't in the meeting, is left out, and the note says how many went. When
-almost nothing was said, Elg writes no notes at all rather than invent some.
-
-One model writes every language: [Gemma 4 E2B](https://huggingface.co/google/gemma-4-E2B-it),
-asked in the language the meeting was held in. It needs about 5.5 GB of memory
-while it writes. On a computer that can't spare that, Elg still records,
-transcribes, and sums up, and offers two ways to have the notes written: a
-service of your choice, or your own assistant through Elg's MCP server.
-There's no weaker model standing in.
+A small language model on your computer writes the notes:
+[Gemma 4 E2B](https://huggingface.co/google/gemma-4-E2B-it). Elg leaves out a line
+with a figure nobody said, or a task for somebody who wasn't in the meeting, but a
+detail can still be wrong, so read them through. It needs about 5.5 GB of memory while
+it writes. On a computer that can't spare that, Elg offers to have the notes written by
+a service of your choice, or by your own assistant.
 
 **Follow-up** starts the next meeting with the same people and the last one's
 decisions and action items already in it. If you don't use Obsidian, any folder
@@ -147,12 +138,9 @@ transcript and the notes are made on your computer, and the audio isn't kept.
 You can choose a cloud service to transcribe or write the notes. That's off
 until you switch it on.
 
-Nobody else can see that Elg is listening, so tell them. Press Stop for anything
-that shouldn't be on the record. If you carry on, the note and the transcript
-say when the pause began and ended, so anyone reading them later knows
-something was left out. We wrote down some
-advice on [taking notes fairly](https://elg.michelli.no/ethics/), with what the
-law says.
+Nobody else can see that Elg is listening, so tell them, and press Stop for anything
+that shouldn't be on the record. There is more on
+[taking notes fairly](https://elg.michelli.no/ethics/), with what the law says.
 
 [What stays on your computer](https://elg.michelli.no/private/)
 
@@ -162,35 +150,14 @@ Ask your assistant. Elg comes with an MCP server, so Claude, or a model on your
 own computer, can find a meeting, read it, and answer. It can also start and
 stop a meeting for you.
 
-It can write the summary too. Ask it to summarise a meeting and it reads the
-transcript, then saves the decisions, the action items, and what was left open
-into the note. Each one has to come with the words it rests on, and Elg
-refuses any whose words aren't in the meeting. It also refuses a decision that
-rests on a question, a number or date that isn't in the quoted line, and an
-action item for somebody who wasn't there. Your own notes and the transcript
-stay as they are.
+It can write the summary too, to a template of your own. Each decision and action
+item has to come with the words it rests on, and Elg refuses any whose words aren't
+in the meeting.
 
-An assistant also knows more than Elg does. It can look at the meeting before
-and tell you which of its action items came up again and which nobody
-mentioned, and it gets names right because it can check your vault. Anything
-it adds that wasn't said in the meeting goes under its own heading, "From
-elsewhere", so you can tell the two apart.
+With a cloud assistant, what it reads goes to its provider.
 
-If your one-to-ones should be summed up differently from your customer calls,
-say how in a note. Put it in the `Templates` folder of your vault and name it
-"One-to-one": a meeting with that in its title is summarised the way the note
-says. The decisions and action items are still listed and checked as before.
-
-With a cloud assistant, what it reads goes to its provider. Elg's own summary,
-written on your computer, is still what you get when you don't ask.
-
-The assistant can also change how Elg looks. Ask for bigger text, a narrower
-column, or another typeface or colour, and the open app follows in a second or
-two. Each value has a range in which the app still reads well, so the look
-can't be broken by asking. For now this works on Linux only, and the look is a
-small file you can also edit by hand.
-
-[Connect it over MCP](https://elg.michelli.no/assistant/)
+[Connect it over MCP](https://elg.michelli.no/assistant/) ·
+[Everything it can do](docs/assistant.md)
 
 ## "Let me get back to you on that"
 
@@ -198,15 +165,10 @@ Some questions come up again and again: the price, the notice period, and
 whether you can host it yourself. Keep each one as a note in the `Q&A` folder of your
 vault: the question is the title, the answer is the text. When someone asks one
 in a meeting, a line with the answer comes up in Elg, where only you see it.
-Open the note, put a link to it in your notes, or keep talking, and it goes
-away after a minute.
 
-The line only comes up when Elg is sure. When someone asks in words other than
-yours, press Ctrl+Shift+A (⇧⌘A on a Mac), even while they are still asking. Elg
-waits for the whole question and lists the answers that fit.
-
-When the meeting is over, Elg lists the questions that were asked. You add the
-ones worth keeping to the folder yourself.
+When someone asks in words other than yours, press Ctrl+Shift+A (⇧⌘A on a Mac), and
+Elg lists the answers that fit. After the meeting it lists the questions that were
+asked, so that you can add the ones worth keeping.
 
 [How the answers work](https://elg.michelli.no/answers/)
 
@@ -216,7 +178,7 @@ When a call app opens the microphone, Elg offers to take notes. Connect your
 calendar, and the meeting starts with its title and people filled in. Name a
 voice on the call once, and Elg recognises it next time. Everything you type is
 saved as you go, so if the computer crashes, the meeting is there when you open
-Elg again. Closing Elg while it's listening asks first.
+Elg again.
 
 Every command can be found by typing: **Ctrl+Shift+P** (**⇧⌘P** on a Mac). You
 can give the commands your own keys, and the notes can answer to the keys you
@@ -228,13 +190,9 @@ Download it from [the website](https://elg.michelli.no/download/) or the
 [releases page](https://github.com/mmichelli/elg/releases/latest). It's free,
 with no account.
 
-Once a day Elg asks GitHub whether there's a newer version, and if there is,
-the home screen says so. The question carries nothing of yours, and Settings
-turns it off. Press **Update now** while no meeting is open: Elg downloads it, checks that it was
-signed with our release key, installs it, and starts again. If the install fails,
-the old version stays as it was and
-the home screen sends you to the website. A copy installed by a package manager, such as the Arch package
-below, is left to that package manager.
+When there's a newer version, the home screen says so: press **Update now**. A copy
+installed by a package manager, such as the Arch package below, is left to that package
+manager.
 
 **Mac** (Apple silicon, macOS 14.6 or later; not for Intel Macs yet). Open
 `Elg.dmg` and drag Elg to Applications. It isn't signed by Apple, so macOS stops

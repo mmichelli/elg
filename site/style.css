@@ -2,8 +2,8 @@
    or by lamplight; the words sit beside it on the plain page.
    Colours from the mascot: snow, headphone navy, antler, moose brown. */
 
-@font-face { font-family: "Space Grotesk"; font-weight: 500; font-display: swap; src: url(fonts/space-grotesk-500.woff2) format("woff2"); }
-@font-face { font-family: "Space Grotesk"; font-weight: 700; font-display: swap; src: url(fonts/space-grotesk-700.woff2) format("woff2"); }
+@font-face { font-family: "Space Grotesk"; font-weight: 500; font-display: swap; src: url(fonts/space-grotesk-500.woff2?2) format("woff2"); }
+@font-face { font-family: "Space Grotesk"; font-weight: 700; font-display: swap; src: url(fonts/space-grotesk-700.woff2?2) format("woff2"); }
 @font-face { font-family: "Inter"; font-weight: 400; font-display: swap; src: url(fonts/inter-400.woff2) format("woff2"); }
 @font-face { font-family: "Inter"; font-weight: 600; font-display: swap; src: url(fonts/inter-600.woff2) format("woff2"); }
 
@@ -130,7 +130,7 @@ h1 { font-size: clamp(2.6rem, 5.4vw, 4.6rem); line-height: 1; letter-spacing: -.
 .entry, .more, .steps, .download { padding-block: clamp(3.5rem, 6.5vw, 5.5rem); }
 .entry { display: grid; grid-template-columns: .9fr 1.1fr; gap: 2.5rem 4.5rem; align-items: center; }
 .entry.flip .entry-text { order: 2; }
-.entry.navy, .entry.antler, .phase.night, .get-it { width: auto; margin-inline: calc(50% - 50vw); padding-inline: calc(50vw - 50%); }
+.entry.navy, .entry.antler, .get-it { width: auto; margin-inline: calc(50% - 50vw); padding-inline: calc(50vw - 50%); }
 .entry.navy { background: var(--sky-night) var(--bg-night) center bottom / var(--scenery) no-repeat; color: var(--on-navy); padding-block: clamp(4.5rem, 8vw, 7rem) clamp(7rem, 13vw, 11rem); }
 .entry.navy .entry-text p { color: var(--navy-muted); }
 .entry.navy .more-link a { color: var(--on-navy); }
@@ -200,6 +200,7 @@ h1 { font-size: clamp(2.6rem, 5.4vw, 4.6rem); line-height: 1; letter-spacing: -.
 .chips .talking { background: var(--tick); color: #fff; box-shadow: 0 0 0 5px var(--tick-wash); }
 .chips .new { background: none; box-shadow: inset 0 0 0 1.5px var(--line); color: var(--muted); }
 .chips-note { margin: 0 1.5rem; }
+@media (max-width: 30rem) { .chips li { padding-inline: .75rem; } }
 
 /* Pages other than the front: the same opening as the hero, a size down. */
 .page-head { padding-block: clamp(1rem, 2.5vw, 2rem) clamp(2rem, 4vw, 3.5rem); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); gap: 2.5rem clamp(2rem, 4vw, 4rem); align-items: center; }
@@ -211,7 +212,7 @@ h1 { font-size: clamp(2.6rem, 5.4vw, 4.6rem); line-height: 1; letter-spacing: -.
 .wide-demo { max-width: 62rem; margin-inline: auto; }
 
 /* A heading on the left, the details beside it. */
-.more:not(.wide), .phase { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr); gap: 2rem clamp(2rem, 5vw, 5rem); align-items: start; }
+.more:not(.wide) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr); gap: 2rem clamp(2rem, 5vw, 5rem); align-items: start; }
 .steps h2, .download h2, .more.wide h2 { margin-bottom: 2.2rem; }
 .facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 2.4rem 3rem; }
 .facts dt, .steps h3, .rows h3 { font: 700 1.2rem/1.25 var(--display); letter-spacing: -.01em; margin: 0 0 .5rem; }
@@ -243,7 +244,7 @@ footer { border-top: 1px solid var(--line); padding-block: 2.5rem 3.5rem; }
 .motto span { color: var(--muted); font-weight: 500; margin-left: .5rem; }
 
 @media (max-width: 60rem) {
-  .hero-text, .entry, .desk, .platforms, .page-head, .more:not(.wide), .phase, .rows li { grid-template-columns: 1fr; }
+  .hero-text, .entry, .desk, .platforms, .page-head, .more:not(.wide), .rows li { grid-template-columns: 1fr; }
   .entry.flip .entry-text { order: 0; }
   .window { grid-template-columns: 1fr; }
   .notes { border-right: 0; border-bottom: 1px solid var(--line); height: auto; }
@@ -267,11 +268,6 @@ footer { border-top: 1px solid var(--line); padding-block: 2.5rem 3.5rem; }
 }
 
 /* The quieter pages: use cases, jobs, questions, credits, terms. */
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1rem; }
-.cards > div { background: var(--paper); border-radius: 22px; padding: 1.7rem; box-shadow: 0 0 0 1px var(--line); display: flex; flex-direction: column; }
-.cards h3 { font-size: 1.3rem; letter-spacing: -.015em; line-height: 1.2; margin-bottom: .7rem; }
-.cards p { color: var(--muted); margin: 0; }
-.cards p a { color: var(--tick); }
 .card-foot { margin-top: auto !important; padding-top: 1.1rem; font: 600 .85rem var(--body); color: var(--tick) !important; }
 .faq { max-width: 50rem; margin-inline: auto; padding-block: 1rem clamp(4rem, 8vw, 7rem); }
 .faq details { border-bottom: 1px solid var(--line); }
@@ -291,14 +287,8 @@ td:last-child { color: var(--muted); }
 td:nth-child(n+3):last-child { white-space: nowrap; }
 .table-note { margin-top: 1rem; }
 
-.cards.four { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
 .more > .more-link { margin-top: 1.6rem; }
 .more .card-foot { max-width: var(--measure); padding-top: 1.4rem; color: var(--muted) !important; font-weight: 400; }
-/* Before, during, after: three stretches of one meeting, the middle one at night. */
-.phase { padding-block: clamp(3rem, 5.5vw, 4.5rem); }
-.phase h2 { font-size: clamp(2.2rem, 4vw, 3.2rem); line-height: 1; letter-spacing: -.035em; }
-.phase.night { background: var(--sky-night) var(--bg-night) center bottom / var(--scenery) no-repeat; color: var(--on-navy); padding-block: clamp(4rem, 7vw, 6rem) clamp(8rem, 14vw, 12rem); }
-.phase.night dd { color: var(--navy-muted); }
 .footer-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 16rem)); gap: 2rem; margin: 1.5rem 0 2rem; }
 .footer-cols > div { display: flex; flex-direction: column; gap: .45rem; }
 .footer-cols a { color: var(--ink); text-decoration: none; font-weight: 500; }
@@ -314,16 +304,14 @@ td:nth-child(n+3):last-child { white-space: nowrap; }
 .watch .stage { max-width: 62rem; margin-inline: auto; }
 .watch > .more-link { text-align: center; }
 
-/* Closing: the fjord at dusk, with the three promises underneath the button. */
+/* Closing: the fjord at dusk. */
 .get-it { background: var(--sky-fjord) var(--bg-fjord) center bottom / var(--scenery) no-repeat; color: var(--on-navy);
-  padding-block: clamp(5rem, 10vw, 9rem) clamp(9rem, 16vw, 14rem); text-align: center; }
+  padding-block: clamp(5rem, 10vw, 9rem) clamp(12rem, 21vw, 18rem); text-align: center; }
 .get-it-inner { max-width: 44rem; margin-inline: auto; }
 .get-it h2 { font-size: clamp(2.2rem, 4.5vw, 3.4rem); letter-spacing: -.035em; margin-bottom: 1.6rem; }
-.get-it .get { justify-content: center; margin: 0 0 2.5rem; }
+.get-it .get { justify-content: center; margin: 0; }
 .get-it .button { background: var(--on-navy); color: var(--navy-deep); }
-.get-it .get a:not(.button) { color: var(--on-navy); }
-.promise { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem 2rem; color: var(--navy-muted); font-size: .98rem; }
-.promise strong { color: var(--on-navy); font-weight: 600; }
+.get-it .fine { color: var(--on-navy); }
 footer { padding-top: 3rem; }
 
 /* Asking the assistant, and how to connect it. */

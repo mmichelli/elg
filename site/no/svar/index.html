@@ -27,8 +27,8 @@
 <link rel="icon" href="/img/favicon.svg?v=3" type="image/svg+xml">
 <link rel="alternate icon" href="/img/favicon.png?v=3" sizes="32x32">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png?v=3">
-<link rel="preload" href="/fonts/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=33">
+<link rel="preload" href="/fonts/space-grotesk-700.woff2?2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css?v=34">
 </head>
 <body>
 
@@ -46,7 +46,7 @@
 <section class="entry">
   <div class="entry-text">
     <h2>I møtet</h2>
-    <p>Kari spør om noe du har et svar på. Én stille linje dukker opp over knappene nederst i Elg, med spørsmålet og starten på svaret ditt. <b>Åpne</b> viser hele notatet, <b>Lenk</b> legger en lenke til det i notatene dine, og × lukker den. Lar du den stå, er den borte etter et minutt.</p>
+    <p>Når noen stiller et spørsmål du har et svar på, dukker én stille linje opp med spørsmålet og starten på svaret ditt. Lar du den stå, er den borte etter et minutt.</p>
   </div>
   <figure class="panel answer" role="img" aria-label="Kari spør om de kan kjøre det selv, og svaret fra Q&amp;A-mappen dukker opp i Elg">
     <ul class="heard">
@@ -63,7 +63,7 @@
 <section class="entry flip">
   <div class="entry-text">
     <h2>Når møtet er ferdig</h2>
-    <p>Etter møtet viser Elg spørsmålene som ble stilt, og det som ble svart. Rett på ordene og legg til de som er verdt å ta vare på, så er de klare til neste gang. Du velger hva som skal med.</p>
+    <p>Elg viser spørsmålene som ble stilt, og det som ble svart. Rett på ordene og legg til de som er verdt å ta vare på, så er de klare til neste gang.</p>
   </div>
   <figure class="panel after">
     <p class="panel-title">Spørsmål fra dette møtet</p>
@@ -73,7 +73,7 @@
 <section class="entry">
   <div class="entry-text">
     <h2>En mappe med vanlige filer</h2>
-    <p>Hvert svar er et Markdown-notat i mappen <b>Q&amp;A</b>, ved siden av <b>Meetings</b>. Spørsmålet er tittelen på notatet. Stiller folk det på flere måter, skriver du hver av dem på en <code>question:</code>-linje øverst, på hvilket språk du vil. Korte svar kan dele en fil, med hvert spørsmål som overskrift.</p>
+    <p>Hvert svar er et Markdown-notat i mappen <b>Q&amp;A</b>, ved siden av <b>Meetings</b>, eller i en annen mappe du velger i Innstillinger. Spørsmålet er tittelen på notatet. Stiller folk det på flere måter, lister du dem opp under <code>questions</code> øverst, på hvilket språk du vil. Korte svar kan dele en fil, med hvert spørsmål som overskrift.</p>
   </div>
   <figure class="panel qa-file" role="img" aria-label="En fil i Q&amp;A-mappen, med spørsmålet på tre måter og svaret under">
     <p class="vault-bar"><span class="dots"><i></i><i></i><i></i></span><span class="path">Q&amp;A / <b>Egen drift</b>.md</span></p>
@@ -85,17 +85,12 @@
 </section>
 <section class="more">
   <h2>Greit å vite</h2>
-  <dl class="facts"><div><dt>Den holder seg i bakgrunnen</dt><dd>Den viser ett svar om gangen, bare når den er sikker på at det passer, og aldri det samme svaret to ganger i ett møte. Den flytter aldri på notatene dine, og tar aldri over tastaturet.</dd></div><div><dt>Spør når den tier</dt><dd>Linjen kommer bare når Elg er sikker. Spør noen med andre ord enn dine, trykker du Ctrl Shift A (⌘ Shift A på Mac). Elg venter til de har spurt ferdig, og viser så opptil tre svar som passer til det som nettopp ble sagt.</dd></div><div><dt>Bare fra denne mappen</dt><dd>Ingenting annet i hvelvet dukker opp av seg selv. Du kan fortsatt slå opp hva du vil med en tast.</dd></div><div><dt>Bruk en mappe du har</dt><dd>Elg bruker en mappe som heter Q&amp;A, ved siden av Meetings. Du kan velge en annen mappe i Innstillinger.</dd></div><div><dt>Spørsmål uten svar</dt><dd>Legg til et spørsmål ingen kunne svare på, så venter det på startsiden til du har funnet det ut.</dd></div><div><dt>Hvor gammelt er svaret?</dt><dd>Elg viser når svaret sist ble endret, så du oppdager fjorårets pris før du sier den høyt.</dd></div><div><dt>På maskinen din</dt><dd>Spørsmål og svar kobles sammen på maskinen din, som alt annet.</dd></div></dl>
+  <dl class="facts"><div><dt>Den holder seg i bakgrunnen</dt><dd>Den viser ett svar om gangen, bare når den er sikker, og aldri det samme to ganger i ett møte.</dd></div><div><dt>Spør når den tier</dt><dd>Spør noen med andre ord enn dine, trykker du Ctrl Shift A (⌘ Shift A på Mac), så viser Elg opptil tre svar som passer.</dd></div><div><dt>Spørsmål uten svar</dt><dd>Legg til et spørsmål ingen kunne svare på, så venter det på startsiden til du har funnet det ut.</dd></div><div><dt>Hvor gammelt er svaret?</dt><dd>Elg viser når svaret sist ble endret, så du oppdager fjorårets pris før du sier den høyt.</dd></div></dl>
 </section>
 <section class="get-it">
   <div class="get-it-inner">
     <h2>Prøv den i neste møte</h2>
-    <p class="get"><a class="button" id="get" href="/no/last-ned/">Last ned Elg</a><a href="/no/last-ned/">Mac, Windows og Linux</a></p>
-    <ul class="promise">
-      <li><strong>Gratis.</strong> Ingen konto, ikke noe abonnement.</li>
-      <li><strong>På din maskin.</strong> Møtene forlater den aldri uten at du sier det.</li>
-      <li><strong>Åpen kildekode.</strong> Hvem som helst kan sjekke hva den gjør.</li>
-    </ul>
+    <p class="get"><a class="button" id="get" href="/no/last-ned/">Last ned Elg</a><span class="fine">Gratis, for Mac, Windows og Linux.</span></p>
   </div>
 </section>
 </main>
@@ -104,12 +99,12 @@
   <p class="motto">Alle ører. <span lang="en">All ears.</span></p>
   <div class="footer-cols">
     <div><p class="footer-h">Hva Elg er til</p><a href="/no/agenda/">Rekk gjennom agendaen</a><a href="/no/sprak/">Møter på to språk</a><a href="/no/notater/">Møtenotater sammen med dine egne</a><a href="/no/personvern/">Ingen robot i møtet</a><a href="/no/svar/">Ha svaret klart</a><a href="/no/assistent/">Spør Claude om møtene</a></div>
-    <div><p class="footer-h">Elg</p><a href="/no/bruk/">Bruksområder</a><a href="/no/veiledning/">Veiledning</a><a href="/no/assistent/">Assistent</a><a href="/no/personvern/">Personvern</a><a href="/no/sporsmal/">Spørsmål</a><a href="/no/slik-virker-det/">Slik virker det</a><a href="/no/sammendrag/">Sammendrag</a><a href="/no/last-ned/">Last ned</a></div>
+    <div><p class="footer-h">Elg</p><a href="/no/bruk/">Bruksområder</a><a href="/no/veiledning/">Veiledning</a><a href="/no/assistent/">Assistent</a><a href="/no/personvern/">Personvern</a><a href="/no/sporsmal/">Spørsmål</a><a href="/no/sammendrag/">Sammendrag</a><a href="/no/last-ned/">Last ned</a></div>
     <div><p class="footer-h">Det med liten skrift</p><a href="/no/takk/">Takk til</a><a href="/no/etikk/">Ta notater ryddig</a><a href="/no/vilkar/">Vilkår</a><a href="https://github.com/mmichelli/elg">Kildekode</a></div>
   </div>
   <p class="fine">Elg er gratis og åpen kildekode, med MIT-lisens. Ingen informasjonskapsler og ingen sporing her.</p>
 </footer>
 
-<script src="/demo.js?v=33"></script>
+<script src="/demo.js?v=34"></script>
 </body>
 </html>

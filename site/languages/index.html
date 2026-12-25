@@ -27,8 +27,8 @@
 <link rel="icon" href="/img/favicon.svg?v=3" type="image/svg+xml">
 <link rel="alternate icon" href="/img/favicon.png?v=3" sizes="32x32">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png?v=3">
-<link rel="preload" href="/fonts/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css?v=33">
+<link rel="preload" href="/fonts/space-grotesk-700.woff2?2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css?v=34">
 </head>
 <body>
 
@@ -53,20 +53,26 @@
     <ol class="lines"><li><span class="who">Kari</span><img class="flag" src="/img/flag-no.svg" alt="Norwegian" width="22" height="16"><span class="said" lang="no">Skal vi ta budsjettet først?</span></li><li><span class="who">Sam</span><img class="flag" src="/img/flag-gb.svg" alt="English" width="22" height="16"><span class="said" lang="en">Sure, budget first. We're about forty thousand over on travel.</span></li><li><span class="who">Kari</span><img class="flag" src="/img/flag-no.svg" alt="Norwegian" width="22" height="16"><span class="said" lang="no">Førti tusen? Da må vi kutte noe før jul.</span></li><li><span class="who">Sam</span><img class="flag" src="/img/flag-gb.svg" alt="English" width="22" height="16"><span class="said" lang="en">The Oslo offsite is the big one. We could do it online.</span></li><li class="aside"><span class="who">Kari</span><img class="flag" src="/img/flag-no.svg" alt="Norwegian" width="22" height="16"><span class="said" lang="no">Ok.<span class="note">still Norwegian</span></span></li><li><span class="who">Kari</span><img class="flag" src="/img/flag-no.svg" alt="Norwegian" width="22" height="16"><span class="said" lang="no">Ola, kan du sjekke hva vi sparer på det?</span></li><li><span class="who">Ola</span><img class="flag" src="/img/flag-no.svg" alt="Norwegian" width="22" height="16"><span class="said" lang="no">Ja, jeg har tallene til fredag.</span></li></ol>
   </figure>
 </section>
+<section class="entry flip">
+  <div class="entry-text">
+    <h2>Who said what</h2>
+    <p>Elg tells everyone apart by voice. Name someone once, and the next time their name is there a second or two after they start talking.</p>
+  </div>
+  <figure class="panel people" aria-hidden="true">
+    <p class="panel-title">In this meeting</p>
+    <ul class="chips"><li class="me">Me</li><li class="talking">Kari</li><li>Sam</li><li>Ola</li><li class="new">+</li></ul>
+    <p class="fine chips-note">Kari is talking. Elg recognised her voice from last week.</p>
+  </figure>
+</section>
 <section class="more">
-  <h2>Under the hood</h2>
-  <dl class="facts"><div><dt>Norwegian from the National Library</dt><dd>Norwegian is handled by NB-Whisper, which the National Library trained on Norwegians actually talking.</dd></div><div><dt>25 European languages</dt><dd>English and 24 other languages are handled by Parakeet, a fast speech model that runs well on an ordinary laptop.</dd></div><div><dt>A laugh won't change the language</dt><dd>Elg moves a speaker to another language only when it is sure, so a laugh or a quick "ok" leaves things as they were.</dd></div><div><dt>Close behind</dt><dd>Each line turns up a couple of seconds after it's said, not at the end of the meeting.</dd></div></dl>
+  <h2>Good to know</h2>
+  <dl class="facts"><div><dt>Norwegian from the National Library</dt><dd>It was trained on Norwegians actually talking.</dd></div><div><dt>Other languages</dt><dd>Elg is good at 24 other European languages too. The rest work, but less accurately.</dd></div><div><dt>Close behind</dt><dd>Each line turns up a couple of seconds after it's said, not at the end of the meeting.</dd></div></dl>
 </section>
 
 <section class="get-it">
   <div class="get-it-inner">
     <h2>Try it in your next meeting</h2>
-    <p class="get"><a class="button" id="get" href="/download/">Download Elg</a><a href="/download/">Mac, Windows and Linux</a></p>
-    <ul class="promise">
-      <li><strong>Free.</strong> No account, no subscription.</li>
-      <li><strong>On your computer.</strong> Meetings never leave it unless you say so.</li>
-      <li><strong>Open source.</strong> Anyone can check what it does.</li>
-    </ul>
+    <p class="get"><a class="button" id="get" href="/download/">Download Elg</a><span class="fine">Free, for Mac, Windows, and Linux.</span></p>
   </div>
 </section>
 </main>
@@ -75,12 +81,12 @@
   <p class="motto">All ears. <span lang="no">Alle ører.</span></p>
   <div class="footer-cols">
     <div><p class="footer-h">What Elg is for</p><a href="/agenda/">Get through the agenda</a><a href="/languages/">Meetings in two languages</a><a href="/notes/">Notes beside your own</a><a href="/private/">No bot in the call</a><a href="/answers/">Have the answer ready</a><a href="/assistant/">Ask Claude about your meetings</a></div>
-    <div><p class="footer-h">Elg</p><a href="/use-cases/">Use cases</a><a href="/guide/">Guide</a><a href="/assistant/">Assistant</a><a href="/private/">Privacy</a><a href="/faq/">Questions</a><a href="/how-it-works/">How it works</a><a href="/summaries/">Summaries</a><a href="/download/">Download</a></div>
+    <div><p class="footer-h">Elg</p><a href="/use-cases/">Use cases</a><a href="/guide/">Guide</a><a href="/assistant/">Assistant</a><a href="/private/">Privacy</a><a href="/faq/">Questions</a><a href="/summaries/">Summaries</a><a href="/download/">Download</a></div>
     <div><p class="footer-h">Fine print</p><a href="/credits/">Credits</a><a href="/ethics/">Taking notes fairly</a><a href="/terms/">Terms</a><a href="https://github.com/mmichelli/elg">Source</a></div>
   </div>
   <p class="fine">Elg is free and open source, under the MIT licence. No cookies and no tracking on this site.</p>
 </footer>
 
-<script src="/demo.js?v=33"></script>
+<script src="/demo.js?v=34"></script>
 </body>
 </html>
