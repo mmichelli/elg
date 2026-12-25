@@ -10,7 +10,7 @@
 //!
 //! A model can get a detail wrong, so what it wrote from is kept: the user's
 //! own notes stay underneath and the transcript is in the file beside it.
-use std::{io::{BufRead, Read, Write}, path::{Path, PathBuf}, process::{Child, Command, Stdio}, sync::{Arc, Mutex}};
+use std::{io::{BufRead, Read, Write}, path::{Path, PathBuf}, process::{Child, Command, Stdio}, sync::{Arc, Mutex}, time::{Duration, Instant}};
 use serde::{Deserialize, Serialize};
 
 const ASK: &str = "Write the notes for this meeting in Markdown. Start from my own notes: keep my headings and points and complete them with the details from the transcript, as short bullet points under a few topic headings. End with a section \"Decisions\" and a section \"Action items\", each action item starting with the name of the person who will do it. Say each thing once. Leave out small talk. Use only what was said in the transcript or written in my notes; if something was left open, say that it is open.";
@@ -211,7 +211,7 @@ impl Held {
 
 /// What the notes wait for just now, where they are written by the model on this computer.
 pub fn held_now(data: &Path, meeting: bool) -> Option<Held> {
-    if By::load(data).local() { held(memory(), free(), meeting) } else { None }
+    if By::load(data).local() { held(memory(), free(meeting), meeting) } else { None }
 }
 
 /// A figure of Linux's own account of its memory, in bytes.
@@ -219,10 +219,59 @@ fn kb(info: &str, field: &str) -> Option<u64> {
     Some(info.lines().find_map(|l| l.strip_prefix(field))?.trim().trim_end_matches("kB").trim().parse::<u64>().ok()? * 1024)
 }
 
+/// What the Mac counts as memory a program can be given, from what its `vm_stat` says: the
+/// pages that are free, those that hold a file and those that can be purged.
+fn free_pages(vm_stat: &str) -> Option<u64> {
+    let pages = |field: &str| vm_stat.lines().find_map(|l| l.strip_prefix(field))?.trim().trim_end_matches('.').parse::<u64>().ok();
+    let size: u64 = vm_stat.lines().next()?.split_once("page size of ")?.1.split(' ').next()?.parse().ok()?;
+    Some((pages("Pages free:")? + pages("File-backed pages:")? + pages("Pages purgeable:")?) * size)
+}
+
+/// A figure Windows gives of itself, asked of PowerShell with no window.
+fn windows_says(figure: &str) -> Option<u64> {
+    let mut c = Command::new("powershell");
+    c.args(["-NoProfile", "-Command", figure]);
+    #[cfg(windows)] { use std::os::windows::process::CommandExt; c.creation_flags(0x0800_0000); }
+    String::from_utf8_lossy(&c.output().ok()?.stdout).trim().parse().ok()
+}
+
+/// How long free memory that was read stands, where a program is started to read it.
+const STANDS: Duration = Duration::from_secs(30);
+
+/// The free memory as it was read last, when that was asked for, and whether it is being read again.
+struct Free { read: Option<(Instant, Option<u64>)>, reading: bool }
+
+/// The free memory by a reading that stands for half a minute, also one that could not be taken.
+/// An older one is read again: at once, or, while a meeting is `listening`, behind its back,
+/// so that the meeting never waits for it and goes by the reading there was.
+fn standing(last: &'static Mutex<Free>, now: Instant, listening: bool, read: impl FnOnce() -> Option<u64> + Send + 'static) -> Option<u64> {
+    let mut known = last.lock().unwrap();
+    let old = known.read.and_then(|(_, free)| free);
+    if known.read.is_some_and(|(at, _)| now.duration_since(at) < STANDS) { return old }
+    if !listening {
+        let free = read();
+        known.read = Some((now, free));
+        return free
+    }
+    if !known.reading {
+        known.reading = true;
+        std::thread::spawn(move || { let free = read(); *last.lock().unwrap() = Free { read: Some((now, free)), reading: false } });
+    }
+    old
+}
+
 /// How much memory is free at this moment: what a program can be given without others
-/// being pushed out.  Read on Linux; elsewhere it is not known, and not held against the computer.
-fn free() -> Option<u64> {
-    if cfg!(target_os = "linux") { kb(&std::fs::read_to_string("/proc/meminfo").ok()?, "MemAvailable:") } else { None }
+/// being pushed out.  Linux says it in a file.  The Mac and Windows are asked with a program,
+/// so there a reading stands ([`standing`]).  What cannot be read is not known, and not held
+/// against the computer.
+fn free(listening: bool) -> Option<u64> {
+    if cfg!(target_os = "linux") { return kb(&std::fs::read_to_string("/proc/meminfo").ok()?, "MemAvailable:") }
+    static LAST: Mutex<Free> = Mutex::new(Free { read: None, reading: false });
+    standing(&LAST, Instant::now(), listening, || {
+        if cfg!(target_os = "macos") { free_pages(&String::from_utf8_lossy(&Command::new("vm_stat").output().ok()?.stdout)) }
+        else if cfg!(windows) { Some(windows_says("(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory")? * 1024) }
+        else { None }
+    })
 }
 
 /// Whether notes wait while a meeting is on: they are written by the model on
@@ -261,12 +310,7 @@ pub fn memory() -> Option<u64> {
         } else if cfg!(target_os = "macos") {
             let out = Command::new("sysctl").args(["-n", "hw.memsize"]).output().ok()?;
             String::from_utf8_lossy(&out.stdout).trim().parse().ok()
-        } else if cfg!(windows) {
-            let mut c = Command::new("powershell");
-            c.args(["-NoProfile", "-Command", "(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory"]);
-            #[cfg(windows)] { use std::os::windows::process::CommandExt; c.creation_flags(0x0800_0000); }
-            String::from_utf8_lossy(&c.output().ok()?.stdout).trim().parse().ok()
-        } else { None }
+        } else if cfg!(windows) { windows_says("(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory") } else { None }
     })
 }
 
@@ -1641,6 +1685,43 @@ mod tests {
         // As Linux gives the figures.
         let info = "MemTotal:        7837404 kB\nMemFree:          212340 kB\nMemAvailable:    3124568 kB\n";
         assert_eq!((kb(info, "MemTotal:"), kb(info, "MemAvailable:")), (Some(7837404 * 1024), Some(3124568 * 1024)));
+    }
+
+    #[test]
+    fn the_mac_says_how_much_memory_a_program_can_be_given() {
+        // As `vm_stat` gives it on a Mac of 8 GB with a call and a browser open.
+        let said = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:                                3582.\nPages active:                            129330.\nPages inactive:                          127195.\nPages speculative:                         1049.\nPages throttled:                              0.\nPages wired down:                        103064.\nPages purgeable:                           1513.\n\"Translation faults\":                 508470953.\nPages copy-on-write:                   17581862.\nPages zero filled:                    258146457.\nPages reactivated:                     14713594.\nPages purged:                           2870413.\nFile-backed pages:                        87327.\nAnonymous pages:                         170247.\nPages stored in compressor:              574308.\nPages occupied by compressor:            139345.\n";
+        // Free, holding a file, or to be purged: 92,422 pages of 16 KB, a gigabyte and a half.
+        assert_eq!(free_pages(said), Some(92_422 * 16_384));
+        assert_eq!(held(Some(8_000_000_000), free_pages(said), false), Some(Held::Memory));
+        // What cannot be read is not known, and never nothing: that would make the notes wait for ever.
+        assert_eq!(free_pages(&said.replace("File-backed pages:", "Pages with a file:")), None);
+        assert_eq!(free_pages(&said.replace("(page size of 16384 bytes)", "")), None);
+        assert_eq!(free_pages(""), None);
+    }
+
+    #[test]
+    fn free_memory_that_was_read_stands_for_half_a_minute_and_a_meeting_never_waits_for_it() {
+        use std::sync::{atomic::{AtomicUsize, Ordering}, mpsc};
+        static LAST: Mutex<Free> = Mutex::new(Free { read: None, reading: false });
+        static TWICE: AtomicUsize = AtomicUsize::new(0);
+        let start = Instant::now();
+        let at = |secs| start + Duration::from_secs(secs);
+        assert_eq!(standing(&LAST, at(0), false, || Some(7)), Some(7));
+        assert_eq!(standing(&LAST, at(29), false, || Some(3)), Some(7), "it stands");
+        assert_eq!(standing(&LAST, at(30), false, || Some(3)), Some(3), "and is read again after half a minute");
+        // While a meeting is listened to nothing waits for the reading: what was read last is given,
+        // and the new one is taken behind the meeting's back, once.
+        let (go, wait) = mpsc::channel::<()>();
+        assert_eq!(standing(&LAST, at(60), true, move || { let _ = wait.recv_timeout(Duration::from_secs(5)); Some(9) }), Some(3));
+        assert_eq!(standing(&LAST, at(61), true, || { TWICE.fetch_add(1, Ordering::Relaxed); Some(1) }), Some(3));
+        go.send(()).unwrap();
+        for _ in 0..400 { if !LAST.lock().unwrap().reading { break } std::thread::sleep(Duration::from_millis(25)) }
+        assert_eq!(standing(&LAST, at(62), true, || Some(1)), Some(9));
+        assert_eq!(TWICE.load(Ordering::Relaxed), 0, "one reading at a time");
+        // What could not be read is not known, and stands as long: no program is started at every ask.
+        assert_eq!(standing(&LAST, at(120), false, || None), None);
+        assert_eq!(standing(&LAST, at(121), false, || Some(5)), None);
     }
 
     #[test]
