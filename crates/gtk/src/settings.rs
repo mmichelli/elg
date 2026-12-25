@@ -82,7 +82,7 @@ pub fn open(ui: &Rc<Ui>) {
     for row in [by_service.upcast_ref::<gtk::Widget>(), service_about.upcast_ref(), service_key.upcast_ref(), service_model.upcast_ref(), service_address.upcast_ref()] { work.add(row) }
     for row in [service_about.upcast_ref::<gtk::Widget>(), service_key.upcast_ref(), service_model.upcast_ref(), service_address.upcast_ref()] { row.set_visible(!now.local()) }
 
-    let starting = adw::PreferencesGroup::builder().title(t("Starting a meeting")).description(t("With a calendar, a new meeting takes its title and people from the event that is on. Nothing about your meetings is sent.")).build();
+    let starting = adw::PreferencesGroup::builder().title(t("Starting a meeting")).description(t("With a calendar, a new meeting takes its title and people from the event that is on. Whoever has a calendar's private address can read that calendar, so Elg keeps the address on this computer and sends nothing to it.")).build();
     let calendar = adw::EntryRow::builder().title(t("Calendar: an .ics file, or its private address")).text(&now.calendar).show_apply_button(true).build();
     let offer = adw::SwitchRow::builder().title(t("Offer to take notes when a call starts")).subtitle(t("When another app starts using the microphone. Elg doesn't listen until you say so.")).active(now.offer_on_call).build();
     let at_once = adw::SwitchRow::builder().title(t("Listen as soon as a meeting opens")).subtitle(t("When it's off, Elg waits for you to press Start.")).active(now.auto_start).build();

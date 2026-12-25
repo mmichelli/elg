@@ -277,7 +277,7 @@
   "When another app starts using the microphone. Elg doesn't listen until you say so.": "Når en annen app begynner å bruke mikrofonen. Elg lytter ikke før du sier fra.",
   "Listen as soon as a meeting opens": "Lytt med en gang et møte åpnes",
   "When it's off, Elg waits for you to press Start.": "Av: Elg venter til du trykker Start.",
-  "With a calendar, a new meeting takes its title and people from the event that is on. Nothing about your meetings is sent.": "Med en kalender får et nytt møte tittel og deltakere fra avtalen som pågår. Ingenting om møtene dine sendes.",
+  "With a calendar, a new meeting takes its title and people from the event that is on. Whoever has a calendar's private address can read that calendar, so Elg keeps the address on this computer and sends nothing to it.": "Med en kalender får et nytt møte tittel og deltakere fra avtalen som pågår. Den som har den private adressen til en kalender, kan lese kalenderen, så Elg lagrer adressen på denne datamaskinen og sender ingenting til den.",
   "Notes are written by": "Notatene skrives av",
   "Claude (Anthropic API)": "Claude (Anthropic API)",
   "A command of my own": "En egen kommando",

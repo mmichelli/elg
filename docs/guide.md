@@ -79,8 +79,12 @@ format"; Outlook: Calendar settings, Shared calendars, Publish, ICS link).
 When you enter it, Elg reads it at once and says how many meetings are on
 today, or why it couldn't be read: no file there, not a calendar (often a
 sign-in page), or no answer from the address. After that it is read when the
-app starts and every ten minutes. An address is downloaded with the
-computer's `curl`, and nothing is sent to it.
+app starts and every ten minutes.
+
+The address is a key to the calendar: whoever has it can read every event in
+it. Elg keeps it on this computer, in its settings, downloads the calendar with
+the computer's `curl` (on Linux with `wget`, where there is no `curl`), and
+sends nothing to it.
 
 The home screen then shows what is on now or next, and **New meeting** during
 an event (from ten minutes before it) starts with the event's title and its
