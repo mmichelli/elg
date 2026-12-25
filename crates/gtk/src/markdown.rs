@@ -162,10 +162,20 @@ fn remove_box(b: &gtk::TextBuffer) -> bool {
 }
 
 /// Enter at the end of a list line starts the next one, or ends the list if this one is empty.
+/// Under a line with things said kept below it, the next line opens after them.
 fn go_on_with_the_list(b: &gtk::TextBuffer) -> bool {
     let line = cursor_line(b);
     let Some((mut start, mut end)) = line_bounds(b, line) else { return false };
     if b.has_selection() || b.iter_at_mark(&b.get_insert()) != end || in_code_block(b, line) { return false }
+    // Things said are kept under the line: the next line comes after them, not in between.
+    if let Some((after, opens)) = elg_core::page::below_quotes(&b.text(&b.start_iter(), &b.end_iter(), true), line as usize) {
+        let Some((_, mut below)) = line_bounds(b, after as i32) else { return false };
+        b.begin_user_action();
+        b.insert(&mut below, &opens);
+        b.end_user_action();
+        b.place_cursor(&below);
+        return true
+    }
     let Some(next) = next_line(&b.text(&start, &end, true)) else { return false };
     b.begin_user_action();
     match next {

@@ -5,7 +5,7 @@
 //! looks in its transcript, and a line says how many questions are still open.
 use crate::{motion, Ui};
 use adw::prelude::*;
-use elg_core::{asking::Shows, checker::{Asked, Checker, Verdict}, keys::Key, later::{self, Later}, page::{self, Edit, Piece}, words::{fill, t}, Phase};
+use elg_core::{asking::Shows, checker::{Asked, Checker, Verdict}, keys::Key, later::{self, Later}, page::{Edit, Piece}, words::{fill, t}, Phase};
 use gtk::{glib, pango};
 use std::{cell::{Cell, RefCell}, path::PathBuf, rc::Rc};
 
@@ -259,18 +259,12 @@ pub fn away(ui: &Ui) {
 fn data() -> PathBuf { glib::user_data_dir().join("elg") }
 fn text(b: &gtk::TextBuffer) -> String { b.text(&b.start_iter(), &b.end_iter(), true).to_string() }
 
-/// Make the change the core asks for, as one step to undo.
+/// Make the change the core asks for, as one step to undo: another thing said put in place of
+/// the last is a step of its own, and undoing it leaves the first.
 fn change(view: &gtk::TextView, asks: impl FnOnce(&str) -> Option<Edit>) {
     let b = view.buffer();
-    let mut now = text(&b);
-    let Some(mut edit) = asks(&now) else { return };
-    // Going back puts another thing said in place of the last: that is still one step to undo.
-    if edit.to > edit.from && b.can_undo() {
-        let after = format!("{}{}{}", &now[..edit.from], edit.text, &now[edit.to..]);
-        b.undo();
-        now = text(&b);
-        edit = page::change(&now, &after);
-    }
+    let now = text(&b);
+    let Some(edit) = asks(&now) else { return };
     let place = |bytes: usize| now[..bytes].chars().count() as i32;
     let (from, to) = (place(edit.from), place(edit.to));
     let cursor = b.iter_at_mark(&b.get_insert());

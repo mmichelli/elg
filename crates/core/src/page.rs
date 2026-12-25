@@ -175,6 +175,25 @@ pub fn put(piece: &Piece, notes: &str, line: usize) -> String {
     lines.join("\n")
 }
 
+/// Where Enter at the end of line `line` opens the next line when things said are kept under
+/// it: the line to go on after, and what to put there.  A list goes on as a list; a plain
+/// line stands apart, or it would be read as more of the quote.  `None` where nothing said
+/// is kept under the line, and Enter is as everywhere.
+pub fn below_quotes(notes: &str, line: usize) -> Option<(usize, String)> {
+    let lines: Vec<&str> = notes.split('\n').collect();
+    let own = lines.get(line).filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with('>'))?;
+    let (mut last, mut kept) = (line, false);
+    for (n, l) in lines.iter().enumerate().skip(line + 1) {
+        if l.trim_start().starts_with('>') { last = n; kept |= l.contains(checklist::TALKED) } else if !l.trim().is_empty() { break }
+    }
+    if !kept { return None }
+    match checklist::next_line(own) {
+        Some(checklist::NextLine::Item(marker)) => Some((last, format!("\n{marker}"))),
+        Some(checklist::NextLine::End) => None,
+        None => Some((last, "\n\n".to_string())),
+    }
+}
+
 /// The quotes in the notes that end in a moment, by line, each with the line of the transcript it
 /// was said in: the one of that time that has its words, or else the one of that time and speaker.
 pub fn quoted(notes: &str, segments: &[Segment]) -> BTreeMap<usize, usize> {
@@ -233,6 +252,24 @@ mod tests {
         Segment { at, chan: Channel::System, speaker: speaker.into(), fixed: false, text: text.into(), kind: Kind::Other, keep: true, lang: String::new() }
     }
     fn texts(segments: &[Segment]) -> Vec<String> { pieces(segments, segments.len()).into_iter().map(|p| p.text).collect() }
+
+    #[test]
+    fn enter_after_the_key_opens_the_next_line_below_what_was_said() {
+        let said = format!("> We raise it in March.{}Kari 00:12", checklist::TALKED);
+        // A plain line: the new one stands apart, or it would read as more of the quote.
+        assert_eq!(below_quotes(&format!("Price?\n{said}"), 0), Some((1, "\n\n".to_string())));
+        assert_eq!(below_quotes(&format!("Agenda\n## Price\n{said}\n\nNext"), 1), Some((2, "\n\n".to_string())));
+        // A list goes on as a list, after the quotes and the empty lines between them.
+        assert_eq!(below_quotes(&format!("- [ ] Price\n  {said}\n\n  {said}\nNext"), 0), Some((3, "\n- [ ] ".to_string())));
+        assert_eq!(below_quotes(&format!("1. Price\n   {said}\n2. Margin"), 0), Some((1, "\n2. ".to_string())));
+        // Nothing said is kept under the line: Enter is as everywhere.
+        assert_eq!(below_quotes("Price?\nNext", 0), None);
+        assert_eq!(below_quotes("Price?\n> a quote of my own", 0), None);
+        assert_eq!(below_quotes(&format!("Price?\nNext\n{said}"), 0), None, "it is under another line");
+        assert_eq!(below_quotes(&format!("{said}\n{said}"), 0), None, "on what was said itself");
+        assert_eq!(below_quotes(&format!("- \n  {said}"), 0), None, "an empty item ends its list");
+        assert_eq!(below_quotes(&format!("Price?\n{said}"), 7), None);
+    }
 
     #[test]
     fn a_line_that_ends_in_a_question_mark_asks_whatever_marks_it_wears() {
