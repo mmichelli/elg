@@ -189,12 +189,12 @@ pub fn doctor(place: &Place) -> Vec<Check> {
     let lacks = t.service_lacks(&place.data);
     all.push(check("transcription", lacks.is_none(),
         lacks.map_or_else(|| if t.local() { "On this computer".into() } else { format!("By {}", t.service_address()) }, str::to_string),
-        Some("In Elg: Settings → AI models, or: elg config speech_transcribed_by computer")));
+        Some("In Elg's Settings, or: elg config speech_transcribed_by computer")));
 
     let notes = if by.local() { crate::writer::refusal(crate::writer::memory()).map(str::to_string) } else { by.lacks(&place.data).map(str::to_string) };
     all.push(check("notes", notes.is_none(),
         notes.clone().unwrap_or_else(|| if by.local() { "Written on this computer".into() } else { format!("Written by {}", by.by) }),
-        Some("In Elg: Settings → AI models, or have your assistant write them over Elg's MCP server")));
+        Some("In Elg's Settings, or have your assistant write them over Elg's MCP server")));
     all
 }
 

@@ -20,7 +20,12 @@ pub fn open(ui: &Rc<Ui>) {
     let say = Rc::new(move |text: &str| if shut.get() { behind.toast(text) } else { over.add_toast(adw::Toast::new(text)) });
     let page = adw::PreferencesPage::new();
 
-    // In the order they matter to somebody new: first what decides whether the transcript is any good.
+    // First what nobody can see for themselves, said anew whenever a setting below changes it.
+    let leaves = adw::PreferencesGroup::builder().title(t("What leaves this computer")).build();
+    let tell = { let (leaves, data) = (leaves.clone(), data.clone()); Rc::new(move || leaves.set_description(Some(&glib::markup_escape_text(&elg_core::leaves::lines(&Transcriber::load(&data), &elg_core::writer::By::load(&data)).join("\n"))))) };
+    tell();
+
+    // Then in the order they matter to somebody new: what decides whether the transcript is any good.
     let notes = adw::PreferencesGroup::builder().title(t("Your notes")).build();
     let where_ = ui.store.borrow().as_ref().map(|s| s.vault().display().to_string()).unwrap_or_else(|| t("Not chosen yet"));
     let vault = adw::ActionRow::builder().title(t("Folder")).subtitle(where_).build();
@@ -78,11 +83,11 @@ pub fn open(ui: &Rc<Ui>) {
     let service_model = adw::EntryRow::builder().title(t("Model, e.g. gpt-4o-transcribe")).text(&now.service_model).show_apply_button(true).build();
     let service_address = adw::EntryRow::builder().title(t("Address, if not OpenAI itself")).text(&now.service_address).show_apply_button(true).build();
     for row in [languages.upcast_ref::<gtk::Widget>(), microphone.upcast_ref(), listen.upcast_ref(), apart.upcast_ref()] { hearing.add(row) }
-    let work = adw::PreferencesGroup::builder().title(t("AI models")).build();
+    let work = adw::PreferencesGroup::builder().title(t("Who does the work")).build();
     for row in [by_service.upcast_ref::<gtk::Widget>(), service_about.upcast_ref(), service_key.upcast_ref(), service_model.upcast_ref(), service_address.upcast_ref()] { work.add(row) }
     for row in [service_about.upcast_ref::<gtk::Widget>(), service_key.upcast_ref(), service_model.upcast_ref(), service_address.upcast_ref()] { row.set_visible(!now.local()) }
 
-    let starting = adw::PreferencesGroup::builder().title(t("Starting a meeting")).description(t("With a calendar, a new meeting takes its title and people from the event that is on. Whoever has a calendar's private address can read that calendar, so Elg keeps the address on this computer and sends nothing to it.")).build();
+    let starting = adw::PreferencesGroup::builder().title(t("Starting a meeting")).description(t("With a calendar, a new meeting takes its title and people from the event that is on. Whoever has a calendar's private address can read that calendar, so Elg keeps the address on this computer.")).build();
     let calendar = adw::EntryRow::builder().title(t("Calendar: an .ics file, or its private address")).text(&now.calendar).show_apply_button(true).build();
     let offer = adw::SwitchRow::builder().title(t("Offer to take notes when a call starts")).subtitle(t("When another app starts using the microphone. Elg doesn't listen until you say so.")).active(now.offer_on_call).build();
     let at_once = adw::SwitchRow::builder().title(t("Listen as soon as a meeting opens")).subtitle(t("When it's off, Elg waits for you to press Start.")).active(now.auto_start).build();
@@ -101,7 +106,7 @@ pub fn open(ui: &Rc<Ui>) {
         let (by_service, service_about, service_key, service_model, service_address) = (by_service.clone(), service_about.clone(), service_key.clone(), service_model.clone(), service_address.clone());
         let (languages, microphone, listen, apart) = (languages.clone(), microphone.clone(), listen.clone(), apart.clone());
     let say_here = say.clone();
-        let kept = now.clone();
+        let (kept, tell) = (now.clone(), tell.clone());
         Rc::new(move || {
             // Names are as good as codes ("Norwegian, English"); what is neither is said, not dropped in silence.
             let (spoken, not) = elg_core::engine::languages_from(&languages.text());
@@ -125,6 +130,7 @@ pub fn open(ui: &Rc<Ui>) {
             };
             for row in [service_about.upcast_ref::<gtk::Widget>(), service_key.upcast_ref(), service_model.upcast_ref(), service_address.upcast_ref()] { row.set_visible(!t.local()) }
             if let Err(e) = t.save(&data) { say_here(&fill("The setting wasn't saved. ({e})", &[("e", &e)])); return }
+            tell();
             crate::colours::wear();
             crate::editing::follow(&ui);
             let typed = service_key.text();
@@ -199,22 +205,22 @@ pub fn open(ui: &Rc<Ui>) {
             model.set_title(&if kind == "anthropic" { fill("Model ({model} if left empty)", &[("model", &elg_core::writer::CLAUDE)]) } else { t("Model, as the service names it") });
             address.set_visible(kind == "openai");
             command.set_visible(kind == "command");
-            about.set_title(&match kind { "" => t("Nothing leaves this computer"), "command" => t("Your command receives the meeting"), _ => t("The meeting is sent to the service") });
-            about.set_subtitle(&match kind {
-                "" => t("The notes are written on this computer. Nothing leaves it."),
-                "command" => t("When a meeting's notes are written, its notes and transcript are handed to the command. Where they go from there is up to the command."),
-                _ => t("When a meeting's notes are written, its notes and transcript are sent to the service, under your own account and key. Nothing else is sent, and never audio. This needs an API key, which is separate from a chat subscription."),
-            });
+            // That the notes are written here, and nothing leaves, is the first line of the page.
+            about.set_visible(!kind.is_empty());
+            about.set_title(&if kind == "command" { t("Your command receives the meeting") } else { t("The meeting is sent to the service") });
+            about.set_subtitle(&if kind == "command" { t("When a meeting's notes are written, its notes and transcript are handed to the command. Where they go from there is up to the command.") }
+                else { t("When a meeting's notes are written, its notes and transcript are sent to the service, under your own account and key. Nothing else is sent, and never audio. This needs an API key, which is separate from a chat subscription.") });
         })
     };
     show();
     let keep = {
-        let (ui, data, show) = (ui.clone(), data.clone(), show.clone());
+        let (ui, data, show, tell) = (ui.clone(), data.clone(), show.clone(), tell.clone());
         let (who, key, model, address, command) = (who.clone(), key.clone(), model.clone(), address.clone(), command.clone());
         Rc::new(move || {
             show();
             let by = elg_core::writer::By { by: KINDS[who.selected() as usize % 4].into(), model: model.text().trim().into(), address: address.text().trim().into(), command: command.text().trim().into() };
             if let Err(e) = by.save(&data) { say(&fill("The setting wasn't saved. ({e})", &[("e", &e)])); return }
+            tell();
             let typed = key.text();
             if !typed.is_empty() {
                 match elg_core::writer::set_key(&data, &typed) {
@@ -256,7 +262,7 @@ pub fn open(ui: &Rc<Ui>) {
     };
     for name in known { remembered(&name.clone(), &t("Voice"), Box::new(move |u| u.with(|s| s.forget_voice(&name)).is_some())) }
     for word in words { remembered(&word.right, &fill("Heard as {word}", &[("word", &word.heard)]), Box::new(move |u| u.with(|s| s.forget_word(&word.heard)).is_some())) }
-    for group in [&hearing, &starting, &notes, &kept, &looks, &work, &newer] { page.add(group) }
+    for group in [&leaves, &hearing, &starting, &notes, &kept, &looks, &work, &newer] { page.add(group) }
     dialog.add(&page);
     dialog.present(Some(&ui.win));
 }

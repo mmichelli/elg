@@ -317,15 +317,20 @@ pub fn fetch(source: &str, data_dir: &Path) -> Option<String> {
     fetched(source, data_dir).ok()
 }
 
+/// The address a calendar is fetched from, where it is one and not a file on this computer.
+pub fn address(source: &str) -> Option<String> {
+    let address = source.trim().replacen("webcal://", "https://", 1);
+    (address.starts_with("https://") || address.starts_with("http://")).then_some(address)
+}
+
 /// The same, saying why when it cannot: shown once the user gives a calendar.
 pub fn fetched(source: &str, data_dir: &Path) -> Result<String, Unread> {
     let source = source.trim();
     let kept = data_dir.join("calendar.ics");
-    let address = source.replacen("webcal://", "https://", 1);
-    if !address.starts_with("https://") && !address.starts_with("http://") {
+    let Some(address) = address(source) else {
         let text = std::fs::read_to_string(source).map_err(|_| Unread::NoFile)?;
         return if text.trim_start_matches('\u{feff}').trim_start().starts_with("BEGIN:VCALENDAR") { Ok(text) } else { Err(Unread::NotCalendar) };
-    }
+    };
     let Some(fetcher) = crate::tools::fetcher() else { return std::fs::read_to_string(kept).map_err(|_| Unread::NoProgram) };
     match fetcher.command(&address, 20, true, None, None).output() {
         Ok(out) if out.status.success() && out.stdout.starts_with(b"BEGIN:VCALENDAR") => {

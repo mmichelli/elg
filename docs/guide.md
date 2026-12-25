@@ -520,10 +520,14 @@ the notes, see [Keys](keys.md).
 
 ## Settings
 
-**Settings** (Ctrl , or ⌘ ,) starts with the one that matters most: the languages your
-meetings are held in. After that come how a meeting starts, your folder, what Elg
-remembers, how it looks, who does the work, and updates. Changes are used from the next
-time you press Start. The folder can be changed only when no meeting is open: a meeting
+**Settings** (Ctrl , or ⌘ ,) begins, on Linux, with what leaves this computer, in at most
+three lines that are true of your settings as they stand: what of your meetings goes
+where (nothing, unless you chose a service, and then the service is named), that Elg asks
+GitHub once a day whether there's a newer version (while that is switched on), and that
+your calendar is fetched from its address (if you gave one). Then comes the setting that
+matters most: the languages your meetings are held in. After that come how a meeting
+starts, your folder, what Elg remembers, how it looks, who does the work, and updates.
+Changes are used from the next time you press Start. The folder can be changed only when no meeting is open: a meeting
 is finished in the folder it began in.
 
 The same settings, and a few that Elg takes care of by itself, live in `transcriber.json` in the app's data folder, which is

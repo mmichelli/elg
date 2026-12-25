@@ -48,7 +48,7 @@ impl By {
     /// True when the notes are written on this computer by the app's own model.
     pub fn local(&self) -> bool { !["anthropic", "openai", "command"].contains(&self.by.as_str()) }
     fn model(&self) -> &str { if self.by == "anthropic" && self.model.trim().is_empty() { CLAUDE } else { self.model.trim() } }
-    fn address(&self) -> String {
+    pub(crate) fn address(&self) -> String {
         let a = self.address.trim().trim_end_matches('/');
         match self.by.as_str() {
             "anthropic" => "https://api.anthropic.com/v1/messages".into(),

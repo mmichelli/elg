@@ -1,7 +1,7 @@
 # Having somebody else do the work
 
 Speech is turned into text, and the notes are written, on your own computer. You can
-hand either job to a service you choose, under **Settings → AI models**.
+hand either job to a service you choose, under **Settings → Who does the work** (**AI models** on a Mac and on Windows).
 Both are *This computer* until you change them.
 
 ## Having a service transcribe
