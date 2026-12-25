@@ -1377,6 +1377,7 @@ fn main() -> glib::ExitCode {
         add("update", |u| u.update_now());
 
         commands::listen(&ui);
+        lookup::follow_typing(&ui);
 
         // Ctrl+Z undoes the stop; while recording it stays the notepad's own undo.
         let keys = gtk::EventControllerKey::new();

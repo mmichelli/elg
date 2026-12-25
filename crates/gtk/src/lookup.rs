@@ -33,8 +33,31 @@ fn line_shown(line: &str) -> gtk::Box {
     row
 }
 
-pub fn open(ui: &Rc<Ui>, mode: Mode) {
-    if ui.store.borrow().is_none() { ui.toast(&t("Choose a folder for your notes first")); return }
+pub fn open(ui: &Rc<Ui>, mode: Mode) { show(ui, mode); }
+
+/// A letter typed on the home screen, when nothing there took the key, opens the search with
+/// that letter in it.  The field types it itself, and those that follow until it has the keyboard.
+pub fn follow_typing(ui: &Rc<Ui>) {
+    let keys = gtk::EventControllerKey::new();
+    let (u, field) = (ui.clone(), glib::WeakRef::<gtk::Text>::new());
+    keys.connect_key_pressed(move |keys, key, _, held| {
+        if let Some(field) = field.upgrade().filter(|f| f.root().is_some() && !f.has_focus()) {
+            return if keys.forward(&field) { glib::Propagation::Stop } else { glib::Propagation::Proceed }
+        }
+        let command = held.intersects(gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::ALT_MASK | gdk::ModifierType::SUPER_MASK);
+        let at_home = u.stack.visible_child_name().as_deref() == Some("home") && u.win.visible_dialog().is_none() && u.store.borrow().is_some();
+        if !at_home || !key.to_unicode().is_some_and(|types| elg_core::keys::begins_search(types, command)) { return glib::Propagation::Proceed }
+        let Some(typed) = show(&u, Mode::Lookup).and_then(|entry| entry.delegate()).and_downcast::<gtk::Text>() else { return glib::Propagation::Proceed };
+        keys.forward(&typed);
+        field.set(Some(&typed));
+        glib::Propagation::Stop
+    });
+    ui.win.add_controller(keys);
+}
+
+/// The window, and the field in it.
+fn show(ui: &Rc<Ui>, mode: Mode) -> Option<gtk::SearchEntry> {
+    if ui.store.borrow().is_none() { ui.toast(&t("Choose a folder for your notes first")); return None }
     // Only while the meeting's notes are on screen is there somewhere to put a line.
     let typing = ui.phase() != Phase::Idle && ui.stack.visible_child_name().as_deref() == Some("meeting");
     let entry = gtk::SearchEntry::builder().placeholder_text(if mode == Mode::Lookup { t("Search your notes") } else { t("Find a note to start from") }).hexpand(true).build();
@@ -86,7 +109,7 @@ pub fn open(ui: &Rc<Ui>, mode: Mode) {
                 list.append(&row);
             }
             if let Some(first) = list.row_at_index(0) { list.select_row(Some(&first)) }
-            count.set_text(&if q.trim().is_empty() && mode == Mode::Lookup { String::new() }
+            count.set_text(&if mode == Mode::Lookup && !elg_core::vault::asks(q) { String::new() }
                 else if more { fill("The {n} that fit best", &[("n", &shown)]) }
                 else if found.len() == 1 { t("1 note") } else { fill("{n} notes", &[("n", &found.len())]) });
             *hits.borrow_mut() = found;
@@ -141,4 +164,5 @@ pub fn open(ui: &Rc<Ui>, mode: Mode) {
     });
     win.add_controller(keys);
     win.present(Some(&ui.win));
+    Some(entry)
 }

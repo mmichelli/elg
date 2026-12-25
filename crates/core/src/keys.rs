@@ -265,6 +265,11 @@ pub fn can(id: &str, phase: Phase, answer: bool) -> bool {
 /// nothing to do anywhere else.
 pub fn of_the_note(id: &str) -> bool { id == "write" || id.starts_with("note-") }
 
+/// Whether a key pressed on the home screen begins a search with what it types: a letter or
+/// a figure.  Space is for the button the keyboard is on, and a key held with Ctrl, Alt or
+/// Cmd (`command`) is a command.
+pub fn begins_search(types: char, command: bool) -> bool { !command && types.is_alphanumeric() }
+
 /// The actions the palette lists for what was typed, best first.
 pub fn find(typed: &str) -> Vec<&'static Action> { find_as(typed, &crate::words::t) }
 
@@ -273,7 +278,9 @@ pub fn find(typed: &str) -> Vec<&'static Action> { find_as(typed, &crate::words:
 /// and so is its id, as the keys file names it.
 pub fn find_as(typed: &str, said: &dyn Fn(&str) -> String) -> Vec<&'static Action> {
     let typed = typed.trim().to_lowercase();
-    let names = |a: &Action| [said(a.title), a.title.to_string(), a.id.replace('-', " ")];
+    // Looking up is searching: that is the word on the home screen's button.
+    let also = |a: &Action| if a.id == "lookup" { "Search your notes" } else { a.title };
+    let names = |a: &Action| [said(a.title), a.title.to_string(), a.id.replace('-', " "), said(also(a)), also(a).to_string()];
     let mut found: Vec<(u32, &Action)> = ACTIONS.iter().filter(|a| a.id != "palette").filter_map(|a| Some((names(a).iter().filter_map(|name| fit(&typed, name)).min()?, a))).collect();
     found.sort_by_key(|(how, _)| *how);
     found.into_iter().map(|(_, a)| a).collect()
@@ -285,6 +292,22 @@ mod tests {
 
     fn key(s: &str) -> Key { Key::parse(s, false).unwrap() }
     fn map(json: &str) -> Keymap { Keymap::read(json, false).0 }
+
+    #[test]
+    fn a_letter_or_a_figure_typed_on_the_home_screen_begins_a_search() {
+        for types in ['b', 'B', 'ø', 'Å', '7'] { assert!(begins_search(types, false), "{types}") }
+        for types in [' ', '-', '/', '?', '\t'] { assert!(!begins_search(types, false), "{types:?}") }
+        assert!(!begins_search('n', true), "Ctrl+N is a command");
+    }
+
+    #[test]
+    fn look_up_is_found_by_the_word_on_the_home_screen_s_button_too() {
+        assert_eq!(find("search").first().map(|a| a.id), Some("lookup"));
+        assert_eq!(find("look up").first().map(|a| a.id), Some("lookup"));
+        let nb = |en: &str| match en { "Look up in your notes" => "Slå opp i notatene dine".to_string(), "Search your notes" => "Søk i notatene dine".into(), other => other.into() };
+        assert_eq!(find_as("søk", &nb).first().map(|a| a.id), Some("lookup"));
+        assert_eq!(find("").len(), ACTIONS.len() - 1, "nothing typed lists them all, once");
+    }
 
     #[test]
     fn naming_a_voice_adding_people_and_leaving_the_notes_are_commands_of_a_meeting() {

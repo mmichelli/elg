@@ -49,6 +49,9 @@ fn tokens(s: &str) -> impl Iterator<Item = String> + '_ {
     s.split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() > 1).map(|w| w.to_lowercase())
 }
 
+/// Whether what was typed has a word to look for yet: one letter is none.
+pub fn asks(query: &str) -> bool { tokens(query).next().is_some() }
+
 pub(crate) fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
     for e in fs::read_dir(dir).into_iter().flatten().flatten() {
         let p = e.path();
@@ -242,6 +245,12 @@ impl VaultIndex {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn one_letter_is_not_yet_a_word_to_look_for() {
+        for typed in ["", " ", "b", "a b", "-"] { assert!(!asks(typed), "{typed:?}") }
+        for typed in ["bo", "b nordvik", "12"] { assert!(asks(typed), "{typed:?}") }
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_hit_shows_the_line_that_holds_the_words_its_title_does_not() {
