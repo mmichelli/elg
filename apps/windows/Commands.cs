@@ -29,7 +29,7 @@ public sealed partial class MainWindow
         firstKey = null;
         if (changed) { shownScreen = ""; Render(); }
         var wrong = result["wrong"]!.AsArray().FirstOrDefault()?.GetValue<string>() ?? "";
-        if (wrong.Length > 0 && wrong != wrongKey) _ = Tell($"Shortcuts: {wrong}");
+        if (wrong.Length > 0 && wrong != wrongKey) _ = Tell($"A line in your shortcuts file was skipped ({wrong}). The rest is used.");
         wrongKey = wrong;
     });
 

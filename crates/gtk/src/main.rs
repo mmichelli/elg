@@ -309,7 +309,7 @@ impl Ui {
             ui.reindex();
             if ui.saved_path.borrow().as_deref() == Some(path.as_path()) && ui.stack.visible_child_name().as_deref() == Some("saved") { ui.open_saved(path.clone()); if done.is_ok() { motion::written_notes(&ui.saved_text) } }
             match done {
-                Ok(()) => ui.toast(&t("The notes are written")),
+                Ok(()) => ui.toast(&t("The notes are ready")),
                 // Why not stands under the title too: a message is gone in a few seconds.
                 Err(why) => { let why = t(&why.to_string()); ui.toast(&why); *ui.unwritten.borrow_mut() = Some((path, why)); ui.show_writing() }
             }
@@ -329,7 +329,7 @@ impl Ui {
             Some(1) => t("Writing the notes: 1 word so far…"),
             Some(n) => fill("Writing the notes: {n} words so far…", &[("n", &n)]),
             None if self.held() && self.to_write.borrow().contains(&path) => t("I'll write these notes when the meeting is over."),
-            None if self.to_write.borrow().contains(&path) => t("These notes are next, as soon as another meeting's are done."),
+            None if self.to_write.borrow().contains(&path) => t("I'm writing another meeting's notes first. These come next."),
             None if elg_core::welcome::waiting(&glib::user_data_dir().join("elg")).contains(&path) => elg_core::welcome::waiting_said(),
             None => match self.unwritten.borrow().as_ref().filter(|(of, _)| *of == path) {
                 Some((_, why)) => fill("No written notes. {why}", &[("why", why)]),
@@ -374,8 +374,12 @@ impl Ui {
     }
     pub fn phase(&self) -> Phase { self.store.borrow().as_ref().map_or(Phase::Idle, |s| s.meeting.phase) }
 
-    /// No meeting open, no notes being written and no models being fetched: the only time an update installs (spec 2d).
-    fn idle(&self) -> bool { self.phase() == Phase::Idle && self.writing.borrow().is_none() && self.to_write.borrow().is_empty() && self.models_job.borrow().is_none() }
+    /// What an update waits for, in words.  It installs only when no meeting is open,
+    /// no notes are being written and no models are being fetched (spec 2d).
+    fn update_waits(&self) -> Option<&'static str> {
+        let meeting = self.phase() != Phase::Idle || self.writing.borrow().is_some() || !self.to_write.borrow().is_empty();
+        elg_core::update::waits(meeting, self.models_job.borrow().is_some())
+    }
     /// Run `f` on the store and show any refusal to the user.
     pub fn with<T>(&self, f: impl FnOnce(&mut Store) -> Result<T, elg_core::Error>) -> Option<T> {
         let mut guard = self.store.borrow_mut();
@@ -481,7 +485,7 @@ impl Ui {
                 if !asked.title.trim().is_empty() && self.with(|s| s.set_title(asked.title.trim())).is_some() { self.title.set_text(asked.title.trim()); self.refresh() }
                 let title = self.store.borrow().as_ref().map(|s| s.meeting.title.clone()).unwrap_or_default();
                 if self.phase() != Phase::Recording { Err("The meeting could not be started.".to_string()) }
-                else if self.config.borrow().engine.is_none() { Ok(format!("Started \"{title}\", but speech is not being transcribed: the speech models are not installed.")) }
+                else if self.config.borrow().engine.is_none() { Ok(format!("Started \"{title}\", but nothing is being transcribed: the download isn't finished. Press \"Finish setting up\" on the home screen.")) }
                 else { Ok(format!("Recording \"{title}\".")) }
             }
             ("start", Phase::Ready) => { self.begin(); Ok(format!("Recording \"{}\", the meeting that was open and waiting.", self.title.text())) }
@@ -602,7 +606,7 @@ impl Ui {
     /// "Update now": download the newer version aside, check it was signed,
     /// and install it once this window has gone; only while no meeting is open.
     pub fn update_now(self: &Rc<Self>) {
-        if !self.idle() { self.toast(&t(elg_core::update::WAITS)); return }
+        if let Some(why) = self.update_waits() { self.toast(&t(why)); return }
         let version = self.newer_version.borrow().clone();
         self.update_btn.set_sensitive(false);
         self.update_btn.set_label(&t("Updating…"));
@@ -611,7 +615,7 @@ impl Ui {
         let ui = self.clone();
         glib::spawn_future_local(async move {
             let Ok(got) = rx.recv().await else { return };
-            let done = got.and_then(|file| if ui.idle() { elg_core::update::install(&file, std::process::id()) } else { Err(elg_core::update::WAITS.into()) });
+            let done = got.and_then(|file| match ui.update_waits() { None => elg_core::update::install(&file, std::process::id()), Some(why) => Err(why.into()) });
             match done {
                 Ok(()) => if let Some(app) = ui.win.application() { app.quit() },
                 Err(e) => { ui.toast(&t(&e)); ui.update_btn.set_sensitive(true); ui.update_btn.set_label(&t("Update now")) }
@@ -667,7 +671,7 @@ impl Ui {
             let n = gio::Notification::new(&fill("{name} is using the microphone", &[("name", name)]));
             n.set_body(Some(&t("Take notes of this call?")));
             n.set_default_action("app.start-notes");
-            n.add_button(&t("Start notes"), "app.start-notes");
+            n.add_button(&t("Take notes"), "app.start-notes");
             app.send_notification(Some("call"), &n);
         }
         *self.caller.borrow_mut() = caller;

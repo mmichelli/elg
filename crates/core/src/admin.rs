@@ -117,12 +117,12 @@ pub fn doctor(place: &Place) -> Vec<Check> {
 
     let missing = programs_missing(&place.programs);
     all.push(check("programs", missing.is_empty(),
-        if missing.is_empty() { format!("Installed in {}", place.programs.display()) } else { format!("Not beside the app in {}: {}", place.programs.display(), missing.join(", ")) },
+        if missing.is_empty() { format!("Installed in {}", place.programs.display()) } else { format!("Missing from {}: {}", place.programs.display(), missing.join(", ")) },
         Some("Install Elg again: https://elg.michelli.no")));
 
     let vault_ok = place.vault.as_ref().is_some_and(|v| v.is_dir());
     all.push(check("vault", vault_ok,
-        match &place.vault { Some(v) if vault_ok => format!("Notes are saved in {}", v.display()), Some(v) => format!("The vault {} is not there", v.display()), None => "No vault chosen yet".into() },
+        match &place.vault { Some(v) if vault_ok => format!("Notes are saved in {}", v.display()), Some(v) => format!("The folder {} isn't there", v.display()), None => "No folder chosen yet".into() },
         Some("Open Elg and choose the folder your notes go in")));
 
     let lacking: Vec<_> = models(&place.data).into_iter().filter(|m| m.needed && !m.installed).map(|m| m.name).collect();
@@ -144,7 +144,7 @@ pub fn doctor(place: &Place) -> Vec<Check> {
     let lacks = t.service_lacks(&place.data);
     all.push(check("transcription", lacks.is_none(),
         lacks.map_or_else(|| if t.local() { "On this computer".into() } else { format!("By {}", t.service_address()) }, str::to_string),
-        Some("In Elg: Settings → Transcription, or: elg config speech_transcribed_by computer")));
+        Some("In Elg: Settings → AI models, or: elg config speech_transcribed_by computer")));
 
     let notes = if by.local() { crate::writer::refusal(crate::writer::memory()).map(str::to_string) } else { by.lacks(&place.data).map(str::to_string) };
     all.push(check("notes", notes.is_none(),
@@ -180,7 +180,7 @@ pub const CHANGEABLE: &[(&str, &str)] = &[
     ("ask_for_updates", "on or off: ask once a day whether there is a newer Elg"),
     ("speech_transcribed_by", "computer or service (a service must be set up in the app first)"),
     ("notes_written_by", "computer, anthropic, openai or command (all but computer must be set up in the app first)"),
-    ("notes_model", "the provider's name for the model that writes the notes"),
+    ("notes_model", "the service's name for the model that writes the notes"),
 ];
 
 /// Change the settings named in `a`; the rest stay.  All of it or none.
@@ -239,7 +239,7 @@ const HELP: &str = "Elg: meeting notes on your own computer.
 
   elg                         open the app
   elg status                  how Elg is set up here
-  elg doctor                  check everything, and say how to put each problem right
+  elg doctor                  check everything, and say how to fix each problem
   elg hear                    listen for 5 seconds, then play back what came in from
                               the microphone and the call; elg hear 20 listens for longer
   elg config                  every setting; elg config NAME shows one
@@ -248,7 +248,7 @@ const HELP: &str = "Elg: meeting notes on your own computer.
   elg models get              download the missing ones
 
 Add --json to any of them for output a program or an assistant can read.
-doctor ends with 1 when something needs putting right.
+doctor ends with 1 when something needs fixing.
 
 Instructions for assistants: https://elg.michelli.no/llms.txt
 ";

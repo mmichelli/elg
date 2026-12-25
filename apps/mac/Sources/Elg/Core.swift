@@ -57,9 +57,9 @@ struct AppState: Decodable {
     /// A newer version of Elg, as "0.4.0", and the page to get it from.
     var newer: String?
     var download: String?
-    /// "Update now" can install it, a meeting is open so it waits, or it is downloading.
+    /// "Update now" can install it, what it waits for while something is in the way, or it is downloading.
     var can_update: Bool?
-    var update_waits: Bool?
+    var update_waits: String?
     var updating: Bool?
     var can_write: Bool?
     var notes_leave: Bool?
@@ -302,7 +302,7 @@ final class Core: ObservableObject {
         send("keymap") { [weak self] reply in
             guard let self, let result = reply.result else { return }
             self.keys.take(result)
-            if let first = result.wrong?.first, first != self.wrongKey { self.message = "Shortcuts: \(first)" }
+            if let first = result.wrong?.first, first != self.wrongKey { self.message = "A line in your shortcuts file was skipped (\(first)). The rest is used." }
             self.wrongKey = result.wrong?.first
         }
     }

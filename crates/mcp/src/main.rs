@@ -48,7 +48,7 @@ fn tools() -> Value {
         tool("read_meeting", "The notes of a saved meeting, its transcript, or both. Lines the user dropped from the transcript are left out. Read as \"both\", it ends with the user's template for summing up that kind of meeting, if they wrote one.",
             json!({"meeting": which, "part": {"type": "string", "enum": ["notes", "transcript", "both"]}}), &["meeting"]),
         tool("search_vault", "Search the Obsidian vault, saved meetings included, as the app's lookup key does.", json!({"query": {"type": "string"}, "limit": {"type": "integer", "minimum": 1}}), &["query"]),
-        tool("write_notes", "Have the notes of a saved meeting written again from the user's notes and the transcript, by whoever the app is set to (a model on this computer, or the provider the user chose, to which the meeting is then sent). Takes up to a few minutes. Returns the note.", json!({"meeting": which}), &["meeting"]),
+        tool("write_notes", "Have the notes of a saved meeting written again from the user's notes and the transcript, by whoever the app is set to (a model on this computer, or the service the user chose, to which the meeting is then sent). Takes up to a few minutes. Returns the note.", json!({"meeting": which}), &["meeting"]),
         tool("save_summary", "Save the summary you wrote of a saved meeting into its note, in place of the written notes. What the user typed moves under \"My notes\"; the transcript is not touched. Every decision, action item and open question needs a quote: at least three words, word for word, from one line of the transcript or from the user's notes as read_meeting gave them. A decision cannot rest on a question, a number or date in a point has to be in the line it quotes, and an action item is for somebody who was in the meeting. If one of these does not hold nothing is saved and you are told which, so correct it or leave the point out. A [[link]] to a note that does not exist is written as plain text. Returns the note.",
             json!({"meeting": which, "summary": {"type": "string", "description": "What was talked about, in Markdown: short bullet points under a few topic headings. No decisions or action items here."},
                    "decisions": points("What was decided. Not what was only proposed or asked: that goes in open"), "action_items": points("What somebody will do, starting with their name and a colon"),
@@ -62,7 +62,7 @@ fn tools() -> Value {
         tool("rename_speaker", "Give a speaker their name on every line of a saved meeting, e.g. \"Speaker 2\" to \"Anna\". Their voice is then recognised in later meetings. \"from\" is a label a speaker has in that meeting; \"to\" is a plain name.",
             json!({"meeting": which, "from": {"type": "string"}, "to": {"type": "string"}}), &["meeting", "from", "to"]),
         tool("get_settings", "The app's settings: transcription (languages, microphone, telling speakers apart, echo, noise), offering notes when a call starts, and who writes the notes.", json!({}), &[]),
-        tool("change_settings", "Change settings; anything left out stays as it is. Used from the next recording. Listening as soon as a meeting opens, the calendar, a provider's address, its API key and a command to run can only be set in the app itself.",
+        tool("change_settings", "Change settings; anything left out stays as it is. Used from the next recording. Listening as soon as a meeting opens, the calendar, a service's address, its API key and a command to run can only be set in the app itself.",
             json!({"languages": {"type": "array", "items": {"type": "string"}, "description": "The languages spoken in meetings, as names or two-letter codes, e.g. [\"Norwegian\", \"en\"]; empty for any"},
                    "microphone": {"type": "string", "description": "Part of the microphone's name; empty for the system default"},
                    "transcribe_others": {"type": "boolean"}, "tell_speakers_apart": {"type": "boolean"}, "in_room": {"type": "boolean", "description": "The mode a new meeting opens in: true when everyone is in one room around this computer, false for a call. Set it before start_meeting; a meeting keeps the mode it was started in."},
@@ -70,7 +70,7 @@ fn tools() -> Value {
                    "noise_removal": {"type": "boolean"}, "offer_on_call": {"type": "boolean"}, "ask_for_updates": {"type": "boolean"},
                    "speech_transcribed_by": {"type": "string", "enum": ["computer", "service"], "description": "Who turns speech into text. \"service\" sends what is said to the transcription service, which must already be set up in the app's Settings."},
                    "notes_written_by": {"type": "string", "enum": ["computer", "anthropic", "openai", "command"], "description": "Who writes the notes. Anything but \"computer\" must already be set up in the app's Settings."},
-                   "notes_model": {"type": "string", "description": "The provider's name for the model that writes the notes"}}), &[]),
+                   "notes_model": {"type": "string", "description": "The service's name for the model that writes the notes"}}), &[]),
         tool("get_look", "How the app looks: the size of the text, how open and how wide it is set, the typeface, the colour, whether buttons show their keys and whether tips are given. Says what each can be.", json!({}), &[]),
         tool("change_look", "Change how the app looks; anything left out stays as it is, and the app follows within a couple of seconds, while it runs. All of a change is made or none of it. \"reset\": true puts Elg's own look back.", look_schema(), &[]),
         tool("forget_voice", "Forget a remembered voice, so that person is no longer recognised.", json!({"name": {"type": "string"}}), &["name"]),
@@ -79,7 +79,7 @@ fn tools() -> Value {
 
 impl Server {
     fn vault(&self) -> Result<&Path, String> {
-        self.vault.as_deref().ok_or_else(|| "No vault has been chosen yet. Open Elg and choose the Obsidian vault folder first.".into())
+        self.vault.as_deref().ok_or_else(|| "No folder has been chosen yet. Open Elg and choose the folder your notes go in.".into())
     }
 
     /// Saved meetings, newest first: (file, date, title, people).

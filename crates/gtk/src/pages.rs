@@ -225,7 +225,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let offer = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(8).css_classes(["offer"]).visible(false).build();
     let offer_text = gtk::Label::builder().xalign(0.0).hexpand(true).wrap(true).build();
     let offer_no = pill(&t("Not now"), ""); offer_no.set_action_name(Some("win.not-now"));
-    let offer_start = pill(&t("Start notes"), ""); offer_start.set_action_name(Some("win.new")); commands::show_key("new", &offer_start, None); offer_start.remove_css_class("flat"); offer_start.add_css_class("suggested-action");
+    let offer_start = pill(&t("Take notes"), ""); offer_start.set_action_name(Some("win.new")); commands::show_key("new", &offer_start, None); offer_start.remove_css_class("flat"); offer_start.add_css_class("suggested-action");
     offer.append(&offer_text); offer.append(&offer_no); offer.append(&offer_start);
     home_page.append(&offer);
     // Questions nobody could answer, until somebody has.
@@ -278,12 +278,12 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     pad.append(&gtk::ScrolledWindow::builder().child(&notes).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     clear_of_the_bar(&notes);
 
-    let plain = |label: &str, tip: &str, action: &str| gtk::Button::builder().label(label).tooltip_text(tip).action_name(action).css_classes(["flat", "pill"]).build();
+    let plain = |label: &str, tip: &str, action: &str| { let b = pill(label, tip); b.set_action_name(Some(action)); b };
     let rec_bar = gtk::Box::new(gtk::Orientation::Horizontal, 2);
     rec_bar.append(&with_key_of(plain(&t("Look up"), &t("Find something in your notes"), "win.lookup"), "lookup"));
     rec_bar.append(&with_key_of(plain(&t("Transcript"), &t("Show or hide the transcript"), "win.transcript"), "transcript"));
     rec_bar.append(&with_key_of(plain(&t("Summary"), &t("Summary so far"), "win.summary"), "summary"));
-    let stop = with_key_of(plain(&t("Stop"), &t("Stop recording"), "win.stop"), "start-stop"); stop.add_css_class("stop");
+    let stop = with_key_of(plain(&t("Stop"), "", "win.stop"), "start-stop"); stop.add_css_class("stop");
     rec_bar.append(&stop);
     let ready_bar = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     ready_bar.append(&with_key_of(plain(&t("Look up"), &t("Find something in your notes"), "win.lookup"), "lookup"));
@@ -332,8 +332,9 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
 
     // --- summary ---
     let summary_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    let summary_more = pill(&t("Add what was said since"), "");
-    let copy = pill(&t("Copy"), &t("Copy the summary"));
+    // Says since when once there is a summary to add to.
+    let summary_more = pill("", "");
+    let copy = pill(&t("Copy"), "");
     let back = with_key(pill(&t("Back to notes"), ""), "Esc");
     let sum_page = gtk::Box::new(gtk::Orientation::Vertical, 10);
     sum_page.set_margin_top(36); sum_page.set_margin_bottom(110);
@@ -347,10 +348,8 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let saved_title = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::End).css_classes(["doc-title"]).build();
     let saved_where = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).wrap(true).lines(2).css_classes(["dim-label"]).build();
     let new_btn = pill(&t("Follow-up"), &t("Start a meeting with the same people, from what was decided here")); new_btn.remove_css_class("flat"); new_btn.add_css_class("suggested-action");
-    let rename = pill(&t("Rename speaker"), &t("Give a speaker their name everywhere in this meeting"));
-    let word = pill(&t("Correct a word"), "");
-    let open = pill(&t("Open"), &t("In the app you usually write in"));
-    let export = pill(&t("Download"), &t("Save a copy as a .md file"));
+    // What the Actions menu does has no button on the bar: each of these is never shown, and only carries the click.
+    let [rename, word, open, export] = std::array::from_fn(|_| gtk::Button::new());
     let said = pill(&t("Transcript"), &t("What was said, line by line"));
     let saved_page = gtk::Box::new(gtk::Orientation::Vertical, 10);
     saved_page.set_margin_top(36);
@@ -366,8 +365,6 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     clear_of_the_bar(&saved_text);
     let all = pill(&t("All meetings"), "");
     let mut note_actions = vec![];
-    let write = pill(&t("Write the notes again"), &t("Have the notes written again from your notes and the transcript"));
-    write.set_action_name(Some("win.write"));
     // The bar holds where you go from a note: back, to what was said, on to the next meeting.
     // What is done to the note is a short menu: only what the bar lacks.  Every command the app
     // has is in the list with a key of its own.
@@ -724,7 +721,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     };
     ui.home_text.set_text(&if ui.store.borrow().is_none() { t("Choose the folder your notes go in: your Obsidian vault, or any other. Notes and transcripts stay on this computer.") }
         else if !elg_core::Transcriber::load(&glib::user_data_dir().join("elg")).local() { t("Saved in your folder as plain files. What is said is sent to the transcription service you chose in Settings; no audio is kept.") }
-        else if !elg_core::writer::By::load(&glib::user_data_dir().join("elg")).local() { t("Saved in your folder as plain files. Audio stays on this computer; finished notes are written by the provider you chose in Settings.") }
+        else if !elg_core::writer::By::load(&glib::user_data_dir().join("elg")).local() { t("Saved in your folder as plain files. Each meeting's notes and transcript go to the service or command you chose in Settings, which writes the finished notes. Audio never leaves this computer.") }
         else { t("Notes and transcripts stay on this computer, as plain files in your folder.") });
     // What is on now.  A call that has started comes first; then the calendar.
     let now = elg_core::calendar::now();
@@ -732,7 +729,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     let people = |e: &elg_core::calendar::Event| if e.people.is_empty() { String::new() } else { format!(" · {}", e.people.join(", ")) };
     let on = elg_core::calendar::current(&events, now);
     let (text, can_start) = match (&caller, on, elg_core::calendar::next(&events, now)) {
-        (Some(app), Some(e), _) => (fill("{app} is using the microphone. Start notes for {meeting}?", &[("app", app), ("meeting", &e.title)]), true),
+        (Some(app), Some(e), _) => (fill("{app} is using the microphone. Take notes for {meeting}?", &[("app", app), ("meeting", &e.title)]), true),
         (Some(app), None, _) => (fill("{app} is using the microphone. Take notes of this call?", &[("app", app)]), true),
         (None, Some(e), _) => (fill("Now: {meeting}", &[("meeting", &format!("{} · {}{}", e.title, elg_core::calendar::times(e), people(e)))]), true),
         (None, None, Some(e)) => (fill("Next: {meeting}", &[("meeting", &format!("{} · {}{}", e.title, elg_core::calendar::times(e), people(e)))]), false),

@@ -2,7 +2,7 @@
 pkgname=elg-git
 pkgver=0.4.7
 pkgrel=1
-pkgdesc="Local meeting notes with who-said-what transcript and Obsidian lookup"
+pkgdesc="Meeting notes on your own computer"
 arch=('x86_64')
 url="https://github.com/mmichelli/elg"
 license=('MIT')

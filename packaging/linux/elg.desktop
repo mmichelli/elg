@@ -1,7 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=Elg
-Comment=Local meeting notes with transcript and Obsidian lookup
+Comment=Meeting notes on your own computer
+Comment[nb]=Møtenotater på din egen datamaskin
+Keywords=meeting;notes;transcript;Obsidian;
+Keywords[nb]=møte;notater;referat;transkripsjon;Obsidian;
 Exec=elg
 Icon=com.github.mmichelli.Elg
 Categories=Office;AudioVideo;

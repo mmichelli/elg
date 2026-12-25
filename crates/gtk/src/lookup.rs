@@ -37,7 +37,7 @@ pub fn open(ui: &Rc<Ui>, mode: Mode) {
     if ui.store.borrow().is_none() { ui.toast(&t("Choose a folder for your notes first")); return }
     // Only while the meeting's notes are on screen is there somewhere to put a line.
     let typing = ui.phase() != Phase::Idle && ui.stack.visible_child_name().as_deref() == Some("meeting");
-    let entry = gtk::SearchEntry::builder().placeholder_text(if mode == Mode::Lookup { t("Search your notes") } else { t("Find a note to load") }).hexpand(true).build();
+    let entry = gtk::SearchEntry::builder().placeholder_text(if mode == Mode::Lookup { t("Search your notes") } else { t("Find a note to start from") }).hexpand(true).build();
     entry.set_search_delay(0);
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Browse).build();
     let count = gtk::Label::builder().xalign(0.0).css_classes(["caption", "dim-label"]).margin_start(12).build();

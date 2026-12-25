@@ -44,7 +44,7 @@ pub const ACTIONS: &[Action] = &[
     action("note-word", "Correct a word", ""),
     action("note-open", "Open the note", ""),
     action("note-download", "Save a copy…", ""),
-    action("note-questions", "Questions and answers", ""),
+    action("note-questions", "Questions from this meeting", ""),
     action("note-follow-up", "Start a follow-up meeting", ""),
     action("settings", "Settings", "mod+,"),
     action("keymap", "Change the shortcuts", ""),

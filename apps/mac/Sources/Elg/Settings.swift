@@ -48,7 +48,7 @@ struct WriterSettings: View {
         switch by.by {
         case "": return "The notes are written on this Mac. Nothing leaves it."
         case "command": return "When a meeting's notes are written, its notes and transcript are handed to the command. Where they go from there is up to the command."
-        default: return "When a meeting's notes are written, its notes and transcript are sent to the provider, under your own account and key. Nothing else is sent, and never audio. This needs an API key, which is separate from a chat subscription."
+        default: return "When a meeting's notes are written, its notes and transcript are sent to the service, under your own account and key. Nothing else is sent, and never audio. This needs an API key, which is separate from a chat subscription."
         }
     }
 
@@ -62,7 +62,7 @@ struct WriterSettings: View {
             }
             if by.by == "anthropic" || by.by == "openai" {
                 SecureField("API key", text: $key, prompt: Text(hasKey ? "One is saved; type to replace it" : "")).onSubmit(save)
-                TextField("Model", text: $by.model, prompt: Text(by.by == "anthropic" ? "claude-opus-5-5 if left empty" : "the provider's name for it")).onSubmit(save)
+                TextField("Model", text: $by.model, prompt: Text(by.by == "anthropic" ? "claude-opus-5-5 if left empty" : "the service's name for it")).onSubmit(save)
             }
             if by.by == "openai" {
                 TextField("Address", text: $by.address, prompt: Text("if not OpenAI itself, e.g. http://localhost:11434/v1")).onSubmit(save)
@@ -175,7 +175,7 @@ struct SettingsView: View {
                     }
                 } header: { Text("AI models") } footer: {
                     if t.service == "openai" {
-                        Text("Each piece of speech, yours and the others', is sent to the service as it is said, under your own account and key. Nothing is kept as audio. Voices are still told apart on this Mac. Used from the next time a recording starts.").explains()
+                        Text("Each piece of speech, yours and the others', is sent to the service as it is said, under your own account and key. Nothing is kept here as audio. Voices are still told apart on this Mac. Used from the next time a recording starts.").explains()
                     }
                 }
                 if loaded { WriterSettings(by: $writer, hasKey: $hasKey) }

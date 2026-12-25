@@ -353,10 +353,10 @@ struct ContentView: View {
                     .mainButton().help("Start listening")
             } else {
                 Button { lookup = .lookup } label: { WithKey("Look up", keys.shown["lookup"]) }.help("Find something in your notes")
-                Button { showTranscript.toggle() } label: { WithKey("Transcript", keys.shown["transcript"]) }.help("Show or hide what is being said")
+                Button { showTranscript.toggle() } label: { WithKey("Transcript", keys.shown["transcript"]) }.help("Show or hide the transcript")
                 Button(action: summarize) { WithKey("Summary", keys.shown["summary"]) }.help("Summary so far")
                 Button(action: stop) { WithKey("Stop", keys.shown["start-stop"]) }
-                    .foregroundStyle(.red).help("Stop recording")
+                    .foregroundStyle(.red)
             }
         }
     }
@@ -477,7 +477,7 @@ struct PeopleRow: View {
                         Text("Everyone is in the room").padding(.horizontal, 12).padding(.vertical, 5).background(Color.primary.opacity(0.07), in: Capsule())
                             .overlay(Capsule().strokeBorder(Theme.accent, lineWidth: here ? 1.5 : 0))
                     }
-                    .buttonStyle(.plain).accessibilityAddTraits(here ? .isSelected : []).help("Tells apart the voices around this computer, not only those on the call. Name your own voice once.")
+                    .buttonStyle(.plain).accessibilityAddTraits(here ? .isSelected : []).help("Tells apart the voices around this Mac, not only those on the call. Name your own voice once.")
                 }
             }
         }
@@ -591,7 +591,7 @@ struct Home: View {
             Text("Meetings").font(.system(size: 28, weight: .bold))
             // That everything stays here is said until there are meetings; that something leaves, always.
             if (core.state.library ?? []).isEmpty || core.state.speech_leaves == true || core.state.notes_leave == true {
-                Text(hasVault ? (core.state.speech_leaves == true ? "Saved in your folder as plain files. What is said is sent to the transcription service you chose in Settings; no audio is kept." : core.state.notes_leave == true ? "Saved in your folder as plain files. Audio stays on this Mac; finished notes are written by the provider you chose in Settings." : "Notes and transcripts stay on this Mac, as plain files in your folder.")
+                Text(hasVault ? (core.state.speech_leaves == true ? "Saved in your folder as plain files. What is said is sent to the transcription service you chose in Settings; no audio is kept." : core.state.notes_leave == true ? "Saved in your folder as plain files. Each meeting's notes and transcript go to the service or command you chose in Settings, which writes the finished notes. Audio never leaves this Mac." : "Notes and transcripts stay on this Mac, as plain files in your folder.")
                               : "Choose the folder your notes go in: your Obsidian vault, or any other. Notes and transcripts stay on this Mac.").foregroundStyle(.secondary)
             }
             if let v = core.state.newer, let page = URL(string: core.state.download ?? "") {
@@ -599,8 +599,8 @@ struct Home: View {
                     HStack(spacing: 10) {
                         Text("Elg \(v) is out.").font(.callout)
                         Button(core.state.updating == true ? "Updating…" : "Update now") { core.send("update_now") }
-                            .disabled(core.state.updating == true || core.state.update_waits == true)
-                            .help(core.state.update_waits == true ? "Elg updates once no meeting is open." : "Elg restarts. Your notes and settings stay as they are.")
+                            .disabled(core.state.updating == true || core.state.update_waits != nil)
+                            .help(core.state.update_waits ?? "Elg restarts. Your notes and settings stay as they are.")
                         Link("What's new", destination: page).font(.callout)
                     }
                 } else {

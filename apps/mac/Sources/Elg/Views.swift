@@ -22,7 +22,7 @@ struct LookupView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField(mode == .lookup ? "Search your notes" : "Find a note to load", text: $query)
+                TextField(mode == .lookup ? "Search your notes" : "Find a note to start from", text: $query)
                     .textFieldStyle(.plain).font(.title3).focused($focused)
                     .onSubmit(pick)
                 Button("Esc") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -109,7 +109,7 @@ struct SummaryView: View {
         }
         .floatBar {
             Button(action: back) { WithKey("Back to notes", "esc") }.keyboardShortcut(.cancelAction)
-            if !markdown().isEmpty { Button("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(markdown(), forType: .string) }.help("Copy the summary") }
+            if !markdown().isEmpty { Button("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(markdown(), forType: .string) } }
             if s?.more == true { Button("Add what was said since \(s?.until ?? "")") { core.send("summarize") } }
         }
     }
@@ -233,10 +233,10 @@ struct SavedView: View {
                 Button("Correct a word") { correcting = true }.disabled(writingWords != nil)
                 Button("Open the note") { openNote(shown) }
                 Button("Save a copy…", action: download)
-                Button("Questions and answers") { loadQuestions { questions = true } }.disabled(asked.isEmpty)
+                Button("Questions from this meeting") { loadQuestions { questions = true } }.disabled(asked.isEmpty)
                 let people = core.state.library?.first { $0.path == path }?.people ?? []
                 if !people.isEmpty { Menu("Other meetings with") { ForEach(people, id: \.self) { name in Button(name) { showPerson(name) } } } }
-            }.menuStyle(.button).fixedSize().help("Rename a speaker, correct a word, write the notes again, open, save a copy, and more")
+            }.menuStyle(.button).fixedSize()
             Button("Follow-up", action: followUp).mainButton().help("Start a meeting with the same people, from what was decided here")
         }
         .overlay(alignment: .bottom) {

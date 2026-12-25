@@ -39,7 +39,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let request = request.trim();
 
     #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-    if !std::arch::is_x86_feature_detected!("avx2") { return Err("this computer's processor is too old to write notes itself; choose a provider in Settings".into()) }
+    if !std::arch::is_x86_feature_detected!("avx2") { return Err("this computer's processor is too old to write notes itself; choose a service in Settings".into()) }
     let mut backend = LlamaBackend::init()?;
     backend.void_logs();
     let model = LlamaModel::load_from_file(&backend, &gguf, &LlamaModelParams::default().with_n_gpu_layers(if cfg!(feature = "metal") { 999 } else { 0 }))?;

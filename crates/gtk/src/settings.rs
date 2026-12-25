@@ -40,10 +40,10 @@ pub fn open(ui: &Rc<Ui>) {
     // The language is part of the look: the file the assistant can change too, and the app follows.
     let look = elg_core::look::Look::load(&data).0;
     let known = elg_core::words::available(&data);
-    let mut spoken = vec![t("Follow the system")];
+    let mut spoken = vec![t("The computer's language")];
     spoken.extend(known.iter().map(|(_, name)| name.clone()));
     let refs: Vec<&str> = spoken.iter().map(String::as_str).collect();
-    let language = adw::ComboRow::builder().title(t("Language of the interface")).subtitle(t("From the next time Elg starts."))
+    let language = adw::ComboRow::builder().title(t("Elg's language")).subtitle(t("From the next time Elg starts."))
         .model(&gtk::StringList::new(&refs)).selected(known.iter().position(|(code, _)| *code == look.language).map_or(0, |at| at as u32 + 1)).build();
     looks.add(&language);
     let (d, said) = (data.clone(), say.clone());
@@ -193,14 +193,14 @@ pub fn open(ui: &Rc<Ui>) {
             let kind = KINDS[who.selected() as usize % 4];
             key.set_visible(kind == "anthropic" || kind == "openai");
             model.set_visible(kind == "anthropic" || kind == "openai");
-            model.set_title(&if kind == "anthropic" { fill("Model ({model} if left empty)", &[("model", &elg_core::writer::CLAUDE)]) } else { t("Model, as the provider names it") });
+            model.set_title(&if kind == "anthropic" { fill("Model ({model} if left empty)", &[("model", &elg_core::writer::CLAUDE)]) } else { t("Model, as the service names it") });
             address.set_visible(kind == "openai");
             command.set_visible(kind == "command");
-            about.set_title(&match kind { "" => t("Nothing leaves this computer"), "command" => t("Your command receives the meeting"), _ => t("The meeting is sent to the provider") });
+            about.set_title(&match kind { "" => t("Nothing leaves this computer"), "command" => t("Your command receives the meeting"), _ => t("The meeting is sent to the service") });
             about.set_subtitle(&match kind {
                 "" => t("The notes are written on this computer. Nothing leaves it."),
                 "command" => t("When a meeting's notes are written, its notes and transcript are handed to the command. Where they go from there is up to the command."),
-                _ => t("When a meeting's notes are written, its notes and transcript are sent to the provider, under your own account and key. Nothing else is sent, and never audio. This needs an API key, which is separate from a chat subscription."),
+                _ => t("When a meeting's notes are written, its notes and transcript are sent to the service, under your own account and key. Nothing else is sent, and never audio. This needs an API key, which is separate from a chat subscription."),
             });
         })
     };

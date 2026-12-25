@@ -74,10 +74,10 @@ private struct AskedRow: View {
         return empty && asked.have == "nothing" ? "Add without an answer" : "Add"
     }
     var about: String {
-        let by = "\(asked.by), \(asked.at)."
+        let by = asked.by == "Me" ? "You asked at \(asked.at)." : "\(asked.by) asked at \(asked.at)."
         if asked.have == "answer" { return "\(by) Already in your questions and answers." }
-        if !asked.said.isEmpty { return "\(by) \(asked.said_by) said:" }
-        return asked.have == "open" ? "\(by) Nobody answered. It is in your folder without an answer." : "\(by) Nobody answered."
+        if !asked.said.isEmpty { return "\(by) \(asked.said_by) answered:" }
+        return asked.have == "open" ? "\(by) Nobody answered, so it's in your folder, waiting for an answer." : "\(by) Nobody answered."
     }
 
     var body: some View {

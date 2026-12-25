@@ -371,9 +371,10 @@ impl App {
             "offer_on_call": settings.offer_on_call, "ask_for_updates": settings.ask_for_updates,
             // A newer version of Elg, as "0.4.0", and where to get it; gone at once when the user turns the asking off.
             "newer": self.newer.as_ref().filter(|_| settings.ask_for_updates).map(|n| &n.version), "download": elg_core::update::DOWNLOAD,
-            // Whether "Update now" can install it: signed, and this copy is one the app can replace. Only while no meeting is open.
+            // Whether "Update now" can install it: signed, and this copy is one the app can replace.
+            // While something is in the way, what it waits for, said whole.
             "can_update": self.newer.as_ref().is_some_and(|n| n.signed) && elg_core::update::can_install(),
-            "update_waits": !self.idle(), "updating": self.updating,
+            "update_waits": self.update_waits(), "updating": self.updating,
             "can_write": elg_core::writer::able(&self.data_dir),
             // True when the user chose a provider or a command to write the notes: then a meeting does leave the computer.
             "notes_leave": !elg_core::writer::By::load(&self.data_dir).local(),
@@ -396,14 +397,18 @@ impl App {
         thread::spawn(move || { let _ = tx.send(Msg::Newer(elg_core::update::available(&data, elg_core::update::ask))); });
     }
 
-    /// No meeting open, no notes being written and no models being fetched: the only time an update installs (spec 2d).
-    fn idle(&self) -> bool { self.writing.is_none() && self.to_write.is_empty() && self.models != "downloading" && self.store.as_ref().is_none_or(|s| s.meeting.phase == Phase::Idle) }
+    /// What an update waits for, in words.  It installs only when no meeting is open,
+    /// no notes are being written and no models are being fetched (spec 2d).
+    fn update_waits(&self) -> Option<&'static str> {
+        let meeting = self.writing.is_some() || !self.to_write.is_empty() || self.store.as_ref().is_some_and(|s| s.meeting.phase != Phase::Idle);
+        elg_core::update::waits(meeting, self.models == "downloading")
+    }
 
     /// "Update now": download the newer version aside, and check it was signed.
     /// Only a signed release, and only a copy of Elg the app can replace.
     fn update_now(&mut self) -> Result<(), String> {
         let Some(n) = self.newer.clone().filter(|n| n.signed) else { return Err(NOT_HERE.into()) };
-        if !self.idle() { return Err(elg_core::update::WAITS.into()) }
+        if let Some(why) = self.update_waits() { return Err(why.into()) }
         if !elg_core::update::can_install() { return Err(NOT_HERE.into()) }
         if self.updating { return Ok(()) }
         self.updating = true;
@@ -1030,7 +1035,7 @@ fn main() {
                 app.updating = false;
                 #[cfg(unix)] let pid = std::os::unix::process::parent_id();
                 #[cfg(not(unix))] let pid = 0;
-                let done = got.and_then(|file| if app.idle() { elg_core::update::install(&file, pid) } else { Err(elg_core::update::WAITS.into()) });
+                let done = got.and_then(|file| match app.update_waits() { None => elg_core::update::install(&file, pid), Some(why) => Err(why.into()) });
                 match done {
                     Ok(()) => send(json!({"event": "update_installing"})),
                     Err(text) => send(json!({"event": "said", "text": text, "state": told.news(app.state())})),
@@ -1075,7 +1080,7 @@ fn main() {
                         app.find_engine();
                         run(&mut app, "start", &asked.title).map(|_| {
                             let title = app.store.as_ref().map(|s| s.meeting.title.clone()).unwrap_or_default();
-                            if app.engine_cmd.is_empty() { format!("Started \"{title}\", but speech is not being transcribed: the speech models are not installed.") } else { format!("Recording \"{title}\".") }
+                            if app.engine_cmd.is_empty() { format!("Started \"{title}\", but nothing is being transcribed: the download isn't finished. Press \"Finish setting up\" on the home screen.") } else { format!("Recording \"{title}\".") }
                         })
                     }
                     ("start", Some(Phase::Ready)) => run(&mut app, "begin", "").map(|_| format!("Recording \"{}\", the meeting that was open and waiting.", app.store.as_ref().map(|s| s.meeting.title.as_str()).unwrap_or_default())),
@@ -1421,16 +1426,20 @@ mod tests {
         app.newer = Some(elg_core::update::Newer { version: "99.0.0".into(), signed: false });
         assert!(app.handle(req(json!({"cmd": "update_now"}))).is_err(), "not signed: the website, not the app");
         app.newer = Some(elg_core::update::Newer { version: "99.0.0".into(), signed: true });
+        assert_eq!(app.state()["update_waits"], Value::Null, "nothing in the way yet");
         app.handle(req(json!({"cmd": "start", "title": "Sync", "now": true}))).unwrap();
-        assert_eq!(app.state()["update_waits"], true);
-        let e = app.handle(req(json!({"cmd": "update_now"}))).unwrap_err();
-        assert_eq!(e, "Elg updates once no meeting is open.");
+        let meeting = "You can update once the meeting is closed and its notes are written.";
+        assert_eq!(app.state()["update_waits"], meeting, "the button says why it is greyed");
+        assert_eq!(app.handle(req(json!({"cmd": "update_now"}))).unwrap_err(), meeting);
         assert!(!app.updating);
+        // The first download is another reason, and is said as one.
         let t = tempfile::tempdir().unwrap();
         let mut app = opened(&t);
         app.newer = Some(elg_core::update::Newer { version: "99.0.0".into(), signed: true });
         app.models = "downloading";
-        assert_eq!(app.handle(req(json!({"cmd": "update_now"}))).unwrap_err(), elg_core::update::WAITS, "not in the middle of fetching the models");
+        let download = "You can update once the download is finished.";
+        assert_eq!(app.state()["update_waits"], download);
+        assert_eq!(app.handle(req(json!({"cmd": "update_now"}))).unwrap_err(), download, "not in the middle of fetching the models");
     }
 
     fn opened(t: &tempfile::TempDir) -> App {

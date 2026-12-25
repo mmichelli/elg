@@ -65,8 +65,8 @@ impl By {
             "anthropic" if key(data).is_empty() => Some("Add your Anthropic API key in Settings"),
             "openai" if self.model.trim().is_empty() => Some("Enter the model's name in Settings"),
             // A key is only ever sent encrypted, or to the user's own computers.
-            "openai" if !a.starts_with("https://") && !own => Some("The provider's address must start with https://"),
-            "openai" if key(data).is_empty() && !own => Some("Add the provider's API key in Settings"),
+            "openai" if !a.starts_with("https://") && !own => Some("The service's address must start with https://"),
+            "openai" if key(data).is_empty() && !own => Some("Add the service's API key in Settings"),
             "command" if self.command.trim().is_empty() => Some("Enter the command in Settings"),
             _ => None,
         }
@@ -139,9 +139,9 @@ fn piece(line: &str) -> Result<String, String> {
     if json.is_empty() || json == "[DONE]" || line.starts_with("event:") || line.starts_with(':') { return Ok(String::new()) }
     let Ok(v) = serde_json::from_str::<serde_json::Value>(json) else { return Ok(String::new()) };
     if let Some(e) = v.get("error") {
-        return Err(e.get("message").and_then(|m| m.as_str()).or(e.as_str()).unwrap_or("The provider reported an error").to_string())
+        return Err(e.get("message").and_then(|m| m.as_str()).or(e.as_str()).unwrap_or("The service reported an error").to_string())
     }
-    if v["delta"]["stop_reason"] == "refusal" { return Err("The provider declined to write these notes".into()) }
+    if v["delta"]["stop_reason"] == "refusal" { return Err("The service declined to write these notes".into()) }
     // Claude sends "delta.text"; the OpenAI protocol "choices[0].delta.content".
     let text = if v["type"] == "content_block_delta" { v["delta"]["text"].as_str() } else { v["choices"][0]["delta"]["content"].as_str() };
     Ok(text.unwrap_or("").to_string())
@@ -1012,7 +1012,7 @@ impl Job {
         let why = self.trouble.lock().unwrap().clone();
         if !why.is_empty() { return Err(std::io::Error::other(crate::words::fill("The notes couldn't be written: {why}", &[("why", &crate::words::t(&why))]))) }
         let ok = self.child.wait().is_ok_and(|s| s.success());
-        if !ok || self.text.trim().is_empty() { return Err(std::io::Error::other("The notes couldn't be written")) }
+        if !ok || self.text.trim().is_empty() { return Err(std::io::Error::other("I couldn't finish the notes. \"Write the notes again\" under Actions tries once more.")) }
         if !reads_as_notes(&self.text) { return Err(std::io::Error::other("The notes came back as data, not as notes to read, so I left them out. \"Write the notes again\" under Actions tries once more.")) }
         let (saved, lang) = crate::notelang::english(&std::fs::read_to_string(&self.path)?);
         // Whoever wrote them, the notes keep only what the meeting bears out, and say so.

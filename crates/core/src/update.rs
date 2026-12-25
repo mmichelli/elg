@@ -103,8 +103,13 @@ pub fn fetch(data: &Path, version: &str) -> Result<PathBuf, String> {
 }
 
 const UNSIGNED: &str = "The update didn't come from Elg, so it wasn't installed.";
-/// What the app says when asked to update while a meeting is open or its notes are being written.
-pub const WAITS: &str = "Elg updates once no meeting is open.";
+/// What "Update now" waits for, if anything.  A meeting that is open, or whose notes are
+/// being written, comes first: closing it is in the user's hands.  Then the first download.
+pub fn waits(meeting: bool, downloading: bool) -> Option<&'static str> {
+    if meeting { Some("You can update once the meeting is closed and its notes are written.") }
+    else if downloading { Some("You can update once the download is finished.") }
+    else { None }
+}
 
 /// Install a downloaded update and start the new version.  The caller quits
 /// straight after: on Linux and the Mac the install waits for this app,
@@ -228,6 +233,14 @@ fn parts(v: &str) -> Option<Vec<u64>> { v.split('.').map(|p| p.parse().ok()).col
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_update_says_what_it_waits_for() {
+        assert_eq!(waits(false, false), None, "nothing in the way");
+        assert_eq!(waits(true, false), Some("You can update once the meeting is closed and its notes are written."));
+        assert_eq!(waits(false, true), Some("You can update once the download is finished."));
+        assert_eq!(waits(true, true), waits(true, false), "the meeting first: closing it is in the user's hands");
+    }
 
     #[test]
     fn only_a_later_app_version_counts() {

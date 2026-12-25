@@ -400,7 +400,7 @@ impl Welcome {
         // Without speech, only somebody whose download stopped is offered to go on without it.
         let typing = is.folder.is_some() && !can_listen && (stopped || engine::fetch_models(&self.data.join("models")).is_none());
         let (buttons, note) = if can_start { (vec![start(true), Button { act: "look", label: t("Look around first"), main: false, on: true }], String::new()) }
-            else if typing { (vec![Button { act: "type", label: t("Take notes without listening"), main: false, on: true }], t("Only what you type is kept.")) }
+            else if typing { (vec![Button { act: "type", label: t("Take notes without listening"), main: false, on: true }], t("Only what you type is saved.")) }
             else { (vec![start(false)], String::new()) };
         View { title, lead, picture, picture_said, items, buttons, note, details: if stopped { details(&std::fs::read_to_string(log(&self.data)).unwrap_or_default()) } else { String::new() }, can_start }
     }
@@ -483,7 +483,7 @@ fn sound(now: Instant, is: Now, can_listen: bool, tried: &Try) -> Item {
     if tried.spoke() && !can_listen { return item("done", t("I can hear you."), vec![button(t("Try again"), false)]) }
     if tried.spoke() { return item("done", t("I can hear you. Now say a few words, and see them written down."), vec![button(t("Try it"), true)]) }
     if tried.which > 0 { return item("now", t("I didn't hear anything. Is it the right microphone?"), vec![button(t("Try again"), true), another()]) }
-    item("now", if can_listen { t("Say a few words, and see them written down.") } else { t("See that I can hear you.") }, vec![button(t("Try the microphone"), can_listen)])
+    item("now", if can_listen { t("Say a few words, and see them written down.") } else { t("Check that I can hear you.") }, vec![button(t("Try the microphone"), can_listen)])
 }
 
 fn home() -> Option<PathBuf> { std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).filter(|h| !h.is_empty()).map(PathBuf::from) }

@@ -177,14 +177,14 @@ struct OfferBanner: View {
         let caller = watch.caller
         let asking = caller != nil && caller != watch.notNow
         let people: (CalendarEvent) -> String = { $0.people.isEmpty ? "" : " · " + $0.people.joined(separator: ", ") }
-        let text: String? = asking ? (now.map { "\(caller!) is using the microphone. Start notes for \($0.title)?" } ?? "\(caller!) is using the microphone. Take notes of this call?")
+        let text: String? = asking ? (now.map { "\(caller!) is using the microphone. Take notes for \($0.title)?" } ?? "\(caller!) is using the microphone. Take notes of this call?")
             : now.map { "Now: \($0.title) · \($0.time)\(people($0))" } ?? next.map { "Next: \($0.title) · \($0.time)\(people($0))" }
         Group {
             if let text, core.state.phase == "idle" {
                 HStack(spacing: 10) {
                     Text(text).frame(maxWidth: .infinity, alignment: .leading)
                     if asking { Button("Not now") { watch.notNow = caller } }
-                    if asking || now != nil { Button("Start notes", action: start).mainButton() }
+                    if asking || now != nil { Button("Take notes", action: start).mainButton() }
                 }
                 .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 10)
                 .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))

@@ -80,7 +80,7 @@ public sealed class Core
             }
             State = now;
         }
-        if (reply["ok"]?.GetValue<bool>() == false) Failed?.Invoke(reply["error"]?.GetValue<string>() ?? "Something went wrong");
+        if (reply["ok"]?.GetValue<bool>() == false) Failed?.Invoke(reply["error"]?.GetValue<string>() ?? "That didn't work. Try again.");
         if (reply["event"]?.GetValue<string>() == "said" && reply["text"]?.GetValue<string>() is { } said) Said?.Invoke(said);
         if (reply["event"]?.GetValue<string>() == "tip" && reply["text"]?.GetValue<string>() is { } tip) Tip?.Invoke(tip);
         if (reply["event"]?.GetValue<string>() == "welcome") { Welcome = reply["welcome"]?.DeepClone(); WelcomeMoved?.Invoke(); }
