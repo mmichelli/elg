@@ -211,7 +211,8 @@ struct ContentView: View {
         // All meetings: back to the list as it was left; asked for there, it is everyone's again.
         case "home": if case .saved = screen { screen = .meeting } else if atHome { person = nil }
         case "start-stop": if phase == "ready" { begin() } else if phase == "recording" { stop() }
-        case "resume": if phase == "stopped" { resume() }
+        // After the save the stop can still be undone, from the saved meeting's page; the app then follows the meeting.
+        case "resume": if phase == "stopped" { resume() } else if onSaved, core.state.saved?.can_resume == true { core.send("resume") }
         case "save": if phase == "stopped" { save() }
         case "close-meeting": if phase == "ready" { close() }
         case "lookup": if phase != "none" { lookup = .lookup }
@@ -228,6 +229,9 @@ struct ContentView: View {
         case "summary": if open { summarize() }
         case "transcript": if open { screen = .meeting; showTranscript.toggle() }
         case "write": if case .saved(let path, _) = screen, core.state.can_write == true { core.send("write_notes", ["path": path]) }
+        // What else is done to the saved meeting on screen, its page does itself.
+        case "note-transcript", "note-rename", "note-word", "note-copy", "note-open", "note-download", "note-questions", "note-follow-up":
+            if onSaved { core.saidKey.send(command) }
         case "settings": settings = true
         case "keymap": core.send("keymap_file") { reply in if let path = reply.result?.path { NSWorkspace.shared.open(URL(fileURLWithPath: path)) } }
         case "sidebar": columns = columns == .detailOnly ? .all : .detailOnly
@@ -679,6 +683,8 @@ struct Home: View {
                 Text(hasVault ? core.state.leaves ?? "Notes and transcripts stay on this Mac, as plain files in your folder."
                               : "Choose the folder your notes go in: your Obsidian vault, or any other. Notes and transcripts stay on this Mac.").foregroundStyle(Theme.muted)
             }
+            // A download that stopped says why for as long as it stands still; Elg tries again by itself.
+            if let why = core.state.download_stopped { Text(why).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true) }
             if let v = core.state.newer, let page = URL(string: core.state.download ?? "") {
                 if core.state.can_update == true {
                     HStack(spacing: 10) {
@@ -737,7 +743,7 @@ struct Home: View {
             if hasVault { Button(action: lookUp) { WithKey("Search", keys.shown["lookup"]) }.help("Find something in your notes") }
             if hasVault && (core.state.missing_models == true || core.state.models == "downloading") {
                 let busy = core.state.models == "downloading"
-                Button(busy ? core.state.downloaded.map { "Downloading… \($0) so far" } ?? "Downloading…" : core.state.to_fetch ?? "Finish setting up") { core.send("get_models") }.disabled(busy)
+                Button(busy ? core.state.downloading ?? "Downloading…" : core.state.to_fetch ?? "Finish setting up") { core.send("get_models") }.disabled(busy)
             }
             if hasVault {
                 Button(action: newMeeting) {

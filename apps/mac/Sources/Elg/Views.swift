@@ -198,6 +198,8 @@ struct SavedView: View {
     @State private var looked: Int?
     /// Why there are no written notes has been read and put away.
     @State private var toldWhy = false
+    /// The notes were put on the clipboard a moment ago.
+    @State private var copied = false
     /// The file on screen: the note, or its transcript.
     var shown: String { said && !transcript.isEmpty ? transcript : path }
 
@@ -207,19 +209,33 @@ struct SavedView: View {
         return w.text.split(whereSeparator: { $0.isWhitespace }).count
     }
 
-    /// Why this meeting has no written notes, or when it will have them; nothing once it has, or while they are written.
+    /// What the service says of the file on screen: the line above it about the written notes, and what goes with that.
+    private var above: SavedNow? {
+        guard let saved = core.state.saved, saved.path == shown else { return nil }
+        return saved
+    }
+
+    /// Why this meeting has no written notes, or when it will have them, in the service's words; nothing once
+    /// it has them, or while they are written.
     private var why: String? {
-        guard writingWords == nil, !said else { return nil }
-        if let waiting = core.state.waiting, waiting.paths.contains(path) { return waiting.said }
-        if let unwritten = core.state.unwritten, unwritten.path == path { return "No written notes. \(unwritten.why)" }
-        return nil
+        guard writingWords == nil, !said, let line = above?.notes, !line.isEmpty else { return nil }
+        return line
+    }
+
+    /// While the notes are written: how far they are and about how long is left.  The service's line; with the
+    /// transcript up it has none, and the same words are put together here.
+    private var writingLine: String? {
+        guard let words = writingWords else { return nil }
+        if let line = above?.notes, !line.isEmpty { return line }
+        let own = words == 0 ? "Writing the notes: reading the meeting…" : words == 1 ? "Writing the notes: 1 word so far…" : "Writing the notes: \(words) words so far…"
+        return core.state.writing?.left.map { "\(own) \($0)" } ?? own
     }
 
     /// What Elg is doing with this meeting and what it asks about it stand beside the status at the
     /// top right, so that nothing is above the title and nothing moves it.
     @ViewBuilder private var asks: some View {
-        if let words = writingWords {
-            Text(words == 0 ? "Writing the notes: reading the meeting…" : words == 1 ? "Writing the notes: 1 word so far…" : "Writing the notes: \(words) words so far…").monospacedDigit().foregroundStyle(Theme.muted)
+        if let line = writingLine {
+            Text(line).monospacedDigit().foregroundStyle(Theme.muted)
         } else {
             // Notes on their way were asked for with the old labels, and would bring them back.
             ForEach(unnamed) { voice in
@@ -263,14 +279,19 @@ struct SavedView: View {
             }
             // What is done to the note is in one menu, so that the bar holds only where to go from it.
             Menu("Actions") {
+                // For as long as the note is still only what the meeting was, its stop can be undone.
+                if above?.can_resume == true {
+                    Button("Resume the meeting") { core.send("resume") }
+                    Divider()
+                }
                 if core.state.can_write == true {
                     Button("Write the notes again") { if said { said = false; load() }; core.send("write_notes", ["path": path]) }.disabled(writingWords != nil)
                 }
                 Button("Correct a word") { correcting = true }.disabled(writingWords != nil)
-                // The one most likely to want a name is the first who has none yet.
-                Button("Rename a speaker") { oldName = unnamed.first(where: { speakers.contains($0.label) })?.label ?? speakers.first ?? ""; newName = ""; renaming = true }.disabled(speakers.isEmpty)
+                Button("Rename a speaker", action: rename).disabled(speakers.isEmpty)
                 Button("Questions from this meeting") { loadQuestions { questions = true } }.disabled(asked.isEmpty)
                 Divider()
+                Button("Copy the notes", action: copyNotes)
                 Button("Open the note") { openNote(shown) }
                 Button("Save a copy…", action: download)
                 let people = core.state.library?.first { $0.path == path }?.people ?? []
@@ -282,9 +303,16 @@ struct SavedView: View {
             VStack(spacing: 8) {
                 // One card at a time: what was asked for with a key, else what Elg has to say of this meeting.
                 if let up = core.state.said, up.path == path, !said { SaidList(said: up, pick: { pick($0) }) }
+                else if copied {
+                    // Said for a moment; it goes away by itself.
+                    Text("Notes copied").padding(.horizontal, 14).padding(.vertical, 10).floats(in: RoundedRectangle(cornerRadius: 12))
+                        .onAppear { sayAloud("Notes copied") }
+                }
                 else if let why, !toldWhy {
                     HStack(spacing: 10) {
                         Text(why).frame(maxWidth: .infinity, alignment: .leading)
+                        // Where the notes can be had for the asking.
+                        if above?.write_now == true { Button("Write them now") { core.send("write_notes", ["path": path]) } }
                         Button("OK") { toldWhy = true }
                     }
                     .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 10)
@@ -294,6 +322,8 @@ struct SavedView: View {
             .over(place)
         }
         .onReceive(core.saidKey) { key in
+            // What the list of commands asks of this meeting comes the same way.
+            if key.hasPrefix("note-") { does(key); return }
             guard !said, writingWords == nil else { return }
             if key == "said" { look() } else if let row = Int(key.suffix(1)) { pick(row - 1) }
         }
@@ -346,6 +376,41 @@ struct SavedView: View {
     }
     func pick(_ row: Int) {
         place.put(core, row: row, path: path) { load { place.put(core, row: row, path: path) } }
+    }
+
+    /// What the list of commands or a key asks of this meeting: what the bar and the menu do.
+    func does(_ command: String) {
+        switch command {
+        case "note-transcript": if !transcript.isEmpty { said.toggle(); load() }
+        case "note-rename": if !speakers.isEmpty { rename() }
+        case "note-word": if writingWords == nil { correcting = true }
+        case "note-copy": copyNotes()
+        case "note-open": openNote(shown)
+        case "note-download": download()
+        case "note-questions": if !asked.isEmpty { loadQuestions { questions = true } }
+        case "note-follow-up": followUp()
+        default: break
+        }
+    }
+    /// Rename a speaker: the one most likely to want a name is the first who has none yet.
+    func rename() {
+        oldName = unnamed.first(where: { speakers.contains($0.label) })?.label ?? speakers.first ?? ""
+        newName = ""
+        renaming = true
+    }
+    /// The notes go on the clipboard, to send to the others: formatted for whatever shows that, a mail or a
+    /// chat, and plain for everything else.
+    func copyNotes() {
+        core.send("copy_notes", ["path": path]) { reply in
+            guard let html = reply.result?.html, let plain = reply.result?.plain else { return }
+            let board = NSPasteboard.general
+            board.clearContents()
+            // Said to be UTF-8: a program handed the bare text reads æ, ø and å as something else.
+            board.setString("<meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\">" + html, forType: .html)
+            board.setString(plain, forType: .string)
+            copied = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { copied = false }
+        }
     }
 
     /// The page goes into its file, unless another program changed that: then theirs is read

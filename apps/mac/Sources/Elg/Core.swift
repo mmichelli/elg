@@ -17,10 +17,13 @@ struct SavedMeeting: Decodable, Identifiable, Hashable {
     let path: String; let title: String; let date: String; var day: String?; var people: [String]?
     var id: String { path }
 }
-/// The notes of a saved meeting while the model on this Mac is writing them.
-struct Writing: Decodable { let path: String; let text: String }
+/// The notes of a saved meeting while the model on this Mac is writing them, and about how long is left, as "About 3 minutes left."
+struct Writing: Decodable { let path: String; let text: String; var left: String? }
 /// A saved meeting whose notes could not be written, and why.
 struct Unwritten: Decodable { let path: String; let why: String }
+/// The saved meeting read last.  `notes` is what is said above it of its written notes ("" for nothing);
+/// with `write_now` they can be had for the asking, and with `can_resume` its stop can still be undone.
+struct SavedNow: Decodable { let path: String; let notes: String; var write_now: Bool?; var can_resume: Bool? }
 /// Saved meetings whose notes are written when the model for it has arrived, and what to say of them.
 struct Waiting: Decodable { let paths: [String]; let said: String }
 /// A meeting from the calendar, and what the calendar says is on now and next.
@@ -70,6 +73,11 @@ struct AppState: Decodable {
     var can_write: Bool?
     /// What the home screen says where something of the meetings leaves this Mac; nothing where all of it stays.
     var leaves: String?
+    /// While the download runs, what the button that started it says; and why it stopped, for as long as it stands still.
+    var downloading: String?
+    var download_stopped: String?
+    /// The saved meeting read last, with what is said of its written notes.
+    var saved: SavedNow?
     var writing: Writing?
     /// Once stopped: the minutes still to be transcribed, 0 for the last seconds.
     var left: Int?
@@ -128,7 +136,7 @@ struct Hit: Decodable, Identifiable {
     var id: String { path + link }
 }
 struct HeardWord: Decodable, Identifiable { let heard: String; let right: String; var id: String { heard } }
-struct ReplyResult: Decodable { var times: Int?; var keeps: Bool?; var unnamed: [Unnamed]?; var names: [String]?; var welcome: Bool?; var reread: Bool?; var gone: Bool?; var hits: [Hit]?; var questions: [AskedQuestion]?; var text: String?; var saved: String?; var renamed: Int?; var writer: WrittenBy?; var has_key: Bool?; var has_speech_key: Bool?; var speakers: [String]?; var transcript: String?; var transcriber: Transcriber?; var inputs: [String]?; var keys: [KeyBinding]?; var shown: [String: String]?; var wrong: [String]?; var commands: [Command]?; var path: String?; var edit: KeyEdit?; var said: SaidEdit?; var open: [Int]? }
+struct ReplyResult: Decodable { var times: Int?; var keeps: Bool?; var unnamed: [Unnamed]?; var names: [String]?; var welcome: Bool?; var reread: Bool?; var gone: Bool?; var hits: [Hit]?; var questions: [AskedQuestion]?; var text: String?; var saved: String?; var renamed: Int?; var writer: WrittenBy?; var has_key: Bool?; var has_speech_key: Bool?; var speakers: [String]?; var transcript: String?; var transcriber: Transcriber?; var inputs: [String]?; var keys: [KeyBinding]?; var shown: [String: String]?; var wrong: [String]?; var commands: [Command]?; var path: String?; var edit: KeyEdit?; var said: SaidEdit?; var open: [Int]?; var html: String?; var plain: String? }
 struct Reply: Decodable {
     var id: Int?; var ok: Bool?; var error: String?; var event: String?; var state: AppState?; var result: ReplyResult?
     /// With the event "welcome": the welcome page as it is now, or nothing once it has been left.
@@ -145,7 +153,7 @@ final class Core: ObservableObject {
     /// An offer, shown lightly in the corner of the meeting; it goes away by itself.
     @Published var tip: String?
     private var tipTurn = 0
-    /// The key that adds what was said, and the list's own, for the page of a saved meeting.
+    /// For the page of a saved meeting: the key that adds what was said, the list's own, and what the list of commands asks of that page.
     let saidKey = PassthroughSubject<String, Never>()
     /// The welcome page, while it is the one to show; `welcoming` before it is first told.
     @Published var welcome: Welcome?
