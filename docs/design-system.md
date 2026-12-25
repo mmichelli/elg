@@ -43,7 +43,8 @@ Reading text is set 1.5 apart and headings 1.15 to 1.25, measured against the si
 letters, in a column of 640 px; a blank line is half a line. Four weights, each with a job:
 400 reads, 500 can be pressed, 600 stresses, 700 heads. Secondary text is one grey, the ink at
 seven tenths, which is `--muted` in any palette. The sizes follow the size of text the computer
-is set to. The system's own dialogs and Settings keep the system's sizes.
+is set to. The system's own dialogs and Settings keep the system's sizes. A title is not tracked
+in, in the apps: a heading in the notes cannot be, and the same words are as wide wherever they stand.
 
 ## Scenes
 
@@ -128,7 +129,14 @@ the page is not finished.
 - **One kind of heading** over the parts of a page. What narrows a list stands beside that list's heading.
 - **The bar holds buttons**, and at most the seconds left to change one's mind. What Elg is
   doing is said at the top right; who is in the meeting, and where, is beside the names.
-- **What Elg asks or tells** stands above the page's words only while it needs an answer.
+- **What Elg asks or tells while you write** stands above the bar, as one card: as wide as the
+  column, on raised ground, with the bar's shadow and a hairline. It is a pill when it is one line
+  and 12 px round when it is more, and a row inside it is half as round: three radii in all, 999,
+  12 and 6. One card at a time, the list of what was said before the answer, and a toast stands
+  above the card, never on it.
+- **Nothing stands above a page's title.** What Elg is doing is said at the top right, and what it
+  asks about a saved meeting (who a voice is, a question still open) is a chip beside that, in the
+  title bar.
 
 ## Motion
 

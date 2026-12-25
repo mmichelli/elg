@@ -12,7 +12,11 @@ use std::rc::Rc;
 struct Row { all: gtk::Box, question: gtk::Label, text: gtk::Label }
 
 /// What stands above the bar: a word on what is going on, the answers, and what to do with the chosen one.
-pub struct Line { pub all: gtk::Revealer, status: gtk::Label, rows: Vec<Row>, buttons: [gtk::Button; 2], next: gtk::Button }
+pub struct Line {
+    pub all: gtk::Revealer, status: gtk::Label, rows: Vec<Row>, buttons: [gtk::Button; 2], next: gtk::Button,
+    /// There is an answer to show, once nothing else stands above the bar.
+    pub wanted: std::cell::Cell<bool>,
+}
 
 /// How many answers a list holds at most: as many as the checker lists.
 const ROWS: usize = 3;
@@ -42,9 +46,10 @@ pub fn line() -> Line {
     let next = button(gtk::Button::with_label(&t("Next")), &t("Go to the next answer"), "win.answer-find");
     commands::show_key("answer-find", &next, None);
     let away = button(gtk::Button::from_icon_name("window-close-symbolic"), &t("Hide this answer"), "win.answer-away");
-    let row = gtk::Box::builder().spacing(4).css_classes(["floatbar", "answer"]).halign(gtk::Align::Center).width_request(460).build();
+    said.set_hexpand(true);
+    let row = gtk::Box::builder().spacing(4).css_classes(["floatbar", "answer"]).build();
     row.append(&said); row.append(&next); row.append(&open); row.append(&link); row.append(&away);
-    Line { all: motion::over(&row), status, rows, buttons: [open, link], next }
+    Line { all: motion::over(&row), status, rows, buttons: [open, link], next, wanted: Default::default() }
 }
 
 /// Hand what was just said to the checker once it is all written out, and
@@ -82,10 +87,8 @@ fn line_up(ui: &Ui) {
     }
     for b in &ui.answer.buttons { b.set_visible(!shown.is_empty()) }
     ui.answer.next.set_visible(list.is_some() && shown.len() > 1);
-    let up = !shown.is_empty() || !status.is_empty();
-    motion::bring(&ui.answer.all, up);
-    // A toast and the answer never share a spot: while the line is up, toasts stand above it.
-    if up { ui.toasts.add_css_class("answering") } else { ui.toasts.remove_css_class("answering") }
+    if let Some(card) = ui.answer.all.child() { if shown.is_empty() { card.add_css_class("line") } else { card.remove_css_class("line") } }
+    ui.answer.wanted.set(!shown.is_empty() || !status.is_empty());
 }
 
 /// The key: find the answers to what was just said, or go to the next one in the list.
@@ -120,4 +123,26 @@ pub fn link(ui: &Rc<Ui>) {
     let mut before = at;
     let glued = before.backward_char() && !before.char().is_whitespace();
     buffer.insert_at_cursor(&format!("{}[[{}]]", if glued { " " } else { "" }, e.link));
+}
+
+/// What stands above the bar.
+#[derive(Debug, PartialEq)]
+pub enum Card { Said, Answer, Nothing }
+
+/// One card at a time: the list of what was said, else the answer, else nothing.
+pub fn card(said: bool, answer: bool) -> Card {
+    if said { Card::Said } else if answer { Card::Answer } else { Card::Nothing }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_card_stands_above_the_bar_and_the_list_of_what_was_said_comes_first() {
+        assert_eq!(card(true, true), Card::Said, "the answer waits while the list is up");
+        assert_eq!(card(true, false), Card::Said);
+        assert_eq!(card(false, true), Card::Answer);
+        assert_eq!(card(false, false), Card::Nothing);
+    }
 }

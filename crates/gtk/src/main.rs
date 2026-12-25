@@ -99,6 +99,7 @@ pub struct Ui {
     pub summary_more: gtk::Button, pub summary_copy: gtk::Button,
     pub saved_text: gtk::TextView,
     pub saved_where: gtk::Label,
+    pub saved_chips: gtk::ScrolledWindow,
     pub file_name: gtk::Label,
     pub saved_title: gtk::Label,
     pub home_list: gtk::ListBox,
@@ -394,8 +395,10 @@ impl Ui {
                 None => (String::new(), false),
             },
         };
-        self.saved_where.set_visible(!said.is_empty());
+        // In the title bar, where what Elg is doing is said: only while this meeting is on the page.
+        self.saved_where.set_visible(!said.is_empty() && self.stack.visible_child_name().as_deref() == Some("saved"));
         let said = match job.and_then(|(_, left)| left) { Some(left) => format!("{said} {left}"), None => said };
+        self.saved_where.set_tooltip_text((!said.is_empty()).then_some(said.as_str()));
         let said = glib::markup_escape_text(&said);
         self.saved_where.set_markup(&if offer { format!("{said} <a href=\"write\">{}</a>", glib::markup_escape_text(&t("Write them now"))) } else { said.into() });
         said::show_saved(self);
@@ -1067,6 +1070,8 @@ impl Ui {
         self.title.set_visible(page != "home" && page != "welcome");
         self.title.set_editable(page == "meeting");
         self.load_btn.set_visible(page == "meeting");
+        self.saved_chips.set_visible(page == "saved");
+        self.saved_where.set_visible(page == "saved" && !self.saved_where.text().is_empty());
         // A red dot and the word while Elg listens; the time is there on hover.
         self.status.set_visible(in_meeting && matches!(phase, Phase::Ready | Phase::Recording));
         let can_listen = self.config.borrow().engine.is_some();
@@ -1154,6 +1159,8 @@ impl Ui {
         self.saved_title.set_text(&path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default());
         // A note that opens with its own title is not given the file's name above it as well.
         self.saved_title.set_visible(!page.starts_with("# "));
+        // Its own title stands where every page's title does.
+        self.saved_text.set_top_margin(if page.starts_with("# ") { 1 } else { 8 });
         self.title.set_text(path.file_stem().and_then(|s| s.to_str()).unwrap_or(""));
         *self.saved_path.borrow_mut() = Some(path);
         self.show_writing();

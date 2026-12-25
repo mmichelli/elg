@@ -73,14 +73,28 @@ pub fn bring(over: &gtk::Revealer, up: bool) {
     over.set_can_target(up);
 }
 
-/// The cursor's line in `view` stays in sight while any of these is up.
-pub fn clear_of(view: &gtk::TextView, all: [&gtk::Revealer; 2]) {
-    let (v, all) = (view.clone(), all.map(Clone::clone));
-    // Once what came up has its height.
-    glib::idle_add_local_once(move || {
-        let tall = all.iter().filter(|over| over.reveals_child()).map(|over| over.height()).max();
-        make_room(&v, tall.unwrap_or(0));
-    });
+thread_local! {
+    /// How far up a toast stands.
+    static TOAST: gtk::CssProvider = {
+        let toast = gtk::CssProvider::new();
+        if let Some(display) = gdk::Display::default() { gtk::style_context_add_provider_for_display(&display, &toast, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1) }
+        toast
+    };
+}
+
+/// The cursor's line in `view` stays in sight while any of these is up, and a toast stands above it, never on it.
+pub fn clear_of(view: &gtk::TextView, all: &[&gtk::Revealer]) {
+    let (v, all) = (view.clone(), all.iter().map(|over| (*over).clone()).collect::<Vec<_>>());
+    let place = move || {
+        let tall = all.iter().filter(|over| over.reveals_child()).map(|over| over.height()).max().unwrap_or(0);
+        make_room(&v, tall);
+        // Whatever is up on the page in sight.
+        let up = GLIDES.with_borrow(|all| all.iter().filter(|(view, ..)| view.is_mapped()).map(|(_, margin, _)| margin - BELOW).max().unwrap_or(0));
+        TOAST.with(|toast| toast.load_from_string(&format!("toast {{ margin-bottom: {}px; }}", 76 + if up > 0 { up + 10 } else { 0 })));
+    };
+    // Once what came up has its height: now, where it was up already, and when it has come up.
+    glib::idle_add_local_once(place.clone());
+    glib::timeout_add_local_once(CHANGE, place);
 }
 
 /// How far `view` is to be scrolled for the cursor's line to stand above what floats over it.

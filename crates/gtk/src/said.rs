@@ -2,7 +2,7 @@
 //! and the change in the notes (spec: Page.tla).  The list changes nothing in
 //! the notes and leaves the keyboard there; the change is made as if the user
 //! had typed it, so Ctrl+Z takes it back.  On a saved meeting the same key
-//! looks in its transcript, and a line says how many questions are still open.
+//! looks in its transcript, and a chip says how many questions are still open.
 use crate::{motion, Ui};
 use adw::prelude::*;
 use elg_core::{asking::Shows, checker::{Asked, Checker, Verdict}, keys::Key, later::{self, Later}, page::{Edit, Piece}, words::{fill, t}, Phase};
@@ -43,16 +43,16 @@ pub fn list() -> List {
     let away = gtk::Button::builder().icon_name("window-close-symbolic").tooltip_text(t("None of these")).action_name("win.said-away").can_focus(false).css_classes(["flat"]).build();
     let head = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     head.append(&title); head.append(&away);
-    let card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).css_classes(["floatbar", "answer", "said"]).halign(gtk::Align::Center).width_request(460).build();
+    let card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).css_classes(["floatbar", "answer", "said"]).build();
     card.append(&head);
     for row in &rows { card.append(&row.all) }
     List { all: motion::over(&card), title, rows, aloud: RefCell::default() }
 }
 
-/// What a saved meeting's page has for the key: the list, the line above the bar, and what is looked for.
+/// What a saved meeting's page has for the key: the list above the bar, the chip of questions still open, and what is looked for.
 pub struct Saved {
     list: List,
-    open: gtk::Revealer, open_text: gtk::Label, open_go: gtk::Button,
+    pub open: gtk::Box, pub open_go: gtk::Button,
     later: RefCell<Option<Later>>,
     /// Runs only while something is looked for: its model is large.
     checker: RefCell<Option<Checker>>,
@@ -60,17 +60,16 @@ pub struct Saved {
     at: Cell<Option<usize>>,
 }
 
-/// The list and the line for a saved meeting, to stand above its bar.
+/// The list for a saved meeting, to stand above its bar; and the chip, to stand with what Elg asks about the meeting.
 pub fn saved(above: &gtk::Box) -> Saved {
-    let open_text = gtk::Label::builder().xalign(0.0).margin_start(14).margin_end(8).build();
-    let open_go = gtk::Button::builder().css_classes(["flat"]).action_name("win.said-next").can_focus(false).build();
-    let away = gtk::Button::builder().icon_name("window-close-symbolic").tooltip_text(t("Close")).action_name("win.said-leave").can_focus(false).css_classes(["flat"]).build();
-    let row = gtk::Box::builder().spacing(4).css_classes(["floatbar"]).halign(gtk::Align::Center).build();
-    row.append(&open_text); row.append(&open_go); row.append(&away);
-    let open = motion::over(&row);
+    // The words look for the answers; the cross leaves the questions be.
+    let open_go = gtk::Button::builder().css_classes(["flat"]).action_name("win.said-next").build();
+    let away = gtk::Button::builder().icon_name("window-close-symbolic").tooltip_text(t("Close")).action_name("win.said-leave").css_classes(["flat"]).build();
+    let open = gtk::Box::builder().css_classes(["person", "asks"]).visible(false).build();
+    open.append(&open_go); open.append(&away);
     let list = list();
-    above.append(&list.all); above.append(&open);
-    Saved { list, open, open_text, open_go, later: RefCell::default(), checker: RefCell::default(), at: Cell::new(None) }
+    above.append(&list.all);
+    Saved { list, open, open_go, later: RefCell::default(), checker: RefCell::default(), at: Cell::new(None) }
 }
 
 /// The note of a saved meeting is on screen, and can be written in.
@@ -90,8 +89,9 @@ pub fn show(ui: &Ui) {
         s.page_shows()
     };
     if ui.store.borrow_mut().as_mut().is_some_and(|s| s.page_due()) { change(&ui.notes, |notes| ui.store.borrow_mut().as_mut()?.page_put(notes)) }
-    if ui.said.fill(&shows, &ui.notes) { ui.toasts.add_css_class("answering") }
-    motion::clear_of(&ui.notes, [&ui.answer.all, &ui.said.all]);
+    let said = ui.said.fill(&shows, &ui.notes);
+    motion::bring(&ui.answer.all, crate::answer::card(said, ui.answer.wanted.get()) == crate::answer::Card::Answer);
+    motion::clear_of(&ui.notes, &[&ui.answer.all, &ui.said.all]);
 }
 
 impl List {
@@ -110,6 +110,7 @@ impl List {
                 row.from.set_text(&p.byline());
             }
         }
+        if let Some(card) = self.all.child() { if rows.is_empty() { card.add_css_class("line") } else { card.remove_css_class("line") } }
         motion::bring(&self.all, up);
         // The keyboard stays in the notes, so a screen reader would not come upon it.
         let aloud = shows.aloud();
@@ -143,15 +144,13 @@ pub fn show_saved(ui: &Ui) {
     let note = ui.saved_note().filter(|note| here && !up && !ui.will_write(note) && !later::is_left(&data(), note) && elg_core::meeting::transcript_path(note).exists());
     let open = if note.is_some() { later::open_questions(&text(&ui.saved_text.buffer())) } else { vec![] };
     if !open.is_empty() {
-        s.open_text.set_text(&if open.len() == 1 { t("One of your questions is still open.") } else { fill("{n} of your questions are still open.", &[("n", &open.len())]) });
+        s.open_go.set_label(&if open.len() == 1 { t("One question still open") } else { fill("{n} questions still open", &[("n", &open.len())]) });
         // The one looked at last is still open: there has to be another to go on to.
         let on = s.at.get().is_some() && open.iter().any(|n| Some(*n) != s.at.get());
-        s.open_go.set_label(&if on { t("Next question") } else { t("Look for answers") });
+        s.open_go.set_tooltip_text(Some(&if on { t("Next question") } else { t("Look for answers") }));
     }
-    motion::bring(&s.open, !open.is_empty());
-    // The list takes its place at once.
-    if up { s.open.set_visible(false) }
-    motion::clear_of(&ui.saved_text, [&s.list.all, &s.open]);
+    s.open.set_visible(!open.is_empty());
+    motion::clear_of(&ui.saved_text, &[&s.list.all]);
 }
 
 /// The checker's answer, if it was to what is looked for in a saved meeting.

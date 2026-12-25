@@ -20,20 +20,23 @@ const CSS: &str = "
 .first-tick.now { box-shadow: inset 0 0 0 2px @accent_bg_color; }
 .first-tick.stopped { box-shadow: inset 0 0 0 2px @warning_color; }
 .first-tick.done { background: @accent_bg_color; color: @accent_fg_color; box-shadow: none; }
-.first-picture { border-radius: 18px; }
+.first-picture { border-radius: 12px; }
 .first-meter { color: @accent_color; }
 .quiet-pill { background: none; box-shadow: inset 0 0 0 1px alpha(currentColor, 0.2); }
 .counting { font-feature-settings: 'tnum'; }
 .notepad text { background: none; }
-.doc-title { font-weight: 700; letter-spacing: -0.02em; }
+/* A title is set as a heading in the notes is, so the same words are as wide on every page: a heading there cannot be tracked in. */
+.doc-title { font-weight: 700; }
 button.pill, .elg .from, .elg toast .heading { font-weight: 500; }
 .elg .heading { font-weight: 600; }
 .person, .person > button { border-radius: 999px; }
 .person { padding: 2px 12px; min-height: 26px; font-weight: 500; background: alpha(currentColor, 0.07); }
 .person.talking { background: @accent_bg_color; color: @accent_fg_color; }
 .person.last, button.person.flat:checked { box-shadow: inset 0 0 0 1.5px @accent_bg_color; }
-.cited { background: alpha(@accent_bg_color, 0.16); box-shadow: 0 0 0 6px alpha(@accent_bg_color, 0.16); border-radius: 4px; transition: background 400ms, box-shadow 400ms; }
-.floatbar { background: @popover_bg_color; border-radius: 999px; padding: 5px; box-shadow: 0 6px 24px alpha(black, 0.16), 0 0 0 1px alpha(currentColor, 0.08); }
+.cited { background: alpha(@accent_bg_color, 0.16); box-shadow: 0 0 0 6px alpha(@accent_bg_color, 0.16); border-radius: 6px; transition: background 400ms, box-shadow 400ms; }
+/* What floats is one card: raised, the bar's shadow, a hairline; round as a pill when it is one line, 12 px when it is more,
+   and a row inside it half of that. */
+.floatbar { background: @popover_bg_color; border-radius: 999px; padding: 5px; box-shadow: 0 6px 24px alpha(black, 0.16), 0 0 0 1px alpha(currentColor, 0.12); }
 .floatbar button { padding: 4px 16px; font-weight: 500; }
 editablelabel.doc-title text { background: none; }
 entry.paper { background: @view_bg_color; box-shadow: inset 0 0 0 1px alpha(currentColor, 0.15); border-radius: 12px; }
@@ -41,13 +44,13 @@ button.foot { padding-left: 8px; padding-right: 8px; margin-left: -8px; margin-r
 .floatbar .in-bar { background: none; padding: 0; }
 .floatbar .in-bar > button { border-radius: 999px; }
 .floatbar .in-bar arrow { min-width: 0; min-height: 0; -gtk-icon-size: 0; }
-toastoverlay.answering toast { margin-bottom: 170px; }
-.answer { border-radius: 18px; padding: 8px 8px 8px 18px; }
+.answer { border-radius: 12px; padding: 8px 8px 8px 18px; }
+.answer.line { border-radius: 999px; }
 .answer button { padding: 4px 10px; }
-.answer-row { padding: 3px 8px; margin-left: -8px; border-radius: 10px; }
+.answer-row { padding: 3px 8px; margin-left: -8px; border-radius: 6px; }
 .said { padding: 8px; }
 .said > box:first-child > label { padding-left: 10px; }
-.said-row { border-radius: 10px; }
+.said-row { border-radius: 6px; }
 .said-row label { font-weight: normal; font-variant-numeric: tabular-nums; }
 .answer-row.chosen { background: alpha(@accent_bg_color, 0.14); }
 /* Quiet text is the ink at seven tenths: the design system's muted, in any palette, and easy enough to read.
@@ -59,16 +62,19 @@ toastoverlay.answering toast { margin-bottom: 170px; }
 checkbutton check:not(:checked):not(:indeterminate) { box-shadow: inset 0 0 0 2px alpha(currentColor, 0.55); }
 .stop { color: @destructive_color; }
 .transcript { border-left: 1px solid alpha(currentColor, 0.1); }
-.glow { background: alpha(@accent_bg_color, 0.14); border-radius: 8px; }
+.glow { background: alpha(@accent_bg_color, 0.14); border-radius: 6px; }
 @keyframes lands { from { -gtk-icon-transform: scale(0.2); } to { -gtk-icon-transform: scale(1); } }
 checkbutton.ticked check { animation: lands 240ms ease-out; }
 /* A menu button is a box around a button: the chip is the button. */
 .who-is, .add-person { background: none; padding: 0; }
 .add-person > button { border-radius: 999px; padding: 2px 12px; min-height: 26px; font-weight: 500; background: alpha(currentColor, 0.07); }
 .who-is > button { border-radius: 999px; padding: 2px 12px; min-height: 26px; font-weight: 500; color: @accent_color; background: alpha(@accent_bg_color, 0.12); }
+.person.asks { color: @accent_color; background: alpha(@accent_bg_color, 0.12); padding: 0 3px; }
+.asks > button { padding: 0 9px; min-height: 26px; min-width: 0; font-weight: 500; color: inherit; }
+.asks > button:last-child { padding: 0 5px; min-height: 20px; }
 .saying { font-style: italic; }
 .who { font-weight: 500; }
-.section { font-weight: 700; letter-spacing: -0.005em; }
+.section { font-weight: 700; }
 .quiet { font-weight: 400; opacity: 0.7; }
 .meetings { background: none; margin: 0 -8px; }
 .offer { padding: 10px 10px 10px 16px; border-radius: 12px; background: alpha(@accent_bg_color, 0.12); }
@@ -95,12 +101,12 @@ checkbutton.ticked check { animation: lands 240ms ease-out; }
 editablelabel.doc-title:focus:focus-visible { outline: 2px solid @accent_color; outline-offset: 2px; border-radius: 6px; }
 .from:hover label { opacity: 1; color: @accent_color; }
 toast { margin-bottom: 76px; }
-.tip { padding: 8px 13px 8px 10px; border-radius: 12px; color: alpha(currentColor, 0.7); background: @popover_bg_color; box-shadow: 0 2px 10px alpha(black, 0.07), 0 0 0 1px alpha(currentColor, 0.06); }
+.tip { padding: 8px 13px 8px 10px; border-radius: 12px; color: alpha(currentColor, 0.7); background: @popover_bg_color; box-shadow: 0 2px 10px alpha(black, 0.07), 0 0 0 1px alpha(currentColor, 0.12); }
 .tip image { color: @accent_color; }
 .tip-act { padding: 0 2px; min-height: 0; font-weight: 500; color: @accent_color; }
 .spot entry { min-height: 44px; background: none; box-shadow: none; outline: none; }
 .spot list { background: none; }
-.spot row { border-radius: 10px; margin: 0 8px; }
+.spot row { border-radius: 6px; margin: 0 8px; }
 ";
 
 /// Every button here that is only a cross is called "Close".
@@ -338,8 +344,12 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     footer.connect_visible_child_notify(|_| CHANGED.set(Some(std::time::Instant::now())));
     let notes_side = gtk::Overlay::builder().child(&column(&pad, READING)).hexpand(true).build();
     let (answer, said_list) = (crate::answer::line(), crate::said::list());
-    let below = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).valign(gtk::Align::End).halign(gtk::Align::Center).margin_bottom(22).build();
-    below.append(&answer.all); below.append(&said_list.all); below.append(&footer);
+    // What stands above the bar is as wide as the page's column.
+    let cards = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    cards.append(&answer.all); cards.append(&said_list.all);
+    let below = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).valign(gtk::Align::End).margin_bottom(22).build();
+    footer.set_halign(gtk::Align::Center);
+    below.append(&column(&cards, READING)); below.append(&footer);
     notes_side.add_overlay(&below);
     // The live transcript, beside the notes when asked for.
     let transcript = gtk::Box::new(gtk::Orientation::Vertical, 14);
@@ -382,7 +392,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let saved_text = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(motion::BELOW).css_classes(["notepad"]).build();
     say(&saved_text, &t("Notes"));
     let saved_title = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::End).css_classes(["doc-title"]).build();
-    let saved_where = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::Middle).wrap(true).lines(2).css_classes(["dim-label"]).build();
+    let saved_where = gtk::Label::builder().ellipsize(pango::EllipsizeMode::End).max_width_chars(46).visible(false).css_classes(["dim-label"]).build();
     let new_btn = pill(&t("Follow-up"), &t("Start a meeting with the same people, from what was decided here")); new_btn.remove_css_class("flat"); new_btn.add_css_class("suggested-action");
     // What the Actions menu does has no button on the bar: each of these is never shown, and only carries the click.
     let [rename, word, open, export] = std::array::from_fn(|_| gtk::Button::new());
@@ -393,10 +403,26 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     // How many questions were asked stands with who the voices are: both are for a click, or to pass by.
     let asked_open = gtk::Button::builder().css_classes(["flat", "person"]).tooltip_text(t("See what was asked, and keep the answers")).visible(false).build();
     let chips = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    chips.append(&saved_people); chips.append(&asked_open);
-    // Many people scroll sideways: the row never makes the page wider than the window.
-    let saved_people_row = gtk::ScrolledWindow::builder().child(&chips).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).css_classes(["names"]).build();
-    saved_page.append(&saved_title); saved_page.append(&saved_where); saved_page.append(&saved_people_row);
+    let asked_place = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    asked_place.append(&asked_open);
+    chips.append(&saved_people); chips.append(&asked_place);
+    // The row is as wide as its chips, or as the title bar can spare; more than that scroll sideways.
+    let saved_people_row = gtk::ScrolledWindow::builder().child(&chips).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).valign(gtk::Align::Center).margin_start(12).css_classes(["names"]).build();
+    let fit = {
+        let (row, chips) = (saved_people_row.clone(), chips.clone());
+        move || {
+            let (row, chips) = (row.clone(), chips.clone());
+            // Once every chip is in place.
+            glib::idle_add_local_once(move || {
+                let spare = row.root().map_or(0, |window| window.width()) - 520;
+                row.set_min_content_width(chips.measure(gtk::Orientation::Horizontal, -1).1.min(spare.clamp(170, 600)));
+            });
+        }
+    };
+    for chip in [saved_people.upcast_ref::<gtk::Widget>(), asked_open.upcast_ref()] { let fit = fit.clone(); chip.connect_visible_notify(move |_| fit()); }
+    // Nothing stands above a saved meeting's title: what Elg is doing with it, and what it asks, are in the title bar.
+    saved_page.append(&saved_title);
+    header.pack_end(&saved_where); header.pack_end(&saved_people_row);
     saved_page.append(&gtk::ScrolledWindow::builder().child(&saved_text).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     clear_of_the_bar(&saved_text);
     for view in [&notes, &saved_text] { crate::copy::keep_marks(view) }
@@ -417,9 +443,16 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     }
     let more = gtk::MenuButton::builder().label(t("Actions")).menu_model(&does).direction(gtk::ArrowType::Up).css_classes(["flat", "in-bar"]).build();
     let saved = floating(&column(&saved_page, READING), &[&all, &said, &more, &new_btn]);
-    let above = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).valign(gtk::Align::End).halign(gtk::Align::Center).margin_bottom(78).build();
+    let above = gtk::Box::new(gtk::Orientation::Vertical, 10);
     let said_saved = crate::said::saved(&above);
-    saved.add_overlay(&above);
+    let over = column(&above, READING);
+    over.set_valign(gtk::Align::End); over.set_margin_bottom(78);
+    saved.add_overlay(&over);
+    // One chip speaks of questions: those still open, and only otherwise how many the meeting had.
+    chips.prepend(&said_saved.open);
+    said_saved.open.bind_property("visible", &asked_place, "visible").invert_boolean().sync_create().build();
+    said_saved.open_go.connect_label_notify({ let fit = fit.clone(); move |_| fit() });
+    said_saved.open.connect_visible_notify({ let fit = fit.clone(); move |_| fit() });
     for (id, button) in [("note-transcript", &said), ("note-rename", &rename), ("note-word", &word), ("note-open", &open), ("note-download", &export), ("note-questions", &asked_open), ("note-follow-up", &new_btn)] {
         let action = gtk::gio::SimpleAction::new(id, None);
         let b = button.clone();
@@ -468,6 +501,8 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     view.set_content(Some(&toasts));
     let split = adw::OverlaySplitView::builder().sidebar(&side).content(&view).show_sidebar(false).pin_sidebar(true).min_sidebar_width(240.0).css_classes(["elg"]).build();
     let win = adw::ApplicationWindow::builder().application(app).title("Elg").default_width(1100).default_height(760).width_request(360).height_request(420).content(&split).build();
+    win.connect_default_width_notify({ let fit = fit.clone(); move |_| fit() });
+    win.connect_maximized_notify(move |_| fit());
     // When the widest button bar has no room beside the sidebar, the sidebar slides over the page
     // instead; when it has no room at all, the two buttons that can be done without go.
     let up_to = |width: f64| {
@@ -494,7 +529,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let ui = Rc::new(Ui {
         notes_hint: crate::markdown::hint(&notes, ""),
         win, toasts, tip, tip_text, tip_act, tip_run: RefCell::new(None), tip_turn: std::cell::Cell::new(0), split, stack, title, status, sidebar, vault_label, notes, footer, stopped_text, in_room, people, people_text, voice_btn: voice_btn.clone(), add_label, people_key: RefCell::new(String::new()),
-        mode, summary_box, summary_more, summary_copy: copy.clone(), saved_text, file_name, saved_where, saved_title, home_list, home_text, home_people, home_earlier, over_link: Cell::new(false), saved_people, asked_open: asked_open.clone(), home_open, home_todo, newer, newer_text, newer_link, update_btn, newer_version: Default::default(), home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), to_write: Default::default(), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), has_ended: Default::default(), offered: Default::default(), call_toast: Default::default(), silent: Default::default(), silent_toast: Default::default(), awake: Default::default(), just_recorded: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: Default::default(), download_stopped: Default::default(), welcome: RefCell::new(None), welcome_box,
+        mode, summary_box, summary_more, summary_copy: copy.clone(), saved_text, file_name, saved_where, saved_chips: saved_people_row, saved_title, home_list, home_text, home_people, home_earlier, over_link: Cell::new(false), saved_people, asked_open: asked_open.clone(), home_open, home_todo, newer, newer_text, newer_link, update_btn, newer_version: Default::default(), home_person: RefCell::new(None), home_paths: RefCell::new(vec![]), writing: RefCell::new(None), to_write: Default::default(), written: RefCell::new(None), offer, offer_text, offer_no, offer_start, today: RefCell::new(vec![]), caller: RefCell::new(None), not_now: RefCell::new(None), on_call: RefCell::new(None), call_gone: Cell::new(0), ended: RefCell::new(None), has_ended: Default::default(), offered: Default::default(), call_toast: Default::default(), silent: Default::default(), silent_toast: Default::default(), awake: Default::default(), just_recorded: RefCell::new(None), home_picked: RefCell::new(vec![]), home_start: start.clone(), transcript, transcript_rev, transcript_scroll, transcript_key: RefCell::new(String::new()), load_btn: load.clone(), models_btn: models_btn.clone(), vault_btn: vault_btn.clone(), models_job: Default::default(), download_stopped: Default::default(), welcome: RefCell::new(None), welcome_box,
         store: RefCell::new(None), index: Arc::new(RwLock::new(VaultIndex::default())), checking_vault: Cell::new(false), config: RefCell::new(load_config()),
         engine: RefCell::new(None), engine_in: RefCell::new(None), draining: Cell::new(None), engines: Cell::new(0),
         after_drain: Cell::new(crate::AfterDrain::Nothing), events, running_since: Cell::new(None), base_elapsed: Cell::new(0.0), lag: Cell::new(0.0),
