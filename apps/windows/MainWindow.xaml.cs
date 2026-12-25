@@ -273,8 +273,18 @@ public sealed partial class MainWindow : Window
         RegisterGlobalKey();
         try
         {
-            // Clicking the notification brings the app forward and starts the notes.
-            Microsoft.Windows.AppNotifications.AppNotificationManager.Default.NotificationInvoked += (_, _) => DispatcherQueue.TryEnqueue(() => { Activate(); if (core.Phase == "idle") NewMeeting(); });
+            // A notification is answered where it is: Take notes opens the meeting already listening, and
+            // Stop and save stops it.  A click anywhere on it brings the app forward.
+            Microsoft.Windows.AppNotifications.AppNotificationManager.Default.NotificationInvoked += (_, e) =>
+            {
+                var chosen = e.Arguments.TryGetValue("action", out var action) ? action : "";
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    Activate();
+                    if (chosen == "start" && core.Phase == "idle") NewMeeting(now: true);
+                    else if (chosen == "stop") Stop();
+                });
+            };
             Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Register();
             canNotify = true;
         }
@@ -340,7 +350,10 @@ public sealed partial class MainWindow : Window
                 try
                 {
                     Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Show(
-                        new Microsoft.Windows.AppNotifications.Builder.AppNotificationBuilder().AddText("Has the call ended?").AddText("Elg is still listening.").BuildNotification());
+                        new Microsoft.Windows.AppNotifications.Builder.AppNotificationBuilder().AddText("Has the call ended?").AddText("Elg is still listening.")
+                            // Answered where it is asked, and on the screen for as long as Windows lets a notification stay.
+                            .AddButton(new Microsoft.Windows.AppNotifications.Builder.AppNotificationButton("Stop and save").AddArgument("action", "stop"))
+                            .SetDuration(Microsoft.Windows.AppNotifications.Builder.AppNotificationDuration.Long).BuildNotification());
                 }
                 catch (Exception) { canNotify = false; }
             }
@@ -353,7 +366,7 @@ public sealed partial class MainWindow : Window
         {
             try
             {
-                var n = new Microsoft.Windows.AppNotifications.Builder.AppNotificationBuilder().AddText($"{found} is using the microphone").AddText("Take notes of this call?")
+                var n = new Microsoft.Windows.AppNotifications.Builder.AppNotificationBuilder().AddArgument("action", "start").AddText($"{found} is using the microphone").AddText("Take notes of this call?")
                     .AddButton(new Microsoft.Windows.AppNotifications.Builder.AppNotificationButton("Take notes").AddArgument("action", "start")).BuildNotification();
                 Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Show(n);
             }
@@ -373,7 +386,8 @@ public sealed partial class MainWindow : Window
         offer.IsClosable = asking;
         offer.Title = asking ? $"{caller} is using the microphone" : now is not null ? "Now" : "Next";
         offer.Message = asking ? (now is not null ? $"Take notes for {now["title"]!.GetValue<string>()}?" : "Take notes of this call?") : now is not null ? Line(now) : next is not null ? Line(next) : "";
-        offer.ActionButton = asking || now is not null ? new Button { Content = "Take notes", Style = (Style)Application.Current.Resources["AccentButtonStyle"] }.OnClick(() => NewMeeting()) : null;
+        offer.ActionButton = asking || now is not null ? new Button { Content = "Take notes", Style = (Style)Application.Current.Resources["AccentButtonStyle"] }.OnClick(() => NewMeeting(now: asking)) : null;
+        // The offer is the question and the press is the answer: with a call on, the meeting opens already listening.
         offer.IsOpen = core.Phase == "idle" && (asking || now is not null || next is not null);
     }
 
@@ -419,7 +433,7 @@ public sealed partial class MainWindow : Window
                     menu.ShowAt(button.XamlRoot is not null && button.IsLoaded ? button : (FrameworkElement)welcome.Element);
                 });
                 break;
-            case "start": NewMeeting(); break;
+            case "start": NewMeeting(now: true); break;
             case "type": core.Send("welcome_done", null, _ => NewMeeting()); break;
             case "look": core.Send("welcome_done"); break;
             // What is spoken in meetings: the core has the answers.
