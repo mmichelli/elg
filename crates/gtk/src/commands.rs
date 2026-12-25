@@ -146,7 +146,6 @@ pub fn key_of(id: &str) -> String { KEYMAP.with_borrow(|map| map.shown(id)) }
 pub fn palette(ui: &Rc<Ui>) {
     let entry = gtk::SearchEntry::builder().placeholder_text(t("What do you want to do?")).hexpand(true).build();
     entry.set_search_delay(0);
-    entry.set_margin_top(12); entry.set_margin_start(12); entry.set_margin_end(12);
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Browse).build();
     let body = gtk::Box::new(gtk::Orientation::Vertical, 6);
     body.append(&entry);
@@ -172,7 +171,7 @@ pub fn palette(ui: &Rc<Ui>) {
             list.set_placeholder(Some(&gtk::Label::builder().label(t("Nothing by that name. Try another word.")).css_classes(["dim-label"]).margin_top(24).build()));
             for a in &now {
                 let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-                row.set_margin_top(9); row.set_margin_bottom(9); row.set_margin_start(8); row.set_margin_end(8);
+                row.set_margin_top(9); row.set_margin_bottom(9);
                 row.append(&gtk::Label::builder().label(t(a.title)).xalign(0.0).hexpand(true).ellipsize(pango::EllipsizeMode::End).build());
                 row.append(&gtk::Label::builder().label(key_of(a.id)).css_classes(["key"]).build());
                 list.append(&row);

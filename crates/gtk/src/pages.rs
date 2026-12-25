@@ -116,9 +116,11 @@ toast { margin-bottom: 76px; }
 .tip { padding: 8px 13px 8px 10px; border-radius: 12px; color: alpha(currentColor, 0.7); background: @popover_bg_color; box-shadow: 0 2px 10px alpha(black, 0.07), 0 0 0 1px alpha(currentColor, 0.12); }
 .tip image { color: @accent_color; }
 .tip-act { padding: 0 2px; min-height: 0; font-weight: 500; color: @accent_color; }
-.spot entry { min-height: 44px; background: none; box-shadow: none; outline: none; }
+/* Look up, Start from a note and All commands have one left edge, 20 px in: the field, the count, the words of each row (8 beside the row and 12 in it) and the line under the list. */
+.spot entry { min-height: 44px; background: none; box-shadow: none; outline: none; padding-left: 0; padding-right: 0; margin: 12px 20px 0; }
+.spot .beside { margin-left: 20px; margin-right: 20px; }
 .spot list { background: none; }
-.spot row { border-radius: 6px; margin: 0 8px; }
+.spot row { border-radius: 6px; margin: 0 8px; padding-left: 12px; padding-right: 12px; }
 ";
 
 /// Every button here that is only a cross is called "Close".

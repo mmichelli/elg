@@ -17,7 +17,7 @@ pub fn open_note(ui: &Rc<Ui>, path: &Path) {
     gtk::FileLauncher::new(Some(&gio::File::for_path(path))).launch(Some(&ui.win), gio::Cancellable::NONE, move |r| if r.is_err() { u.toast(&t("That note didn't open. Is it still in your folder?")) });
 }
 
-/// A note's line as it reads: bold words, and a checkbox before a task.
+/// A note's line as it reads: bold words, and a box before a task.
 fn line_shown(line: &str) -> gtk::Box {
     let shown = elg_core::shown::shown(line);
     let markup: String = shown.runs.iter().map(|r| {
@@ -25,11 +25,15 @@ fn line_shown(line: &str) -> gtk::Box {
         if r.bold { format!("<b>{text}</b>") } else { text.to_string() }
     }).collect();
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    let words = gtk::Label::builder().label(markup).use_markup(true).xalign(0.0).hexpand(true).wrap(true).lines(3).ellipsize(pango::EllipsizeMode::End).build();
     if let Some(done) = shown.done {
-        // It is ticked in the note, not here.
-        row.append(&gtk::CheckButton::builder().active(done).can_target(false).focusable(false).valign(gtk::Align::Start).build());
+        // A mark and not a control: it is ticked in the note, not here.  Who can't see it hears it with the words.
+        row.append(&gtk::Image::builder().icon_name(if done { "checkbox-checked-symbolic" } else { "checkbox-symbolic" }).css_classes(["dim-label"])
+            .accessible_role(gtk::AccessibleRole::Presentation).valign(gtk::Align::Start).build());
+        let said: String = shown.runs.iter().map(|r| r.text.as_str()).collect();
+        words.update_property(&[gtk::accessible::Property::Label(&format!("{said}. {}", if done { t("Done") } else { t("Not done yet") }))]);
     }
-    row.append(&gtk::Label::builder().label(markup).use_markup(true).xalign(0.0).hexpand(true).wrap(true).lines(3).ellipsize(pango::EllipsizeMode::End).build());
+    row.append(&words);
     row
 }
 
@@ -63,16 +67,13 @@ fn show(ui: &Rc<Ui>, mode: Mode) -> Option<gtk::SearchEntry> {
     let entry = gtk::SearchEntry::builder().placeholder_text(if mode == Mode::Lookup { t("Search your notes") } else { t("Find a note to start from") }).hexpand(true).build();
     entry.set_search_delay(0);
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Browse).build();
-    let count = gtk::Label::builder().xalign(0.0).css_classes(["caption", "dim-label"]).margin_start(12).build();
-    let hint = gtk::Label::builder().xalign(0.0).css_classes(["caption", "dim-label"]).margin_start(12).margin_bottom(8).margin_top(4)
+    let count = gtk::Label::builder().xalign(0.0).css_classes(["caption", "dim-label", "beside"]).build();
+    let hint = gtk::Label::builder().xalign(0.0).css_classes(["caption", "dim-label", "beside"]).margin_bottom(8).margin_top(4)
         .label(if mode == Mode::Lookup && typing { t("Enter inserts the line into your notes  \u{00b7}  Ctrl O opens the note in another program") }
                else if mode == Mode::Lookup { t("Enter opens the note") }
                else { t("Enter copies the note into your notes") }).build();
     let body = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    top.set_margin_top(12); top.set_margin_start(12); top.set_margin_end(12);
-    top.append(&entry);
-    body.append(&top); body.append(&count);
+    body.append(&entry); body.append(&count);
     body.append(&gtk::ScrolledWindow::builder().child(&list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
     body.append(&hint);
     let win = adw::Dialog::builder().content_width(680).content_height(440)
@@ -104,7 +105,7 @@ fn show(ui: &Rc<Ui>, mode: Mode) -> Option<gtk::SearchEntry> {
                 head.append(&gtk::Label::builder().label(&h.title).css_classes(["heading"]).xalign(0.0).ellipsize(pango::EllipsizeMode::End).build());
                 head.append(&gtk::Label::builder().label(meta).css_classes(["caption", "dim-label"]).xalign(0.0).ellipsize(pango::EllipsizeMode::End).build());
                 let row = gtk::Box::new(gtk::Orientation::Vertical, 4);
-                row.set_margin_top(8); row.set_margin_bottom(8); row.set_margin_start(6); row.set_margin_end(6);
+                row.set_margin_top(8); row.set_margin_bottom(8);
                 row.append(&head);
                 row.append(&line_shown(&h.excerpt));
                 list.append(&row);
