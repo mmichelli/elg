@@ -1071,7 +1071,7 @@ impl Ui {
         let in_meeting = page == "meeting" || page == "summary";
         self.title.set_visible(page != "home" && page != "welcome");
         self.title.set_editable(page == "meeting");
-        self.load_btn.set_visible(page == "meeting");
+        self.load_btn.set_visible(in_meeting);
         self.saved_chips.set_visible(page == "saved");
         self.saved_doing.set_visible(page == "saved" && !self.saved_where.text().is_empty());
         // A red dot and the word while Elg listens; the time is there on hover.

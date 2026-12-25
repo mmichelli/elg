@@ -540,7 +540,8 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     // A tip is not a message.  A message says what happened to your things, and sits in the
     // middle until it is read.  A tip is an offer: small and light, in the corner, out of the
     // way of the notes and the bars, and gone by itself.
-    let tip_text = gtk::Label::builder().xalign(0.0).wrap(true).max_width_chars(34).build();
+    // One width whatever it says, with something to click and without.
+    let tip_text = gtk::Label::builder().xalign(0.0).wrap(true).width_chars(34).max_width_chars(34).build();
     let tip_act = gtk::Button::builder().css_classes(["flat", "tip-act"]).halign(gtk::Align::Start).visible(false).build();
     let tip_words = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).build();
     tip_words.append(&tip_text); tip_words.append(&tip_act);
