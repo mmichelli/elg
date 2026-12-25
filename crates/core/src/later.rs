@@ -146,6 +146,27 @@ mod tests {
     }
 
     #[test]
+    fn a_meeting_past_the_hour_is_read_as_elg_wrote_it_before_and_as_it_writes_it_now() {
+        // Before, a time past the hour was written in minutes, in the line and in its mark.
+        let old = "# Sync – transcript\n\nNotes: [[Sync]]\n\n## Transcript\n\n**Kari** (61:00): We start with the budget.\n\n**Lina** (119:18): Lina signs the contract.\n\n**Kari** (121:00): Then we meet on Friday. ^t-12100\n";
+        let (_dir, note) = saved(NOTE, old);
+        let mut l = Later::open(&note).unwrap();
+        assert_eq!(look(&mut l, NOTE, 8, &[1, 2]), ["Lina signs the contract.", "Then we meet on Friday."]);
+        let now = edited(NOTE, l.pick(0, NOTE).unwrap());
+        // The mark is as that file's own are; the time beside the quote is as a clock shows it.
+        assert!(now.contains("> Lina signs the contract. 💬 [[Sync transcript#^t-11918|Lina 1:59:18]]\n"), "{now}");
+        assert_eq!(fs::read_to_string(meeting::transcript_path(&note)).unwrap(), old.replace("the contract.", "the contract. ^t-11918"), "one mark, and nothing else");
+        assert_eq!(look(&mut l, &now, 8, &[1]), ["Then we meet on Friday."]);
+        assert!(edited(&now, l.pick(0, &now).unwrap()).contains("#^t-12100|Kari 2:01:00]]"), "a line with a mark keeps it");
+        // Written now, the same lines are read the same, and marked the same.
+        let new = old.replace("(61:00)", "(1:01:00)").replace("(119:18)", "(1:59:18)").replace("(121:00)", "(2:01:00)");
+        let (_dir, note) = saved(NOTE, &new);
+        let mut l = Later::open(&note).unwrap();
+        assert_eq!(look(&mut l, NOTE, 8, &[1, 2]), ["Lina signs the contract.", "Then we meet on Friday."]);
+        assert!(edited(NOTE, l.pick(0, NOTE).unwrap()).contains("#^t-11918|Lina 1:59:18]]"));
+    }
+
+    #[test]
     fn on_any_other_line_it_says_what_it_is_for_and_adds_nothing() {
         let (_dir, note) = saved(NOTE, SAID);
         let mut l = Later::open(&note).unwrap();

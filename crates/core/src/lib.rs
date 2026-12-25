@@ -246,10 +246,38 @@ mod shared_file_tests {
     }
 }
 
-/// `754.2` seconds -> `12:34`.
+/// `754.2` seconds -> `12:34`, and past the hour as a clock shows it: `1:59:18`.
 pub fn clock(secs: f32) -> String {
     let s = secs.max(0.0) as u32;
-    format!("{:02}:{:02}", s / 60, s % 60)
+    if s < 3600 { format!("{:02}:{:02}", s / 60, s % 60) } else { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) }
+}
+
+/// The seconds of a time as `clock` writes it.  Before, Elg wrote a time past the hour in
+/// minutes, `119:18`: the notes and transcripts from then are read the same.
+pub(crate) fn seconds(clock: &str) -> Option<u32> {
+    // Up to four figures: more is no time of a meeting.
+    let number = |part: &str, most: usize| ((1..=most).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_digit())).then(|| part.parse::<u32>().ok()).flatten();
+    let two = |part: &str| number(part, 2).filter(|_| part.len() == 2);
+    match clock.split(':').collect::<Vec<_>>()[..] {
+        [minutes, seconds] => Some(number(minutes, 4)? * 60 + two(seconds)?),
+        [hours, minutes, seconds] => Some(number(hours, 4)? * 3600 + two(minutes)? * 60 + two(seconds)?),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod clock_tests {
+    use super::*;
+
+    #[test]
+    fn past_the_hour_a_time_is_written_as_a_clock_shows_it_and_read_as_it_was_written_before_too() {
+        // What Elg wrote before, minutes past sixty, is the same moment.
+        assert_eq!((seconds("12:34"), seconds("119:18"), seconds("102:40"), seconds("1:59:18")), (Some(754), Some(7158), Some(6160), Some(7158)));
+        for not in ["", "12", "12:4", "1:5:18", "1:59:8", "a:10", "12:40:", ":40", "1:2:3:4", "+1:40", "12345:00"] { assert_eq!(seconds(not), None, "{not}") }
+        assert_eq!((clock(0.0), clock(754.2), clock(3599.9)), ("00:00".into(), "12:34".into(), "59:59".into()));
+        assert_eq!((clock(3600.0), clock(7158.0), clock(36_000.0)), ("1:00:00".into(), "1:59:18".into(), "10:00:00".into()));
+        for at in [0, 59, 754, 3599, 3600, 7158, 36_000] { assert_eq!(seconds(&clock(at as f32)), Some(at)) }
+    }
 }
 
 #[cfg(test)]

@@ -178,8 +178,7 @@ pub(crate) fn said_in(line: &str) -> Option<Segment> {
     let (speaker, rest) = inner.strip_prefix("**")?.split_once("** (")?;
     let (when, text) = rest.split_once("): ")?;
     let (clock, lang) = when.split_once(", ").unwrap_or((when, ""));
-    let (minutes, seconds) = clock.split_once(':')?;
-    let at = minutes.parse::<f32>().ok()? * 60.0 + seconds.parse::<f32>().ok()?;
+    let at = crate::seconds(clock)? as f32;
     let text = text.rsplit_once(" ^t-").map_or(text, |(text, _)| text);
     let chan = if speaker == crate::meeting::ME { Channel::Mic } else { Channel::System };
     Some(Segment { at, chan, speaker: speaker.into(), fixed: false, text: text.into(), kind: crate::meeting::tag(text), keep, lang: lang.into() })

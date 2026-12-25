@@ -201,8 +201,9 @@ pub fn quoted(notes: &str, segments: &[Segment]) -> BTreeMap<usize, usize> {
         let rest = checklist::quoted(line).filter(|_| !code)?;
         let (end, cited) = checklist::moment(rest)?;
         if cited.starts_with("[[") { return None }
-        let at = cited.rsplit(' ').next()?;
-        let then = || segments.iter().enumerate().filter(|(_, s)| crate::clock(s.at) == at);
+        // By the second, however the time is written: before, one past the hour was written in minutes.
+        let at = crate::seconds(cited.rsplit(' ').next()?)?;
+        let then = || segments.iter().enumerate().filter(|(_, s)| s.at.max(0.0) as u32 == at);
         let words = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
         let said = words(&rest[..end]);
         then().find(|(_, s)| words(&s.text).contains(&said)).or_else(|| then().find(|(_, s)| cite(s) == cited)).map(|(seg, _)| (n, seg))
@@ -246,6 +247,15 @@ pub fn asked_as(question: &str, pieces: &[Piece]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_quote_finds_its_line_past_the_hour_however_its_time_was_written() {
+        let talk = [crate::questions::said_in("**Lina** (119:18): Lina signs the contract.").unwrap()];
+        for at in ["119:18", "1:59:18"] {
+            let notes = format!("Who signs?\n> Lina signs the contract. 💬 Lina {at}\n");
+            assert_eq!(quoted(&notes, &talk), BTreeMap::from([(1, 0)]), "{at}");
+        }
+    }
     use crate::meeting::{Channel, Kind};
 
     fn said(speaker: &str, at: f32, text: &str) -> Segment {

@@ -1685,12 +1685,14 @@ fn instead_of(line: &str, old: &str, new: &str) -> String {
     out + rest
 }
 
-/// Each segment's block id in the transcript file: `t-` and its time, with
-/// `-2`, `-3` for further lines in the same second.
+/// Each segment's block id in the transcript file: `t-` and its minutes and seconds, with
+/// `-2`, `-3` for further lines in the same second.  In minutes past the hour too (`t-11918`
+/// at 1:59:18), as in every transcript Elg has written: what links to a line stays the same.
 pub(crate) fn anchors(m: &Meeting) -> Vec<String> {
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
     m.segments.iter().map(|s| {
-        let base = format!("t-{}", clock(s.at).replace(':', ""));
+        let at = s.at.max(0.0) as u32;
+        let base = format!("t-{:02}{:02}", at / 60, at % 60);
         let n = seen.entry(base.clone()).or_default();
         *n += 1;
         if *n == 1 { base } else { format!("{base}-{n}") }
@@ -3466,6 +3468,25 @@ mod tests {
         assert_eq!(s.unheard_side(), None, "I may only be listening");
         speaks(&mut s, Channel::System, 1);
         assert!(s.unheard_side().unwrap().contains("I haven't heard you yet"));
+    }
+
+    #[test]
+    fn past_the_hour_a_time_is_written_as_a_clock_shows_it_and_a_lines_mark_stays_as_it_was() {
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::open(&t.path().join("data"), t.path()).unwrap();
+        s.start("Sync").unwrap();
+        s.set_notes("- [ ] pricing\n").unwrap();
+        s.engine_event(seg_at(7158.0, "Pricing is settled.")).unwrap();
+        s.checked(&asked(&s, 0, &["pricing"]), &about(&[0])).unwrap();
+        assert!(s.meeting.notes.contains("- [ ] pricing 💬 1:59:18"), "{}", s.meeting.notes);
+        s.stop().unwrap();
+        let p = s.save().unwrap();
+        let stem = p.file_stem().unwrap().to_str().unwrap().to_string();
+        let note = fs::read_to_string(&p).unwrap();
+        // The mark is minutes and seconds, as in every transcript Elg has written: what links to a line stays the same.
+        assert!(note.contains(&format!("- [ ] pricing 💬 [[{stem} transcript#^t-11918|1:59:18]]")), "{note}");
+        let said = fs::read_to_string(transcript_path(&p)).unwrap();
+        assert!(said.contains("**Speaker 1** (1:59:18): Pricing is settled. ^t-11918\n"), "{said}");
     }
 
     #[test]

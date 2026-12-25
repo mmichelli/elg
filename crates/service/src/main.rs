@@ -1998,6 +1998,17 @@ mod tests {
     }
 
     #[test]
+    fn past_the_hour_the_apps_are_given_a_time_as_a_clock_shows_it() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        app.handle(req(json!({"cmd": "start", "title": "Long", "now": true}))).unwrap();
+        app.on_engine(&json!({"event": "segment", "at": 7158, "chan": "system", "speaker": "Speaker 1", "text": "We raise the price."}).to_string());
+        (app.base, app.since) = (7158.0, None);
+        let state = app.state();
+        assert_eq!((&state["elapsed"], &state["segments"][0]["at"]), (&json!("1:59:18"), &json!("1:59:18")));
+    }
+
+    #[test]
     fn the_keymap_file_is_made_once_and_never_replaced() {
         let t = tempfile::tempdir().unwrap();
         let mut app = opened(&t);

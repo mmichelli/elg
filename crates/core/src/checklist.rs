@@ -44,11 +44,8 @@ pub fn box_mark(line: &str) -> Option<BoxMark> {
     Some(BoxMark { from: if numbered { t.at - 1 } else { t.marker }, to: line.len() - t.rest.len(), done: t.done })
 }
 
-/// A meeting time: `12:40`, or `102:40` in a long one.
-fn is_clock(s: &str) -> bool {
-    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-    s.split_once(':').is_some_and(|(m, s)| digits(m) && digits(s) && s.len() == 2)
-}
+/// A meeting time: `12:40`, past the hour `1:42:40`, or `102:40` as Elg wrote that before.
+fn is_clock(s: &str) -> bool { crate::seconds(s).is_some() }
 
 /// What stands before the moment of an item the user ticked, and of one that was only talked about.
 const SETTLED: &str = " ✓ ";
@@ -286,6 +283,16 @@ pub fn link_ticks(notes: &str, links: &BTreeMap<String, String>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_moment_past_the_hour_is_one_as_elg_wrote_it_before_and_as_it_writes_it_now() {
+        for at in ["119:18", "1:59:18"] {
+            let line = format!("- [x] pricing ✓ Lina {at}");
+            assert_eq!(moment(task(&line).unwrap().rest).map(|m| m.1.to_string()), Some(format!("Lina {at}")), "{line}");
+            let said = BTreeMap::from([("t-11918".to_string(), "Lina Berg".to_string())]);
+            assert_eq!(name_ticks(&format!("- [x] a ✓ [[S transcript#^t-11918|{at}]]\n"), &said), format!("- [x] a ✓ [[S transcript#^t-11918|Lina Berg {at}]]\n"));
+        }
+    }
 
     fn item(line: usize, words: &str, done: bool) -> Item { Item { line, words: words.into(), done, at: None } }
 
