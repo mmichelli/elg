@@ -1,6 +1,6 @@
 # Elg
 
-> Elg takes meeting notes on the user's own computer. It listens to the microphone and, in a call, to the computer's sound, so no bot joins the call. It ticks off the agenda as the meeting gets to each item, understands Norwegian and English, and saves each meeting as a Markdown note in the user's Obsidian vault. It is free and open source, and nothing leaves the computer unless the user chooses a provider. Mac, Windows and Linux.
+> Elg takes meeting notes on the user's own computer. It listens to the microphone and, in a call, to the computer's sound, so no bot joins the call. It notes beside each agenda item when the meeting gets to it, understands Norwegian and English, and saves each meeting as a Markdown note in a folder the user chooses, such as their Obsidian vault. It is free and open source, and nothing leaves the computer unless the user chooses a service. Mac, Windows and Linux.
 
 These are instructions for an assistant that is helping someone install Elg, set it up, or fix it. Do the work with the commands below; they say what is wrong and how to fix it.
 
@@ -41,7 +41,7 @@ Then:
 
 `languages`, `microphone`, `transcribe_others`, `tell_speakers_apart`, `in_room`, `echo_cancelling`, `noise_removal`, `offer_on_call`, `ask_for_updates`, `speech_transcribed_by` (computer or service), `notes_written_by` (computer, anthropic, openai or command) and `notes_model`.
 
-API keys, service addresses, the calendar link and the vault are set by the user in the app, never from here. Choosing a provider that has not been set up in the app is refused.
+API keys, service addresses, the calendar link and the vault are set by the user in the app, never from here. Choosing a service that has not been set up in the app is refused.
 
 ## Ask the user first
 

@@ -20,9 +20,9 @@ SLUG = {
            "uses": "no/bruk/", "how": "no/slik-virker-det/", "why": "no/hvorfor/", "faq": "no/sporsmal/", "credits": "no/takk/", "terms": "no/vilkar/", "ethics": "no/etikk/", "assistant": "no/assistent/", "answers": "no/svar/", "guide": "no/veiledning/"},
 }
 NAV = {"en": [("uses", "Use cases"), ("guide", "Guide"), ("assistant", "Assistant"), ("private", "Privacy"), ("faq", "Questions")],
-       "no": [("uses", "Bruk"), ("guide", "Veiledning"), ("assistant", "Assistent"), ("private", "Personvern"), ("faq", "Spørsmål")]}
+       "no": [("uses", "Bruksområder"), ("guide", "Veiledning"), ("assistant", "Assistent"), ("private", "Personvern"), ("faq", "Spørsmål")]}
 JOBS = {"en": [("agenda", "Get through the agenda"), ("languages", "Meetings in two languages"), ("notes", "Notes beside your own"), ("private", "No bot in the call"), ("answers", "Have the answer ready"), ("assistant", "Ask Claude about your meetings")],
-        "no": [("agenda", "Rekk gjennom agendaen"), ("languages", "Møt på to språk"), ("notes", "Notater med notatene dine"), ("private", "Ingen robot i møtet"), ("answers", "Ha svaret klart"), ("assistant", "Spør Claude om møtene")]}
+        "no": [("agenda", "Rekk gjennom agendaen"), ("languages", "Møter på to språk"), ("notes", "Møtenotater sammen med dine egne"), ("private", "Ingen robot i møtet"), ("answers", "Ha svaret klart"), ("assistant", "Spør Claude om møtene")]}
 CHECK = '<svg viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 5"/></svg>'
 
 
@@ -49,21 +49,21 @@ META = {
         "terms": ("Terms of use | Elg", "Elg's terms in plain English: the MIT licence, the absence of any warranty, the models' licences, your data, and telling people that you are taking notes.", "Terms of use"),
     },
     "no": {
-        "home": ("Elg: møteblokken som tar vare på svarene", "En gratis møteblokk for Mac, Windows og Linux. Skriv ned det du vil finne ut. Når noen svarer, trykker du én tast, og det de sa havner i notatene dine, ord for ord. Norsk, engelsk eller begge, på din egen maskin.", "Når du hører svaret, ta vare på det."),
+        "home": ("Elg: notatblokken som tar vare på svarene fra møtet", "En gratis notatblokk for møter, til Mac, Windows og Linux. Skriv ned det du vil finne ut. Når noen svarer, trykker du én tast, og det de sa, havner i notatene dine, ord for ord. Norsk, engelsk eller begge deler, på din egen maskin.", "Når du hører svaret, ta vare på det."),
         "agenda": ("En møteagenda som viser hvor dere er | Elg", "Skriv agendaen som en sjekkliste og snakk som vanlig. Elg skriver ved hvert punkt hvem som snakket og når dere kom til det. Du krysser av selv. Gratis, på din egen maskin.", "Agendaen som henger med"),
-        "languages": ("Transkribering av møter på norsk og engelsk | Elg", "Når møtet veksler mellom norsk og engelsk, skriver Elg hver linje på språket den ble sagt på. Norsk bruker Nasjonalbibliotekets talemodell.", "Norsk, engelsk eller begge deler"),
+        "languages": ("Transkribering av møter på norsk og engelsk | Elg", "Når møtet veksler mellom norsk og engelsk, skriver Elg hver linje på språket den ble sagt på. Norsk transkriberes med Nasjonalbibliotekets talemodell.", "Norsk, engelsk eller begge deler"),
         "notes": ("Møtenotater rett i Obsidian | Elg", "Hvert møte blir et vanlig Markdown-notat i Obsidian-hvelvet ditt, med personene lenket. Tidspunktet ved hvert punkt peker til linjen der det kom opp.", "Møtene dine, allerede i Obsidian"),
         "private": ("Møtenotater uten robot i møtet | Elg", "Elg lytter på din egen maskin. Ingen robot blir med i møtet, lyden lagres ikke, og ingenting sendes noe sted med mindre du selv slår på en skytjeneste.", "Ingen robot i møtet. Ingenting i skyen."),
-        "assistant": ("Spør assistenten om møtene dine | Elg", "Koble til Claude eller en lokal modell over MCP, og spør hva dere bestemte, finn et møte eller start det neste.", "Spør assistenten hva dere bestemte"),
+        "assistant": ("Spør assistenten om møtene dine | Elg", "Koble til Claude, eller en modell på din egen maskin, over MCP, og spør hva dere bestemte, finn et møte eller start det neste.", "Spør assistenten hva dere bestemte"),
         "answers": ("Svar som dukker opp når noen spør | Elg", "Samle spørsmålene du får i en mappe, sammen med svarene. Når ett av dem kommer opp i et møte, viser Elg deg svaret.", "Svaret, mens de ennå spør"),
         "uses": ("Bruk: teammøter, kundemøter og styremøter | Elg", "Hva som får folk til å prøve Elg, og møtene de bruker den i: teammøter, medarbeidersamtaler, kundemøter, styremøter og intervjuer. Og når den ikke passer.", "Hvor folk bruker Elg"),
         "how": ("Slik virker Elg: før, under og etter møtet", "Start fra kalenderen, snakk mens Elg skriver transkripsjonen og noterer hvor dere er i agendaen, og finn notatene i hvelvet etterpå. Et møte med Elg, steg for steg.", "Slik går et møte med Elg"),
-        "guide": ("Slik bruker du Elg: veiledning med skjermbilder", "Sett opp Elg, kjør et møte med sjekkliste, les notatene etterpå og finn dem igjen. Steg for steg, med bilder av appen og alle hurtigtastene.", "Slik bruker du Elg, steg for steg"),
+        "guide": ("Slik bruker du Elg: veiledning med skjermbilder", "Sett opp Elg, hold et møte med en sjekkliste, les notatene etterpå og finn dem igjen. Steg for steg, med bilder av appen og alle hurtigtastene.", "Slik bruker du Elg, steg for steg"),
         "download": ("Last ned Elg for Mac, Windows og Linux", "Gratis og åpen kildekode, uten konto. Last ned Elg for Mac med Apple silicon, Windows eller Linux, og se hva den trenger og hvordan du kommer i gang.", "Last ned Elg. Den er gratis."),
-        "faq": ("Spørsmål om Elg: Teams, Zoom, lyd og personvern", "Virker den med Teams, Zoom og Google Meet? Lagres lyden? Kan jeg bruke den på jobben? Korte svar på det folk spør om først.", "Det folk spør om Elg"),
+        "faq": ("Spørsmål om Elg: Teams, Zoom, lyd og personvern", "Virker den med Teams, Zoom og Google Meet? Lagres lyden? Kan jeg bruke den på jobben? Korte svar på det folk spør om først.", "Det folk lurer på om Elg"),
         "ethics": ("Møtenotater på en ryddig måte: samtykke og lov | Elg", "Spør først, stopp når det ikke passer, og ikke del uten samtykke. Praktiske råd om å bruke et notatverktøy i møter, med reglene i Norge, EU og USA.", "Ta notater på en ryddig måte"),
         "credits": ("Takk til: modellene og bibliotekene bak Elg", "Talemodellene, språkmodellene, bibliotekene og datasettene Elg er bygget på, hvem som laget dem, og hvilken lisens hver av dem har.", "Takk til"),
-        "summaries": ("Slik oppsummerer Elg et møte, og slik endrer du det | Elg", "Elg siterer møtet mens det pågår og skriver notatene på din egen maskin når det er lagret. Se hvordan hvert steg virker, hva du kan endre og hvor du sender idéer.", "Slik oppsummerer Elg et møte"),
+        "summaries": ("Slik oppsummerer Elg et møte, og slik endrer du det | Elg", "Elg siterer møtet mens det pågår og skriver notatene på din egen maskin når det er lagret. Se hvordan hvert steg virker, hva du kan endre og hvor du sender ideer.", "Slik oppsummerer Elg et møte"),
         "terms": ("Vilkår for bruk | Elg", "Elgs vilkår med vanlige ord: MIT-lisensen, ingen garanti, lisensene til modellene, dataene dine og å si fra at du tar notater.", "Vilkår for bruk"),
     },
 }
@@ -249,7 +249,7 @@ def chat_panel(lang):
 def answer_panel(lang):
     """A question is asked on the call, and the answer comes up."""
     t = (lambda en, no: en if lang == "en" else no)
-    return f"""<figure class="panel answer" role="img" aria-label="{t('Kari asks whether they could run it themselves, and Elg brings up the answer from the Q&amp;A folder', 'Kari spør om de kan kjøre det selv, og svaret fra spørsmålsmappen dukker opp i Elg')}">
+    return f"""<figure class="panel answer" role="img" aria-label="{t('Kari asks whether they could run it themselves, and Elg brings up the answer from the Q&amp;A folder', 'Kari spør om de kan kjøre det selv, og svaret fra Q&amp;A-mappen dukker opp i Elg')}">
     <ul class="heard">
       <li><b>Sam</b><span>{t("The price looks fine to us.", "Prisen ser grei ut for oss.")}</span></li>
       <li><b>Kari</b><span>{t("Could we run it on our own servers, though?", "Men kan vi kjøre det på våre egne servere?")}</span></li>
@@ -257,7 +257,7 @@ def answer_panel(lang):
     <div class="came-up">
       <p class="q">{t("Can we host it ourselves?", "Kan vi drifte det selv?")}</p>
       <p>{t("Yes, from the Team plan and up. Setting it up takes about a day, and we help with the first one.", "Ja, fra Team-planen og oppover. Det tar omtrent en dag å sette opp, og vi hjelper til første gang.")}</p>
-      <p class="do"><span>{t("Open", "Åpne")}</span><span>{t("Link", "Lenke")}</span><span>×</span></p>
+      <p class="do"><span>{t("Open", "Åpne")}</span><span>{t("Link", "Lenk")}</span><span>×</span></p>
     </div>
   </figure>"""
 
@@ -286,7 +286,7 @@ def keep(lang):
     <ol class="transcript">{said}</ol>
   </div>
   <div class="demo-foot">
-    <p class="keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Enter</kbd><span>{t("adds what was said", "legger til det som ble sagt")}</span></p>
+    <p class="keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Enter</kbd><span>{t("adds what was said", "tar med det som ble sagt")}</span></p>
     <button class="replay" type="button">{t('Replay', 'Spill av igjen')}</button>
   </div>
 </section>"""
@@ -295,7 +295,7 @@ def keep(lang):
 def qa_file(lang):
     """One question and its answer, as a file in the vault."""
     t = (lambda en, no: en if lang == "en" else no)
-    return f"""<figure class="panel qa-file" role="img" aria-label="{t('A file in the Q&amp;A folder, with the question in three wordings and the answer below', 'En fil i spørsmålsmappen, med spørsmålet på tre måter og svaret under')}">
+    return f"""<figure class="panel qa-file" role="img" aria-label="{t('A file in the Q&amp;A folder, with the question in three wordings and the answer below', 'En fil i Q&amp;A-mappen, med spørsmålet på tre måter og svaret under')}">
     <p class="vault-bar"><span class="dots"><i></i><i></i><i></i></span><span class="path">Q&amp;A / <b>{t("Self-hosting", "Egen drift")}</b>.md</span></p>
     <div class="qa-body">
       <dl><dt>questions</dt><dd>{t("Can we host it ourselves?", "Kan vi drifte det selv?")}</dd><dd>{t("Is there an on-premises version?", "Finnes det en versjon for egne servere?")}</dd><dd>{t('<span lang="no">Kan vi drifte det selv?</span>', '<span lang="en">Can we host it ourselves?</span>')}</dd></dl>
@@ -309,7 +309,7 @@ def afterwards_panel(lang):
     t = (lambda en, no: en if lang == "en" else no)
     rows = [
         (t("How long is the notice period?", "Hvor lang er oppsigelsestiden?"), t("Lina said: three months, from the first of the next month.", "Lina sa: tre måneder, fra den første i neste måned."), t("Add", "Legg til")),
-        (t("Do you support single sign-on?", "Støtter dere felles pålogging?"), t("Nobody answered. Write the answer, or add it as an open question.", "Ingen svarte. Skriv svaret, eller legg det til som et åpent spørsmål."), t("Answer", "Svar")),
+        (t("Do you support single sign-on?", "Støtter dere SSO?"), t("Nobody answered. Write the answer, or add it as an open question.", "Ingen svarte. Skriv svaret, eller legg det til som et åpent spørsmål."), t("Answer", "Svar")),
         (t("Can we host it ourselves?", "Kan vi drifte det selv?"), t("Already in your Q&amp;A.", "Ligger allerede i mappen."), t("Open", "Åpne")),
     ]
     lis = "".join(f"<li><div><b>{q}</b><p>{p}</p></div><span class=\"do-one\">{b}</span></li>" for q, p, b in rows)
@@ -383,7 +383,7 @@ def closing(lang):
     <h2>{t("Try it in your next meeting", "Prøv den i neste møte")}</h2>
     <p class="get"><a class="button" id="get" href="{url(lang, 'download')}">{t("Download Elg", "Last ned Elg")}</a><a href="{url(lang, 'download')}">{t("Mac, Windows and Linux", "Mac, Windows og Linux")}</a></p>
     <ul class="promise">
-      <li><strong>{t("Free.", "Gratis.")}</strong> {t("No account, no subscription.", "Ingen konto, intet abonnement.")}</li>
+      <li><strong>{t("Free.", "Gratis.")}</strong> {t("No account, no subscription.", "Ingen konto, ikke noe abonnement.")}</li>
       <li><strong>{t("On your computer.", "På din maskin.")}</strong> {t("Meetings never leave it unless you say so.", "Møtene forlater den aldri uten at du sier det.")}</li>
       <li><strong>{t("Open source.", "Åpen kildekode.")}</strong> {t("Anyone can check what it does.", "Hvem som helst kan sjekke hva den gjør.")}</li>
     </ul>
@@ -416,7 +416,7 @@ def home(lang):
   <div class="entry-text">
     {pose("languages", "")}
     <h2>{t("Half the meeting is in Norwegian.", "Halve møtet er på engelsk.")}</h2>
-    <p>{t('So is the transcript. Each line is written in the language it was spoken in, and a stray "ok" won\'t throw it.', 'Det blir transkripsjonen også. Hver linje skrives på språket den ble sagt på, og et kjapt «ok» bringer den ikke ut av kurs.')}</p>
+    <p>{t('So is the transcript. Each line is written in the language it was spoken in, and a stray "ok" won\'t throw it.', 'Det blir transkripsjonen også. Hver linje skrives på språket den ble sagt på, og et kjapt «ok» vipper den ikke av pinnen.')}</p>
     {more(lang, 'languages', t('Languages and voices', 'Språk og stemmer'))}
   </div>
   {lang_panel(lang)}
@@ -431,7 +431,7 @@ def home(lang):
 <section class="entry flip">
   <div class="entry-text">
     {pose("notes", "")}
-    <h2>{t("I want my meeting notes with the rest of my notes.", "Jeg vil ha notatene der resten av notatene mine er.")}</h2>
+    <h2>{t("I want my meeting notes with the rest of my notes.", "Jeg vil ha møtenotatene sammen med resten av notatene mine.")}</h2>
     <p>{t("Every meeting becomes a note in your Obsidian vault. The people are linked, and the time beside each agenda item takes you to that moment in the transcript.", "Hvert møte blir et notat i Obsidian-hvelvet ditt, med personene lenket. Tidspunktet ved hvert punkt peker til det øyeblikket i transkripsjonen.")}</p>
     {more(lang, 'notes', t('What the notes look like', 'Slik ser notatene ut'))}
   </div>
@@ -459,8 +459,8 @@ def home(lang):
 
 <section class="entry flip">
   <div class="entry-text">
-    <h2>{t("They always ask me that, and I never have the answer to hand.", "De spør alltid om det, og jeg har aldri svaret for hånden.")}</h2>
-    <p>{t("Keep the questions you always get, and your answers, in a folder. When someone asks one in a meeting, Elg quietly shows you how your answer starts.", "Samle spørsmålene du alltid får, og svarene dine, i en mappe. Når noen stiller ett av dem i et møte, viser Elg deg stille hvordan svaret begynner.")}</p>
+    <h2>{t("They always ask me that, and I never have the answer to hand.", "De spør alltid om det, og jeg har aldri svaret klart.")}</h2>
+    <p>{t("Keep the questions you always get, and your answers, in a folder. When someone asks one in a meeting, Elg quietly shows you how your answer starts.", "Samle spørsmålene du alltid får, og svarene dine, i en mappe. Når noen stiller ett av dem i et møte, viser Elg deg i det stille hvordan svaret ditt begynner.")}</p>
     {more(lang, 'answers', t('How the answers work', 'Slik virker svarene'))}
   </div>
   {answer_panel(lang)}
@@ -470,8 +470,8 @@ def home(lang):
   <h2>{t("Made for the meetings you already have", "Laget for møtene du allerede har")}</h2>
   {cards([
     (t("The weekly team meeting", "Det ukentlige teammøtet"), t("The same agenda every week, with last week's decisions and action items already in your notes.", "Samme agenda hver uke, med forrige ukes beslutninger og oppgaver allerede i notatene.")),
-    (t("Client calls", "Kundemøter"), t("No bot joins the client's call, and you leave knowing who promised what.", "Ingen robot blir med i kundens møte, og du går derfra med hvem som lovet hva.")),
-    (t("Board meetings", "Styremøter"), t("Each item shows who was talking and when you got to it. That's a head start on the minutes.", "Ved hver sak står det hvem som snakket og når dere kom til den. Da er protokollen påbegynt.")),
+    (t("Client calls", "Kundemøter"), t("No bot joins the client's call, and you leave knowing who promised what.", "Ingen robot blir med i kundens møte, og når du går, vet du hvem som lovet hva.")),
+    (t("Board meetings", "Styremøter"), t("Each item shows who was talking and when you got to it. That's a head start on the minutes.", "Ved hver sak står det hvem som snakket og når dere kom til den. Da er du godt i gang med protokollen.")),
     (t("Around one table", "Rundt ett bord"), t("Everyone's in one room, with one laptop on the table. Elg tells the voices apart.", "Alle i samme rom, én maskin på bordet. Elg skiller stemmene fra hverandre.")),
   ], "cards four")}
   {more(lang, 'uses', t('All use cases', 'Alle bruksområder'))}
@@ -491,7 +491,7 @@ def agenda(lang):
   <ol>
     <li><h3>{t("Before the call", "Før møtet")}</h3><p>{t("Type the agenda, one item to a line. If you start from your calendar, the title and the people are filled in for you.", "Skriv agendaen, ett punkt per linje. Starter du fra kalenderen, er tittel og deltakere fylt ut.")}</p></li>
     <li><h3>{t("While you talk", "Mens dere snakker")}</h3><p>{t("When you get to an item, Elg writes who was talking and when beside it, like this: <code>💬 Lena 00:34</code>. You tick the box once it's done.", "Når dere kommer til et punkt, skriver Elg ved siden av hvem som snakket og når, slik: <code>💬 Lena 00:34</code>. Du krysser av når det er ferdig.")}</p></li>
-    <li><h3>{t("Afterwards", "Etterpå")}</h3><p>{t("In the saved note, the time beside an item takes you to that moment in the transcript.", "I det lagrede notatet tar tidspunktet ved et punkt deg til det øyeblikket i transkripsjonen.")}</p></li>
+    <li><h3>{t("Afterwards", "Etterpå")}</h3><p>{t("In the saved note, the time beside an item takes you to that moment in the transcript.", "Tidspunktet ved et punkt i det lagrede notatet tar deg til det øyeblikket i transkripsjonen.")}</p></li>
   </ol>
 </section>
 <section class="more" id="questions">
@@ -501,7 +501,7 @@ def agenda(lang):
     (t("One key when you hear it", "Én tast når du hører svaret"), t("Put the cursor on the question and press Ctrl+Shift+Enter (⇧⌘Return on a Mac). Pick one of the three with Ctrl and its number (⌘ on a Mac), or click it.", "Sett markøren på spørsmålet og trykk Ctrl+Shift+Enter (⇧⌘Retur på Mac). Velg en av de tre med Ctrl og tallet (⌘ på Mac), eller klikk på den.")),
     (t("The last thing said", "Det siste som ble sagt"), t("On any other line, the same key puts in what was just said. Press it again to go one further back.", "På en vanlig linje setter den samme tasten inn det som nettopp ble sagt. Trykk en gang til for å gå ett hakk lenger tilbake.")),
     (t("In their own words", "Med deres egne ord"), t("What goes in is what was said, never a summary of it. It's a line of your notes, so you can change it, or undo it.", "Det som settes inn, er det som ble sagt, aldri et sammendrag. Det er en linje i notatene dine, så du kan endre den eller angre.")),
-    (t("After the meeting too", "Etter møtet også"), t("The saved meeting tells you how many of your questions are still open, and looks through everything that was said for the answers.", "Det lagrede møtet sier hvor mange av spørsmålene dine som står åpne, og leter gjennom alt som ble sagt etter svarene.")),
+    (t("After the meeting too", "Etter møtet også"), t("The saved meeting tells you how many of your questions are still open, and looks through everything that was said for the answers.", "Det lagrede møtet sier hvor mange av spørsmålene dine som står åpne, og leter etter svarene i alt som ble sagt.")),
     (t("It won't always be there", "Svaret er ikke alltid med"), t("In our tests on real meetings in English, the answer was among the three about six times in ten. The rest is in the transcript.", "I testene våre på ekte møter på engelsk var svaret blant de tre omtrent seks av ti ganger. Resten står i transkripsjonen.")),
   ])}
 </section>
@@ -511,10 +511,10 @@ def agenda(lang):
     (t("You do the ticking", "Du krysser av"), t("Elg never ticks a box. Click it, or press Ctrl+Enter (⌘Return on a Mac) on the line.", "Elg krysser aldri av en boks. Klikk på den, eller trykk Ctrl+Enter (⌘Retur på Mac) på linjen.")),
     (t("It misses a few", "Den får ikke med seg alt"), t("Tested on real conversations, it caught about two items in three, sometimes a little early or late. It struggles when every item is on the same subject.", "I testene våre på ekte samtaler fikk den med seg omtrent to av tre punkter, og den kan være tidlig eller sen. Den gjør det dårlig når alle punktene handler om det samme.")),
     (t("Not while you type", "Ikke mens du skriver"), t("The mark never shows up on the line you're typing. It waits until you've moved on.", "Merket havner aldri på linjen du skriver på. Det venter til du går videre.")),
-    (t("Only the first time", "Bare første gang"), t("Elg notes the first time you got to an item. Coming back to it later changes nothing.", "Elg tar vare på det første øyeblikket dere kom til et punkt. Kommer dere tilbake til det senere, endres ingenting.")),
-    (t("Decisions, actions, questions", "Beslutninger, oppgaver, spørsmål"), t("When something is decided, or someone gets a job to do, Elg picks that line out for the notes, even if it wasn't on the agenda.", "Replikker som avgjør noe eller deler ut en oppgave plukkes ut til notatene, også når de ikke står på agendaen.")),
+    (t("Only the first time", "Bare første gang"), t("Elg notes the first time you got to an item. Coming back to it later changes nothing.", "Elg noterer første gang dere kom til et punkt. Kommer dere tilbake til det senere, endres ingenting.")),
+    (t("Decisions, actions, questions", "Beslutninger, oppgaver, spørsmål"), t("When something is decided, or someone gets a job to do, Elg picks that line out for the notes, even if it wasn't on the agenda.", "Når noe blir bestemt, eller noen får en oppgave, plukker Elg ut den replikken til notatene, også når det ikke sto på agendaen.")),
     (t("Follow-ups", "Oppfølging"), t("Start a follow-up meeting and the decisions and action items from last time are already in your notes.", "Start et oppfølgingsmøte, så ligger beslutninger og oppgaver fra sist allerede i notatene.")),
-    (t("The keys you're used to", "Tastene du er vant til"), t("In Settings, choose Standard, VS Code, Vim or Emacs keys for the notepad. In every one of them, Tab and Shift+Tab move a list item in and back out.", "Velg Standard, VS Code, Vim eller Emacs for notatblokken i Settings. Tab og Shift+Tab rykker et listepunkt inn og ut i alle sammen.")),
+    (t("The keys you're used to", "Tastene du er vant til"), t("In Settings, choose Standard, VS Code, Vim or Emacs keys for the notepad. In every one of them, Tab and Shift+Tab move a list item in and back out.", "Velg taster for notatblokken i Innstillinger: Standard, VS Code, Vim eller Emacs. Tab og Shift+Tab rykker et listepunkt inn og ut i alle sammen.")),
   ])}
 </section>""" + closing(lang)
     return body
@@ -528,16 +528,16 @@ def languages(lang):
 <section class="entry navy">
   <div class="entry-text">
     <h2>{t("Switching languages is fine", "Det går fint å bytte")}</h2>
-    <p>{t("Tell Elg which languages you hold meetings in. It listens for those and no others, so a mixed meeting doesn't come out in the wrong one.", "Du forteller Elg hvilke språk møtene dine bruker. Den sjekker hver bit tale og velger bare blant dem, så et blandet møte ikke havner på feil språk.")}</p>
+    <p>{t("Tell Elg which languages you hold meetings in. It listens for those and no others, so a mixed meeting doesn't come out in the wrong one.", "Si til Elg hvilke språk dere snakker i møtene. Den lytter etter dem og ingen andre, så et blandet møte ikke havner på feil språk.")}</p>
   </div>
   {lang_panel(lang)}
 </section>
 <section class="more">
   <h2>{t("Under the hood", "Under panseret")}</h2>
   {facts([
-    (t("Norwegian from the National Library", "Norsk fra Nasjonalbiblioteket"), t("Norwegian is handled by NB-Whisper, which the National Library trained on Norwegians actually talking.", "Norsk går til NB-Whisper, trent av Nasjonalbiblioteket på nordmenn som faktisk snakker.")),
-    (t("25 European languages", "25 europeiske språk"), t("English and 24 other languages are handled by Parakeet, a fast speech model that runs well on an ordinary laptop.", "Engelsk og 24 andre går til Parakeet, en rask talemodell som går fint på en vanlig bærbar.")),
-    (t("A laugh won't change the language", "En latter bytter ikke språk"), t("Elg moves a speaker to another language only when it is sure, so a laugh or a quick \"ok\" leaves things as they were.", "En taler bytter bare språk når Elg er sikker, så en latter eller et kort «ok» blir der det er.")),
+    (t("Norwegian from the National Library", "Norsk fra Nasjonalbiblioteket"), t("Norwegian is handled by NB-Whisper, which the National Library trained on Norwegians actually talking.", "Norsk tar NB-Whisper seg av, en modell Nasjonalbiblioteket har trent på ekte norsk tale.")),
+    (t("25 European languages", "25 europeiske språk"), t("English and 24 other languages are handled by Parakeet, a fast speech model that runs well on an ordinary laptop.", "Engelsk og 24 andre språk tar Parakeet seg av, en rask talemodell som går fint på en vanlig bærbar.")),
+    (t("A laugh won't change the language", "En latter bytter ikke språk"), t("Elg moves a speaker to another language only when it is sure, so a laugh or a quick \"ok\" leaves things as they were.", "Elg bytter ikke språk for noen før den er sikker, så en latter eller et kjapt «ok» endrer ingenting.")),
     (t("Close behind", "Tett på"), t("Each line turns up a couple of seconds after it's said, not at the end of the meeting.", "Replikkene dukker opp et par sekunder etter at de er sagt, ikke etter møtet.")),
   ])}
 </section>
@@ -563,7 +563,7 @@ def notes(lang):
     (t("People pages", "Personsider"), t("Everyone in a meeting becomes a link, so in Obsidian each person's page lists the meetings they were in.", "Alle i et møte er en lenke, så i Obsidian viser hver persons side møtene de var med i.")),
     (t("A summary that only quotes", "Et sammendrag som bare siterer"), t("The key points are lines people actually said, with who said each one and when. You can ask for it at any time, even in the middle of a meeting.", "Hovedpunktene er replikker folk faktisk sa, med hvem og når. Be om det når som helst, også midt i møtet.")),
     (t("Written notes, on your laptop", "Skrevne notater, på maskinen din"), t("After the meeting, a small language model on your computer writes proper notes from the transcript. A short meeting takes about a minute, and a long one a few minutes. ", "Etter møtet skriver en liten språkmodell ordentlige notater fra transkripsjonen, på maskinen din. Det tar rundt et minutt for et kort møte, noen minutter for et langt. ") + a(url(lang, "summaries"), t("How they're written, and how to change it", "Slik skrives de, og slik endrer du det")) + "."),
-    (t("Any folder will do", "Alle mapper fungerer"), t("Obsidian is the nicest way to read them, but they are plain Markdown files that any editor can open.", "Obsidian er den fineste måten å lese dem på, men det er vanlige Markdown-filer. Alle redigeringsprogrammer går.")),
+    (t("Any folder will do", "Alle mapper fungerer"), t("Obsidian is the nicest way to read them, but they are plain Markdown files that any editor can open.", "Obsidian er den fineste måten å lese dem på, men det er vanlige Markdown-filer som alle skriveprogrammer kan åpne.")),
     (t("For your assistant", "For assistenten din"), t("Claude, or a model on your own computer, can look things up in your meetings. ", "Claude, eller en modell på din egen maskin, kan slå opp i møtene dine. ") + a(url(lang, "assistant"), t("How that works", "Slik fungerer det")) + "."),
   ])}
 </section>""" + closing(lang)
@@ -585,19 +585,19 @@ def private(lang):
 <section class="more">
   <h2>{t("The details", "Detaljene")}</h2>
   {facts([
-    (t("No recording", "Ingen opptak"), t("Sound is held only until it's turned into text. If your computer falls behind, what's waiting is encrypted on your disk, and deleted as soon as it's transcribed.", "Lyden holdes bare til den er gjort om til tekst. Henger maskinen etter, ligger det som venter kryptert på disken din, og slettes så snart det er transkribert.")),
-    (t("Barely any network", "Nettet, knapt"), t("Elg goes online to download its models, and once a day to ask GitHub if there's a new version. That question says nothing about you, and you can turn it off in Settings. Otherwise it works offline.", "Elg går på nett for å laste ned modellene, og én gang om dagen for å spørre GitHub om det finnes en nyere versjon. Spørsmålet tar ikke med noe av ditt, og du kan slå det av i Innstillinger. Ellers virker den uten nett.")),
-    (t("The cloud is your choice", "Skyen er ditt valg"), t("You can have a service do the transcribing or write the notes. It stays off until you switch it on, and the home screen tells you whenever it is on.", "Du kan la en tjeneste ta transkriberingen eller notatene. Det er av til du slår det på, og hjemskjermen sier fra så lenge det er på.")),
+    (t("No recording", "Ingen opptak"), t("Sound is held only until it's turned into text. If your computer falls behind, what's waiting is encrypted on your disk, and deleted as soon as it's transcribed.", "Lyden holdes bare til den er gjort om til tekst. Henger maskinen etter, ligger det som venter, kryptert på disken din, og slettes så snart det er transkribert.")),
+    (t("Barely any network", "Nesten ikke på nett"), t("Elg goes online to download its models, and once a day to ask GitHub if there's a new version. That question says nothing about you, and you can turn it off in Settings. Otherwise it works offline.", "Elg går på nett for å laste ned modellene, og én gang om dagen for å spørre GitHub om det finnes en nyere versjon. Spørsmålet sier ingenting om deg, og du kan slå det av i Innstillinger. Ellers virker den uten nett.")),
+    (t("The cloud is your choice", "Skyen er ditt valg"), t("You can have a service do the transcribing or write the notes. It stays off until you switch it on, and the home screen tells you whenever it is on.", "Du kan la en tjeneste ta transkriberingen eller notatene. Det er av til du slår det på, og startsiden sier fra så lenge det er på.")),
     (t("Runs alongside your call", "Går ved siden av samtalen"), t("It's built to run beside Zoom, Teams or Google Meet on an ordinary laptop without slowing the call down.", "Den er laget for å gå ved siden av Zoom, Teams eller Google Meet på en vanlig bærbar uten å gjøre samtalen treg.")),
     (t("Open source", "Åpen kildekode"), t("Every line of Elg is on GitHub, so anyone can check what it does.", "Hver linje i Elg ligger på GitHub, så hvem som helst kan sjekke hva den gjør.")),
   ])}
 </section>
 <section class="more">
-  <h2>{t("What you can count on", "Det du har krav på")}</h2>
+  <h2>{t("What you can count on", "Det du kan stole på")}</h2>
   {facts([
     (t("Your meetings are yours", "Møtene er dine"), t("They are files on your computer. Delete them, move them or open them in any program you like.", "Det er filer på maskinen din. Slett dem, flytt dem, åpne dem i hva du vil.")),
-    (t("No account, no charge", "Ingen konto, ingen pris"), t("There's nothing to sign up for and nothing to pay.", "Det er ingenting å registrere seg for og ingenting å betale.")),
-    (t("You can check for yourself", "Du kan sjekke"), t("The source is open, so anyone can see what Elg does with what it hears.", "Kildekoden er åpen, så hvem som helst kan se hva Elg gjør med det den hører.")),
+    (t("No account, no charge", "Ingen konto, ingen regning"), t("There's nothing to sign up for and nothing to pay.", "Det er ingenting å registrere seg for og ingenting å betale.")),
+    (t("You can check for yourself", "Du kan sjekke selv"), t("The source is open, so anyone can see what Elg does with what it hears.", "Kildekoden er åpen, så hvem som helst kan se hva Elg gjør med det den hører.")),
     (t("The boxes are yours", "Boksene er dine"), t("Elg never ticks a box for you. It only notes when the conversation reached an item.", "Elg krysser aldri av for deg. Den noterer bare når dere kom til et punkt.")),
   ])}
 </section>""" + closing(lang)
@@ -611,32 +611,32 @@ def assistant(lang):
                      "assistant", t("Elg at its desk while a squirrel with a satchel brings over a notebook", "Elgen ved skrivebordet mens et ekorn med veske henter en notatbok")) + job(t("When someone asks what we agreed three weeks ago, I'd rather ask once and get the answer than dig through six sets of notes.", "Når noen spør hva vi ble enige om for tre uker siden, vil jeg spørre én gang og få svaret, ikke åpne seks notater.")) + f"""
 <section class="entry navy">
   <div class="entry-text">
-    <h2>{t("You don't need to remember which meeting it was", "Den finner møtet for deg")}</h2>
-    <p>{t("Ask about a person, a meeting title or something that was said. The assistant finds the meeting, reads its notes or transcript, and answers from what it finds there.", "Spør etter person, tittel eller det som ble sagt. Assistenten leser notatene eller transkripsjonen og svarer ut fra dem.")}</p>
+    <h2>{t("You don't need to remember which meeting it was", "Du trenger ikke å huske hvilket møte det var")}</h2>
+    <p>{t("Ask about a person, a meeting title or something that was said. The assistant finds the meeting, reads its notes or transcript, and answers from what it finds there.", "Spør om en person, en møtetittel eller noe som ble sagt. Assistenten finner møtet, leser notatene eller transkripsjonen, og svarer ut fra det den finner der.")}</p>
   </div>
   {chat_panel(lang)}
 </section>
 <section class="more">
-  <h2>{t("What you can ask it to do", "Hva den kan gjøre")}</h2>
+  <h2>{t("What you can ask it to do", "Det du kan be den om")}</h2>
   {facts([
-    (t("Find a meeting", "Finne og lese"), t("It can list meetings by person or by title, open a meeting's notes or transcript, and search your whole vault.", "Liste møter etter person eller tittel, lese notater eller transkripsjon, og søke i hvelvet.")),
-    (t("Start and stop a meeting", "Starte og stoppe"), t("It can start a meeting in the Elg app, as long as the app is open, and stop it again. Elg's window shows when it is listening, but telling the other people in the meeting is still up to you.", "Starte et møte i appen når den er åpen, og stoppe det. Vinduet viser at Elg lytter. Du må fortsatt si fra til folk.")),
-    (t("Write the summary", "Skrive sammendraget"), t("Ask it to summarise a meeting and it writes the decisions, the action items and the open questions into the note, each with the words from the meeting it is based on. Elg turns down any point whose words aren't in the meeting, and never touches your own notes or the transcript.", "Be den oppsummere et møte. Den lagrer beslutningene, oppgavene og det som ble stående åpent i notatet, hver med ordene den bygger på. Elg avviser dem som ikke har ordene sine i møtet, og lar dine egne notater og transkripsjonen være.")),
-    (t("Check the summary", "Tre ting til som Elg sjekker"), t("Elg checks three more things. A decision can't rest on something that was only asked as a question. A number or a date has to be in the line it quotes. And an action item has to belong to someone who was there. If any check fails, nothing is saved, and the assistant is told what to correct.", "En beslutning kan ikke bygge på et spørsmål. Et tall eller en dato må stå i linjen den siterer. En oppgave må være til noen som var i møtet. Feiler én av dem, lagres ingenting, og assistenten får vite hva som må rettes.")),
-    (t("Pick up from last time", "Huske forrige gang"), t("It also reads the previous meeting, and tells you which of its action items came up again and which nobody mentioned. Anything it adds from outside the meeting goes under a heading of its own, so you can always tell what was said from what it already knew.", "Den leser også møtet før, og viser hvilke oppgaver derfra som kom opp igjen og hvilke ingen nevnte. Det den legger til utenfra står under egen overskrift, så du ser forskjell på det som ble sagt og det den visste.")),
-    (t("Use your own templates", "Følge malene dine"), t("Write a note describing how a particular kind of meeting should be summarised, and put it in your vault's <code>Templates</code> folder. Any meeting with that note's name in its title, such as \"One-to-one with Lena\", will be summarised that way. Decisions and action items are still checked against the meeting.", "Skriv et notat om hvordan en type møte skal oppsummeres, og legg det i mappen <code>Templates</code> i hvelvet. Et møte med notatets navn i tittelen, som «One-to-one with Lena», oppsummeres slik. Beslutninger og oppgaver sjekkes fortsatt mot møtet.")),
-    (t("Tidy up", "Rydde"), t("It can put a name to a speaker for the whole of a meeting, have the notes rewritten, or forget a voice altogether.", "Sette navn på en taler gjennom hele møtet, få notatene skrevet på nytt, eller glemme en stemme.")),
-    (t("Change settings", "Endre innstillinger"), t("It can change the languages, the microphone, whether Elg tells voices apart, and whether it offers to take notes when a call starts.", "Språk, mikrofon, å skille stemmer, og tilbudet om å ta notater når en samtale starter.")),
-    (t("Change how Elg looks", "Endre hvordan Elg ser ut"), t("Ask for larger text, a narrower column, or a different typeface or colour, and the open app changes within a second or two. For now, this only works on Linux.", "Større tekst, smalere spalte, en annen skrift eller farge. Spør, og appen følger etter på et sekund eller to. Foreløpig på Linux.")),
+    (t("Find a meeting", "Finne et møte"), t("It can list meetings by person or by title, open a meeting's notes or transcript, and search your whole vault.", "Den kan liste møter etter person eller tittel, åpne notatene eller transkripsjonen fra et møte, og søke i hele hvelvet.")),
+    (t("Start and stop a meeting", "Starte og stoppe et møte"), t("It can start a meeting in the Elg app, as long as the app is open, and stop it again. Elg's window shows when it is listening, but telling the other people in the meeting is still up to you.", "Den kan starte et møte i Elg-appen, så lenge appen er åpen, og stoppe det igjen. Vinduet til Elg viser når den lytter, men det er fortsatt du som må si fra til de andre i møtet.")),
+    (t("Write the summary", "Skrive sammendraget"), t("Ask it to summarise a meeting and it writes the decisions, the action items and the open questions into the note, each with the words from the meeting it is based on. Elg turns down any point whose words aren't in the meeting, and never touches your own notes or the transcript.", "Be den oppsummere et møte, så skriver den beslutningene, oppgavene og de åpne spørsmålene inn i notatet, hver med ordene fra møtet som den bygger på. Elg sier nei til punkter der ordene ikke finnes i møtet, og rører aldri dine egne notater eller transkripsjonen.")),
+    (t("Check the summary", "Tre ting til som Elg sjekker"), t("Elg checks three more things. A decision can't rest on something that was only asked as a question. A number or a date has to be in the line it quotes. And an action item has to belong to someone who was there. If any check fails, nothing is saved, and the assistant is told what to correct.", "En beslutning kan ikke bygge på noe som bare ble stilt som et spørsmål. Et tall eller en dato må stå i linjen den siterer. En oppgave må være gitt til noen som var i møtet. Stemmer ikke alle tre, lagres ingenting, og assistenten får vite hva som må rettes.")),
+    (t("Pick up from last time", "Fortsette fra sist"), t("It also reads the previous meeting, and tells you which of its action items came up again and which nobody mentioned. Anything it adds from outside the meeting goes under a heading of its own, so you can always tell what was said from what it already knew.", "Den leser også forrige møte, og sier hvilke oppgaver derfra som kom opp igjen, og hvilke ingen nevnte. Det den legger til utenfra, står under en egen overskrift, så du alltid ser forskjell på det som ble sagt, og det den visste fra før.")),
+    (t("Use your own templates", "Bruke dine egne maler"), t("Write a note describing how a particular kind of meeting should be summarised, and put it in your vault's <code>Templates</code> folder. Any meeting with that note's name in its title, such as \"One-to-one with Lena\", will be summarised that way. Decisions and action items are still checked against the meeting.", "Skriv et notat om hvordan en type møte skal oppsummeres, og legg det i mappen <code>Templates</code> i hvelvet. Et møte som har navnet på notatet i tittelen, for eksempel «Én-til-én med Lena», oppsummeres slik. Beslutninger og oppgaver sjekkes fortsatt mot møtet.")),
+    (t("Tidy up", "Rydde opp"), t("It can put a name to a speaker for the whole of a meeting, have the notes rewritten, or forget a voice altogether.", "Den kan sette navn på en stemme i hele møtet, få notatene skrevet på nytt, eller glemme en stemme helt.")),
+    (t("Change settings", "Endre innstillinger"), t("It can change the languages, the microphone, whether Elg tells voices apart, and whether it offers to take notes when a call starts.", "Den kan endre språkene, mikrofonen, om Elg skal skille stemmer fra hverandre, og om den skal tilby å ta notater når en samtale starter.")),
+    (t("Change how Elg looks", "Endre hvordan Elg ser ut"), t("Ask for larger text, a narrower column, or a different typeface or colour, and the open app changes within a second or two. For now, this only works on Linux.", "Be om større tekst, smalere spalte, eller en annen skrift eller farge, så endrer den åpne appen seg på et sekund eller to. Foreløpig virker dette bare på Linux.")),
   ])}
 </section>
 <section class="more">
-  <h2>{t("Worth knowing before you rely on it", "Verdt å tenke på")}</h2>
+  <h2>{t("Worth knowing before you rely on it", "Verdt å vite før du stoler på den")}</h2>
   {facts([
-    (t("A cloud assistant sends what it reads", "Den leser det du lar den lese"), t("When a cloud assistant such as Claude looks something up or writes a summary, the meeting it reads is sent to its provider. For meetings that must not leave your computer, use a model that runs on it. Lines you have removed from a transcript are never passed on.", "Når en assistent i skyen, som Claude, slår opp noe eller skriver et sammendrag, går møtet den leser til leverandøren. For møter som må bli hjemme, bruk en modell på din egen maskin. Linjer du har fjernet fra transkripsjonen blir aldri gitt videre.")),
-    (t("A quotation is not a guarantee", "Et sitat er ingen garanti"), t("The quotation proves that something was said, and the checks will catch a wrong number or a question dressed up as a decision. What they can't judge is whether a point is fair to what people meant, so read a summary before you pass it on.", "Sitatet viser at noe ble sagt, og sjekkene fanger et feil tall eller et spørsmål som er gjort til en beslutning. De kan ikke si om punktet gjengir riktig det som var ment. Les sammendraget før du sender det videre.")),
-    (t("Four settings only you can change", "Fire ting bare du kan sette"), t("The assistant cannot set an API key, a service's address, the calendar or a command to run. A transcript holds whatever anyone in the meeting said, and nobody should be able to talk your assistant into sending your meetings somewhere new.", "En API-nøkkel, adressen til en tjeneste, kalenderen og en kommando som skal kjøres. En transkripsjon er det noen sa, og ingen skal kunne snakke assistenten din til å sende møtene til en ny adresse.")),
-    (t("It only uses services you have set up", "En tjeneste du har satt opp"), t("If you've already set up a cloud service in Settings, the assistant can switch to it. If you haven't, there's nothing for it to switch to.", "Har du satt opp en skytjeneste i innstillingene, kan assistenten bytte til den. Har du ikke det, finnes det ingenting å bytte til.")),
+    (t("A cloud assistant sends what it reads", "En assistent i skyen sender det den leser"), t("When a cloud assistant such as Claude looks something up or writes a summary, the meeting it reads is sent to its provider. For meetings that must not leave your computer, use a model that runs on it. Lines you have removed from a transcript are never passed on.", "Når en assistent i skyen, som Claude, slår opp noe eller skriver et sammendrag, sendes møtet den leser, til leverandøren av assistenten. For møter som ikke skal ut av maskinen din, bruker du en modell som kjører på den. Linjer du har fjernet fra transkripsjonen, blir aldri gitt videre.")),
+    (t("A quotation is not a guarantee", "Et sitat er ingen garanti"), t("The quotation proves that something was said, and the checks will catch a wrong number or a question dressed up as a decision. What they can't judge is whether a point is fair to what people meant, so read a summary before you pass it on.", "Sitatet viser at noe ble sagt, og sjekkene fanger opp et feil tall eller et spørsmål som er gjort om til en beslutning. Det de ikke kan si, er om et punkt treffer det folk faktisk mente. Les derfor sammendraget før du sender det videre.")),
+    (t("Four settings only you can change", "Fire innstillinger bare du kan endre"), t("The assistant cannot set an API key, a service's address, the calendar or a command to run. A transcript holds whatever anyone in the meeting said, and nobody should be able to talk your assistant into sending your meetings somewhere new.", "Assistenten kan ikke sette en API-nøkkel, adressen til en tjeneste, kalenderen eller en kommando som skal kjøres. En transkripsjon inneholder alt det noen i møtet sa, og ingen skal kunne overtale assistenten din til å sende møtene dine et nytt sted.")),
+    (t("It only uses services you have set up", "Den bruker bare tjenester du har satt opp"), t("If you've already set up a cloud service in Settings, the assistant can switch to it. If you haven't, there's nothing for it to switch to.", "Har du allerede satt opp en skytjeneste i Innstillinger, kan assistenten bytte til den. Har du ikke det, er det ingenting å bytte til.")),
   ])}
 </section>
 <section class="more wide">
@@ -645,13 +645,13 @@ def assistant(lang):
 </section>
 <section class="more wide">
   <h2>{t("Connecting it", "Koble den til")}</h2>
-  <p class="connect-lede">{t("Open Elg once first, so that it knows where your notes are kept. Then, if you use Claude Code, run:", "Åpne Elg én gang først, så den vet hvor notatene er. Deretter, med Claude Code:")}</p>
+  <p class="connect-lede">{t("Open Elg once first, so that it knows where your notes are kept. Then, if you use Claude Code, run:", "Åpne Elg én gang først, så den vet hvor notatene ligger. Bruker du Claude Code, kjører du så:")}</p>
   <dl class="connect">
     <div><dt>Linux</dt><dd><code>claude mcp add elg -- elg-mcp</code></dd></div>
     <div><dt>Mac</dt><dd><code>claude mcp add elg -- /Applications/Elg.app/Contents/MacOS/elg-mcp</code></dd></div>
     <div><dt>Windows</dt><dd>{t("Use the same command, with the full path to <code>elg-mcp.exe</code> in the Elg folder.", "Samme kommando, med full sti til <code>elg-mcp.exe</code> i Elg-mappen.")}</dd></div>
   </dl>
-  <p class="fine table-note">{t('Any client that supports MCP will work, including the Claude desktop app and LM Studio: give it the same program as its command. There is more in the <a href="https://github.com/mmichelli/elg/blob/main/docs/assistant.md">user guide</a>.', 'Alle klienter som snakker MCP virker, som Claude-appen eller LM Studio: gi dem det samme programmet som kommando. Mer i <a href="https://github.com/mmichelli/elg/blob/main/docs/assistant.md">brukerveiledningen</a> (på engelsk).')}</p>
+  <p class="fine table-note">{t('Any client that supports MCP will work, including the Claude desktop app and LM Studio: give it the same program as its command. There is more in the <a href="https://github.com/mmichelli/elg/blob/main/docs/assistant.md">user guide</a>.', 'Det virker med alle klienter som snakker MCP, som Claude-appen eller LM Studio: gi dem det samme programmet som kommando. Det står mer i <a href="https://github.com/mmichelli/elg/blob/main/docs/assistant.md">brukerveiledningen</a> (på engelsk).')}</p>
 </section>""" + closing(lang)
     return body
 
@@ -669,7 +669,7 @@ def download(lang):
 <section class="steps">
   <h2>{t("Getting started", "Kom i gang")}</h2>
   <ol>
-    <li><h3>{t("Give your notes a home", "Gi notatene et hjem")}</h3><p>{t("The first time you open Elg, it offers a folder in your documents. If you keep an Obsidian vault, choose that instead.", "Første gang du åpner Elg, tilbyr den en mappe blant dokumentene dine. Har du et Obsidian-hvelv, velger du det i stedet.")}</p></li>
+    <li><h3>{t("Give your notes a home", "Gi notatene et hjem")}</h3><p>{t("The first time you open Elg, it offers a folder in your documents. If you keep an Obsidian vault, choose that instead.", "Første gang du åpner Elg, foreslår den en mappe blant dokumentene dine. Har du et Obsidian-hvelv, velger du det i stedet.")}</p></li>
     <li><h3>{t("Say what you speak in meetings", "Si hva dere snakker i møtene")}</h3><p>{t("Norwegian and English, English, or something else. Mixing is fine.", "Norsk og engelsk, engelsk, eller noe annet. Dere kan godt blande.")}</p></li>
     <li><h3>{t("Start the download", "Start nedlastingen")}</h3><p>{t("4.4 GB, or 4.8 GB with Norwegian, and only once. Not one for hotel wi-fi. You can start a meeting before it's done.", "4,4 GB, eller 4,8 GB med norsk, og bare én gang. Kanskje ikke på hotell-wifi. Du kan starte et møte før den er ferdig.")}</p></li>
     <li><h3>{t("Start a meeting", "Start et møte")}</h3><p>{t("Type the agenda, then talk. When Zoom, Teams or Google Meet starts, Elg offers to take notes.", "Skriv agendaen og snakk. Når Zoom, Teams eller Google Meet starter, tilbyr Elg å ta notater.")}</p></li>
@@ -679,7 +679,7 @@ def download(lang):
   <h2>{t("What it needs", "Hva den trenger")}</h2>
   {facts([
     (t("Disk", "Lagring"), t("About 5 GB for the models: speech and languages, 695 MB for the checklist and questions, and 3.1 GB for notes.", "Rundt 5 GB til modellene: tale og språk, 695 MB til sjekkliste og spørsmål, og 3,1 GB til notater.")),
-    (t("Memory", "Minne"), t("Elg writes the notes after the meeting, and needs about 5.5 GB of memory while it does. If your computer can't spare that, it still listens, transcribes and sums up, and Elg offers to have the notes written by a provider you choose or by your own assistant.", "Elg skriver notatene etter møtet, og trenger rundt 5,5 GB minne mens den gjør det. Har ikke maskinen din så mye å gi, lytter, transkriberer og oppsummerer den likevel, og Elg tilbyr å la en tjeneste du velger, eller din egen assistent, skrive notatene.")),
+    (t("Memory", "Minne"), t("Elg writes the notes after the meeting, and needs about 5.5 GB of memory while it does. If your computer can't spare that, it still listens, transcribes and sums up, and Elg offers to have the notes written by a service you choose or by your own assistant.", "Elg skriver notatene etter møtet, og trenger rundt 5,5 GB minne mens den gjør det. Har ikke maskinen din så mye ledig, lytter, transkriberer og oppsummerer den likevel, og Elg tilbyr å la en tjeneste du velger, eller din egen assistent, skrive notatene.")),
     (t("Mac", "Mac"), t("Apple silicon (M1 or later).", "Apple silicon (M1 eller nyere).")),
     (t("Help", "Hjelp"), t('The <a href="/guide/">guide</a> shows you around. Stuck, or found a bug? Tell us on <a href="https://github.com/mmichelli/elg/issues">GitHub</a>.', '<a href="/no/veiledning/">Veiledningen</a> viser deg rundt. Står du fast, eller har du funnet en feil? Si fra på <a href="https://github.com/mmichelli/elg/issues">GitHub</a>.')),
   ])}
@@ -691,18 +691,18 @@ def answers(lang):
     t = (lambda en, no: en if lang == "en" else no)
     body = page_head(t("The answer, while they're still asking", "Svaret, mens de ennå spør"),
                      t("Keep the questions people ask you in a folder, with their answers. When one of them comes up in a meeting, so does its answer.",
-                       "Samle spørsmålene du får i en mappe, sammen med svarene. Når ett av dem kommer opp i et møte, gjør svaret det også."), "faq", t("Elg behind a shop counter, listening to a hedgehog with a question", "Elgen bak en disk, mens et pinnsvin spør om noe")) + job(t("When someone asks me something I've answered before, I want the answer in front of me, so I don't have to say I'll get back to them.", "Når noen spør om noe jeg har svart på før, vil jeg ha svaret foran meg, så jeg slipper å si at jeg må komme tilbake til det.")) + f"""
+                       "Samle spørsmålene du får, i en mappe, sammen med svarene. Når ett av dem kommer opp i et møte, gjør svaret det også."), "faq", t("Elg behind a shop counter, listening to a hedgehog with a question", "Elgen bak en disk, mens et pinnsvin spør om noe")) + job(t("When someone asks me something I've answered before, I want the answer in front of me, so I don't have to say I'll get back to them.", "Når noen spør om noe jeg har svart på før, vil jeg ha svaret foran meg, så jeg slipper å si at jeg må komme tilbake til det.")) + f"""
 <section class="entry">
   <div class="entry-text">
     <h2>{t("In the meeting", "I møtet")}</h2>
-    <p>{t("Kari asks a question you have an answer to. One quiet line comes up above the bar at the bottom of Elg, with the question and the start of your answer. <b>Open</b> shows the whole note, <b>Link</b> puts a link to it in your notes, and × closes it. Leave it alone and it goes away after a minute.", "Kari spør om noe du har et svar på. Én stille linje dukker opp over linjen nederst i Elg: spørsmålet og starten på svaret. <b>Open</b> viser hele notatet, <b>Link</b> legger en lenke til det i notatene dine, og × lukker den. Lar du den stå, er den borte etter et minutt.")}</p>
+    <p>{t("Kari asks a question you have an answer to. One quiet line comes up above the bar at the bottom of Elg, with the question and the start of your answer. <b>Open</b> shows the whole note, <b>Link</b> puts a link to it in your notes, and × closes it. Leave it alone and it goes away after a minute.", "Kari spør om noe du har et svar på. Én stille linje dukker opp over knappene nederst i Elg, med spørsmålet og starten på svaret ditt. <b>Åpne</b> viser hele notatet, <b>Lenk</b> legger en lenke til det i notatene dine, og × lukker den. Lar du den stå, er den borte etter et minutt.")}</p>
   </div>
   {answer_panel(lang)}
 </section>
 <section class="entry flip">
   <div class="entry-text">
     <h2>{t("When it's over", "Når møtet er ferdig")}</h2>
-    <p>{t("The end screen lists the questions that were asked and what was said in reply. Tidy up the wording and add the ones worth keeping, so they're ready next time. You decide what goes in.", "Sluttskjermen viser spørsmålene som ble stilt, med det som ble svart. Rett på ordene og legg til de som er verdt å ta vare på, så er de klare til neste gang. Du velger hva som skal med.")}</p>
+    <p>{t("After the meeting, Elg lists the questions that were asked and what was said in reply. Tidy up the wording and add the ones worth keeping, so they're ready next time. You decide what goes in.", "Etter møtet viser Elg spørsmålene som ble stilt, og det som ble svart. Rett på ordene og legg til de som er verdt å ta vare på, så er de klare til neste gang. Du velger hva som skal med.")}</p>
   </div>
   {afterwards_panel(lang)}
 </section>
@@ -716,13 +716,13 @@ def answers(lang):
 <section class="more">
   <h2>{t("Good to know", "Greit å vite")}</h2>
   {facts([
-    (t("It keeps quiet", "Den holder seg i bakgrunnen"), t("It shows one answer at a time, only when the match is strong, and never the same answer twice in one meeting. It never moves your notes or takes over the keyboard.", "Ett svar om gangen, bare når treffet er sterkt, og hvert svar høyst én gang i et møte. Den flytter aldri notatene dine og tar aldri tastaturet.")),
-    (t("Ask when it stays silent", "Spør når den tier"), t("The line only appears when Elg is sure. If someone puts the question in words other than yours, press Ctrl Shift A (⌘ Shift A on a Mac). Elg waits until they've finished asking, then lists up to three answers that fit what was just said.", "Linjen kommer bare når den er sikker. Spør noen med andre ord enn dine, trykker du Ctrl Shift A (⌘ Shift A på Mac). Elg venter til de har spurt ferdig, og viser så opptil tre svar som passer til det som nettopp ble sagt.")),
+    (t("It keeps quiet", "Den holder seg i bakgrunnen"), t("It shows one answer at a time, only when the match is strong, and never the same answer twice in one meeting. It never moves your notes or takes over the keyboard.", "Den viser ett svar om gangen, bare når den er sikker på at det passer, og aldri det samme svaret to ganger i ett møte. Den flytter aldri på notatene dine, og tar aldri over tastaturet.")),
+    (t("Ask when it stays silent", "Spør når den tier"), t("The line only appears when Elg is sure. If someone puts the question in words other than yours, press Ctrl Shift A (⌘ Shift A on a Mac). Elg waits until they've finished asking, then lists up to three answers that fit what was just said.", "Linjen kommer bare når Elg er sikker. Spør noen med andre ord enn dine, trykker du Ctrl Shift A (⌘ Shift A på Mac). Elg venter til de har spurt ferdig, og viser så opptil tre svar som passer til det som nettopp ble sagt.")),
     (t("Only from this folder", "Bare fra denne mappen"), t("Nothing else in your vault comes up by itself. You can still look anything up with a key.", "Ingenting annet i hvelvet dukker opp av seg selv. Du kan fortsatt slå opp hva du vil med en tast.")),
-    (t("Use a folder you already have", "Bruk en mappe du har"), t("Elg looks in a folder called Q&amp;A, next to Meetings, but you can choose a different one in Settings.", "Elg bruker en mappe som heter Q&amp;A, ved siden av Meetings. Du kan velge en annen mappe i Settings.")),
-    (t("Questions without an answer", "Spørsmål uten svar"), t("Add a question nobody could answer, and it waits on the home screen until you've found out.", "Legg til et spørsmål ingen kunne svare på, så venter det på startskjermen til du har funnet det ut.")),
+    (t("Use a folder you already have", "Bruk en mappe du har"), t("Elg looks in a folder called Q&amp;A, next to Meetings, but you can choose a different one in Settings.", "Elg bruker en mappe som heter Q&amp;A, ved siden av Meetings. Du kan velge en annen mappe i Innstillinger.")),
+    (t("Questions without an answer", "Spørsmål uten svar"), t("Add a question nobody could answer, and it waits on the home screen until you've found out.", "Legg til et spørsmål ingen kunne svare på, så venter det på startsiden til du har funnet det ut.")),
     (t("How old an answer is", "Hvor gammelt er svaret?"), t("Elg shows when an answer was last changed, so you notice last year's price before you say it out loud.", "Elg viser når svaret sist ble endret, så du oppdager fjorårets pris før du sier den høyt.")),
-    (t("On your computer", "På maskinen din"), t("Questions are matched to answers on your laptop, like everything else.", "Å finne svaret som passer til spørsmålet skjer på maskinen din, som alt annet.")),
+    (t("On your computer", "På maskinen din"), t("Questions are matched to answers on your laptop, like everything else.", "Spørsmål og svar kobles sammen på maskinen din, som alt annet.")),
   ])}
 </section>""" + closing(lang)
     return body
@@ -768,13 +768,13 @@ def uses(lang):
          t("Norwegian, free", "Norsk, gratis")),
         (t("Interviews and user research", "Intervjuer og brukertester"),
          t("A transcript with a name on every line, and quotes you can trust, because they're what was said.", "En transkripsjon med navn på hver linje, og sitater du kan stole på fordi det var det som ble sagt."),
-         t("Voices, quoted summary", "Stemmer, siterende sammendrag")),
+         t("Voices, quoted summary", "Stemmer, sammendrag med sitater")),
         (t("International teams", "Internasjonale team"),
          t("Half the team speaks Norwegian and half English, and people switch between them. Each line is written in the language it was spoken in.", "Halve teamet snakker norsk, halve engelsk, og folk bytter. Hver linje kommer ut på sitt eget språk."),
          t("Two languages", "To språk")),
         (t("Around one table", "Rundt ett bord"),
-         t("Everyone is in one room, with a single laptop on the table. Turn on \"Everyone is in the room\" before you start the meeting, and Elg tells the voices apart. You name each voice once.", "Alle i samme rom og én maskin på bordet. Slå på «Everyone is in the room» før du starter møtet, så skiller Elg stemmene. Gi hver stemme navn én gang."),
-         t("In the room", "I rommet")),
+         t("Everyone is in one room, with a single laptop on the table. Turn on \"Everyone is in the room\" before you start the meeting, and Elg tells the voices apart. You name each voice once.", "Alle i samme rom og én maskin på bordet. Slå på «Alle er i samme rom» før du starter møtet, så skiller Elg stemmene fra hverandre. Gi hver stemme navn én gang."),
+         t("In the room", "I samme rom")),
         (t("Stand-ups", "Morgenmøter"),
          t("Fifteen minutes, three questions each. The action items are picked out for you.", "Et kvarter, tre spørsmål hver. Oppgavene plukkes ut for deg."),
          t("Action items", "Oppgaver")),
@@ -785,18 +785,18 @@ def uses(lang):
         (t("“These tools are hopeless at Norwegian.”", "«Disse verktøyene er håpløse på norsk.»"),
          t("Your team speaks Norwegian, or Norwegian and English in the same breath. Each line is written in the language it was spoken in.", "Dere snakker norsk, eller norsk og engelsk om hverandre. Hver linje kommer ut på sitt eget språk."), "languages", t("Two languages", "To språk")),
         (t("“I want my meetings in my vault.”", "«Jeg vil ha møtene i hvelvet mitt.»"),
-         t("You live in Obsidian. The meeting is a note there from the first minute, with links to the people.", "Du lever i Obsidian. Møtet er et notat der fra første stund, med lenker til personene."), "notes", "Obsidian"),
+         t("You live in Obsidian. The meeting is a note there from the first minute, with links to the people.", "Du bor i Obsidian. Møtet er et notat der fra første stund, med lenker til personene."), "notes", "Obsidian"),
         (t("“We don't allow bots in our calls.”", "«Vi slipper ikke roboter inn i møtene.»"),
          t("You work with clients, or somewhere that's careful about these things. Nothing joins the call and nothing leaves your laptop.", "Du jobber med kunder, eller et sted som er nøye på det. Ingenting blir med i møtet, og ingenting forlater maskinen."), "private", t("Privacy", "Personvern")),
         (t("“What did we decide with Anna?”", "«Hva bestemte vi med Anna?»"),
          t("You already ask an assistant about everything else. Let it look through your meetings as well.", "Du spør allerede en assistent om alt annet. La den slå opp i møtene også."), "assistant", t("Your assistant", "Assistenten")),
         (t("“Let me get back to you on that.”", "«Det må jeg komme tilbake til.»"),
-         t("You work in sales, support or onboarding, and hear the same questions every week. Keep the answers in a folder and they come up when someone asks.", "Du selger, gir støtte eller lærer opp folk, og får de samme spørsmålene hver uke. Samle svarene i en mappe, så dukker de opp når noen spør."), "answers", t("Questions and answers", "Spørsmål og svar")),
+         t("You work in sales, support or onboarding, and hear the same questions every week. Keep the answers in a folder and they come up when someone asks.", "Du jobber med salg, support eller opplæring, og får de samme spørsmålene hver uke. Samle svarene i en mappe, så dukker de opp når noen spør."), "answers", t("Questions and answers", "Spørsmål og svar")),
         (t("“Is there one made for Linux?”", "«Finnes det en laget for Linux?»"),
          t("Yes. A proper Linux app that follows your desktop's theme, next to the Mac and Windows ones.", "Ja. En ordentlig Linux-app som følger temaet på skrivebordet ditt, ved siden av Mac- og Windows-versjonene."), "download", t("Download", "Last ned")),
     ]
     body = page_head(t("Where people use Elg", "Hvor folk bruker Elg"),
-                     t("Elg suits any meeting with a list of things to get through.", "Alle møter med en liste over ting dere skal gjennom."), "uses", t("Elg in a meeting with a fox, a hare, and a hedgehog on a stack of books", "Elgen i møte med en rev, en hare og et pinnsvin på en stabel bøker")) + f"""
+                     t("Elg suits any meeting with a list of things to get through.", "Elg passer til alle møter med en liste over ting dere skal gjennom."), "uses", t("Elg in a meeting with a fox, a hare, and a hedgehog on a stack of books", "Elgen i møte med en rev, en hare og et pinnsvin på en stabel bøker")) + f"""
 <section class="more wide">
   <h2>{t("What brings people here", "Det som får folk hit")}</h2>
   {rows([(q, p, a(url(lang, pg), f)) for q, p, pg, f in reasons])}
@@ -808,9 +808,9 @@ def uses(lang):
 <section class="more">
   <h2>{t("Where it's the wrong tool", "Når den ikke passer")}</h2>
   {facts([
-    (t("A loud room or a big hall", "Et støyende rom eller en stor sal"), t("Elg can tell apart the voices around one table. In a large hall, or when people talk over each other, it mixes them up.", "Elg skiller stemmene rundt ett bord. I en stor sal, eller når folk snakker i munnen på hverandre, blander den dem.")),
-    (t("An agenda on a single subject", "En agenda om én ting"), t("Elg recognises an item by what the conversation is about, so when every item is on the same subject, it can't tell them apart.", "Elg finner et punkt ut fra hva dere snakker om. Når alle punktene handler om det samme, klarer den ikke å skille dem.")),
-    (t("Word-perfect minutes", "Ordrett protokoll"), t("The transcript is good but not flawless. For anything with legal weight, someone still has to read it through.", "Transkripsjonen er god, men ikke feilfri. Til noe juridisk må noen fortsatt lese gjennom.")),
+    (t("A loud room or a big hall", "Et støyende rom eller en stor sal"), t("Elg can tell apart the voices around one table. In a large hall, or when people talk over each other, it mixes them up.", "Elg skiller stemmene rundt ett bord. I en stor sal, eller når folk snakker i munnen på hverandre, blander den dem sammen.")),
+    (t("An agenda on a single subject", "En agenda om én ting"), t("Elg recognises an item by what the conversation is about, so when every item is on the same subject, it can't tell them apart.", "Elg kjenner igjen et punkt ut fra hva dere snakker om. Når alle punktene handler om det samme, klarer den ikke å skille mellom dem.")),
+    (t("Word-perfect minutes", "Ordrett protokoll"), t("The transcript is good but not flawless. For anything with legal weight, someone still has to read it through.", "Transkripsjonen er god, men ikke feilfri. Skal den brukes til noe juridisk, må noen fortsatt lese gjennom den.")),
     (t("Intel Macs", "Intel-Mac"), t("The Mac version needs Apple silicon.", "Mac-versjonen krever Apple silicon.")),
   ])}
 </section>""" + closing(lang)
@@ -821,26 +821,26 @@ def faq(lang):
     t = (lambda en, no: en if lang == "en" else no)
     qa = [
         (t("Does it work with Teams, Zoom and Meet?", "Virker den med Teams, Zoom og Meet?"),
-         t("Yes. Elg listens to your microphone and to whatever your computer plays, so it works with any calling app, including those that run in a browser.", "Ja. Elg lytter til mikrofonen din og til det maskinen spiller av, så alle samtaleprogrammer virker, også i nettleseren.")),
+         t("Yes. Elg listens to your microphone and to whatever your computer plays, so it works with any calling app, including those that run in a browser.", "Ja. Elg lytter til mikrofonen din og til det maskinen spiller av, så den virker med alle møteprogrammer, også de som kjører i nettleseren.")),
         (t("Do I need to be online?", "Må jeg være på nett?"),
          t("Only once, to download the models. After that Elg works offline. When it's online, it checks GitHub once a day for a new version, and reads your calendar if you've given it the address.", "Bare én gang, for å laste ned modellene. Etter det virker Elg uten nett. Er den på nett, sjekker den GitHub én gang om dagen etter en ny versjon, og leser kalenderen din hvis du har gitt den adressen.")),
         (t("How do I update?", "Hvordan oppdaterer jeg?"),
-         t("When the home screen says there's a new version, press Update now. Elg downloads it, checks that it really came from us, installs it when no meeting is open, and restarts. Your notes and settings stay as they are. If something goes wrong, you keep the old version and the home screen sends you here. You can also download the new one from this site and install it over the old.", "Når hjemskjermen sier at det er kommet en ny versjon, trykker du Oppdater nå. Elg laster den ned, sjekker at den virkelig kommer fra oss, installerer den når ingen møter er åpne, og starter på nytt. Notatene og innstillingene dine blir som de var. Går noe galt, beholder du den gamle versjonen, og hjemskjermen sender deg hit. Du kan også laste ned den nye herfra og installere den over den gamle.")),
+         t("When the home screen says there's a new version and no meeting is open, press Update now. Elg downloads it, checks that it really came from us, installs it, and restarts. Your notes and settings stay as they are. If something goes wrong, you keep the old version and the home screen sends you here. You can also download the new one from this site and install it over the old.", "Når startsiden sier at det er kommet en ny versjon, og ingen møter er åpne, trykker du Oppdater nå. Elg laster den ned, sjekker at den virkelig kommer fra oss, installerer den og starter på nytt. Notatene og innstillingene dine blir som de var. Går noe galt, beholder du den gamle versjonen, og startsiden sender deg hit. Du kan også laste ned den nye herfra og installere den over den gamle.")),
         (t("Is the audio saved?", "Lagres lyden?"),
-         t("No. Elg keeps it only until it's been turned into text, then throws it away. If your computer falls behind, the sound that's waiting stays encrypted on your disk until its turn comes.", "Nei. Elg beholder den bare til den er gjort om til tekst, og kaster den så. Henger maskinen etter, ligger lyden som venter kryptert på disken din til det blir dens tur.")),
+         t("No. Elg keeps it only until it's been turned into text, then throws it away. If your computer falls behind, the sound that's waiting stays encrypted on your disk until its turn comes.", "Nei. Elg beholder den bare til den er gjort om til tekst, og kaster den så. Henger maskinen etter, ligger lyden som venter, kryptert på disken din til det blir dens tur.")),
         (t("Where do my meetings end up?", "Hvor havner møtene mine?"),
          t("In your vault, in a Meetings folder: one note per meeting, with the transcript in a Transcripts folder beside it.", "I hvelvet ditt, i en Meetings-mappe: ett notat per møte, med transkripsjonen i en Transcripts-mappe ved siden av.")),
         (t("Which languages does it understand?", "Hvilke språk forstår den?"),
-         t("Norwegian, English and 23 other European languages well. Others work, but less accurately.", "Norsk, engelsk og 23 andre europeiske språk godt. Andre språk virker, men mindre nøyaktig.")),
+         t("Norwegian, English and 24 other European languages well. Others work, but less accurately.", "Norsk, engelsk og 24 andre europeiske språk godt. Andre språk virker, men mindre nøyaktig.")),
         (t("It keeps getting a name wrong. What can I do?", "Den hører et navn feil hver gang. Hva gjør jeg?"),
-         t("Open the meeting and choose Correct a word. Write what Elg heard and what it should be. The name is corrected throughout that meeting, and whenever Elg hears it the same way again.", "Åpne møtet og velg Correct a word. Skriv hva Elg hørte, og hva det skal være. Da blir navnet riktig i hele møtet, og hver gang Elg hører det på samme måte igjen.")),
+         t("Open the meeting and choose Correct a word. Write what Elg heard and what it should be. The name is corrected throughout that meeting, and whenever Elg hears it the same way again.", "Åpne møtet og velg «Rett et ord». Skriv hva Elg hørte, og hva det skal være. Da blir navnet riktig i hele møtet, og hver gang Elg hører det på samme måte igjen.")),
         (t("How do I make it forget a voice?", "Hvordan får jeg den til å glemme en stemme?"),
          t("Settings lists every voice Elg remembers, each with a Forget button.", "Innstillinger viser alle stemmene Elg husker, hver med en Glem-knapp.")),
         (t("Will it slow down my call?", "Gjør den samtalen treg?"),
          t("It shouldn't. Elg is built to run beside a call on an ordinary laptop, and it saves the heavy work, writing the notes, for after the call.", "Det skal den ikke. Elg er laget for å gå ved siden av en samtale på en vanlig bærbar, og sparer det tunge arbeidet, å skrive notatene, til samtalen er over.")),
         (t("Can I use it at work?", "Kan jeg bruke den på jobben?"),
          t('Yes, in a company of any size. The app and its models are open for work use. See the ' + a(url('en', 'terms'), 'terms') + '.',
-           'Ja, i selskaper av alle størrelser. Appen og modellene er åpne for bruk på jobb. Se ' + a(url('no', 'terms'), 'vilkår') + '.')),
+           'Ja, i selskaper av alle størrelser. Appen og modellene er åpne for bruk på jobb. Se ' + a(url('no', 'terms'), 'vilkårene') + '.')),
         (t("Should I tell people I'm using it?", "Bør jeg si fra at jeg bruker den?"),
          t("Yes. Tell everyone in the meeting that you're taking notes with Elg. In some places the law says you must.", "Ja. Si fra til alle i møtet at du tar notater med Elg. Noen steder krever loven det.")),
         (t("Who makes it?", "Hvem lager den?"),
@@ -895,15 +895,15 @@ def credits(lang):
 def terms(lang):
     t = (lambda en, no: en if lang == "en" else no)
     body = page_head(t("Terms of use", "Vilkår for bruk"),
-                     t("These are the terms in plain English. The licences themselves are the binding text.", "Med vanlige ord. Lisensene selv er den bindende teksten.")) + f"""
+                     t("These are the terms in plain English. The licences themselves are the binding text.", "Dette er vilkårene med vanlige ord. Det er lisensene selv som er bindende.")) + f"""
 <section class="more wide">{facts([
     (t("The app is MIT-licensed", "Appen har MIT-lisens"),
-     t('You may use, change and share it, at home or at work. The full wording is in the <a href="https://github.com/mmichelli/elg/blob/main/LICENSE">MIT licence</a>.', 'Bruk den, endre den, del den, hjemme eller på jobben. Hele teksten er <a href="https://github.com/mmichelli/elg/blob/main/LICENSE">MIT-lisensen</a>.')),
+     t('You may use, change and share it, at home or at work. The full wording is in the <a href="https://github.com/mmichelli/elg/blob/main/LICENSE">MIT licence</a>.', 'Bruk den, endre den, del den, hjemme eller på jobben. Hele teksten står i <a href="https://github.com/mmichelli/elg/blob/main/LICENSE">MIT-lisensen</a>.')),
     (t("No warranty", "Ingen garanti"),
-     t("Elg is a hobby project, provided as is. A transcript, or a mark beside an item, can be wrong, so check anything that matters.", "Elg er et hobbyprosjekt, gitt som det er. En transkripsjon eller et merke ved et punkt kan være feil. Sjekk det som betyr noe.")),
+     t("Elg is a hobby project, provided as is. A transcript, or a mark beside an item, can be wrong, so check anything that matters.", "Elg er et hobbyprosjekt, og du får den som den er. En transkripsjon eller et merke ved et punkt kan være feil. Sjekk det som betyr noe.")),
     (t("The models have their own licences", "Modellene har egne lisenser"),
      t('Each is open for any use, at home or at work, under its own licence. See the ' + a(url('en', 'credits'), 'credits') + '.',
-       'Alle er åpne for all bruk, hjemme eller på jobben, hver under sin egen lisens. Se ' + a(url('no', 'credits'), 'takk til') + '.')),
+       'Alle er åpne for all bruk, hjemme eller på jobben, hver under sin egen lisens. Se ' + a(url('no', 'credits'), 'Takk til') + '.')),
     (t("Tell people you're taking notes", "Si fra at du tar notater"),
      t("You are responsible for how you use Elg. Let everyone in the meeting know. In Norway and much of Europe, recording or transcribing other people can require their consent.",
        "Du har ansvaret for hvordan du bruker Elg. Si fra til alle i møtet. I Norge og store deler av Europa kan opptak eller transkribering av andre kreve samtykke.")),
@@ -925,37 +925,37 @@ def ethics(lang):
          t("In Elg, put a line at the top of the notepad, so that the saved note records who was told.", "I Elg: skriv en linje øverst i notatblokken, så står det i notatet hvem som fikk beskjed.")),
         (t("Stop when it isn't appropriate", "Stopp når det ikke passer"),
          t("When the talk turns to a personal matter, a health question or something said off the record, stop, and start again when you are back on the agenda.",
-           "En personlig sak, et helsespørsmål, noe som sies uoffisielt: stopp, og start igjen når dere er tilbake på agendaen."),
+           "En personlig sak, et helsespørsmål, noe som sies utenfor referatet: stopp, og start igjen når dere er tilbake på agendaen."),
          t("In Elg, press Stop and nothing after that point is heard. You have a few seconds to press Resume before the meeting is saved, and if you do, the note and the transcript record when the pause began and ended. × removes a line from the notes.", "I Elg trykker du Stopp, og ingenting etter det blir hørt. Du har noen sekunder på å trykke Fortsett før møtet lagres, og gjør du det, står det i notatet og transkripsjonen når pausen begynte og sluttet. × tar en linje ut av notatene.")),
-        (t("Share notes only with the room's consent", "Del notater bare når rommet sier ja"),
+        (t("Share notes only with the room's consent", "Del notatene bare når de som var der, sier ja"),
          t("The people in the meeting decide who else may read what they said. Send the notes to those who were there, and ask before you pass them any further.",
-           "De som var i møtet bestemmer hvem andre som får lese det de sa. Send til dem som var der, og spør før du sender videre."),
+           "De som var i møtet, bestemmer hvem andre som får lese det de sa. Send notatene til dem som var der, og spør før du sender dem videre."),
          t("In Elg, the notes are a file on your computer, and they stay there until you share them.", "I Elg: notatene er en fil på maskinen din, og de blir der til du deler dem.")),
-        (t("Keep the transcript to yourself", "Behold transkripsjonen selv"),
+        (t("Keep the transcript to yourself", "Hold transkripsjonen for deg selv"),
          t("A word-for-word transcript holds half-sentences and asides nobody meant to put on record. Share the summary and the decisions instead.",
            "En ordrett transkripsjon har halve setninger og sidebemerkninger ingen mente skulle stå skrevet. Del sammendraget og beslutningene i stedet."),
          t("In Elg, the summary and the agenda are kept apart from the transcript.", "I Elg: sammendraget og agendaen står for seg, atskilt fra transkripsjonen.")),
         (t("Forget voices you shouldn't keep", "Glem stemmer du ikke bør beholde"),
          t("A named voice lets Elg recognise someone the next time. Name a voice only with that person's agreement, and forget it when they leave or ask you to.",
-           "En navngitt stemme lar Elg kjenne igjen noen neste gang. Gi en stemme navn bare når personen sier ja, og glem den når de slutter eller ber om det."),
-         t("In Elg, go to Settings, then What Elg remembers, and press Forget.", "I Elg: Settings, What Elg remembers, Forget.")),
+           "Når en stemme har fått navn, kjenner Elg personen igjen neste gang. Gi en stemme navn bare når personen sier ja, og glem den når de slutter eller ber om det."),
+         t("In Elg, go to Settings, then What Elg remembers, and press Forget.", "I Elg: gå til Innstillinger, så Det Elg husker, og trykk Glem.")),
     ])
     harder = facts([
         (t("People who can't easily say no", "Folk som vanskelig kan si nei"),
          t("Someone you manage, a job candidate, a patient or a client in difficulty may find it hard to refuse, so their yes counts for little. Think twice, or take notes by hand.",
-           "Noen du er leder for, en jobbsøker, en pasient, en kunde i en vanskelig situasjon. Et ja fra dem er svakt. Tenk deg om, eller skriv for hånd.")),
+           "Noen du er leder for, en jobbsøker, en pasient, en kunde i en vanskelig situasjon. De kan ha vanskelig for å si nei, så et ja fra dem veier lite. Tenk deg om, eller skriv for hånd.")),
         (t("Sensitive meetings", "Sensitive møter"),
          t("These include health, HR and disciplinary meetings, legal advice, union business and therapy. Leave Elg switched off unless your organisation has considered it and approved.",
            "Helse, personalsaker og disiplinærmøter, juridiske råd, fagforeningssaker, terapi. La Elg være av, med mindre virksomheten din har vurdert det og sagt ja.")),
-        (t("Check before you act", "Sjekk før du handler"),
+        (t("Check before you act", "Sjekk før du gjør noe med det"),
          t("A name on the wrong line puts words in someone's mouth, so read who said what. The mark beside an item shows when it came up. It does not show that anyone agreed.",
            "Et navn på feil linje legger ord i munnen på noen. Les hvem som sa hva. Merket ved et punkt sier når det kom opp. Det sier ikke at noen ble enige.")),
         (t("Copies are copies", "Kopier er kopier"),
          t("A synced folder, a cloud transcription service and an AI assistant that reads your meetings all pass the text to someone else. Choose them deliberately, and keep sensitive meetings on your own computer.",
-           "En synkronisert mappe, en transkripsjonstjeneste i skyen eller en KI-assistent som leser møtene dine, gir alle teksten til noen andre. Velg dem med vilje, og hold sensitive møter lokalt.")),
+           "En synkronisert mappe, en transkriberingstjeneste i skyen eller en KI-assistent som leser møtene dine, gir alle teksten til noen andre. Velg dem bevisst, og hold sensitive møter på din egen maskin.")),
         (t("At work, check the rules", "På jobben: sjekk reglene"),
          t("Datatilsynet, the Norwegian data protection authority, sees many breaches in which staff transcribe meetings with tools their employer has not approved, so ask first. An employer rolling Elg out needs a legitimate reason, must consult employee representatives and tell staff in advance, and must never use it to monitor or rate people.",
-           "Datatilsynet ser mange avvik der ansatte transkriberer møter med verktøy arbeidsgiveren ikke har godkjent. Spør først. Arbeidsgivere som tar i bruk Elg trenger en saklig grunn, må drøfte det med tillitsvalgte og si fra på forhånd, og må aldri bruke det til å overvåke eller vurdere folk.")),
+           "Datatilsynet ser mange avvik der ansatte transkriberer møter med verktøy arbeidsgiveren ikke har godkjent. Spør først. Arbeidsgivere som tar i bruk Elg, trenger en saklig grunn, må drøfte det med tillitsvalgte og si fra på forhånd, og må aldri bruke det til å overvåke eller vurdere folk.")),
         (t("Only meetings you are part of", "Bare møter du er med i"),
          t("Never use Elg to capture a conversation you are not part of. In Norway, that can be a criminal offence.",
            "Bruk aldri Elg til å fange opp en samtale du ikke er med i. I Norge kan det være straffbart.")),
@@ -963,23 +963,23 @@ def ethics(lang):
     law = table([t("Where", "Hvor"), t("What it means for you", "Hva det betyr for deg")], [
         (t("Norway", "Norge"), t("Recording a conversation between other people, or a closed meeting you are not attending, is a criminal offence (", "Å ta opp en samtale mellom andre, eller et lukket møte du ikke er med i, er straffbart (") + L("https://lovdata.no/lov/2005-05-20-28/§205", "straffeloven § 205") + t("). Datatilsynet's view is that recording a meeting is usually not private use, so you should tell people and obtain their agreement beforehand (", "). Datatilsynet sier at opptak av møter som regel ikke er privat bruk, så du bør si fra og få samtykke på forhånd (") + L("https://www.datatilsynet.no/personvern-pa-ulike-omrader/overvaking-og-sporing/lydopptak/privatpersoners-lydopptak/", "Datatilsynet") + ")."),
         (t("EU and EEA", "EU og EØS"), t("A transcript is personal data, so ", "En transkripsjon er personopplysninger, så ") + L("https://eur-lex.europa.eu/eli/reg/2016/679/oj", "GDPR") + t(" applies to anything beyond purely private use. Tell people, keep only what you need, and delete it when asked.", " gjelder utenfor rent privat bruk: si fra, behold bare det du trenger, og slett når noen ber om det.")),
-        (t("Voices", "Stemmer"), t("A voice used to recognise a person is biometric data. The ", "En stemme som brukes til å kjenne igjen en person er biometriske opplysninger. ") + L("https://www.edpb.europa.eu/system/files/2021-07/edpb_guidelines_202102_on_vva_v2.0_adopted_en.pdf", t("European Data Protection Board", "Personvernrådet i EU")) + t(" says this requires the person's explicit consent.", " sier at det krever personens uttrykkelige samtykke.")),
-        (t("EU AI Act", "EUs KI-forordning"), t("AI that reads people's emotions at work or in school is banned (", "KI som leser følelser på jobb eller i skolen er forbudt (") + L("https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-5", t("article 5", "artikkel 5")) + t("). Elg has no mood or sentiment features, and never will.", "). Elg har ingen funksjoner for humør eller stemning, og får det ikke.")),
+        (t("Voices", "Stemmer"), t("A voice used to recognise a person is biometric data. The ", "En stemme som brukes til å kjenne igjen en person, er biometriske opplysninger. ") + L("https://www.edpb.europa.eu/system/files/2021-07/edpb_guidelines_202102_on_vva_v2.0_adopted_en.pdf", t("European Data Protection Board", "Personvernrådet i EU")) + t(" says this requires the person's explicit consent.", " sier at det krever personens uttrykkelige samtykke.")),
+        (t("EU AI Act", "EUs KI-forordning"), t("AI that reads people's emotions at work or in school is banned (", "KI som leser følelser på jobb eller i skolen, er forbudt (") + L("https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-5", t("article 5", "artikkel 5")) + t("). Elg has no mood or sentiment features, and never will.", "). Elg har ingen funksjoner for humør eller stemning, og får det aldri.")),
         (t("United States", "USA"), t("Some states, California among them, require everyone's consent before a private conversation is recorded. Illinois treats voiceprints as biometric data. Follow the strictest rule that applies to anyone on the call.", "Noen delstater, som California, krever samtykke fra alle for å ta opp en privat samtale. Illinois regner stemmeavtrykk som biometriske opplysninger. Følg den strengeste regelen blant dem som er med.")),
     ])
     design = facts([
         (t("No sound is kept", "Ingen lyd blir lagret"), t("Audio exists only while Elg turns it into text, and there is no recording to find afterwards.", "Lyden finnes bare mens Elg gjør den om til tekst. Etterpå finnes det ikke noe opptak.")),
         (t("No bot joins", "Ingen robot blir med"), t("Nobody is surprised by an extra guest on the call, which makes it your job to tell them, so do.", "Ingen blir overrasket av en ekstra gjest i møtet. Da er det din jobb å si fra, så gjør det.")),
-        (t("Nothing trains a model", "Ingenting trener en modell"), t("What's said in your meetings never leaves your computer to train anything.", "Det som sies i møtene dine forlater aldri maskinen din for å trene noe.")),
-        (t("Voices kept only when you name them", "Stemmer bare når du gir navn"), t("Elg tells voices apart within a meeting. It keeps a voice for next time only when you name it.", "Elg skiller stemmer innenfor et møte. Den tar vare på en stemme til neste gang bare når du gir den et navn.")),
+        (t("Nothing trains a model", "Ingenting trener en modell"), t("What's said in your meetings never leaves your computer to train anything.", "Det som sies i møtene dine, forlater aldri maskinen din for å trene noe.")),
+        (t("Voices kept only when you name them", "Stemmer tas bare vare på når du gir dem navn"), t("Elg tells voices apart within a meeting. It keeps a voice for next time only when you name it.", "Elg skiller stemmer fra hverandre innenfor et møte. Den tar vare på en stemme til neste gang bare når du gir den et navn.")),
     ])
     body = page_head(t("Taking notes fairly", "Ta notater på en ryddig måte"),
-                     t("Elg writes down what other people say. Here's how to use it so they'd be glad you did.", "Elg skriver ned det andre sier. Slik gjør du det så de er glade for at du gjorde det."), "ethics", t("Elg with the headphones off and the notebook closed, listening to a fox", "Elgen med hodetelefonene av og notatboken lukket, mens den lytter til en rev")) + f"""
+                     t("Elg writes down what other people say. Here's how to use it so they'd be glad you did.", "Elg skriver ned det andre sier. Slik bruker du den, så de blir glade for at du gjorde det."), "ethics", t("Elg with the headphones off and the notebook closed, listening to a fox", "Elgen med hodetelefonene av og notatboken lukket, mens den lytter til en rev")) + f"""
 <section class="more wide"><h2>{t("Five rules", "Fem regler")}</h2>{rules}</section>
 <section class="more"><h2>{t("The harder cases", "De vanskelige tilfellene")}</h2>{harder}</section>
 <section class="more wide"><h2>{t("The law, in brief", "Hva loven sier, kort")}</h2>{law}
-<p class="card-foot">{t("This summary is meant to help you think things through and is not legal advice. When it matters, ask someone who knows your situation.", "Dette er et sammendrag til hjelp, ikke juridisk rådgivning. Når det betyr noe, spør noen som kjenner situasjonen din.")}</p></section>
-<section class="more"><h2>{t("What Elg does by design", "Hva Elg gjør med vilje")}</h2>{design}</section>""" + closing(lang)
+<p class="card-foot">{t("This summary is meant to help you think things through and is not legal advice. When it matters, ask someone who knows your situation.", "Dette er ment som en hjelp til å tenke gjennom tingene, ikke som juridisk rådgivning. Når det betyr noe, spør noen som kjenner situasjonen din.")}</p></section>
+<section class="more"><h2>{t("What Elg does by design", "Slik er Elg laget")}</h2>{design}</section>""" + closing(lang)
     return body
 
 
@@ -988,30 +988,30 @@ def how(lang):
     def phase(title, items, cls=""):
         return f'<section class="phase{cls}"><h2>{title}</h2>{facts(items)}</section>'
     body = page_head(t("How a meeting goes with Elg", "Slik går et møte med Elg"),
-                     t("Before, during and after, in the order you'll come to them.", "Før, under og etter, i den rekkefølgen du møter det."), "how", t("Elg listening in on a video call and writing in a notebook", "Elgen lytter til en videosamtale og skriver i en notatbok")) + f"""
+                     t("Before, during and after, in the order you'll come to them.", "Før, under og etter, i den rekkefølgen det skjer."), "how", t("Elg listening in on a video call and writing in a notebook", "Elgen lytter til en videosamtale og skriver i en notatbok")) + f"""
   {phase(t("Before", "Før"), [
     (t("Start from the calendar", "Start fra kalenderen"), t("The meeting's title and the people in it are filled in for you. When Zoom, Teams or Google Meet takes the microphone, Elg offers to take notes.", "Møtets tittel og deltakere er fylt ut. Når Zoom, Teams eller Google Meet tar mikrofonen, tilbyr Elg å ta notater.")),
     (t("Write the agenda", "Skriv agendaen"), t("Write one item to a line. A follow-up meeting starts with the decisions and action items from last time already in place.", "Ett punkt per linje. Et oppfølgingsmøte starter med beslutningene og oppgavene fra sist.")),
-    (t("Type the way you're used to", "Skriv slik du er vant til"), t("The notepad can use Standard, VS Code, Vim or Emacs keys. You can find any command by typing its name: press Ctrl+Shift+P, or ⇧⌘P on a Mac.", "Notatblokken kan bruke Standard, VS Code, Vim eller Emacs-taster. Alle kommandoer finner du ved å skrive: Ctrl+Shift+P, eller ⇧⌘P på Mac.")),
+    (t("Type the way you're used to", "Skriv slik du er vant til"), t("The notepad can use Standard, VS Code, Vim or Emacs keys. You can find any command by typing its name: press Ctrl+Shift+P, or ⇧⌘P on a Mac.", "I notatblokken kan du bruke tastene fra Standard, VS Code, Vim eller Emacs. Du finner alle kommandoer ved å skrive navnet: trykk Ctrl+Shift+P, eller ⇧⌘P på Mac.")),
   ])}
   {phase(t("During", "Under"), [
     (t("The transcript keeps up", "Transkripsjonen henger med"), t("Each line turns up a couple of seconds after it's said, in the language it was said in.", "Replikkene dukker opp et par sekunder etter at de er sagt, hver på sitt språk.")),
     (t("Elg notes where you are", "Elg noterer hvor dere er"), t("When you get to an agenda item, Elg writes who was talking and when beside it. It never ticks the box. That's yours to do.", "Når dere kommer til et punkt på agendaen, skriver Elg ved siden av hvem som snakket og når. Den krysser aldri av boksen. Det gjør du.")),
     (t("An answer you already have", "Et svar du allerede har"), t("When someone asks a question that is in your Q&amp;A folder, one quiet line comes up with the start of your answer. ", "Når noen stiller et spørsmål du har i Q&amp;A-mappen, dukker én stille linje opp med starten på svaret. ") + a(url(lang, "answers"), t("How the answers work", "Slik virker svarene")) + "."),
-    (t("Voices get names", "Stemmer får navn"), t("Elg assumes the microphone is you. Name a voice on the call once, and Elg will recognise it by itself the next time.", "Mikrofonen din er deg. Gi en stemme i samtalen et navn én gang, så kjenner Elg den igjen selv neste gang.")),
-    (t("A summary at any time", "Sammendrag når som helst"), t("Ask in the middle of a meeting and you get the key lines so far, quoted, with who said them and when.", "Be om det midt i møtet og få de viktigste replikkene så langt, sitert, med hvem og når.")),
+    (t("Voices get names", "Stemmer får navn"), t("Elg assumes the microphone is you. Name a voice on the call once, and Elg will recognise it by itself the next time.", "Elg regner med at mikrofonen er deg. Gi en stemme i samtalen et navn én gang, så kjenner Elg den igjen av seg selv neste gang.")),
+    (t("A summary at any time", "Sammendrag når som helst"), t("Ask in the middle of a meeting and you get the key lines so far, quoted, with who said them and when.", "Be om det midt i møtet, så får du de viktigste replikkene så langt, sitert, med hvem som sa dem og når.")),
   ], " night")}
   {phase(t("After", "Etter"), [
     (t("A note in your vault", "Et notat i hvelvet"), t("It holds the agenda with the time each item came up, the people as links, and the decisions and action items, with the transcript beside it.", "Agendaen med tidspunktet hvert punkt kom opp, personene som lenker, beslutninger og oppgaver, og transkripsjonen ved siden av.")),
     (t("Written notes", "Skrevne notater"), t("A small language model on your laptop writes proper notes from the transcript. This takes about a minute for a short meeting and a few minutes for a long one.", "En liten språkmodell på maskinen din skriver ordentlige notater fra transkripsjonen: rundt et minutt for et kort møte, noen minutter for et langt.")),
-    (t("A name heard wrongly", "Et navn hørt feil"), t("Correct it once, and it's right throughout the transcript and the notes, and in the meetings that follow. What you typed is left alone.", "Rett det én gang, så er det riktig i hele transkripsjonen og i notatene, og i møtene som kommer. Det du skrev selv, blir stående.")),
-    (t("Questions worth keeping", "Spørsmål verdt å ta vare på"), t("The end screen lists the questions that were asked. Add the ones you want to the Q&amp;A folder.", "Sluttskjermen viser spørsmålene som ble stilt. Legg de du vil ha, i Q&amp;A-mappen.")),
+    (t("A name heard wrongly", "Et navn som ble hørt feil"), t("Correct it once, and it's right throughout the transcript and the notes, and in the meetings that follow. What you typed is left alone.", "Rett det én gang, så er det riktig i hele transkripsjonen og i notatene, og i møtene som kommer. Det du skrev selv, blir stående.")),
+    (t("Questions worth keeping", "Spørsmål verdt å ta vare på"), t("After the meeting, Elg lists the questions that were asked. Add the ones you want to the Q&amp;A folder.", "Etter møtet viser Elg spørsmålene som ble stilt. Legg de du vil ha, i Q&amp;A-mappen.")),
     (t("Find it later", "Finn det igjen"), t("Each person's page lists their meetings, and the time beside an agenda item links to that moment in the transcript.", "Hver persons side viser møtene deres, og tidspunktet ved et punkt lenker til det øyeblikket i transkripsjonen.")),
   ])}
 <section class="entry flip">
   <div class="entry-text">
     <h2>{t("Who said what", "Hvem sa hva")}</h2>
-    <p>{t("Elg tells everyone on the call apart by voice. Name someone once, and the next time Elg will put their name to what they say about a second and a half after they start talking.", "Alle i samtalen skilles fra hverandre på stemmen. Gi noen et navn én gang, så setter Elg navnet deres på halvannet sekund etter at de begynner å snakke neste gang.")}</p>
+    <p>{t("Elg tells everyone on the call apart by voice. Name someone once, and the next time Elg will put their name to what they say about a second and a half after they start talking.", "Elg skiller alle i samtalen fra hverandre på stemmen. Gi noen et navn én gang, så står navnet der neste gang, rundt halvannet sekund etter at de begynner å snakke.")}</p>
   </div>
   <figure class="panel people" aria-hidden="true">
     <p class="panel-title">{t('In this meeting', 'I dette møtet')}</p>
@@ -1031,20 +1031,20 @@ def summaries(lang):
 <section class="phase">
   <h2>{t("How it works", "Slik virker det")}</h2>
   {facts([
-    (t("While you talk", "Mens dere snakker"), t("Ctrl M (⌘M on a Mac) shows the key points, decisions, action items and open questions so far. Every line is quoted from the transcript with who said it and when, and no language model is involved, so it can't report anything nobody said.", "Ctrl M (⌘M på Mac) viser hovedpunktene, beslutningene, oppgavene og de åpne spørsmålene så langt. Hver linje er sitert fra transkripsjonen med hvem som sa den og når, og ingen språkmodell er involvert, så den kan ikke si noe ingen sa.")),
+    (t("While you talk", "Mens dere snakker"), t("Ctrl M (⌘M on a Mac) shows the key points, decisions, action items and open questions so far. Every line is quoted from the transcript with who said it and when, and no language model is involved, so it can't report anything nobody said.", "Ctrl M (⌘M på Mac) viser hovedpunktene, beslutningene, oppgavene og de åpne spørsmålene så langt. Hver linje er sitert fra transkripsjonen med hvem som sa den og når, og ingen språkmodell er med i bildet, så sammendraget kan ikke si noe ingen sa.")),
     (t("Once the meeting is saved", "Når møtet er lagret"), t("A small language model on your computer writes the notes from the agenda, what you typed and the transcript. Your own notes are kept word for word under <em>My notes</em>, and the transcript is saved beside the note. A short meeting takes about a minute, and a long one a few minutes.", "En liten språkmodell på maskinen din skriver notatene ut fra agendaen, det du skrev og transkripsjonen. Dine egne notater beholdes ord for ord under <em>Mine notater</em>, og transkripsjonen lagres ved siden av notatet. Et kort møte tar omtrent et minutt, et langt noen få.")),
-    (t("Before anything is saved", "Før noe lagres"), t("Elg removes any line that gives a figure nobody said, hands a task to someone who was not there, or names someone nobody mentioned, and the note records how many lines were removed. This catches things that were made up, not every mistake, which is why the transcript is always a click away.", "Elg fjerner enhver linje som oppgir et tall ingen sa, gir en oppgave til noen som ikke var med, eller nevner noen ingen snakket om, og notatet sier hvor mange linjer som ble fjernet. Det fanger det som er diktet opp, ikke alle feil, og derfor er transkripsjonen alltid ett klikk unna.")),
+    (t("Before anything is saved", "Før noe lagres"), t("Elg removes any line that gives a figure nobody said, hands a task to someone who was not there, or names someone nobody mentioned, and the note records how many lines were removed. This catches things that were made up, not every mistake, which is why the transcript is always a click away.", "Elg fjerner alle linjer som oppgir et tall ingen sa, gir en oppgave til noen som ikke var med, eller nevner noen ingen snakket om, og notatet sier hvor mange linjer som ble fjernet. Det stopper det som er diktet opp, ikke alle feil, og derfor er transkripsjonen alltid ett klikk unna.")),
     (t("Pauses are on the record", "Pauser står i referatet"), t("When you stop and then carry on, Elg marks the place in the transcript and records at the top of the note when the pause began and ended. Whoever writes the notes is told about the pause, so no point is stitched together across the gap. A crash leaves the same mark.", "Når du stopper og fortsetter, markerer Elg stedet i transkripsjonen og skriver øverst i notatet når pausen begynte og sluttet. Den som skriver notatene, får vite om den, så ingen punkter sys sammen over hullet, og et krasj etterlater det samme merket.")),
-    (t("Short meetings", "Korte møter"), t("If a meeting comes to fewer than forty words, spoken and typed together, Elg writes no notes, because the transcript already says all there is to say.", "Under førti ord, sagt og skrevet til sammen, skriver Elg ingen notater, for da sier transkripsjonen allerede alt som er å si.")),
+    (t("Short meetings", "Korte møter"), t("If a meeting comes to fewer than forty words, spoken and typed together, Elg writes no notes, because the transcript already says all there is to say.", "Er møtet på under førti ord, sagt og skrevet til sammen, skriver Elg ingen notater, for da sier transkripsjonen allerede alt som er å si.")),
     (t("In Norwegian", "På norsk"), t("A single model writes in every language. Elg addresses it in the language the meeting was held in, so a Norwegian meeting gets Norwegian notes under Norwegian headings, with room for every decision and action item.", "Én modell skriver alle språk. Elg spør den på språket møtet ble holdt på, så et norsk møte får norske notater, med norske overskrifter og plass til hver beslutning og oppgave.")),
   ])}
 </section>
 <section class="more">
   <h2>{t("What you can change", "Hva du kan endre")}</h2>
   {rows([
-    (t("Who writes the notes", "Hvem som skriver notatene"), t("You choose under <em>Settings → AI models → Notes are written by</em>. <em>This computer</em> is the default; the alternatives are <em>Claude (Anthropic API)</em>, <em>OpenAI, or a service like it</em>, and <em>A command of my own</em>. If your computer can't manage it, Elg says so and offers a provider, or your own assistant. It doesn't quietly use a weaker model.", "Du velger under <em>Innstillinger → KI-modeller → Notatene skrives av</em>. <em>Denne datamaskinen</em> er standard; alternativene er <em>Claude (Anthropic API)</em>, <em>OpenAI, eller en lignende tjeneste</em> og <em>En egen kommando</em>. Klarer ikke maskinen din det, sier Elg fra og tilbyr en tjeneste, eller din egen assistent. Den bytter ikke stilltiende til en svakere modell."),
+    (t("Who writes the notes", "Hvem som skriver notatene"), t("You choose under <em>Settings → AI models → Notes are written by</em>. <em>This computer</em> is the default; the alternatives are <em>Claude (Anthropic API)</em>, <em>OpenAI, or a service like it</em>, and <em>A command of my own</em>. If your computer can't manage it, Elg says so and offers a service, or your own assistant. It doesn't quietly use a weaker model.", "Du velger under <em>Innstillinger → KI-modeller → Notatene skrives av</em>. <em>Denne datamaskinen</em> er standard. De andre valgene er <em>Claude (Anthropic API)</em>, <em>OpenAI, eller en lignende tjeneste</em> og <em>En egen kommando</em>. Klarer ikke maskinen din det, sier Elg fra og foreslår en tjeneste, eller din egen assistent. Den bytter ikke til en svakere modell uten å si det."),
      t("Point it at Ollama, LM Studio or llama-server on localhost, and you can use any model without anything leaving the machine.", "Pek den mot Ollama, LM Studio eller llama-server på localhost, så kan du bruke hvilken modell du vil uten at noe forlater maskinen.")),
-    (t("What the note-writer is given", "Hva skriveren ser"), t("A provider receives the title, the date, the people, your notes and the transcript of that one meeting. Lines you struck out with × during the meeting are never used or sent.", "En leverandør får tittelen, datoen, personene, notatene dine og transkripsjonen fra det ene møtet. Replikker du strøk med × under møtet, blir aldri brukt eller sendt."),
+    (t("What the note-writer is given", "Hva den som skriver notatene, får"), t("The service receives the title, the date, the people, your notes and the transcript of that one meeting. Lines you struck out with × during the meeting are never used or sent.", "Tjenesten får tittelen, datoen, personene, notatene dine og transkripsjonen fra det ene møtet. Replikker du strøk med × under møtet, blir aldri brukt eller sendt."),
      t("Audio is never sent.", "Lyd sendes aldri.")),
     (t("Languages", "Språk"), t("<em>Languages spoken</em> in Settings decides which models are downloaded and which of them writes each meeting.", "<em>Språk som snakkes</em> i Innstillinger avgjør hvilke modeller som lastes ned, og hvilken av dem som skriver hvert møte."),
      t("If you leave it empty, Elg accepts any language.", "Står feltet tomt, godtar Elg alle språk.")),
@@ -1055,19 +1055,19 @@ def summaries(lang):
 <section class="phase night">
   <h2>{t("In the app", "I appen")}</h2>
   {facts([
-    (t("Summary so far", "Sammendrag så langt"), t("Press Ctrl M, or ⌘M on a Mac, at any point in the meeting; just before you hang up is a good moment.", "Trykk Ctrl M, eller ⌘M på Mac, når som helst i møtet; rett før dere legger på er et godt tidspunkt.")),
-    (t("Write the notes again", "Skriv notatene på nytt"), t("It's under <em>Actions</em> on a saved meeting. Worth doing after you rename a speaker, and any task you've ticked stays ticked.", "Dette ligger under <em>Handlinger</em> på et lagret møte, og er verdt å gjøre etter at du har gitt en taler nytt navn. Oppgaver du har krysset av, forblir avkrysset.")),
-    (t("Rename a speaker", "Gi en taler nytt navn"), t("This is also under <em>Actions</em>, and changes the name in both the note and the transcript.", "Dette ligger også under <em>Handlinger</em>, og endrer navnet både i notatet og i transkripsjonen.")),
+    (t("Summary so far", "Sammendrag så langt"), t("Press Ctrl M, or ⌘M on a Mac, at any point in the meeting; just before you hang up is a good moment.", "Trykk Ctrl M, eller ⌘M på Mac, når som helst i møtet. Rett før dere legger på, er et godt tidspunkt.")),
+    (t("Write the notes again", "Skriv notatene på nytt"), t("It's under <em>Actions</em> on a saved meeting. Worth doing after you rename a speaker, and any task you've ticked stays ticked.", "Dette ligger under <em>Handlinger</em> på et lagret møte, og er verdt å gjøre etter at du har gitt en stemme nytt navn. Oppgaver du har krysset av, blir stående avkrysset.")),
+    (t("Rename a speaker", "Gi en stemme nytt navn"), t("This is also under <em>Actions</em>, and changes the name in both the note and the transcript.", "Dette ligger også under <em>Handlinger</em>, og endrer navnet både i notatet og i transkripsjonen.")),
     (t("Check a line", "Sjekk en linje"), t("Every time in the note links to that moment in the transcript, and <em>Transcript</em> on a saved meeting shows the whole of it.", "Hvert tidspunkt i notatet lenker til det øyeblikket i transkripsjonen, og <em>Transkripsjon</em> på et lagret møte viser hele.")),
-    (t("Ask your assistant", "Spør assistenten din"), t("Ask for <em>Summarise a meeting</em>, or <em>Summarise as …</em> to use one of your templates. Each decision and action item must quote the meeting, and Elg has to find the quotation before it saves a word. ", "Be om <em>Summarise a meeting</em>, eller <em>Summarise as …</em> for å bruke en av malene dine. Hver beslutning og oppgave må sitere møtet, og Elg finner sitatet før noe lagres. ") + a(url(lang, "assistant"), t("How that works", "Slik fungerer det")) + "."),
-    (t("Edit it yourself", "Rediger selv"), t("The note is an ordinary Markdown file in your vault, so you can change it in Obsidian or any other editor.", "Notatet er en vanlig Markdown-fil i hvelvet ditt, så du kan endre det i Obsidian eller et hvilket som helst annet redigeringsprogram.")),
+    (t("Ask your assistant", "Spør assistenten din"), t("Ask for <em>Summarise a meeting</em>, or <em>Summarise as …</em> to use one of your templates. Each decision and action item must quote the meeting, and Elg has to find the quotation before it saves a word. ", "Be om <em>Summarise a meeting</em>, eller <em>Summarise as …</em> for å bruke en av malene dine. Hver beslutning og oppgave må sitere møtet, og Elg må finne sitatet før noe blir lagret. ") + a(url(lang, "assistant"), t("How that works", "Slik fungerer det")) + "."),
+    (t("Edit it yourself", "Rediger selv"), t("The note is an ordinary Markdown file in your vault, so you can change it in Obsidian or any other editor.", "Notatet er en vanlig Markdown-fil i hvelvet ditt, så du kan endre det i Obsidian eller i et annet skriveprogram.")),
   ])}
 </section>
 <section class="entry">
   <div class="entry-text">
-    <h2>{t("Ideas welcome", "Idéer er velkomne")}</h2>
+    <h2>{t("Ideas welcome", "Ideer er velkomne")}</h2>
     <p>{t("We're testing better written notes, with a heading for each agenda item and short points beneath it, every task with its owner and the moment it was agreed, and the small model that does all this best on an ordinary laptop. None of it is decided yet, so this is a good moment to tell us what you need.", "Vi prøver ut bedre skrevne notater: en overskrift for hvert punkt på agendaen med korte punkter under, hver oppgave med hvem som har den og når den ble avtalt, og den lille modellen som gjør dette best på en vanlig bærbar. Ingenting av dette er bestemt, så nå er et godt tidspunkt å si hva du trenger.")}</p>
-    <p>{t("If your notes keep missing something, be it a heading you always want, a kind of meeting Elg handles badly or a model that works well for you, open an issue on GitHub. Please make up an example rather than pasting in a real meeting.", "Mangler notatene dine noe, enten det er en overskrift du alltid vil ha, en type møte Elg håndterer dårlig eller en modell som fungerer godt for deg, så opprett en sak på GitHub. Finn gjerne på et eksempel i stedet for å lime inn et ekte møte.")}</p>
+    <p>{t("If your notes keep missing something, be it a heading you always want, a kind of meeting Elg handles badly or a model that works well for you, open an issue on GitHub. Please make up an example rather than pasting in a real meeting.", "Mangler notatene dine noe, enten det er en overskrift du alltid vil ha, en type møte Elg ikke får til, eller en modell som fungerer godt for deg, så si fra på GitHub. Finn gjerne på et eksempel i stedet for å lime inn et ekte møte.")}</p>
     <p class="get"><a class="button" href="{idea}">{t("Share an idea", "Del en idé")}</a><a href="https://github.com/mmichelli/elg/issues">{t("Read what others have suggested", "Les hva andre har foreslått")}</a></p>
   </div>
 </section>""" + closing(lang)
@@ -1089,7 +1089,7 @@ def guide(lang):
             (t("Make a list", "Lag en liste"), t("Press <b>New meeting</b> and type the title, then your items. <kbd>Ctrl</kbd> <kbd>Enter</kbd> puts a box in front of a line.", "Trykk <b>New meeting</b>, og skriv tittelen og punktene. <kbd>Ctrl</kbd> <kbd>Enter</kbd> setter en boks foran linjen.")),
             (t("Add who's coming", "Legg til hvem som kommer"), t("Type their names with commas between. If you're all around one table, turn on <b>Everyone is in the room</b>.", "Skriv navnene med komma mellom. Sitter dere rundt samme bord, slår du på <b>Everyone is in the room</b>.")),
             (t("Carry on from last time", "Fortsett fra sist"), t("On the home screen, press <b>+</b> beside the last meeting first. What was left open comes with you.", "Trykk <b>+</b> ved det forrige møtet på startsiden først. Det som sto åpent, blir med.")),
-            (t("Say so, then start", "Si fra, og start"), t("Tell everyone you're taking notes, and press <b>Start</b>. Nothing is recorded before that.", "Si at du tar notater, og trykk <b>Start</b>. Ingenting tas opp før det.")),
+            (t("Say so, then start", "Si fra, og start"), t("Tell everyone you're taking notes, and press <b>Start</b>. Nothing is recorded before that.", "Si til alle at du tar notater, og trykk <b>Start</b>. Ingenting tas opp før det.")),
         ]),
         (t("during", "under"), t("During: talk, and glance at the list", "Under: snakk, og kast et blikk på listen"), "during",
          t("The same meeting under way: Kari and Lina have each brought up an item, and the item being talked about is lit", "Det samme møtet i gang: Kari og Lina har tatt opp hvert sitt punkt, og punktet det snakkes om, lyser"), [
@@ -1108,7 +1108,7 @@ def guide(lang):
         (t("later", "senere"), t("Later: find what you agreed", "Senere: finn det dere ble enige om"), "later",
          t("The home screen: what is still to do, the people you meet, and the earlier meetings", "Startsiden: det som gjenstår, personene du møter, og de tidligere møtene"), [
             (t("See what's still to do", "Se hva som gjenstår"), t("Open action items from every meeting are gathered on the home screen, with yours at the top.", "Åpne oppgaver fra alle møtene er samlet på startsiden, med dine øverst.")),
-            (t("Look up a word or a name", "Søk på et ord eller et navn"), t("<b>Look up</b> finds the meeting even if it was only said, and never written down.", "<b>Look up</b> finner møtet også når det bare ble sagt, og aldri skrevet ned.")),
+            (t("Look up a word or a name", "Slå opp et ord eller et navn"), t("<b>Look up</b> finds the meeting even if it was only said, and never written down.", "<b>Look up</b> finner møtet også når det bare ble sagt, og aldri skrevet ned.")),
             (t("Meet again", "Møtes igjen"), t("<b>Follow-up</b> starts the next meeting with the same people and what was left open.", "<b>Follow-up</b> starter neste møte med de samme personene og det som sto åpent.")),
             (t("Keep the good answers", "Ta vare på de gode svarene"), t('Do people ask you the same things every week? Keep your answers in <a href="/answers/">questions and answers</a>.', 'Får du de samme spørsmålene hver uke? Ta vare på svarene i <a href="/no/svar/">spørsmål og svar</a>.')),
         ]),
@@ -1118,7 +1118,7 @@ def guide(lang):
                      "guide", t("Elg showing a fox and a hedgehog a page in a big book", "Elgen viser en rev og et pinnsvin en side i en stor bok")) + f"""
 <p class="guide-note">{t('New here? <a href="/download/">Download Elg</a> and open it. It asks where your notes should live and what you speak in meetings, and you can hold the first one before the download has finished.', 'Ny her? <a href="/no/last-ned/">Last ned Elg</a> og åpne den. Den spør hvor notatene skal ligge og hva dere snakker i møtene, og du kan holde det første før nedlastingen er ferdig.')}</p>
 <ol class="guide">{"".join(part(*p) for p in parts)}</ol>
-<p class="fine guide-note">{t("The meeting is made up, and the pictures are from Linux. On Mac and Windows the buttons are along the top. On a Mac, use <kbd>⌘</kbd> instead of <kbd>Ctrl</kbd>.", "Møtet er oppdiktet, og bildene er fra Linux. På Mac og Windows ligger knappene øverst. På Mac bruker du <kbd>⌘</kbd> i stedet for <kbd>Ctrl</kbd>. På Linux kan Elg også vises på norsk.")}</p>
+<p class="fine guide-note">{t("The meeting is made up, and the pictures are from Linux. On Mac and Windows the buttons are along the top. On a Mac, use <kbd>⌘</kbd> instead of <kbd>Ctrl</kbd>.", "Møtet er oppdiktet, og bildene er fra Linux. Knappene står her med de engelske navnene, som på bildene. På Mac og Windows ligger knappene øverst. På Mac bruker du <kbd>⌘</kbd> i stedet for <kbd>Ctrl</kbd>. På Linux kan Elg også vises på norsk.")}</p>
 <section class="more wide" id="{t("shortcuts", "hurtigtaster")}">
   <h2>{t("Shortcuts", "Hurtigtaster")}</h2>
   {table([t("What", "Hva"), "Linux, Windows", "Mac"], [
@@ -1126,15 +1126,15 @@ def guide(lang):
     [t("Tick or untick the line", "Kryss av eller fjern krysset"), "Ctrl Enter", "⌘ Return"],
     [t("Show the transcript", "Vis transkripsjonen"), "Ctrl T", "⌘ T"],
     [t("Summary so far", "Sammendrag så langt"), "Ctrl M", "⌘ M"],
-    [t("Look up in your notes", "Søk i notatene"), "Ctrl Shift Space", "⌘ Shift Space"],
+    [t("Look up in your notes", "Slå opp i notatene dine"), "Ctrl Shift Space", "⌘ Shift Space"],
     [t("Start from an existing note", "Start fra et notat du har"), "Ctrl L", "⌘ L"],
-    [t("Start and stop", "Start, og stopp"), "Ctrl Shift S", "⌘ Shift S"],
+    [t("Start and stop", "Start og stopp"), "Ctrl Shift S", "⌘ Shift S"],
     [t("Undo a stop", "Angre stoppen"), "Ctrl Z", "⌘ Z"],
-    [t("Move a list item in or out", "Rykk et listepunkt inn, og ut"), "Tab, Shift Tab", "Tab, Shift Tab"],
+    [t("Move a list item in or out", "Rykk et listepunkt inn eller ut"), "Tab, Shift Tab", "Tab, Shift Tab"],
     [t("Find the answer to what was just asked", "Finn svaret på det som nettopp ble spurt om"), "Ctrl Shift A", "⌘ Shift A"],
     [t("Show all commands", "Vis alle kommandoer"), "Ctrl Shift P", "⌘ Shift P"],
   ])}
-  <p class="fine table-note">{t("You can find any command by typing: open <b>Show all commands</b> and write what you want to do. To set your own keys, choose <b>Change the keys</b> there, which opens a keymap file for you to write them in.", "Alle kommandoer finner du ved å skrive: åpne <b>Show all commands</b> og skriv det du vil gjøre. Vil du ha egne taster, velger du <b>Change the keys</b> der. Da åpnes en keymap-fil der du skriver dem.")}</p>
+  <p class="fine table-note">{t("You can find any command by typing: open <b>Show all commands</b> and write what you want to do. To set your own shortcuts, choose <b>Change the shortcuts</b> there, which opens a file for you to write them in.", "Du finner alle kommandoer ved å skrive: åpne <b>Show all commands</b> og skriv det du vil gjøre. Vil du ha egne hurtigtaster, velger du <b>Change the shortcuts</b> der. Da åpnes en fil der du skriver dem.")}</p>
 </section>
 <section class="more">
   <h2>{t("Good to know", "Greit å vite")}</h2>
@@ -1142,7 +1142,7 @@ def guide(lang):
     (t("If the computer crashes", "Hvis maskinen krasjer"), t("Open Elg again, and the meeting is there. Every keystroke is saved as you type.", "Åpne Elg igjen, så er møtet der. Hvert tastetrykk lagres mens du skriver.")),
     (t("To make Elg forget", "Hvis Elg skal glemme noe"), t("Every voice and every word you have corrected has a <b>Forget</b> button in Settings, under <b>What Elg remembers</b>.", "Hver stemme og hvert ord du har rettet, har en <b>Forget</b>-knapp i Settings, under <b>What Elg remembers</b>.")),
     (t("Your own keys", "Dine egne taster"), t("Settings has the keys of VS Code, Vim, and Emacs, under <b>Keys in the notes</b>.", "I Settings finner du tastene fra VS Code, Vim og Emacs, under <b>Keys in the notes</b>.")),
-    (t("Elg in Norwegian", "Elg på norsk"), t("On Linux, choose Norsk bokmål in Settings, under <b>Language of the interface</b>. Mac and Windows will follow.", "På Linux velger du Norsk bokmål i Settings, under <b>Language of the interface</b>. Mac og Windows kommer etter.")),
+    (t("Elg in Norwegian", "Elg på norsk"), t("On Linux, choose Norsk bokmål in Settings, under <b>Elg's language</b>. Mac and Windows will follow.", "På Linux velger du Norsk bokmål i Settings, under <b>Elg's language</b>. Mac og Windows kommer etter.")),
     (t("Every setting", "Alle innstillinger"), t('The <a href="https://github.com/mmichelli/elg/blob/main/docs/guide.md">detailed guide</a> on GitHub covers the rest: calendars, cloud services and files.', 'Den <a href="https://github.com/mmichelli/elg/blob/main/docs/guide.md">detaljerte veiledningen</a> på GitHub (på engelsk) har resten: kalendere, skytjenester og filer.')),
   ])}
 </section>""" + closing(lang)
