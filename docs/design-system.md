@@ -48,7 +48,7 @@ Reading text is set 1.5 apart and headings 1.15 to 1.25, measured against the si
 letters, in a column of 640 px; a blank line is half a line. Four weights, each with a job:
 400 reads, 500 can be pressed, 600 stresses, 700 heads. Secondary text is one grey, the ink at
 seven tenths, which is `--muted` in any palette. The sizes follow the size of text the computer
-is set to. The system's own dialogs and Settings keep the system's sizes. A title is not tracked
+is set to. The system's own dialogs and Settings keep the system's sizes, and their titles are in the face of headings. A title is not tracked
 in, in the apps: a heading in the notes cannot be, and the same words are as wide wherever they stand.
 
 ## Scenes

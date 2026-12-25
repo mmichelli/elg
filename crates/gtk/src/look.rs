@@ -89,12 +89,16 @@ fn title_faces(chosen: &str, system: Option<&str>) -> String {
 }
 
 /// Titles and headings in their faces, their lines as close as the scale says for a face that
-/// sets its own lines `own` apart.
+/// sets its own lines `own` apart.  A dialog's title is a heading too, at the size the system
+/// gives it: its lines are brought as close as a heading's and never set further apart, so with
+/// the system's face it is as the system sets it.
 fn titles(faces: &str, own: f64) -> String {
     if faces.is_empty() { return String::new() }
     let family = faces.split(',').map(|name| format!("\"{name}\"")).collect::<Vec<_>>().join(", ");
     let [close_h3, _, close_title] = HEADINGS.map(|h| h / own);
-    format!(".doc-title {{ font-family: {family}; line-height: {close_title:.3}; }}\n.section {{ font-family: {family}; line-height: {close_h3:.3}; }}\n")
+    let close_dialog = close_h3.min(1.0);
+    format!(".doc-title {{ font-family: {family}; line-height: {close_title:.3}; }}\n.section {{ font-family: {family}; line-height: {close_h3:.3}; }}\n\
+             dialog.alert .heading-bin > label {{ font-family: {family}; line-height: {close_dialog:.3}; }}\ndialog windowtitle .title {{ font-family: {family}; }}\n")
 }
 
 /// The size of the system's text, in pixels.
@@ -171,8 +175,12 @@ mod tests {
         assert_eq!(title_faces("", None), "Space Grotesk");
         assert_eq!(title_faces("Atkinson Hyperlegible", Some("Adwaita Sans")), "", "a face the user chose is theirs for titles too");
         // Lines as close as the scale says, for a face that sets its own 1.276 apart: 1.15 for a title, 1.25 for a heading.
+        // A dialog's title is a heading too, at the size the system gives it.
         assert_eq!(titles("Space Grotesk,Adwaita Sans", 1.276),
-                   ".doc-title { font-family: \"Space Grotesk\", \"Adwaita Sans\"; line-height: 0.901; }\n.section { font-family: \"Space Grotesk\", \"Adwaita Sans\"; line-height: 0.980; }\n");
+                   ".doc-title { font-family: \"Space Grotesk\", \"Adwaita Sans\"; line-height: 0.901; }\n.section { font-family: \"Space Grotesk\", \"Adwaita Sans\"; line-height: 0.980; }\n\
+                    dialog.alert .heading-bin > label { font-family: \"Space Grotesk\", \"Adwaita Sans\"; line-height: 0.980; }\ndialog windowtitle .title { font-family: \"Space Grotesk\", \"Adwaita Sans\"; }\n");
+        assert!(titles("Space Grotesk,Adwaita Sans", 1.21).contains("dialog.alert .heading-bin > label { font-family: \"Space Grotesk\", \"Adwaita Sans\"; line-height: 1.000; }"),
+                "where the system's face stands in, a dialog's title is as the system sets it");
         assert_eq!(titles("", 1.21), "", "nothing is added for the user's own face");
     }
 
