@@ -112,6 +112,9 @@ pub struct Meeting {
     /// The time of day of the last stop, "14:05": when a pause began.
     #[serde(default)]
     pub stopped_at: String,
+    /// Elg had something to listen with in this meeting.
+    #[serde(default)]
+    pub listened: bool,
 }
 
 /// A pause in the listening, kept on the record (spec 18): after how many
@@ -157,7 +160,7 @@ impl Meeting {
         Meeting { phase: Phase::Idle, title: String::new(), date: String::new(), notes: String::new(),
                   loaded_from: vec![], carried: String::new(), saving_as: String::new(), segments: vec![], elapsed: 0.0, voices: BTreeMap::new(), names: BTreeMap::new(), people: vec![],
                   user_boxes: vec![], ticks: BTreeMap::new(), waiting: vec![],
-                  captured: 0, answered: 0, flushing: vec![], unheard: vec![], in_room: false, offered: vec![], pauses: vec![], stopped_at: String::new() }
+                  captured: 0, answered: 0, flushing: vec![], unheard: vec![], in_room: false, offered: vec![], pauses: vec![], stopped_at: String::new(), listened: false }
     }
     /// Indexes of the first `upto` segments that belong in a summary.
     pub fn summary(&self, upto: usize) -> Vec<usize> {
@@ -298,6 +301,13 @@ pub enum Hears { Now, Before, NotYet }
 /// Which side is heard: you (or, in the room, everyone there), and the call when it is listened to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct Hearing { pub you: Hears, pub call: Option<Hears>, pub room: bool }
+
+fn unheard_file(data: &Path) -> PathBuf { data.join("unheard.json") }
+
+fn unheard_all(data: &Path) -> Vec<PathBuf> { fs::read(unheard_file(data)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default() }
+
+/// Whether `note` is of a meeting Elg could not listen to, its download not being there.
+pub fn unheard(data: &Path, note: &Path) -> bool { unheard_all(data).iter().any(|p| p == note) }
 
 /// A voice in a saved meeting, and something it said to know it by.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -1197,6 +1207,14 @@ impl Store {
             }
         };
         // The stop can still be undone from the note's page, while the note stands as it is now.
+        // Held with nothing to listen with: remembered, for when its notes are asked for.
+        if !self.meeting.listened && !self.meeting.stopped_at.is_empty() {
+            let (file, mut all) = (unheard_file(&self.data_dir), unheard_all(&self.data_dir));
+            if !all.contains(&path) {
+                all.push(path.clone());
+                if let Err(e) = crate::write_atomic(&file, &serde_json::to_vec(&all).expect("paths serialise")) { eprintln!("elg: {}: {e}", file.display()) }
+            }
+        }
         let kept = wrote.then(|| fs::read_to_string(&path).ok()).flatten()
             .map(|text| Saved { meeting: self.meeting.clone(), said: fs::read_to_string(transcript_path(&path)).ok(), text, note: path.clone() });
         // From here on the meeting is saved, and nothing that fails makes it unsaved again.
@@ -1316,7 +1334,10 @@ impl Store {
     }
 
     /// Whether the call is listened to in this recording; from the start of an engine on.
-    pub fn listens(&mut self, call: bool) { (self.hears_call, self.ears[0].on, self.ears[1].on, self.sound) = (call, false, false, Some(Instant::now())) }
+    pub fn listens(&mut self, call: bool) {
+        self.meeting.listened = true;
+        (self.hears_call, self.ears[0].on, self.ears[1].on, self.sound) = (call, false, false, Some(Instant::now()));
+    }
 
     /// Which side is heard (spec promise 13a).
     pub fn hearing(&self) -> Hearing {
@@ -2583,6 +2604,32 @@ mod tests {
         s.rename_saved_speaker(&p, "Speaker 1", "Tomas").unwrap();
         s.rename_saved_speaker(&p, "Line", "Lina").unwrap();
         assert_eq!(ticks(&p), ["Lina 00:01]]", "Me 00:01]]", "Tomas 00:01]]"]);
+    }
+
+    #[test]
+    fn a_meeting_elg_could_not_listen_to_gives_its_download_as_the_reason_afterwards_and_not_the_microphone() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        let why = |note: &Path| crate::writer::Job::start(&d, note, |_| {}).err();
+        // Held with nothing to listen with.
+        s.prepare("Sync").unwrap();
+        s.begin().unwrap();
+        s.stop().unwrap();
+        let deaf = s.save().unwrap();
+        assert_eq!(why(&deaf).as_deref(), Some("Elg couldn't listen: its download wasn't here."));
+        // Listened to, and nothing heard: there the microphone is what to look at.
+        s.prepare("Stand-up").unwrap();
+        s.begin().unwrap();
+        s.listens(false);
+        s.stop().unwrap();
+        let silent = s.save().unwrap();
+        assert_eq!(why(&silent).as_deref(), Some("I didn't hear anything in this meeting. Is the right microphone chosen in Settings?"));
+        // Closed before it was started: nothing was listened for.
+        s.prepare("Ideas").unwrap();
+        s.set_notes("- pricing\n").unwrap();
+        let closed = s.close().unwrap().unwrap();
+        assert_eq!(why(&closed).as_deref(), Some("I didn't hear anything in this meeting. Is the right microphone chosen in Settings?"));
+        assert_eq!(why(&deaf).as_deref(), Some("Elg couldn't listen: its download wasn't here."), "also after the download has come and other meetings were held");
     }
 
     #[test]

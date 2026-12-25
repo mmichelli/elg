@@ -1273,7 +1273,8 @@ mod tests {
         app.handle(req(json!({"cmd": "start", "title": "Sync", "now": true}))).unwrap();
         app.handle(req(json!({"cmd": "stop"}))).unwrap();
         let saved = app.handle(req(json!({"cmd": "save"}))).unwrap();
-        assert_eq!(app.state()["unwritten"], json!({"path": saved["saved"], "why": "I didn't hear anything in this meeting. Is the right microphone chosen in Settings?"}));
+        // Nothing listened here: that is the reason, and the microphone is not asked about.
+        assert_eq!(app.state()["unwritten"], json!({"path": saved["saved"], "why": "Elg couldn't listen: its download wasn't here."}));
     }
 
     #[cfg(unix)]
