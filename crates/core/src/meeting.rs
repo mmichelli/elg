@@ -116,9 +116,10 @@ pub struct Meeting {
 
 /// A pause in the listening, kept on the record (spec 18): after how many
 /// lines of the transcript, from and to which time of day, and whether it
-/// was a crash that stopped it.
+/// was a crash that stopped it.  One of under a minute is `brief`: the transcript marks
+/// it, and the note says nothing of it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Pause { pub after: usize, pub from: String, pub to: String, #[serde(default)] pub cut_off: bool }
+pub struct Pause { pub after: usize, pub from: String, pub to: String, #[serde(default)] pub cut_off: bool, #[serde(default)] pub brief: bool }
 
 /// The time of day, as a pause is told: "14:05".
 fn time_of_day() -> String { chrono::Local::now().format("%H:%M").to_string() }
@@ -137,7 +138,7 @@ impl Pause {
 
 /// The line at the top of a note that says the meeting was paused, and when.
 fn pauses_line(pauses: &[Pause]) -> Option<String> {
-    let spans: Vec<String> = pauses.iter().map(Pause::span).collect();
+    let spans: Vec<String> = pauses.iter().filter(|p| !p.brief).map(Pause::span).collect();
     match spans.as_slice() {
         [] => None,
         [one] => Some(format!("_Paused once, {one}._")),
@@ -258,6 +259,8 @@ pub struct Store {
     sound: Option<Instant>,
     /// The meeting saved last: its stop can be undone while its note stands as Elg wrote it.
     saved: Option<Saved>,
+    /// When the meeting was stopped, in this run of the app: a pause is measured from it.
+    stopped: Option<Instant>,
     /// The tip on questions may still be given in this meeting, and the user has just left a line.
     tip_due: bool, left_line: bool,
     /// The notepad line the user is on, as the app last said: nothing is noted there.
@@ -436,7 +439,7 @@ impl Store {
             let last: Option<chrono::DateTime<chrono::Local>> = fs::metadata(&current).and_then(|m| m.modified()).ok().map(Into::into);
             meeting.stopped_at = last.map_or_else(time_of_day, |t| t.format("%H:%M").to_string());
         }
-        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, cut_off, asking: Asking::default(), talking: None, said: None, saying: vec![], pending: None, people_cache: Default::default(), todo_cache: Default::default(), ticked: Default::default(), ears: Default::default(), hears_call: true, unheard_said: false, sound: None, saved: None, tip_due: false, left_line: false, editing_line: None, made: 0, made_at: Default::default(), hint: None, hint_also: 0, seek: None, found: None, trace: Default::default(), unkept: Default::default(), ev: std::cell::Cell::new("unlabelled") };
+        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, cut_off, asking: Asking::default(), talking: None, said: None, saying: vec![], pending: None, people_cache: Default::default(), todo_cache: Default::default(), ticked: Default::default(), ears: Default::default(), hears_call: true, unheard_said: false, sound: None, saved: None, stopped: None, tip_due: false, left_line: false, editing_line: None, made: 0, made_at: Default::default(), hint: None, hint_also: 0, seek: None, found: None, trace: Default::default(), unkept: Default::default(), ev: std::cell::Cell::new("unlabelled") };
         s.persist()?;
         let mut s = s;
         if let Some(path) = std::env::var_os("ELG_TRACE") { let _ = s.trace_to(Path::new(&path)); }
@@ -596,6 +599,7 @@ impl Store {
         self.meeting.elapsed = self.meeting.elapsed.max(last);
         self.meeting.phase = Phase::Stopped;
         self.meeting.stopped_at = time_of_day();
+        self.stopped = Some(Instant::now());
         (self.talking, self.said, self.pending, self.hint, self.seek, self.found) = (None, None, None, None, None, None);
         self.saying.clear();
         // Speech in progress is captured audio: the engine finishes it before the meeting is saved.
@@ -615,7 +619,7 @@ impl Store {
         // On the record where it happened: the lines heard before the stop are all in by now.
         let from = std::mem::take(&mut self.meeting.stopped_at);
         let to = time_of_day();
-        self.meeting.pauses.push(Pause { after: self.meeting.segments.len(), from: if from.is_empty() { to.clone() } else { from }, to, cut_off: self.cut_off });
+        self.meeting.pauses.push(Pause { after: self.meeting.segments.len(), from: if from.is_empty() { to.clone() } else { from }, to, cut_off: self.cut_off, brief: self.stopped.take().is_some_and(|at| at.elapsed() < Duration::from_secs(60)) });
         self.cut_off = false;
         self.persist()
     }
@@ -3019,6 +3023,9 @@ mod tests {
         EngineEvent::Segment { at, chan: Channel::System, speaker: "Speaker 1".into(), text: text.into(), lang: String::new() }
     }
 
+    /// The stop was more than a minute ago: a pause the note tells of.
+    fn a_minute_passes(s: &mut Store) { s.stopped = s.stopped.and_then(|at| at.checked_sub(Duration::from_secs(61))) }
+
     #[test]
     fn a_pause_is_on_the_record_in_the_note_and_the_transcript() {
         let (_t, d, v) = dirs();
@@ -3027,6 +3034,7 @@ mod tests {
         s.engine_event(seg_at(1.0, "Before the break.")).unwrap();
         s.set_elapsed(5.0);
         s.stop().unwrap();
+        a_minute_passes(&mut s);
         s.resume().unwrap();
         s.engine_event(seg_at(6.0, "After the break.")).unwrap();
         s.stop().unwrap();
@@ -3051,6 +3059,7 @@ mod tests {
         s.start("Pricing").unwrap();
         s.engine_event(seg_at(1.0, "Before the break.")).unwrap();
         s.stop().unwrap();
+        a_minute_passes(&mut s);
         s.resume().unwrap();
         s.engine_event(seg_at(6.0, "We decided to ship.")).unwrap();
         s.stop().unwrap();
@@ -3319,6 +3328,25 @@ mod tests {
         let next = held(&mut s, "Next");
         s.prepare("Third").unwrap();
         assert!(!s.resumable(&next));
+    }
+
+    #[test]
+    fn a_pause_of_under_a_minute_is_left_to_the_transcript() {
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::open(&t.path().join("data"), t.path()).unwrap();
+        s.start("Call").unwrap();
+        s.engine_event(seg(Channel::System, "Speaker 1", "We raise the price.")).unwrap();
+        s.stop().unwrap();
+        s.resume().unwrap();
+        assert!(s.meeting.pauses[0].brief, "stopped and resumed within the minute");
+        s.stop().unwrap(); s.engine_gone().unwrap();
+        let note = s.save().unwrap();
+        assert!(!fs::read_to_string(&note).unwrap().contains("Paused"), "the note she sends says nothing of it");
+        assert!(fs::read_to_string(transcript_path(&note)).unwrap().contains("_Paused at "), "the transcript does");
+        // A longer pause is told as before, also beside a short one.
+        let pause = |brief| Pause { after: 1, from: "09:10".into(), to: "09:25".into(), cut_off: false, brief };
+        assert_eq!(pauses_line(&[pause(true), pause(false)]).unwrap(), "_Paused once, from 09:10 to 09:25._");
+        assert_eq!(pauses_line(&[pause(true)]), None);
     }
 
     #[test]

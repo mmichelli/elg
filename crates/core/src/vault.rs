@@ -188,9 +188,12 @@ impl VaultIndex {
         ranked.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.total_cmp(&a.1)).then(when(&self.docs[b.2]).cmp(&when(&self.docs[a.2]))));
         hits.extend(ranked.into_iter().map(|(_, _, id, title)| {
             let d = &self.docs[id];
+            // The words the title does not have are what is looked for inside the note.
+            let named = title.to_lowercase();
             let best = d.lines.iter().filter(|l| !l.starts_with('#') && !only_a_link(l)).max_by_key(|l| {
                 let low = l.to_lowercase();
-                (q.iter().filter(|w| low.contains(w.as_str())).count(), std::cmp::Reverse(l.len()))
+                let has = |w: &&String| low.contains(w.as_str());
+                (q.iter().filter(|w| has(w) && !named.contains(w.as_str())).count(), q.iter().filter(has).count(), std::cmp::Reverse(l.len()))
             }).or(d.lines.first()).cloned().unwrap_or_default();
             Hit { path: d.path.clone(), title, folder: d.folder.clone(), modified: d.modified, excerpt: best, link: d.title.clone(), note: None }
         }));
@@ -240,6 +243,16 @@ impl VaultIndex {
 mod tests {
     use super::*;
     #[cfg(unix)]
+    #[test]
+    fn a_hit_shows_the_line_that_holds_the_words_its_title_does_not() {
+        let t = tempfile::tempdir().unwrap();
+        std::fs::write(t.path().join("Kundesamtale Nordvik.md"), "# Kundesamtale Nordvik\n\nKontaktperson: Kari Nordvik.\nPrisen er 12 000 kr i måneden.\n").unwrap();
+        let ix = VaultIndex::build(t.path(), &t.path().join("Q&A"));
+        // The title found the note: the line is the one with what was looked for in it.
+        assert_eq!(ix.search("nordvik pris", 10)[0].excerpt, "Prisen er 12 000 kr i måneden.");
+        assert_eq!(ix.search("nordvik", 10)[0].excerpt, "Kontaktperson: Kari Nordvik.");
+    }
+
     #[test]
     fn a_note_that_has_not_changed_is_not_read_again() {
         let t = tempfile::tempdir().unwrap();
