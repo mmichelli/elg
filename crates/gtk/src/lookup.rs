@@ -100,7 +100,8 @@ fn show(ui: &Rc<Ui>, mode: Mode) -> Option<gtk::SearchEntry> {
                 let edited = if h.folder == MEETINGS_DIR { String::new() } else { fill("edited {day} {month}", &[("day", &chrono::Datelike::day(&when)), ("month", &months[chrono::Datelike::month0(&when) as usize])]) };
                 let meta = [h.folder.as_str(), &edited].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" · ");
                 let head = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-                head.append(&gtk::Label::builder().label(&h.title).css_classes(["heading"]).xalign(0.0).build());
+                // A long title is cut: the box keeps its width whatever is listed in it.
+                head.append(&gtk::Label::builder().label(&h.title).css_classes(["heading"]).xalign(0.0).ellipsize(pango::EllipsizeMode::End).build());
                 head.append(&gtk::Label::builder().label(meta).css_classes(["caption", "dim-label"]).xalign(0.0).ellipsize(pango::EllipsizeMode::End).build());
                 let row = gtk::Box::new(gtk::Orientation::Vertical, 4);
                 row.set_margin_top(8); row.set_margin_bottom(8); row.set_margin_start(6); row.set_margin_end(6);
