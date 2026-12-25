@@ -11,6 +11,8 @@ APP="target/Elg.app/Contents"
 rm -rf "target/Elg.app"; mkdir -p "$APP/MacOS" "$APP/Resources"
 cp scripts/get-models.sh "$APP/Resources/"
 cp -R packaging/welcome "$APP/Resources/"
+# The headings' font, with the licence it has to travel with.
+cp -R packaging/fonts "$APP/Resources/"
 # The icon, in the sizes macOS wants.
 ICONS=target/Elg.iconset; rm -rf "$ICONS"; mkdir -p "$ICONS"
 for s in 16 32 128 256 512; do

@@ -65,5 +65,5 @@ extension Font {
     /// What is read: the notes, and the rows of a list.
     static let reading = Font.system(size: Scale.text)
     /// A page's title, or a heading of one of the scale's three sizes.
-    static func heading(_ size: CGFloat) -> Font { .system(size: size, weight: .bold) }
+    static func heading(_ size: CGFloat) -> Font { Font(Theme.nsHeading(size) as CTFont) }
 }

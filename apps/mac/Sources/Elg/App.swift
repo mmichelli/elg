@@ -41,7 +41,7 @@ final class Quitting: NSObject, NSApplicationDelegate {
 struct ElgApp: App {
     @NSApplicationDelegateAdaptor(Quitting.self) private var quitting
     @StateObject private var core = Core()
-    init() { ElgApp.moveFromOldName() }
+    init() { ElgApp.moveFromOldName(); Theme.wearFonts() }
 
     /// The app was called Note Taker before it was Elg: its folder and its
     /// settings move over, once.  Nothing under the new name is overwritten.
