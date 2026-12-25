@@ -106,7 +106,7 @@ enum Calls {
     /// The call seems to be over while Elg still listens: **Stop and save** on the notification ends it there.
     static func notifyEnded() { post(over, title: "Has the call ended?", body: "Elg is still listening.", asks: true) }
 
-    /// Something Elg has to say while it listens and is not the app in front, such as that one side is not heard.
+    /// What a person must not miss while Elg is not the app in front: that one side is not heard, or that Elg no longer hears the meeting.
     static func say(_ words: String) { post("said", body: words) }
 
     /// Before the first notification the Mac is told, once, which button each question has and who hears of a press.

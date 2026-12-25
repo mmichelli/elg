@@ -26,8 +26,14 @@ struct Waiting: Decodable { let paths: [String]; let said: String }
 /// A meeting from the calendar, and what the calendar says is on now and next.
 struct CalendarEvent: Decodable, Equatable { let title: String; let time: String; let people: [String] }
 struct CalendarState: Decodable { var now: CalendarEvent?; var next: CalendarEvent? }
-/// Which side is heard: "now", "before" or "not_yet"; no call when it is not listened to.
-struct Hearing: Decodable, Equatable { let you: String; let call: String?; let room: Bool }
+/// Which side is heard: "now", "before" or "not_yet"; no call when it is not listened to.  `sides` is each side
+/// as it is drawn while Elg listens: its name, its ring ("filled", "whole" or "dotted") and what is said of it
+/// on hover and to VoiceOver, so that the app decides neither the ring nor the words.
+struct Hearing: Decodable, Equatable {
+    let you: String; let call: String?; let room: Bool
+    var sides: [Side]?
+    struct Side: Decodable, Equatable { let name: String; let ring: String; let says: String }
+}
 /// An action item nobody has ticked, from the newest note that has it.
 struct ToDo: Decodable, Identifiable { let key: String; let who: String; let what: String; let mine: Bool; let done: Bool; let path: String; let title: String; let day: String; var id: String { key } }
 /// A voice in a saved meeting without a name, and something it said.
@@ -129,6 +135,8 @@ struct Reply: Decodable {
     var welcome: Welcome?
     /// With the event "said": something to tell the user once.  With "tip": an offer to show lightly.
     var text: String?
+    /// With the event "said": which remark it is, such as "unheard" for a side that is not heard at all.
+    var about: String?
 }
 
 final class Core: ObservableObject {
@@ -233,8 +241,9 @@ final class Core: ObservableObject {
             if reply.event == "welcome" { welcome = reply.welcome; welcoming = reply.welcome != nil }
             if reply.event == "said", let text = reply.text {
                 message = text
-                // Not in front while it listens: what Elg has to say is a notification as well.
-                if state.phase == "recording", !NSApp.isActive { Calls.say(text) }
+                // The two remarks a person must not miss are a notification as well when Elg is not in front:
+                // that one side is not heard at all, and that Elg no longer hears the meeting.
+                if reply.about == "unheard" || reply.about == "not_listening", !NSApp.isActive { Calls.say(text) }
             }
             if reply.event == "tip", let text = reply.text {
                 tip = text
