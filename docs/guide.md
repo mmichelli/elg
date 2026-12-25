@@ -488,6 +488,9 @@ for Ctrl in this table.
 | Open the answer that came up | `answer-open` | Ctrl+Shift+O |
 | Link the answer in your notes | `answer-link` | Ctrl+Shift+L |
 | Find the answer to what was just asked | `answer-find` | Ctrl+Shift+A |
+| Who is speaking? (on Linux) | `voice` | |
+| Add people (on Linux) | `people` | |
+| Leave the notes (on Linux) | `leave-notes` | Ctrl+Tab, always |
 | Write the notes again | `write` | |
 | Settings | `settings` | Ctrl+, |
 | Change the shortcuts | `keymap` | |

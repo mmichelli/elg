@@ -38,6 +38,10 @@ pub const ACTIONS: &[Action] = &[
     action("answer-open", "Open the answer that came up", "mod+shift+o"),
     action("answer-link", "Link the answer in your notes", "mod+shift+l"),
     action("answer-find", "Find the answer to what was just asked", "mod+shift+a"),
+    action("voice", "Who is speaking?", ""),
+    action("people", "Add people", ""),
+    // The key is GTK's own, and cannot be changed: it is in the name to be found.
+    action("leave-notes", "Leave the notes (Ctrl+Tab)", ""),
     action("write", "Write the notes again", ""),
     action("note-transcript", "Read the transcript, or go back to the note", ""),
     action("note-rename", "Rename a speaker", ""),
@@ -250,6 +254,9 @@ pub fn can(id: &str, phase: Phase, answer: bool) -> bool {
         id if of_the_note(id) => phase == Phase::Idle,
         "answer-open" | "answer-link" => answer,
         "answer-find" => phase == Phase::Recording,
+        // Only the Linux app runs these so far.
+        "voice" => cfg!(target_os = "linux") && phase == Phase::Recording,
+        "people" | "leave-notes" => cfg!(target_os = "linux") && phase != Phase::Idle,
         _ => true,
     }
 }
@@ -278,6 +285,21 @@ mod tests {
 
     fn key(s: &str) -> Key { Key::parse(s, false).unwrap() }
     fn map(json: &str) -> Keymap { Keymap::read(json, false).0 }
+
+    #[test]
+    fn naming_a_voice_adding_people_and_leaving_the_notes_are_commands_of_a_meeting() {
+        // Only the Linux app runs them so far: the others are not offered what they cannot do.
+        let linux = cfg!(target_os = "linux");
+        assert_eq!(find("who is").first().map(|a| a.id), Some("voice"));
+        assert_eq!(can("voice", Phase::Recording, false), linux);
+        assert!(!can("voice", Phase::Ready, false) && !can("voice", Phase::Idle, false), "nobody is speaking");
+        for id in ["people", "leave-notes"] {
+            assert!(ACTIONS.iter().any(|a| a.id == id), "{id}");
+            assert_eq!(can(id, Phase::Ready, false), linux, "{id}");
+            assert_eq!(can(id, Phase::Recording, false), linux, "{id}");
+            assert!(!can(id, Phase::Idle, false), "{id}: there is no meeting");
+        }
+    }
 
     #[test]
     fn a_key_is_read_in_any_order_and_case() {

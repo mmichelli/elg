@@ -42,7 +42,7 @@ pub fn open(ui: &Rc<Ui>, mode: Mode) {
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Browse).build();
     let count = gtk::Label::builder().xalign(0.0).css_classes(["caption", "dim-label"]).margin_start(12).build();
     let hint = gtk::Label::builder().xalign(0.0).css_classes(["caption", "dim-label"]).margin_start(12).margin_bottom(8).margin_top(4)
-        .label(if mode == Mode::Lookup && typing { t("Enter inserts the line into your notes  \u{00b7}  Ctrl O opens it") }
+        .label(if mode == Mode::Lookup && typing { t("Enter inserts the line into your notes  \u{00b7}  Ctrl O opens the note in another program") }
                else if mode == Mode::Lookup { t("Enter opens the note") }
                else { t("Enter copies the note into your notes") }).build();
     let body = gtk::Box::new(gtk::Orientation::Vertical, 6);

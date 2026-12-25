@@ -1082,7 +1082,10 @@ impl Ui {
         } else { self.show_status() }
         self.notes_hint.set_label(&empty_page(phase, can_listen));
         // Resume is there for a stopped meeting, and after the save for as long as its note is still only the meeting.
-        if let Some(resume) = self.win.lookup_action("resume").and_downcast::<gio::SimpleAction>() { resume.set_enabled(phase == Phase::Stopped || self.resumes_saved()) }
+        // And a voice is named while there is one to name.
+        for (id, on) in [("resume", phase == Phase::Stopped || self.resumes_saved()), ("voice", self.voice_btn.is_visible())] {
+            if let Some(action) = self.win.lookup_action(id).and_downcast::<gio::SimpleAction>() { action.set_enabled(on) }
+        }
         self.in_room.set_visible(phase == Phase::Ready);
         // The file on the page is named in the title bar.
         let file = self.saved_path.borrow().as_ref().filter(|_| page == "saved").and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -1305,6 +1308,11 @@ fn main() -> glib::ExitCode {
         add("start-stop", |u| if u.phase() == Phase::Ready { u.begin() } else { u.stop() });
         add("close-meeting", |u| u.close_meeting());
         add("resume", |u| u.resume());
+        // What the page has for the pointer, for the list of commands.
+        add("voice", |u| u.voice_btn.popup());
+        add("people", |u| if let Some(add) = u.add_label.ancestor(gtk::MenuButton::static_type()).and_downcast::<gtk::MenuButton>() { add.popup() });
+        // Once the list of commands has closed and given the notes their focus back.
+        add("leave-notes", |u| { let u = u.clone(); glib::idle_add_local_once(move || { u.notes.grab_focus(); u.notes.emit_move_focus(gtk::DirectionType::TabForward) }); });
         add("save", |u| u.save_now());
         add("summary", |u| pages::show_summary(u, true));
         add("lookup", |u| lookup::open(u, lookup::Mode::Lookup));
