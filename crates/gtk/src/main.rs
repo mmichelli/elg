@@ -1048,9 +1048,9 @@ impl Ui {
         if trouble.is_empty() {
             let you = if hearing.room { t("Room") } else { t("You") };
             for (name, hears) in std::iter::once((you, hearing.you)).chain(hearing.call.map(|c| (t("Call"), c))) {
-                // Told by the ring as well as by how strong the word is, not by colour alone.
-                let (ring, alpha, weight) = match hears { Hears::Now => ("●", 100, 700), Hears::Before => ("○", 70, 400), Hears::NotYet => ("◌", 70, 400) };
-                marks += &format!("<span alpha=\"{alpha}%\" weight=\"{weight}\">{ring} {}</span>   ", glib::markup_escape_text(&name));
+                // Told by the ring as well as by how strong the word is, not by colour alone; and in one weight, so that no word moves when a side starts to talk.
+                let (ring, alpha) = match hears { Hears::Now => ("●", 100), Hears::Before => ("○", 70), Hears::NotYet => ("◌", 70) };
+                marks += &format!("<span alpha=\"{alpha}%\" weight=\"500\">{ring} {}</span>   ", glib::markup_escape_text(&name));
                 words.push(match hears { Hears::Now => fill("{side}: speaking now", &[("side", &name)]), Hears::Before => fill("{side}: heard", &[("side", &name)]), Hears::NotYet => fill("{side}: not heard yet", &[("side", &name)]) });
             }
         } else { marks = format!("<span alpha=\"70%\">{}</span>  ", glib::markup_escape_text(&trouble)); words.push(trouble) }

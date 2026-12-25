@@ -194,6 +194,8 @@ fn part(text: &str) -> gtk::Label { gtk::Label::builder().label(text).xalign(0.0
 /// How wide text is set for reading: some seventy letters to the line.  Every page has
 /// the same column, so the left edge stays where it is from one page to the next.
 const READING: i32 = 640;
+/// How wide the transcript stands beside the notes: with the column in the middle of a window of 1280, it fits without moving it.
+const BESIDE: i32 = 320;
 
 fn column(child: &impl IsA<gtk::Widget>, width: i32) -> adw::Clamp {
     let clamp = adw::Clamp::builder().maximum_size(width).child(child).margin_start(18).margin_end(18).build();
@@ -331,7 +333,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let begin = with_key_of(plain(&t("Start"), &t("Start listening"), "win.begin"), "start-stop"); begin.remove_css_class("flat"); begin.add_css_class("suggested-action");
     ready_bar.append(&begin);
     let stopped_bar = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    let stopped_text = gtk::Label::builder().margin_start(14).margin_end(8).build();
+    let stopped_text = gtk::Label::builder().margin_start(14).margin_end(8).css_classes(["counting"]).build();
     stopped_bar.append(&stopped_text);
     stopped_bar.append(&with_key(plain(&t("Resume"), &t("Carry on listening"), "win.resume"), "Ctrl Z"));
     let save = plain(&t("Save now"), "", "win.save"); save.remove_css_class("flat"); save.add_css_class("suggested-action");
@@ -342,24 +344,26 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     footer.add_named(&stopped_bar, Some("stopped"));
     rests(&footer);
     footer.connect_visible_child_notify(|_| CHANGED.set(Some(std::time::Instant::now())));
-    let notes_side = gtk::Overlay::builder().child(&column(&pad, READING)).hexpand(true).build();
+    let notes_column = column(&pad, READING);
+    let notes_side = gtk::Overlay::builder().child(&notes_column).hexpand(true).build();
     let (answer, said_list) = (crate::answer::line(), crate::said::list());
     // What stands above the bar is as wide as the page's column.
     let cards = gtk::Box::new(gtk::Orientation::Vertical, 10);
     cards.append(&answer.all); cards.append(&said_list.all);
     let below = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).valign(gtk::Align::End).margin_bottom(22).build();
     footer.set_halign(gtk::Align::Center);
-    below.append(&column(&cards, READING)); below.append(&footer);
+    let cards_column = column(&cards, READING);
+    below.append(&cards_column); below.append(&footer);
     notes_side.add_overlay(&below);
     // The live transcript, beside the notes when asked for.
     let transcript = gtk::Box::new(gtk::Orientation::Vertical, 14);
     transcript.set_margin_top(18); transcript.set_margin_bottom(24); transcript.set_margin_start(18); transcript.set_margin_end(18);
-    let transcript_scroll = gtk::ScrolledWindow::builder().child(&transcript).hscrollbar_policy(gtk::PolicyType::Never).width_request(360).css_classes(["transcript"]).build();
+    let transcript_scroll = gtk::ScrolledWindow::builder().child(&transcript).hscrollbar_policy(gtk::PolicyType::Never).width_request(BESIDE).css_classes(["transcript"]).build();
     // The newest line stays in view while the user is at the end; scrolled up to read, they are
     // left where they are.  The panel follows when it grows, once the new line has its height
     // (so after the layout that gave it one), and from the end again each time it is opened:
     // closed, it has no height, and nothing can be read from where it stands.
-    let transcript_rev = gtk::Revealer::builder().child(&transcript_scroll).transition_type(gtk::RevealerTransitionType::SlideLeft).reveal_child(false).build();
+    let transcript_rev = gtk::Revealer::builder().child(&transcript_scroll).transition_type(gtk::RevealerTransitionType::SlideLeft).transition_duration(0).reveal_child(false).build();
     {
         let (a, following) = (transcript_scroll.vadjustment(), Rc::new(std::cell::Cell::new(true)));
         let f = following.clone();
@@ -375,6 +379,21 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     }
     let meeting = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     meeting.append(&notes_side); meeting.append(&transcript_rev);
+    // A page that is opened stands still: the notes, and what floats over them, keep their place when
+    // the transcript opens beside them, and give way only as far as the window forces.
+    let seat = {
+        let (meeting, panel, columns, footer) = (meeting.clone(), transcript_rev.clone(), [notes_column, cards_column], footer.clone());
+        move || {
+            let (all, wide) = (meeting.width(), columns[0].maximum_size());
+            let room = all - BESIDE - wide;
+            let open = panel.reveals_child();
+            let (start, end) = if open { ((2 * room.min((all - wide) / 2) - room).max(18), 0) } else { (18, 18) };
+            // Beside the transcript the column takes all the width there is, up to its own.
+            for column in &columns { column.set_margin_start(start); column.set_margin_end(end); column.set_tightening_threshold(if open { wide } else { 400 }) }
+            footer.set_margin_start(start - end);
+        }
+    };
+    transcript_rev.connect_reveal_child_notify({ let seat = seat.clone(); move |_| seat() });
 
     // --- summary ---
     let summary_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).css_classes(["reading"]).build();
@@ -392,7 +411,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let saved_text = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(motion::BELOW).css_classes(["notepad"]).build();
     say(&saved_text, &t("Notes"));
     let saved_title = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::End).css_classes(["doc-title"]).build();
-    let saved_where = gtk::Label::builder().ellipsize(pango::EllipsizeMode::End).max_width_chars(46).visible(false).css_classes(["dim-label"]).build();
+    let saved_where = gtk::Label::builder().ellipsize(pango::EllipsizeMode::End).max_width_chars(38).visible(false).css_classes(["dim-label"]).build();
     let new_btn = pill(&t("Follow-up"), &t("Start a meeting with the same people, from what was decided here")); new_btn.remove_css_class("flat"); new_btn.add_css_class("suggested-action");
     // What the Actions menu does has no button on the bar: each of these is never shown, and only carries the click.
     let [rename, word, open, export] = std::array::from_fn(|_| gtk::Button::new());
@@ -503,6 +522,8 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let win = adw::ApplicationWindow::builder().application(app).title("Elg").default_width(1100).default_height(760).width_request(360).height_request(420).content(&split).build();
     win.connect_default_width_notify({ let fit = fit.clone(); move |_| fit() });
     win.connect_maximized_notify(move |_| fit());
+    // Once the window has its new width.
+    win.connect_default_width_notify(move |_| { glib::idle_add_local_once(seat.clone()); });
     // When the widest button bar has no room beside the sidebar, the sidebar slides over the page
     // instead; when it has no room at all, the two buttons that can be done without go.
     let up_to = |width: f64| {
@@ -861,7 +882,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     ui.vault_btn.set_visible(ui.store.borrow().is_none());
     ui.models_btn.set_sensitive(!downloading);
     if let (false, Some(what)) = (downloading, missing) { ui.models_btn.set_label(&what) }
-    if let Some(p) = ui.home_person.borrow().as_ref() { ui.home_text.set_text(&fill("Meetings with {name}", &[("name", p)])) }
+
     let guard = ui.store.borrow();
     let Some(store) = guard.as_ref() else { ui.home_text.set_visible(true); ui.sidebar.remove_all(); ui.home_list.remove_all(); LISTED.set(0); return };
     let n = ui.home_picked.borrow().len();
@@ -886,7 +907,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     let library = store.library();
     // That everything stays here is said until there are meetings; that something leaves, always.
     let leaves = !elg_core::Transcriber::load(&data).local() || !elg_core::writer::By::load(&data).local();
-    ui.home_text.set_visible(person.is_some() || leaves || library.is_empty());
+    ui.home_text.set_visible(leaves || library.is_empty());
     ui.home_earlier.set_visible(!library.is_empty());
     if n > 0 { ui.home_list.add_css_class("picking") } else { ui.home_list.remove_css_class("picking") }
     for m in &library { (&m.path, &m.people).hash(&mut h) }
@@ -944,6 +965,9 @@ fn person_under(ui: &Ui, x: f64, y: f64) -> Option<String> {
 
 /// Show the meetings list, for one person or (None) everyone.
 pub fn show_person(ui: &Rc<Ui>, person: Option<String>) {
+    // The names stay under the pointer when one is picked: the list above them keeps its height while it holds less.
+    let held = if person.is_some() && ui.home_todo.is_visible() { ui.home_todo.height().max(ui.home_todo.height_request()) } else { -1 };
+    ui.home_todo.set_height_request(held);
     *ui.home_person.borrow_mut() = person;
     ui.stack.set_visible_child_name(ui.first_page());
     ui.refresh();
@@ -989,7 +1013,7 @@ fn fill_todo(ui: &Rc<Ui>) {
 
 fn make_todo(ui: &Rc<Ui>, list: Vec<elg_core::todo::ToDo>) {
     while let Some(old) = ui.home_todo.first_child() { ui.home_todo.remove(&old) }
-    ui.home_todo.set_visible(!list.is_empty());
+    ui.home_todo.set_visible(!list.is_empty() || ui.home_todo.height_request() > 0);
     ui.home_todo.append(&part(&t("Still to do")));
     // One that was taken back, or is gone from the notes, is not folded any more.
     FOLDED.with_borrow_mut(|folded| folded.retain(|key| list.iter().any(|t| t.done && t.key == *key)));
