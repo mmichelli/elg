@@ -11,9 +11,10 @@ use crate::{RATE, speech::LEAST};
 /// A finished turn is read with this much of what was heard before it, and after it.  The
 /// detector begins a turn where the voice is at its full strength and ends it where the voice
 /// drops: a soft first sound falls outside, or a last one, and of words given from their very
-/// first moment a model now and then makes nothing at all.
+/// first moment a model now and then makes nothing at all.  Measured (`docs/research/speech.md`):
+/// less before a turn loses short ones, and more after it only costs the processor.
 const BEFORE: usize = RATE as usize * 3 / 10;
-const AFTER: usize = RATE as usize * 3 / 10;
+const AFTER: usize = RATE as usize / 10;
 
 /// The detector is sure of speech this long after the place it gives for its start: the
 /// least voice it needs, and two of its windows, with some room.
