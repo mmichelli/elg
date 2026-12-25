@@ -216,7 +216,7 @@ When a call app opens the microphone, Elg offers to take notes. Connect your
 calendar, and the meeting starts with its title and people filled in. Name a
 voice on the call once, and Elg recognises it next time. Everything you type is
 saved as you go, so if the computer crashes, the meeting is there when you open
-Elg again. Closing Elg during a recording asks first.
+Elg again. Closing Elg while it's listening asks first.
 
 Every command can be found by typing: **Ctrl+Shift+P** (**⇧⌘P** on a Mac). You
 can give the commands your own keys, and the notes can answer to the keys you

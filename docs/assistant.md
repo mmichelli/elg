@@ -22,7 +22,7 @@ vault by itself once the app has run (`--data` and `--vault` say otherwise).
 The assistant can then:
 
 - start a meeting, which listens at once, and stop it. The app does the
-  recording, so it has to be open; its window shows the recording as usual, and
+  listening, so it has to be open; its window shows that it is listening, and
   a stopped meeting is saved after a few seconds unless you press **Resume**;
 - list saved meetings, by person or title, and read a meeting's notes and transcript;
 - search the vault, as the lookup key does;
@@ -194,4 +194,4 @@ you have not. It reads
 only files in the meetings folder.
 
 Changes made while the app is open show the next time the app reads them:
-settings at the next recording, a meeting's text when it is next opened.
+settings at the next meeting, a meeting's text when it is next opened.

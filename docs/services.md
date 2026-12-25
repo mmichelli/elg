@@ -6,8 +6,8 @@ Both are *This computer* until you change them.
 
 ## Having a service transcribe
 
-**Meetings are transcribed by** is *This computer* unless you change it. The other choice is **OpenAI, or a service
-like it**: any service with OpenAI's transcription protocol
+**Meetings are transcribed by** is *This computer* unless you change it. The other choice is **OpenAI or
+similar**: any service with OpenAI's transcription protocol
 (`/v1/audio/transcriptions`). Give the model's name (for OpenAI, for example
 `gpt-4o-transcribe` or `whisper-1`), an API key, and an address if it is not
 OpenAI itself. An address on your own machine (`http://localhost:…`) needs no
@@ -16,7 +16,7 @@ computers in your [Tailscale](https://tailscale.com) network (`http://100.…` o
 a `….ts.net` name), which Tailscale encrypts: a bigger computer at home can
 transcribe for a small laptop. Any other address must start with `https://`.
 
-What is sent, and when: while a meeting is being recorded, each piece of
+What is sent, and when: while Elg is listening, each piece of
 speech (a sentence or so, yours and the other people's) is sent to the
 service when it has been said, and the text comes back into the transcript.
 No recording is kept here: if the service or your computer falls behind, sound
@@ -50,7 +50,7 @@ still transcribed on your computer whichever you pick, and audio is never sent.
   `claude-opus-5-5` unless you name another (for example `claude-haiku-5-5`,
   which is much cheaper and fine for most meetings). If the model declines a
   request, Anthropic lets another of its models answer instead.
-- **OpenAI, or a service like it.** Needs the model's name and an API key.
+- **OpenAI or similar.** Needs the model's name and an API key.
   With an address it is any service that speaks the same chat protocol,
   including one on your own machine: Ollama (`http://localhost:11434/v1`),
   LM Studio or `llama-server` need no key, send nothing off the computer, and

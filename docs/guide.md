@@ -41,7 +41,7 @@ version, you never see it: **Finish setting up** on the home screen is the same 
 **New meeting** opens a page that isn't listening yet, so there is time to
 write the agenda, talk, and wait for everyone. When you're ready, press
 **Start** (Ctrl Shift S, or ⌘ Shift S; the same key stops). **Close** leaves
-without recording: what you wrote is kept as a note, and an empty page leaves
+without listening: what you wrote is kept as a note, and an empty page leaves
 nothing behind. So does a follow-up you opened and wrote nothing in: what it
 showed is still in the meeting it follows. A page that is waiting is still
 waiting after a restart.
@@ -82,7 +82,7 @@ program opening the microphone: Zoom, Teams, a browser tab in a call. Only
 the list of programs using the microphone is read; nothing is listened to
 until you start. On Linux this needs `pactl` (PulseAudio or PipeWire).
 
-When a meeting is recording and the call app lets go of the microphone, the
+When Elg is listening and the call app lets go of the microphone, the
 app asks *Has the call ended?* with a **Stop and save** button, in the window
 and as a notification. It never stops by itself, and a stop can be undone for
 a few seconds as always.
@@ -303,7 +303,7 @@ the helper says it cannot run, and a service can write the notes instead.
   that line reads as one (`Pricing sync`, not a sentence or an item).
 - On a computer that cannot spare the memory, the app says so and offers the
   other ways to write the notes: a [service](services.md), or your own
-  [assistant](assistant.md). No weaker model stands in. Recording, the
+  [assistant](assistant.md). No weaker model stands in. Listening, the
   transcript and **Summary** work as before.
 - A small model can get a detail wrong (who said it, or stating something as
   decided that was left open). The transcript is one click from the notes for
@@ -393,7 +393,7 @@ was just asked** (Ctrl+Shift+A, ⇧⌘A on a Mac).
 - When nothing in the folder is close, it says so.
 
 What is said after the question does not change the list. The list is only
-there while the meeting is recorded, and it replaces the line if one is up.
+there while Elg is listening, and it replaces the line if one is up.
 
 After the meeting, **Questions from this meeting**, under **Actions**, lists the
 questions that were asked. Add the ones worth keeping to the folder (you can change the
@@ -429,7 +429,7 @@ for Ctrl in this table.
 | Show or hide the list of meetings | `sidebar` | F9 |
 | Choose the folder for your notes | `vault` | |
 | Finish setting up | `models` | |
-| Quit Elg (as the window's close button; during a recording it asks first) | `quit` | Ctrl+Q on Linux |
+| Quit Elg (as the window's close button; while Elg is listening it asks first) | `quit` | Ctrl+Q on Linux |
 
 A saved meeting has a short bar: **All meetings**, **Transcript**, **Actions**
 and **Follow-up**. **Actions** is a short menu of what can be done to the note. Each
@@ -454,7 +454,7 @@ the notes, see [Keys](keys.md).
 **Settings** (Ctrl , or ⌘ ,) starts with the one that matters most: the languages your
 meetings are held in. After that come how a meeting starts, your folder, what Elg
 remembers, how it looks, who does the work, and updates. Changes are used from the next
-time a recording starts. The folder can be changed only when no meeting is open: a meeting
+time you press Start. The folder can be changed only when no meeting is open: a meeting
 is finished in the folder it began in.
 
 The same settings, and a few that Elg takes care of by itself, live in `transcriber.json` in the app's data folder, which is
