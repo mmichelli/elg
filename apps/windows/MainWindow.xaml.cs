@@ -736,21 +736,6 @@ public sealed partial class MainWindow : Window
         status.Visibility = view is "meeting" or "summary" && (phase is "recording" or "ready") ? Visibility.Visible : Visibility.Collapsed;
         var recording = $"Listening · {Clock(core.Text("elapsed"))}";
         status.Inlines.Clear();
-        // Which side Elg hears: told by the ring as well as by the colour, never by a heavier word, which would push its neighbour.
-        // A side that was heard and has given no sound at all for a minute or more has its dotted ring back, and says for
-        // how long where the others say what they are: on hover and to a screen reader, and nowhere else.
-        void Side(string name, string how, int? without)
-        {
-            var (ring, said, ink) = how switch
-            {
-                "now" => ("●", "speaking now", "TextFillColorPrimaryBrush"),
-                "before" when without is null => ("○", "heard", "TextFillColorSecondaryBrush"),
-                "before" => ("◌", $"no sound for {without} min", "TextFillColorTertiaryBrush"),
-                _ => ("◌", "not heard yet", "TextFillColorTertiaryBrush"),
-            };
-            status.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = $"{ring} {name}   ", FontWeight = FontWeights.Medium, Foreground = (Brush)Application.Current.Resources[ink] });
-            recording += $"\n{name}: {said}";
-        }
         if (phase == "ready")
         {
             recording = "Not listening yet";
@@ -758,12 +743,18 @@ public sealed partial class MainWindow : Window
         }
         else
         {
-            if (core.State["has_engine"]?.GetValue<bool>() == true && core.State["hears"] is JsonObject hears)
+            // Which side Elg hears, each as the core draws it: its name, its ring, and what is said of it on hover and to a
+            // screen reader.  The ring tells it as well as the colour, never a heavier word, which would push its neighbour.
+            foreach (var side in (core.State["has_engine"]?.GetValue<bool>() == true ? core.State["hears"]?["sides"]?.AsArray() : null) ?? new JsonArray())
             {
-                // For how many whole minutes a side has given no sound: nothing while it is under one, or where the service does not say.
-                int? Without(int side) => hears["no_sound"] is JsonArray sides && side < sides.Count && sides[side] is JsonValue minutes && minutes.TryGetValue<int>(out var whole) ? whole : (int?)null;
-                Side(hears["room"]?.GetValue<bool>() == true ? "Room" : "You", hears["you"]?.GetValue<string>() ?? "", Without(0));
-                if (hears["call"]?.GetValue<string>() is { } call) Side("Call", call, Without(1));
+                var (ring, ink) = side!["ring"]!.GetValue<string>() switch
+                {
+                    "filled" => ("●", "TextFillColorPrimaryBrush"),
+                    "whole" => ("○", "TextFillColorSecondaryBrush"),
+                    _ => ("◌", "TextFillColorTertiaryBrush"),
+                };
+                status.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = $"{ring} {side["name"]!.GetValue<string>()}   ", FontWeight = FontWeights.Medium, Foreground = (Brush)Application.Current.Resources[ink] });
+                recording += "\n" + side["says"]!.GetValue<string>();
             }
             if (core.State["has_engine"]?.GetValue<bool>() != true)
                 status.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "Only what you type is saved   ", Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
