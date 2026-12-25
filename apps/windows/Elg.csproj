@@ -20,6 +20,10 @@
   <ItemGroup>
     <Content Include="..\..\packaging\icons\elg.ico" Link="elg.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\packaging\welcome\*.jpg" Link="welcome\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The face of titles and headings, and the licence it comes under, which goes wherever the file goes.
+         The file's name is short here because the notes take a font by a name of at most 31 letters. -->
+    <Content Include="..\..\packaging\fonts\SpaceGrotesk-Bold.ttf" Link="fonts\Bold.ttf" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\packaging\fonts\OFL.txt" Link="fonts\OFL.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001" />

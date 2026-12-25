@@ -186,6 +186,7 @@ public sealed partial class MainWindow : Window
         // The title is words on the page, as the notes are: no field shows around it, and no line under it while it is typed in.
         foreach (var state in new[] { "", "PointerOver", "Focused", "Disabled" }) title.Resources["TextControlBackground" + state] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         title.Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(0);
+        title.Headed();
         title.LostFocus += (_, _) => { if (IsOpen && title.Text != core.Text("title")) core.Send("set_title", new JsonObject { ["title"] = title.Text }); };
         title.KeyDown += (_, e) => { if (e.Key is VirtualKey.Enter or VirtualKey.Tab) { notes.Focus(FocusState.Programmatic); e.Handled = true; } };
 
@@ -913,7 +914,7 @@ public sealed partial class MainWindow : Window
         else footer.Content = FloatBar(Plain("Choose your folder…", "", ChooseVault, accent: true));
     }
 
-    private static TextBlock PageTitle(string text) => new() { Text = text, FontSize = 29.4, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis };
+    private static TextBlock PageTitle(string text) => new TextBlock { Text = text, FontSize = 29.4, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis }.Headed();
     /// What is beside the point, in the one grey: small, or at the size the page is read at.
     private static TextBlock Quiet(string text, double size = 14) => new() { Text = text, FontSize = size, Opacity = 0.7, TextWrapping = TextWrapping.Wrap };
 
@@ -1427,7 +1428,7 @@ public sealed partial class MainWindow : Window
             var lines = s?[key]?.AsArray() ?? new JsonArray();
             if (lines.Count == 0) continue;
             var kept = lines.Where(l => l!["keep"]!.GetValue<bool>()).ToList();
-            p.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.Bold, FontSize = 20.4, Margin = new Thickness(0, 16, 0, 0) });
+            p.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.Bold, FontSize = 20.4, Margin = new Thickness(0, 16, 0, 0) }.Headed());
             if (kept.Count > 0) markdown.Append($"## {name}\n\n");
             foreach (var l in lines)
             {

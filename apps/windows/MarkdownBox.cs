@@ -17,6 +17,8 @@ public sealed partial class MarkdownBox : RichEditBox
     private bool styling, contentChanged;
     // Whether the box has been seen as it will stand: with its sizes, and its marks in their places.
     private bool drawn;
+    // Whether the box takes the face of headings: tried until it once does not.
+    private static bool headed = Theme.HeadingFaceInNotes is not null;
     private const float Body = 12.75f;   // points; 17 px
 
     private static readonly (Regex, string, int)[] Inline =
@@ -234,6 +236,8 @@ public sealed partial class MarkdownBox : RichEditBox
                     var h = whole.CharacterFormat.GetClone();
                     h.Bold = FormatEffect.On; h.Size = new[] { 22f, 18.4f, 15.3f }[hashes - 1];
                     whole.CharacterFormat = h;
+                    // In the face of headings where the box takes it; the size and the weight hold without it.
+                    if (headed) try { h.Name = Theme.HeadingFaceInNotes!; whole.CharacterFormat = h; } catch (Exception) { headed = false; }
                     // A heading's lines stand closer than the lines that are read.
                     whole.ParagraphFormat.SetLineSpacing(LineSpacingRule.Multiple, 1f);
                     Marker(0, hashes + 1);

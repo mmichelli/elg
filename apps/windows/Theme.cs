@@ -69,6 +69,17 @@ public static class Theme
         return new SolidColorBrush(Color.FromArgb((byte)Math.Round(255 * part), c.R, c.G, c.B));
     }
 
+    /// The face of titles and headings, as on the website: Space Grotesk, which comes with the app as a file
+    /// beside it.  Null where the file is missing: there the system's face stands in.
+    public static readonly string? HeadingFace = File.Exists(Path.Combine(AppContext.BaseDirectory, "fonts", "Bold.ttf"))
+        ? "ms-appx:///fonts/Bold.ttf#Space Grotesk" : null;
+    /// The same face as the notes take it: by a name of at most 31 letters, which is why the file's own is short.
+    public static readonly string? HeadingFaceInNotes = HeadingFace is null ? null : "/fonts/Bold.ttf#Space Grotesk";
+
+    /// Set a title in the face of headings.
+    public static TextBlock Headed(this TextBlock words) { if (HeadingFace is { } face) words.FontFamily = new FontFamily(face); return words; }
+    public static TextBox Headed(this TextBox words) { if (HeadingFace is { } face) words.FontFamily = new FontFamily(face); return words; }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct ContrastAsked { public uint Size; public uint Flags; public IntPtr Scheme; }
     [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]

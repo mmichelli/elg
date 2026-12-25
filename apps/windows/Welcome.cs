@@ -40,6 +40,7 @@ public sealed class Welcome
     {
         this.press = press;
         var agenda = new StackPanel();
+        title.Headed();
         AutomationProperties.SetHeadingLevel(title, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
         agenda.Children.Add(title); agenda.Children.Add(lead); agenda.Children.Add(items); agenda.Children.Add(foot);
         frame = new Border { Child = picture, CornerRadius = new CornerRadius(12), VerticalAlignment = VerticalAlignment.Top, Width = 380, Margin = new Thickness(56, 4, 0, 0) };
