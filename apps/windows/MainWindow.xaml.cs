@@ -927,11 +927,14 @@ public sealed partial class MainWindow : Window
                 if (!onNotes) OpenSaved(saved);
                 core.Send("write_notes", new JsonObject { ["path"] = saved });
             });
-            Does("Rename a speaker", savedSpeakers.Count > 0, () => _ = RenameSpeaker(shown));
             Does("Correct a word", nowWriting is null, () => _ = PutWordRight(shown));
+            Does("Rename a speaker", savedSpeakers.Count > 0, () => _ = RenameSpeaker(shown));
+            Does("Questions from this meeting", savedAsked.Count > 0, () => _ = Questions(saved));
+            // What takes the note out of Elg.
+            does.Items.Add(new MenuFlyoutSeparator());
+            Does("Copy the notes", true, () => CopyNotes(saved));
             Does("Open the note", true, () => _ = OpenNote(shown));
             Does("Save a copy…", true, () => _ = Download(shown));
-            Does("Questions from this meeting", savedAsked.Count > 0, () => _ = Questions(saved));
             var entry = (core.State["library"]?.AsArray() ?? new JsonArray()).FirstOrDefault(m => m!["path"]!.GetValue<string>() == saved);
             var others = new MenuFlyoutSubItem { Text = "Other meetings with" };
             foreach (var x in entry?["people"]?.AsArray() ?? new JsonArray())
@@ -941,7 +944,7 @@ public sealed partial class MainWindow : Window
                 with.Click += (_, _) => ShowPerson(name);
                 others.Items.Add(with);
             }
-            if (others.Items.Count > 0) does.Items.Add(others);
+            if (others.Items.Count > 0) { does.Items.Add(new MenuFlyoutSeparator()); does.Items.Add(others); }
             var actions = Plain("Actions", "", () => { });
             actions.Flyout = does;
             savedActions = actions;
@@ -951,8 +954,7 @@ public sealed partial class MainWindow : Window
                 Plain("All meetings", "", () => ShowPerson(null)),
                 said,
                 actions,
-                Plain("Follow-up", "Start a meeting with the same people, from what was decided here", () =>
-                    core.Send("follow_up", new JsonObject { ["path"] = saved }, _ => { LeaveSaved(); screen = "meeting"; shownScreen = ""; Render(); }), accent: true));
+                Plain("Follow-up", "Start a meeting with the same people, from what was decided here", () => FollowUp(saved), accent: true));
         }
         else if (view == "home" && (core.State["missing_models"]?.GetValue<bool>() == true || core.Text("models") == "downloading"))
         {
@@ -1351,6 +1353,22 @@ public sealed partial class MainWindow : Window
 
     /// The bar is centred under the notes: beside the transcript when that is open, not over it.
     private void PlaceBar() => footer.Margin = new Thickness(0, 0, shownScreen == "meeting" && transcriptScroll.Visibility == Visibility.Visible ? transcriptScroll.Width : 0, 0);
+
+    /// Start a meeting with the same people as a saved one, from what was decided in it.
+    private void FollowUp(string note) => core.Send("follow_up", new JsonObject { ["path"] = note }, _ => { LeaveSaved(); screen = "meeting"; shownScreen = ""; Render(); });
+
+    /// The notes of a saved meeting on the clipboard, to send to the others: formatted for what shows that, a mail
+    /// or a chat, and as plain text with their marks for everything else.
+    private void CopyNotes(string note) => core.Send("copy_notes", new JsonObject { ["path"] = note }, reply =>
+    {
+        if (reply["result"]?["html"]?.GetValue<string>() is not { } html) return;
+        var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
+        data.SetHtmlFormat(Windows.ApplicationModel.DataTransfer.HtmlFormatHelper.CreateHtmlFormat(html));
+        // Lines end as Windows ends them: a program that takes only plain text may show the others as one line.
+        data.SetText((reply["result"]?["plain"]?.GetValue<string>() ?? "").Replace("\r\n", "\n").Replace("\n", "\r\n"));
+        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
+        Pass("Notes copied");
+    });
 
     /// <summary>Open a note in the app this computer opens Markdown files with: Obsidian, if that is the one.</summary>
     private static async Task OpenNote(string path) => await Launcher.LaunchFileAsync(await Windows.Storage.StorageFile.GetFileFromPathAsync(path));
