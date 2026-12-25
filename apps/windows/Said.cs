@@ -130,7 +130,7 @@ public sealed partial class MainWindow
         savedLine.HorizontalAlignment = up is null ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
         if (up is not null) { savedLine.Child = SaidList(up); return; }
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        row.Children.Add(new TextBlock { Text = count == 1 ? "One of your questions is still open." : $"{count} of your questions are still open.", VerticalAlignment = VerticalAlignment.Center });
+        row.Children.Add(new TextBlock { Text = count == 1 ? "One question still open" : $"{count} questions still open", VerticalAlignment = VerticalAlignment.Center });
         row.Children.Add(Plain(more ? "Next question" : "Look for answers", "", NextOpen));
         row.Children.Add(Plain("×", "Close", () => core.Send("leave_questions", new JsonObject { ["path"] = savedPath }, TakeOpen)));
         savedLine.Child = row;

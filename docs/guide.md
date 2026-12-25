@@ -438,7 +438,7 @@ person's name to see only what they said they would do.
 ## Questions and answers in the meeting
 
 A folder `Q&A` in the vault, next to `Meetings`, holds notes that are questions
-with their answers. *Folder for questions and answers* in Settings (on Linux and the Mac under
+with their answers. *Folder for questions and answers* in Settings (under
 **More**) names another folder inside the vault. The question is the note's title, and the answer is the
 note's text. When you want several wordings, put them in the front matter:
 

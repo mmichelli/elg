@@ -944,8 +944,8 @@ public sealed partial class MainWindow : Window
         {
             body.Content = view switch
             {
-                "novault" => HomePage("Choose the folder your notes go in: your Obsidian vault, or any other. Notes and transcripts stay on this PC."),
-                "home" => HomePage(core.Text("leaves") is { Length: > 0 } sent ? sent : "Notes and transcripts stay on this PC, as plain files in your folder."),
+                "novault" => HomePage("Choose the folder your notes go in: your Obsidian vault, or any other. Notes and transcripts stay on this computer."),
+                "home" => HomePage(core.Text("leaves") is { Length: > 0 } sent ? sent : "Notes and transcripts stay on this computer, as plain files in your folder."),
                 "saved" => SavedPage(),
                 "welcome" => welcome.Element,
                 _ => MeetingPage(),
@@ -1547,7 +1547,7 @@ public sealed partial class MainWindow : Window
         var b = Pill("Everyone is in the room", () => core.Send("set_in_room", new JsonObject { ["on"] = !on }));
         if (on) Ringed(b);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, on ? "Everyone is in the room: on" : "Everyone is in the room: off");
-        ToolTipService.SetToolTip(b, "Tells apart the voices around this PC, not only those on the call. Name your own voice once.");
+        ToolTipService.SetToolTip(b, "Tells apart the voices around this computer, not only those on the call. Name your own voice once.");
         return b;
     }
 
@@ -1759,12 +1759,12 @@ public sealed partial class MainWindow : Window
         var microphone = new ComboBox { Header = "Microphone", ItemsSource = names, SelectedIndex = mic.Length == 0 ? 0 : names.IndexOf(mic), HorizontalAlignment = HorizontalAlignment.Stretch };
         panel.Children.Add(microphone);
         var listen = Switch("Transcribe the other people", "Listens to what the computer plays.", Str("system_audio") != "off");
-        var apart = Switch("Tell the other speakers apart", "Turn it off for one-to-one calls.", Flag("tell_speakers_apart", true));
+        var apart = Switch("Tell the other people apart by voice", "So the transcript says who said what. Turn it off for one-to-one calls.", Flag("tell_speakers_apart", true));
 
         panel.Children.Add(Head("Starting a meeting"));
-        var calendar = new TextBox { Header = "Calendar", PlaceholderText = "an .ics file, or its private address", Text = Str("calendar") };
+        var calendar = new TextBox { Header = "Calendar", PlaceholderText = "its private address, or an .ics file", Text = Str("calendar") };
         panel.Children.Add(calendar);
-        panel.Children.Add(Small("With a calendar, a new meeting takes its title and people from the event that is on. Nothing about your meetings is sent."));
+        panel.Children.Add(Small("With a calendar, a new meeting takes its title and people from the event that is on. Whoever has a calendar's private address can read that calendar, so Elg keeps the address on this computer."));
         var atOnce = Switch("Listen as soon as a meeting opens", "When it's off, Elg waits for you to press Start.", Flag("auto_start", false));
         var offerOn = Switch("Offer to take notes when a call starts", "When another app starts using the microphone. Elg doesn't listen until you say so.", Flag("offer_on_call", true));
 
@@ -1773,11 +1773,8 @@ public sealed partial class MainWindow : Window
         var change = false;
         var changeBtn = new Button { Content = "Change…" };
         panel.Children.Add(changeBtn);
-        var questions = new TextBox { Header = "Questions and answers: a folder inside it", PlaceholderText = "Q&A", Text = Str("questions_folder") };
-        panel.Children.Add(questions);
 
         panel.Children.Add(Head("What Elg remembers"));
-        panel.Children.Add(Small("People you have named are recognised in later meetings. What is kept is a list of numbers describing the voice, not audio."));
         void Remembered(string title, string command, string name)
         {
             var row = new Grid();
@@ -1791,26 +1788,17 @@ public sealed partial class MainWindow : Window
         }
         var known = (core.State["known_voices"]?.AsArray() ?? new JsonArray()).Select(x => x!.GetValue<string>()).ToList();
         var words = (core.State["words"]?.AsArray() ?? new JsonArray()).Select(x => (heard: x!["heard"]!.GetValue<string>(), right: x["right"]!.GetValue<string>())).ToList();
-        if (known.Count + words.Count == 0) panel.Children.Add(Small("Nothing yet. Name a speaker or correct a word in a meeting, and Elg remembers it."));
+        panel.Children.Add(Small(known.Count + words.Count == 0 ? "Nothing yet. Name a speaker or correct a word in a meeting, and Elg remembers it."
+            : "People you have named are recognised in later meetings, and a word you corrected is written your way from then on. Of a voice, Elg keeps a list of numbers that describe it, not audio."));
         foreach (var name in known) Remembered(name, "forget_voice", name);
         foreach (var word in words) Remembered($"{word.right} (heard as {word.heard})", "forget_word", word.heard);
 
-        panel.Children.Add(Head("Appearance"));
-        var colours = new ComboBox { Header = "Colours", HorizontalAlignment = HorizontalAlignment.Stretch,
-            ItemsSource = new List<string> { "Elg", "This PC" }, SelectedIndex = Str("colours") == "computer" ? 1 : 0 };
-        panel.Children.Add(colours);
-        panel.Children.Add(Small("Light or dark follows the PC. A change is shown the next time Elg starts."));
-        var editors = new[] { "", "vscode", "vim", "emacs" };
-        var editor = new ComboBox { Header = "Keys in the notes", HorizontalAlignment = HorizontalAlignment.Stretch,
-            ItemsSource = new List<string> { "Standard", "VS Code", "Vim", "Emacs" }, SelectedIndex = Math.Max(0, Array.IndexOf(editors, Str("editor"))) };
-        panel.Children.Add(editor);
-
-        panel.Children.Add(Head("AI models"));
-        // Who turns speech into text: the models on this PC unless the user says otherwise.
+        panel.Children.Add(Head("Who does the work"));
+        // Who turns speech into text: this computer unless the user says otherwise.
         var byService = new ComboBox { Header = "Meetings are transcribed by", HorizontalAlignment = HorizontalAlignment.Stretch,
-            ItemsSource = new List<string> { "This PC", "OpenAI or similar" }, SelectedIndex = Str("service") == "openai" ? 1 : 0 };
-        var serviceAbout = Small("Each piece of speech, yours and the others', is sent to the service as it is said, under your own account and key. Nothing is kept here as audio. Voices are still told apart on this PC.");
-        var serviceKey = new PasswordBox { Header = "API key", PlaceholderText = got?["has_speech_key"]?.GetValue<bool>() == true ? "One is saved; type to replace it" : "" };
+            ItemsSource = new List<string> { "This computer", "OpenAI or similar" }, SelectedIndex = Str("service") == "openai" ? 1 : 0 };
+        var serviceAbout = Small("Each piece of speech, yours and the others', is sent to the service as it is said, under your own account and key. Nothing is kept here as audio. Voices are still told apart on this computer.");
+        var serviceKey = new PasswordBox { Header = "API key", PlaceholderText = got?["has_speech_key"]?.GetValue<bool>() == true ? "one is saved; type to replace it" : "separate from a chat subscription" };
         var serviceModel = new TextBox { Header = "Model", PlaceholderText = "e.g. gpt-4o-transcribe", Text = Str("service_model") };
         var serviceAddress = new TextBox { Header = "Address", PlaceholderText = "if not OpenAI itself", Text = Str("service_address") };
         foreach (var c in new FrameworkElement[] { byService, serviceAbout, serviceKey, serviceModel, serviceAddress }) panel.Children.Add(c);
@@ -1822,15 +1810,15 @@ public sealed partial class MainWindow : Window
         byService.SelectionChanged += (_, _) => ShowService();
         ShowService();
 
-        // Who writes the notes: the model on this PC unless the user says otherwise.
+        // Who writes the notes: this computer unless the user says otherwise.
         var w = got?["writer"];
         var kinds = new[] { "", "anthropic", "openai", "command" };
         var hasKey = got?["has_key"]?.GetValue<bool>() == true;
         var who = new ComboBox { Header = "Notes are written by", HorizontalAlignment = HorizontalAlignment.Stretch,
-            ItemsSource = new List<string> { "This PC", "Claude (Anthropic API)", "OpenAI or similar", "A command of my own" },
+            ItemsSource = new List<string> { "This computer", "Claude (Anthropic API)", "OpenAI or similar", "A command of my own" },
             SelectedIndex = Math.Max(0, Array.IndexOf(kinds, w?["by"]?.GetValue<string>() ?? "")) };
         var about = Small("");
-        var apiKey = new PasswordBox { Header = "API key", PlaceholderText = hasKey ? "One is saved; type to replace it" : "" };
+        var apiKey = new PasswordBox { Header = "API key", PlaceholderText = hasKey ? "one is saved; type to replace it" : "separate from a chat subscription" };
         var model = new TextBox { Header = "Model", Text = w?["model"]?.GetValue<string>() ?? "" };
         var address = new TextBox { Header = "Address", PlaceholderText = "if not OpenAI itself, e.g. http://localhost:11434/v1", Text = w?["address"]?.GetValue<string>() ?? "" };
         var command = new TextBox { Header = "Command", PlaceholderText = "reads the request, prints the notes, e.g. claude -p", Text = w?["command"]?.GetValue<string>() ?? "" };
@@ -1842,19 +1830,32 @@ public sealed partial class MainWindow : Window
             apiKey.Visibility = model.Visibility = On(kind is "anthropic" or "openai");
             address.Visibility = On(kind == "openai");
             command.Visibility = On(kind == "command");
-            model.PlaceholderText = kind == "anthropic" ? "claude-opus-5-5 if left empty" : "the service's name for it";
+            model.PlaceholderText = kind == "anthropic" ? "claude-opus-5-5 if left empty" : "as the service names it";
             about.Text = kind switch
             {
-                "" => "The notes are written on this PC. Nothing leaves it.",
+                "" => "The notes are written on this computer. Nothing leaves it.",
                 "command" => "When a meeting's notes are written, its notes and transcript are handed to the command. Where they go from there is up to the command.",
-                _ => "When a meeting's notes are written, its notes and transcript are sent to the service, under your own account and key. Nothing else is sent, and never audio. This needs an API key, which is separate from a chat subscription.",
+                _ => "When a meeting's notes are written, its notes and transcript are sent to the service, under your own account and key. Nothing else is sent, and never audio.",
             };
         }
         who.SelectionChanged += (_, _) => ShowWriter();
         ShowWriter();
 
-        panel.Children.Add(Head("Updates"));
+        panel.Children.Add(Head("Elg itself"));
         var updatesOn = Switch("Ask once a day whether there's a newer version", "Elg asks GitHub, and sends nothing about you or your meetings.", Flag("ask_for_updates", true));
+
+        // What few people change comes last.
+        panel.Children.Add(Head("More"));
+        var colours = new ComboBox { Header = "Colours", HorizontalAlignment = HorizontalAlignment.Stretch,
+            ItemsSource = new List<string> { "Elg", "This computer" }, SelectedIndex = Str("colours") == "computer" ? 1 : 0 };
+        panel.Children.Add(colours);
+        panel.Children.Add(Small("Light or dark follows the computer. A change is shown the next time Elg starts."));
+        var editors = new[] { "", "vscode", "vim", "emacs" };
+        var editor = new ComboBox { Header = "Keyboard shortcuts in the notes", HorizontalAlignment = HorizontalAlignment.Stretch,
+            ItemsSource = new List<string> { "Standard", "VS Code", "Vim", "Emacs" }, SelectedIndex = Math.Max(0, Array.IndexOf(editors, Str("editor"))) };
+        panel.Children.Add(editor);
+        var questions = new TextBox { Header = "Folder for questions and answers", PlaceholderText = "in your notes (Q&A if left empty)", Text = Str("questions_folder") };
+        panel.Children.Add(questions);
 
         var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Settings", Content = new ScrollViewer { Content = panel, MaxHeight = 520, Padding = new Thickness(0, 0, 16, 0) },
             PrimaryButtonText = "Done", DefaultButton = ContentDialogButton.Primary };
@@ -1931,7 +1932,8 @@ public sealed partial class MainWindow : Window
                 list.Items.Add(row);
             }
             if (hits.Count > 0) list.SelectedIndex = 0;
-            count.Text = $"{hits.Count} note{(hits.Count == 1 ? "" : "s")}";
+            // Before a word of two letters is typed nothing is looked for, and nothing is counted.
+            count.Text = hits.Count == 0 && box.Text.Trim().Length < 2 ? "" : $"{hits.Count} note{(hits.Count == 1 ? "" : "s")}";
         });
         box.TextChanged += (_, _) => Search();
         var panel = new StackPanel { Spacing = 8, Width = 560 };
