@@ -48,8 +48,10 @@ mod keeper;
 mod repeats;
 mod sound;
 mod speech;
+mod wording;
 
 use elg_core::{Channel, EngineEvent};
+use langid::reads_alike;
 use sound::Sound;
 use speech::{Known, Recognizer, Vad, Voices};
 use std::{collections::VecDeque, io::Write, path::{Path, PathBuf}, sync::mpsc, time::{Duration, Instant}};
@@ -67,7 +69,7 @@ enum Route { Main, Norwegian, Whisper }
 /// Norway); the main model takes its 25 languages; a general Whisper the rest.
 /// Without the right one, any model there is does what it can.
 fn route(lang: &str, have: Have) -> Option<Route> {
-    let wanted = if have.norwegian && matches!(lang, "no" | "nn") { Route::Norwegian }
+    let wanted = if have.norwegian && is_norwegian(lang) { Route::Norwegian }
         else if lang.is_empty() || MAIN_MODEL_LANGUAGES.contains(&lang) { Route::Main }
         else { Route::Whisper };
     let there = |r: Route| match r { Route::Main => have.main, Route::Norwegian => have.norwegian, Route::Whisper => have.whisper };
@@ -83,6 +85,98 @@ fn routes(lang: &str, have: Have) -> Vec<Route> {
     let mut all: Vec<Route> = route(lang, have).into_iter().collect();
     for r in [Route::Whisper, Route::Main] { if there(r) && !all.contains(&r) { all.push(r) } }
     all
+}
+
+/// The model a meeting in `languages` (the first is the one mostly spoken;
+/// none listed means any) loads before anyone has spoken.
+fn opens_with(languages: &[String], have: Have) -> Option<Route> { route(languages.first().map_or("", String::as_str), have) }
+
+/// Whether the model `n`th in line for a turn reads it, the ones before it
+/// having made nothing of it.  Two seconds and more of speech (`long`) are
+/// worth a second model; a shorter piece that comes out empty was a cough or
+/// a click.  A third reads it only when it is `loaded` already: what two
+/// models heard nothing in is seldom speech, and not worth the memory.
+fn tried(n: usize, long: bool, loaded: bool) -> bool { n == 0 || long && (n == 1 || loaded) }
+
+/// Whether the main model's words can tell a meeting's languages apart
+/// (`wording`): it may be in Norwegian and in a language the main model
+/// knows that does not read as Norwegian does, and both models are on this
+/// computer.
+fn words_tell(languages: &[String], have: Have) -> bool {
+    let both = languages.iter().any(|l| is_norwegian(l)) && languages.iter().any(|l| MAIN_MODEL_LANGUAGES.contains(&l.as_str()) && !reads_alike(l));
+    have.main && have.norwegian && (languages.is_empty() || both)
+}
+
+fn is_norwegian(lang: &str) -> bool { matches!(lang, "no" | "nn") }
+
+/// A meeting in Norwegian and English and nothing else: what the welcome
+/// page sets up for a computer in Norway.
+fn norwegian_and_english(languages: &[String]) -> bool {
+    languages.len() == 2 && languages.iter().any(|l| is_norwegian(l)) && languages.iter().any(|l| l == "en")
+}
+
+/// Whether the main model reads a turn first, in a meeting whose words tell.
+/// It does when the speaker's language (`taken`) is one it knows, and while
+/// it is in memory (`loaded`) anyway.  A meeting that has been Norwegian so
+/// far has no need of it, until a turn's sound is `doubted` (`langid::doubts`).
+fn asks_main(taken: Option<Route>, loaded: bool, doubted: impl FnOnce() -> bool) -> bool { taken == Some(Route::Main) || loaded || doubted() }
+
+/// The language of a turn the main model has read: its words say whether it
+/// was Norwegian or English (`reading`; between those two alone its sound
+/// may say so in their place, `by_sound`), and a turn of which neither says
+/// leaves its speaker the language they were in (`taken`).  Where the
+/// meeting has languages that words cannot tell apart, the detector is asked
+/// (`sound`, given the languages to choose among; none for the meeting's
+/// own); it is not believed when it alone makes Norwegian of a turn the main
+/// model has read otherwise.
+fn told(taken: &str, reading: Option<wording::Reads>, languages: &[String], sound: impl FnOnce(&[String]) -> String) -> String {
+    use wording::Reads::{English, Scandinavian};
+    let english = languages.is_empty() || languages.iter().any(|l| l == "en");
+    match reading {
+        Some(English) if english => "en".into(),
+        Some(Scandinavian) => {
+            let alike: Vec<String> = if languages.is_empty() { ["no", "da", "sv"].map(String::from).to_vec() }
+                else { languages.iter().filter(|l| reads_alike(l)).cloned().collect() };
+            // Where more than one of them may be spoken, the sound says which.
+            match alike.as_slice() { [only] => only.clone(), _ => sound(&alike) }
+        }
+        _ if norwegian_and_english(languages) => taken.into(),
+        _ => {
+            let heard = sound(&[]);
+            if is_norwegian(&heard) && !is_norwegian(taken) { taken.into() } else { heard }
+        }
+    }
+}
+
+/// What the main model has `written` of a turn already, when `r` is its own
+/// place in line: it is not asked a second time.
+fn already(written: &mut Option<String>, r: Route) -> Option<String> { written.take_if(|_| r == Route::Main) }
+
+/// How much talk a model stays in memory for without being needed: ten
+/// minutes, and one minute when it was loaded on a guess that came to nothing,
+/// or for a turn that another model made nothing of.
+const LET_GO: later::Stays = later::Stays { needed: 600.0, tried: 60.0 };
+
+/// What the sound of a turn of `seconds` says where its words say nothing,
+/// in a meeting in Norwegian and English.  The detector knows Norwegian
+/// when it hears it and little else, so a Norwegian speaker's turn that
+/// does not sound Norwegian is English (`langid::sounds_other`), and an
+/// English speaker's is Norwegian only when it sounds like nothing else
+/// (`langid::sounds_like`).
+fn by_sound(taken: &str, languages: &[String], seconds: f32, sound: impl FnOnce() -> Option<langid::Guess>) -> Option<wording::Reads> {
+    use wording::Reads::{English, Scandinavian};
+    if !norwegian_and_english(languages) { return None }
+    let guess = sound();
+    if is_norwegian(taken) { langid::sounds_other(taken, guess.as_ref(), seconds).then_some(English) }
+    else { langid::sounds_like("no", guess.as_ref()).then_some(Scandinavian) }
+}
+
+/// Whether the words of a turn are shown while it is being said: its
+/// language (`taken`, what the speaker is taken to speak) and what the
+/// detector `heard` in its first seconds are both for the model that reads pieces.
+fn said_live(taken: &str, heard: Option<&str>, have: Have) -> bool {
+    let main = |lang: &str| route(lang, have) == Some(Route::Main);
+    main(taken) && heard.is_none_or(main)
 }
 
 const MAIN_MODEL_LANGUAGES: &[&str] = &["bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt",
@@ -305,6 +399,9 @@ struct Engine {
     watched: bool,
 }
 
+/// Where a channel's own things are kept: the microphone first.
+fn side(chan: Channel) -> usize { if chan == Channel::Mic { 0 } else { 1 } }
+
 fn words(s: &str) -> Vec<String> {
     s.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect()
 }
@@ -326,8 +423,13 @@ impl Engine {
     /// `start` and `fed` are places in the sound of that side, of which `missed` seconds were not heard.
     fn segment(&mut self, chan: Channel, start: usize, samples: Vec<f32>, (fed, missed): (usize, f32), known: Option<&str>) {
         if samples.len() < RATE as usize / 4 { return emit(&EngineEvent::Nothing { chan }) }
-        let lang = self.language(chan, &samples);
-        let text = self.by_service(&samples, &lang).unwrap_or_else(|| self.by_models(&samples, &lang));
+        let talk = samples.len() as f32 / RATE as f32;
+        let (text, lang) = if self.service.is_none() && words_tell(&self.languages, self.have()) { self.by_words(chan, &samples) } else {
+            let lang = self.language(chan, &samples);
+            (self.by_service(&samples, &lang).unwrap_or_else(|| self.by_models(&samples, &lang, None)), lang)
+        };
+        if langid::explains() { eprintln!("elg-engine: languages: turn of {talk:.1} s at {:.1} on {chan:?} taken as {lang:?}", start as f32 / RATE as f32) }
+        for model in [&mut self.asr, &mut self.norwegian, &mut self.whisper] { model.rest(talk, LET_GO) }
         if text.is_empty() { return emit(&EngineEvent::Nothing { chan }) }
         let at = self.offset + missed + start as f32 / RATE as f32;
         let speaker = match chan {
@@ -370,15 +472,24 @@ impl Engine {
         }
     }
 
-    /// What the models on this computer made of a piece of speech.
-    fn by_models(&mut self, samples: &[f32], lang: &str) -> String {
-        // Two seconds and more of speech that a model made nothing of goes to the next one;
-        // a shorter piece that comes out empty was a cough or a click.
+    /// The model a route leads to.
+    fn model(&mut self, r: Route) -> &mut later::Later<Recognizer> {
+        match r { Route::Main => &mut self.asr, Route::Norwegian => &mut self.norwegian, Route::Whisper => &mut self.whisper }
+    }
+
+    /// What the models on this computer made of a piece of speech in `lang`.
+    /// What the main model has `written` of it already is not written again.
+    fn by_models(&mut self, samples: &[f32], lang: &str, mut written: Option<String>) -> String {
         let long = samples.len() >= 2 * RATE as usize;
         for (n, r) in routes(lang, self.have()).into_iter().enumerate() {
-            if n > 0 && !long { break }
-            let model = match r { Route::Main => self.asr.get(), Route::Norwegian => self.norwegian.get(), Route::Whisper => self.whisper.get() };
-            let text = model.map(|m| m.transcribe(RATE, samples)).unwrap_or_default();
+            let model = self.model(r);
+            if !tried(n, long, model.loaded()) { continue }
+            // The first in line does its own work; the others stand in for it.
+            let own = n == 0;
+            let text = match already(&mut written, r) {
+                Some(text) => { if own && !text.is_empty() { model.needed() } text }
+                None => model.ask(own).map(|m| m.transcribe(RATE, samples)).unwrap_or_default(),
+            };
             if text.is_empty() { continue }
             if n > 0 { eprintln!("elg-engine: {r:?} read a turn the first model made nothing of") }
             return text;
@@ -386,26 +497,75 @@ impl Engine {
         String::new()
     }
 
-    /// Which language is this?  One listed language needs no detection.  With
-    /// several, a guess outside the list is replaced by what that side spoke
-    /// last, because short utterances are easy to mistake.
+    /// The words and the language of a turn on `chan`, in a meeting whose
+    /// words tell its languages apart (`words_tell`).  The main model reads
+    /// the turn first, where `asks_main` says so, and what it wrote says
+    /// whether the Norwegian model is to write it instead (`told`).  Where
+    /// its words say nothing, its sound may (`by_sound`).
+    fn by_words(&mut self, chan: Channel, samples: &[f32]) -> (String, String) {
+        let taken = self.expected_language(chan).to_string();
+        let seconds = samples.len() as f32 / RATE as f32;
+        let (to, loaded) = (route(&taken, self.have()), self.asr.loaded());
+        let mut sound = None;
+        let written = asks_main(to, loaded, || langid::doubts(&taken, self.sound(samples, &mut sound), seconds))
+            .then(|| self.asr.consult().map(|m| m.transcribe(RATE, samples)).unwrap_or_default());
+        let languages = self.languages.clone();
+        let words = written.as_deref().and_then(|text| wording::reads(text, norwegian_and_english(&languages)));
+        let reading = words.or_else(|| by_sound(&taken, &languages, seconds, || self.sound(samples, &mut sound).cloned()));
+        let lang = told(&taken, reading, &languages, |among| self.sounds(chan, samples, among));
+        if langid::explains() {
+            let sounds = match reading { Some(by) if words.is_none() => format!("; it sounds {by:?}"), _ => String::new() };
+            eprintln!("elg-engine: languages: the main model wrote {:?}, which reads as {words:?}{sounds}", written.as_deref().unwrap_or("nothing: not asked"));
+        }
+        self.last_lang[side(chan)] = lang.clone();
+        (self.by_models(samples, &lang, written), lang)
+    }
+
+    /// What the sound of a turn on `chan` says of its language: among the
+    /// meeting's languages, or `among` the few its words have left open.
+    fn sounds(&mut self, chan: Channel, samples: &[f32], among: &[String]) -> String {
+        if among.is_empty() { return self.heard(chan, samples).0 }
+        let last = &self.last_lang[side(chan)];
+        let last = if among.contains(last) { last.clone() } else { String::new() };
+        let guess = self.lang_id.as_mut().and_then(|d| d.guess(samples, among));
+        langid::among(&last, guess, samples.len() as f32 / RATE as f32).unwrap_or_else(|| among[0].clone())
+    }
+
+    /// What the detector makes of a turn's sound, between the meeting's
+    /// languages.  It is asked once a turn at most, the answer kept in
+    /// `asked`, and not at all of a turn under a second: too little to tell.
+    fn sound<'a>(&mut self, samples: &[f32], asked: &'a mut Option<Option<langid::Guess>>) -> Option<&'a langid::Guess> {
+        let enough = samples.len() >= RATE as usize;
+        asked.get_or_insert_with(|| self.lang_id.as_mut().filter(|_| enough).and_then(|d| d.guess(samples, &self.languages))).as_ref()
+    }
+
+    /// Which language is this turn in?  Remembered as what that side speaks.
     fn language(&mut self, chan: Channel, samples: &[f32]) -> String {
-        if self.languages.len() == 1 { return self.languages[0].clone() }
-        let side = if chan == Channel::Mic { 0 } else { 1 };
-        let first = self.languages.first().map(String::as_str).unwrap_or("");
-        let Some(lang_id) = &mut self.lang_id else { return first.to_string() };
-        // Under a second is too little to tell; the speaker keeps their language.
-        let short = samples.len() < RATE as usize && !self.last_lang[side].is_empty();
-        let guess = if short { None } else { lang_id.guess(samples, &self.languages) };
-        let lang = langid::settle(&self.last_lang[side], first, guess);
-        self.last_lang[side] = lang.clone();
+        let (lang, _) = self.heard(chan, samples);
+        self.last_lang[side(chan)] = lang.clone();
         lang
+    }
+
+    /// The language the speech on `chan` is taken to be in, and what the
+    /// detector made of it.  One listed language needs no detection.  With
+    /// several, a speaker goes on in the language they spoke last until the
+    /// detector is sure of another (`langid::settle`).
+    fn heard(&mut self, chan: Channel, speech: &[f32]) -> (String, Option<String>) {
+        if self.languages.len() == 1 { return (self.languages[0].clone(), None) }
+        let last = &self.last_lang[side(chan)];
+        let first = self.languages.first().map_or("", String::as_str);
+        let Some(lang_id) = &mut self.lang_id else { return (first.to_string(), None) };
+        // Under a second is too little to tell; the speaker keeps their language.
+        let short = speech.len() < RATE as usize && !last.is_empty();
+        let guess = if short { None } else { lang_id.guess(speech, &self.languages) };
+        let heard = guess.as_ref().map(|g| g.lang.clone());
+        (langid::settle(last, first, guess, speech.len() as f32 / RATE as f32), heard)
     }
 
     /// The language a turn on `chan` is expected to be in before it has been
     /// heard out: the one that side spoke last, or the meeting's first.
     fn expected_language(&self, chan: Channel) -> &str {
-        let last = &self.last_lang[if chan == Channel::Mic { 0 } else { 1 }];
+        let last = &self.last_lang[side(chan)];
         if self.languages.len() != 1 && !last.is_empty() { last } else { self.languages.first().map_or("", String::as_str) }
     }
 
@@ -425,10 +585,8 @@ impl Engine {
     /// Whether the turn that starts with `speech` is in a language the model
     /// that reads pieces knows.  Asked once a turn, about two seconds in.
     fn reads_live(&mut self, chan: Channel, speech: &[f32]) -> bool {
-        let have = self.have();
-        let heard = self.lang_id.as_mut().and_then(|d| d.guess(speech, &self.languages)).map(|(lang, _)| lang);
-        let lang = heard.unwrap_or_else(|| self.expected_language(chan).to_string());
-        route(&lang, have) == Some(Route::Main)
+        let (taken, heard) = self.heard(chan, speech);
+        said_live(&taken, heard.as_deref(), self.have())
     }
 
     /// The words of a piece of a turn still in progress, to show until the
@@ -456,7 +614,7 @@ impl Engine {
     /// second time: the name that lit up is the name that is written, and the
     /// whole turn need not be listened through again.
     fn who(&mut self, chan: Channel, samples: &[f32], known: Option<&str>) -> String {
-        let side = if chan == Channel::Mic { 0 } else { 1 };
+        let side = side(chan);
         if let Some(name) = known.filter(|_| self.split_speakers) {
             self.last[side] = Some(name.to_string());
             return name.to_string();
@@ -650,7 +808,6 @@ fn run() -> Result<(), String> {
         }
         None => later::Later::none(),
     };
-    if service.is_none() { asr = asr.now() }
     // Whisper folders hold <size>-encoder, <size>-decoder and <size>-tokens.txt.
     let whisper_parts = |dir: &Path| -> Option<(String, String, String)> {
         let prefix = std::fs::read_dir(dir).ok()?.flatten().filter_map(|e| e.file_name().to_str()?.strip_suffix("-tokens.txt").map(String::from)).next()?;
@@ -671,9 +828,6 @@ fn run() -> Result<(), String> {
         }
         _ => None,
     };
-    // The Whispers load when a turn first needs them (a couple of seconds,
-    // once), so a meeting pays only for the languages actually spoken.  At the
-    // start only when there is no main model to take the first turns.
     // A Whisper that is told `one` language, or that chooses among the meeting's.
     let whisper_for = |what: &'static str, (encoder, decoder, tokens): &(String, String, String), one: Option<&'static str>| {
         let (encoder, decoder, tokens, provider, languages) = (encoder.clone(), decoder.clone(), tokens.clone(), provider.clone(), languages.clone());
@@ -682,15 +836,21 @@ fn run() -> Result<(), String> {
             Recognizer::whisper(encoder.clone(), decoder.clone(), tokens.clone(), writes, threads, &provider)
         })
     };
-    let whisper = match whispers.iter().max_by_key(|(p, _)| size(p)) {
-        Some((_, parts)) if service.is_none() && !asr.installed() => whisper_for("the model for other languages", parts, None).now(),
-        Some((_, parts)) => whisper_for("the model for other languages", parts, None),
-        None => later::Later::none(),
-    };
-    let norwegian = match norwegian_models.first() {
+    let mut whisper = whispers.iter().max_by_key(|(p, _)| size(p)).map_or_else(later::Later::none, |(_, parts)| whisper_for("the model for other languages", parts, None));
+    let mut norwegian = match norwegian_models.first() {
         Some((_, parts)) if languages.is_empty() || languages.iter().any(|l| l == "no" || l == "nn") => whisper_for("the Norwegian model", parts, Some("no")),
         _ => later::Later::none(),
     };
+    // The meeting opens with the model for its first language, so its first
+    // words do not wait for one.  The others load when a turn first needs them
+    // (a couple of seconds, once): a meeting pays only for the languages spoken
+    // in it.  With a service, the models here load when it does not answer.
+    if service.is_none() {
+        let have = Have { main: asr.installed(), norwegian: norwegian.installed(), whisper: whisper.installed() };
+        let first = match opens_with(&languages, have) { Some(Route::Main) => Some(&mut asr), Some(Route::Norwegian) => Some(&mut norwegian), Some(Route::Whisper) => Some(&mut whisper), None => None };
+        // Loaded on a guess: it stays only if the meeting comes to need it.
+        if let Some(model) = first { model.consult(); }
+    }
     if service.is_none() && !asr.installed() && !whisper.installed() && !norwegian.installed() { return Err("no speech model found in the models directory".into()) }
     if languages.len() > 1 && lang_id.is_none() { eprintln!("elg-engine: no language detector installed; lines will not be tagged with a language") }
     let voices = Voices::new(&models.join("speaker.onnx"))?;
@@ -837,6 +997,170 @@ mod tests {
         assert!(routes("en", Have { main: false, norwegian: false, whisper: false }).is_empty());
         // The first is always the one `route` gives.
         for lang in ["no", "en", "is", ""] { assert_eq!(routes(lang, ALL).first().copied(), route(lang, ALL)); }
+    }
+
+    #[test]
+    fn a_meeting_opens_with_the_model_for_its_first_language() {
+        let listed = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(opens_with(&listed(&["no", "en"]), ALL), Some(Route::Norwegian));
+        assert_eq!(opens_with(&listed(&["en", "no"]), ALL), Some(Route::Main));
+        assert_eq!(opens_with(&listed(&["no"]), ALL), Some(Route::Norwegian));
+        assert_eq!(opens_with(&[], ALL), Some(Route::Main), "any language: the main model knows the most");
+        assert_eq!(opens_with(&listed(&["is"]), ALL), Some(Route::Whisper));
+        assert_eq!(opens_with(&listed(&["no"]), Have { norwegian: false, ..ALL }), Some(Route::Whisper));
+        assert_eq!(opens_with(&listed(&["en"]), Have { main: false, ..ALL }), Some(Route::Whisper));
+        assert_eq!(opens_with(&listed(&["en"]), Have { main: false, norwegian: false, whisper: false }), None);
+    }
+
+    #[test]
+    fn words_are_shown_as_they_are_said_only_when_the_language_is_not_in_doubt() {
+        assert!(said_live("en", Some("en"), ALL));
+        assert!(said_live("en", None, ALL), "nothing heard against it");
+        assert!(said_live("en", Some("sv"), ALL), "both are the main model's");
+        // An English speaker who may have gone over to Norwegian, and a Norwegian one who may have gone over to English:
+        // the finished line will tell.
+        assert!(!said_live("en", Some("no"), ALL));
+        assert!(!said_live("no", Some("en"), ALL));
+        assert!(!said_live("no", Some("no"), ALL), "a Whisper wants the whole turn");
+    }
+
+    fn langs(codes: &[&str]) -> Vec<String> { codes.iter().map(|c| c.to_string()).collect() }
+    fn unasked(_: &[String]) -> String { panic!("the sound was asked") }
+
+    #[test]
+    fn words_tell_norwegian_from_the_main_models_languages() {
+        let all = Have { main: true, norwegian: true, whisper: true };
+        assert!(words_tell(&langs(&["no", "en"]), all));
+        assert!(words_tell(&langs(&["en", "nn"]), all));
+        assert!(words_tell(&langs(&["de", "no", "tr"]), all));
+        assert!(words_tell(&[], all), "any language");
+        assert!(!words_tell(&langs(&["en", "de"]), all), "no Norwegian: one model writes it all");
+        assert!(!words_tell(&langs(&["no", "tr"]), all), "nothing here for the main model");
+        assert!(!words_tell(&langs(&["no", "en"]), Have { norwegian: false, ..all }));
+        assert!(!words_tell(&langs(&["no", "en"]), Have { main: false, ..all }));
+    }
+
+    #[test]
+    fn words_do_not_tell_norwegian_from_danish_or_swedish() {
+        let all = Have { main: true, norwegian: true, whisper: true };
+        assert!(!words_tell(&langs(&["no", "da"]), all), "they read alike: the main model would be asked for nothing");
+        assert!(!words_tell(&langs(&["sv", "nn", "da"]), all));
+        assert!(words_tell(&langs(&["no", "da", "en"]), all), "English is told from both");
+    }
+
+    #[test]
+    fn the_main_model_reads_first_what_may_be_in_its_languages() {
+        assert!(asks_main(Some(Route::Main), false, || panic!("no need to ask")));
+        assert!(asks_main(Some(Route::Norwegian), true, || panic!("no need to ask")), "in memory anyway: its words are the better judge");
+        assert!(asks_main(Some(Route::Norwegian), false, || true));
+        assert!(asks_main(Some(Route::Whisper), false, || true));
+    }
+
+    #[test]
+    fn a_norwegian_meeting_does_not_load_the_main_model() {
+        assert!(!asks_main(Some(Route::Norwegian), false, || false));
+    }
+
+    #[test]
+    fn a_turns_words_say_whether_it_was_norwegian_or_english() {
+        use wording::Reads::*;
+        let two = langs(&["no", "en"]);
+        assert_eq!(told("no", Some(English), &two, unasked), "en");
+        assert_eq!(told("en", Some(Scandinavian), &two, unasked), "no");
+        assert_eq!(told("en", Some(English), &two, unasked), "en");
+        assert_eq!(told("", Some(English), &[], unasked), "en", "any language");
+    }
+
+    #[test]
+    fn words_that_do_not_say_leave_the_speaker_their_language() {
+        let two = langs(&["en", "no"]);
+        assert_eq!(told("en", None, &two, unasked), "en");
+        assert_eq!(told("no", None, &two, unasked), "no");
+    }
+
+    #[test]
+    fn sound_decides_between_languages_words_cannot_tell_apart() {
+        use wording::Reads::*;
+        // German and Norwegian: the words of a German turn say nothing.
+        assert_eq!(told("no", None, &langs(&["no", "de"]), |_| "de".into()), "de");
+        assert_eq!(told("", None, &[], |_| "tr".into()), "tr");
+        // English is not spoken in this meeting, whatever the words look like.
+        assert_eq!(told("no", Some(English), &langs(&["no", "de"]), |_| "no".into()), "no");
+    }
+
+    #[test]
+    fn sound_says_which_of_the_scandinavian_languages_a_scandinavian_turn_is_in() {
+        use wording::Reads::Scandinavian;
+        // Danish and Swedish read as Norwegian does; English is no longer in question.
+        assert_eq!(told("en", Some(Scandinavian), &langs(&["en", "no", "da"]), |among| { assert_eq!(among, langs(&["no", "da"])); "da".into() }), "da");
+        assert_eq!(told("en", Some(Scandinavian), &langs(&["sv", "en", "nn"]), |among| { assert_eq!(among, langs(&["sv", "nn"])); "nn".into() }), "nn");
+        assert_eq!(told("", Some(Scandinavian), &[], |among| { assert_eq!(among, langs(&["no", "da", "sv"])); "sv".into() }), "sv");
+    }
+
+    fn sounding(lang: &str, share: f32, heard: f32) -> Option<langid::Guess> {
+        Some(langid::Guess { lang: lang.into(), share, heard, scandinavian: if lang == "no" { heard } else { 0.0 } })
+    }
+
+    #[test]
+    fn where_words_say_nothing_a_norwegian_speakers_turn_that_sounds_english_is_english() {
+        use wording::Reads::English;
+        let both = langs(&["no", "en"]);
+        assert_eq!(by_sound("no", &both, 3.0, || sounding("en", 0.7, 0.3)), Some(English));
+        assert_eq!(by_sound("nn", &langs(&["en", "nn"]), 1.5, || sounding("en", 0.95, 0.3)), Some(English), "short, and the detector is sure");
+        assert_eq!(by_sound("no", &both, 1.5, || sounding("en", 0.7, 0.3)), None);
+        assert_eq!(by_sound("no", &both, 3.0, || sounding("no", 0.99, 0.9)), None);
+        assert_eq!(by_sound("no", &both, 3.0, || None), None);
+    }
+
+    #[test]
+    fn a_norwegian_speakers_turn_that_sounds_swedish_is_not_english() {
+        // Of the little that is not Swedish more is English than Norwegian: it is Scandinavian all the same.
+        let swedish = || Some(langid::Guess { lang: "en".into(), share: 0.6, heard: 0.06, scandinavian: 0.93 });
+        assert_eq!(by_sound("no", &langs(&["no", "en"]), 3.0, swedish), None);
+    }
+
+    #[test]
+    fn where_words_say_nothing_an_english_speakers_turn_that_sounds_norwegian_is_norwegian() {
+        use wording::Reads::Scandinavian;
+        let both = langs(&["no", "en"]);
+        assert_eq!(by_sound("en", &both, 1.5, || sounding("no", 0.99, 0.95)), Some(Scandinavian));
+        assert_eq!(by_sound("en", &both, 6.0, || sounding("no", 0.99, 0.6)), None, "one English turn in forty sounds this Norwegian");
+        assert_eq!(by_sound("en", &both, 3.0, || sounding("en", 0.99, 0.9)), None);
+    }
+
+    #[test]
+    fn sound_stands_in_for_words_only_between_norwegian_and_english() {
+        assert_eq!(by_sound("no", &langs(&["no", "en", "de"]), 3.0, || panic!("the detector was asked")), None);
+        assert_eq!(by_sound("", &[], 3.0, || panic!("the detector was asked")), None);
+    }
+
+    #[test]
+    fn what_the_main_model_wrote_is_kept_for_its_own_place_in_line() {
+        let mut written = Some("Hei.".to_string());
+        assert_eq!(already(&mut written, Route::Norwegian), None);
+        assert_eq!(already(&mut written, Route::Whisper), None);
+        assert_eq!(already(&mut written, Route::Main).as_deref(), Some("Hei."), "the main model would be asked a second time");
+        assert_eq!(already(&mut written, Route::Main), None);
+    }
+
+    #[test]
+    fn sound_alone_does_not_make_norwegian_of_what_the_main_model_read_otherwise() {
+        assert_eq!(told("de", None, &langs(&["no", "de"]), |_| "no".into()), "de");
+        assert_eq!(told("", None, &[], |_| "no".into()), "");
+        assert_eq!(told("no", None, &langs(&["no", "de"]), |_| "no".into()), "no", "Norwegian already: it stays");
+    }
+
+    #[test]
+    fn a_third_model_is_not_loaded_for_a_turn_two_made_nothing_of() {
+        // The turn's own model always reads it.
+        assert!(tried(0, false, false));
+        // A short piece that comes out empty was a cough or a click: nobody else tries.
+        assert!(!tried(1, false, true));
+        // Two seconds and more go to the next model, loaded for it if need be...
+        assert!(tried(1, true, false));
+        // ...and to a third only when that one is in memory already: applause is not worth a gigabyte.
+        assert!(!tried(2, true, false));
+        assert!(tried(2, true, true));
     }
 
     #[test]
