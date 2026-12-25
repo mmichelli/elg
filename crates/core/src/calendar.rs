@@ -262,6 +262,17 @@ pub fn day_said(date: &str, today: NaiveDate) -> String {
     if day.year() == today.year() { fill("{day} {month}", &[("day", &d), ("month", month)]) } else { fill("{day} {month} {year}", &[("day", &d), ("month", month), ("year", &day.year())]) }
 }
 
+/// The same day where it stands after other words in a line ("Pricing sync · Friday").
+/// Norwegian writes a day small there; English keeps its capital, and a language the
+/// user gave Elg keeps what its own file says.
+pub fn day_in_line(date: &str, today: NaiveDate, language: &str) -> String {
+    let said = day_said(date, today);
+    let named = date.parse::<NaiveDate>().is_ok_and(|day| (0..=6).contains(&(today - day).num_days()));
+    if language != "nb" || !named { return said }
+    let mut letters = said.chars();
+    letters.next().map_or(String::new(), |first| first.to_lowercase().chain(letters).collect())
+}
+
 /// "14:00–14:30", for showing an event.
 pub fn times(e: &Event) -> String { format!("{}–{}", e.start.format("%H:%M"), e.end.format("%H:%M")) }
 
@@ -356,6 +367,17 @@ mod tests {
         assert_eq!([said("2026-12-22"), said("2026-12-21"), said("2026-12-18"), said("2026-12-16"), said("2026-12-15"), said("2025-01-08")], ["Today", "Yesterday", "Friday", "Wednesday", "15 Dec", "8 Jan 2025"]);
         // One from tomorrow, or no date at all, is not made into something else.
         assert_eq!([said("2026-12-23"), said("")], ["23 Dec", ""]);
+    }
+
+    #[test]
+    fn a_day_after_other_words_is_small_in_norwegian() {
+        let today = "2026-12-22".parse().unwrap();
+        // The words here are English, as the tests speak it: what is told apart is the capital.
+        let (en, nb) = (|d: &str| day_in_line(d, today, "en"), |d: &str| day_in_line(d, today, "nb"));
+        assert_eq!([en("2026-12-22"), en("2026-12-18"), en("2026-12-15")], ["Today", "Friday", "15 Dec"]);
+        assert_eq!([nb("2026-12-22"), nb("2026-12-21"), nb("2026-12-18"), nb("2026-12-15"), nb("2025-01-08")], ["today", "yesterday", "friday", "15 Dec", "8 Jan 2025"]);
+        // What is no date is somebody's own words, and a language Elg was given keeps its own.
+        assert_eq!([nb("Friday"), nb(""), day_in_line("2026-12-18", today, "de")], ["Friday", "", "Friday"]);
     }
 
     #[test]

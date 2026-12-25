@@ -95,13 +95,21 @@ pub fn set(dir: &Path, code: &str) -> Option<String> {
     wrong
 }
 
-/// The code of the language now spoken.
 /// A size as people say it: "350 MB", or "1.3 GB" ("1,3 GB" in Norwegian).
 pub fn amount(bytes: u64, language: &str) -> String {
     let said = if bytes < 1_000_000_000 { format!("{} MB", bytes / 1_000_000) } else { format!("{:.1} GB", bytes as f64 / 1e9) };
     if language == "en" { said } else { said.replace('.', ",") }
 }
 
+/// What the Norwegian the app comes with has for `text`, or the text itself.  For a test
+/// of what is shown in Norwegian: the language spoken is one for every test at once, so
+/// no test changes it.
+#[cfg(test)]
+pub(crate) fn norwegian(text: &str) -> String {
+    built_in("nb").and_then(|all| read(all).ok()).and_then(|words| words.get(text).cloned()).unwrap_or_else(|| text.to_string())
+}
+
+/// The code of the language now spoken.
 pub fn language() -> String { now(|(code, _)| if code.is_empty() { "en".to_string() } else { code.clone() }) }
 
 /// The languages there are, by code and by name: the ones the app comes

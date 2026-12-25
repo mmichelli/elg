@@ -71,7 +71,7 @@ pub fn open(ui: &Rc<Ui>) {
     let apart = adw::SwitchRow::builder().title(t("Tell the other speakers apart")).subtitle(t("Turn it off for one-to-one calls.")).active(now.tell_speakers_apart).build();
     // Who turns speech into text: the models on this computer unless the user says otherwise.
     let by_service = adw::ComboRow::builder().title(t("Meetings are transcribed by"))
-        .model(&gtk::StringList::new(&[t("This computer").as_str(), t("OpenAI, or a service like it").as_str()])).selected(if now.local() { 0 } else { 1 }).build();
+        .model(&gtk::StringList::new(&[t("This computer").as_str(), t("OpenAI or similar").as_str()])).selected(if now.local() { 0 } else { 1 }).build();
     let service_about = adw::ActionRow::builder().title(t("What is said is sent to the service"))
         .subtitle(t("Each piece of speech, yours and the others', is sent to the service as it is said, under your own account and key. Nothing is kept here as audio. Voices are still told apart on this computer.")).build();
     let service_key = adw::PasswordEntryRow::builder().title(if elg_core::engine::has_speech_key(&data) { t("API key (one is saved; type to replace it)") } else { t("API key") }).show_apply_button(true).build();
@@ -84,7 +84,7 @@ pub fn open(ui: &Rc<Ui>) {
 
     let starting = adw::PreferencesGroup::builder().title(t("Starting a meeting")).description(t("With a calendar, a new meeting takes its title and people from the event that is on. Nothing about your meetings is sent.")).build();
     let calendar = adw::EntryRow::builder().title(t("Calendar: an .ics file, or its private address")).text(&now.calendar).show_apply_button(true).build();
-    let offer = adw::SwitchRow::builder().title(t("Offer to take notes when a call starts")).subtitle(t("When another app starts using the microphone. Nothing is recorded until you say so.")).active(now.offer_on_call).build();
+    let offer = adw::SwitchRow::builder().title(t("Offer to take notes when a call starts")).subtitle(t("When another app starts using the microphone. Elg doesn't listen until you say so.")).active(now.offer_on_call).build();
     let at_once = adw::SwitchRow::builder().title(t("Listen as soon as a meeting opens")).subtitle(t("When it's off, Elg waits for you to press Start.")).active(now.auto_start).build();
     starting.add(&at_once); starting.add(&calendar); starting.add(&offer);
 
@@ -178,7 +178,7 @@ pub fn open(ui: &Rc<Ui>) {
     let by = elg_core::writer::By::load(&data);
     const KINDS: [&str; 4] = ["", "anthropic", "openai", "command"];
     let who = adw::ComboRow::builder().title(t("Notes are written by"))
-        .model(&gtk::StringList::new(&[t("This computer").as_str(), t("Claude (Anthropic API)").as_str(), t("OpenAI, or a service like it").as_str(), t("A command of my own").as_str()]))
+        .model(&gtk::StringList::new(&[t("This computer").as_str(), t("Claude (Anthropic API)").as_str(), t("OpenAI or similar").as_str(), t("A command of my own").as_str()]))
         .selected(KINDS.iter().position(|k| *k == by.by).unwrap_or(0) as u32).build();
     let about = adw::ActionRow::new();
     let has_key = !elg_core::writer::key(&data).is_empty();

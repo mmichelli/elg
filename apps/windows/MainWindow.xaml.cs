@@ -332,7 +332,7 @@ public sealed partial class MainWindow : Window
                 try
                 {
                     Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Show(
-                        new Microsoft.Windows.AppNotifications.Builder.AppNotificationBuilder().AddText("Has the call ended?").AddText("Elg is still recording.").BuildNotification());
+                        new Microsoft.Windows.AppNotifications.Builder.AppNotificationBuilder().AddText("Has the call ended?").AddText("Elg is still listening.").BuildNotification());
                 }
                 catch (Exception) { canNotify = false; }
             }
@@ -586,8 +586,8 @@ public sealed partial class MainWindow : Window
 
     private async Task AskBeforeClosing()
     {
-        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Elg is recording", Content = "Close now and the meeting is stopped and saved first.",
-            PrimaryButtonText = "Stop, save, and close", CloseButtonText = "Keep recording", DefaultButton = ContentDialogButton.Close };
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Elg is listening", Content = "Close now and the meeting is stopped and saved first.",
+            PrimaryButtonText = "Stop, save, and close", CloseButtonText = "Keep listening", DefaultButton = ContentDialogButton.Close };
         ContentDialogResult answer;
         try { answer = await dialog.Raised().ShowAsync(); } catch (Exception) { return; }   // another dialog is already open
         if (answer != ContentDialogResult.Primary) return;
@@ -629,7 +629,7 @@ public sealed partial class MainWindow : Window
         if (!cutOffSaid && core.State["cut_off"]?.GetValue<bool>() == true)
         {
             cutOffSaid = true;
-            _ = Tell("Elg closed while recording, so the meeting stopped there. Press Resume to carry on.");
+            _ = Tell("Elg closed while listening, so the meeting stopped there. Press Resume to carry on.");
         }
         var phase = core.Phase;
         if (phase != lastPhase)
@@ -656,7 +656,7 @@ public sealed partial class MainWindow : Window
         if (title.FocusState == FocusState.Unfocused && title.Text != wanted) title.Text = wanted;
         // A red dot while recording; the time is there on hover.  Only trouble takes words.
         status.Visibility = view is "meeting" or "summary" && (phase is "recording" or "ready") ? Visibility.Visible : Visibility.Collapsed;
-        var recording = $"Recording · {core.Text("elapsed")}";
+        var recording = $"Listening · {core.Text("elapsed")}";
         status.Inlines.Clear();
         // Which side Elg hears: told by the ring as well as by how strong the word is, not by colour alone.
         void Side(string name, string how)
@@ -698,7 +698,7 @@ public sealed partial class MainWindow : Window
         var anew = listed != paneKey;
         paneKey = listed;
         if (anew) meetings.Children.Clear();
-        if (anew && IsOpen) meetings.Children.Add(MeetingRow(core.Text("title"), phase switch { "ready" => "Not started yet", "recording" => "Recording now", _ => "Stopped, not saved yet" }, () => { screen = "meeting"; LeaveSaved(); Render(); }));
+        if (anew && IsOpen) meetings.Children.Add(MeetingRow(core.Text("title"), phase switch { "ready" => "Not started yet", "recording" => "Listening now", _ => "Stopped, not saved yet" }, () => { screen = "meeting"; LeaveSaved(); Render(); }));
         var library = core.State["library"]?.AsArray() ?? new JsonArray();
         foreach (var m in anew ? library.Take(allMeetings ? library.Count : MeetingsFirst) : Enumerable.Empty<JsonNode?>())
         {
@@ -842,9 +842,9 @@ public sealed partial class MainWindow : Window
             var downloaded = core.Text("downloaded");
             var get = Plain(!busy ? (core.Text("to_fetch") is { Length: > 0 } what ? what : "Finish setting up") : downloaded == "" ? "Downloading…" : $"Downloading… {downloaded} so far", "", () => core.Send("get_models"));
             get.IsEnabled = !busy;
-            footer.Content = FloatBar(Plain("Settings", "Folder, languages, microphone, and remembered voices", () => Settings(), key: KeyOf("settings")), Plain("Look up", "Find something in your notes", () => _ = Lookup(load: false), key: KeyOf("lookup")), get, Plain(homePicked.Count == 0 ? "New meeting" : $"Follow up {homePicked.Count} meeting{(homePicked.Count == 1 ? "" : "s")}", "", () => NewMeeting(), accent: true, key: KeyOf("new")));
+            footer.Content = FloatBar(Plain("Settings", "Folder, languages, microphone, and remembered voices", () => Settings(), key: KeyOf("settings")), Plain("Search", "Find something in your notes", () => _ = Lookup(load: false), key: KeyOf("lookup")), get, Plain(homePicked.Count == 0 ? "New meeting" : $"Follow up {homePicked.Count} meeting{(homePicked.Count == 1 ? "" : "s")}", "", () => NewMeeting(), accent: true, key: KeyOf("new")));
         }
-        else if (view == "home") footer.Content = FloatBar(Plain("Settings", "Folder, languages, microphone, and remembered voices", () => Settings(), key: KeyOf("settings")), Plain("Look up", "Find something in your notes", () => _ = Lookup(load: false), key: KeyOf("lookup")), Plain(homePicked.Count == 0 ? "New meeting" : $"Follow up {homePicked.Count} meeting{(homePicked.Count == 1 ? "" : "s")}", "", () => NewMeeting(), accent: true, key: KeyOf("new")));
+        else if (view == "home") footer.Content = FloatBar(Plain("Settings", "Folder, languages, microphone, and remembered voices", () => Settings(), key: KeyOf("settings")), Plain("Search", "Find something in your notes", () => _ = Lookup(load: false), key: KeyOf("lookup")), Plain(homePicked.Count == 0 ? "New meeting" : $"Follow up {homePicked.Count} meeting{(homePicked.Count == 1 ? "" : "s")}", "", () => NewMeeting(), accent: true, key: KeyOf("new")));
         else if (view == "welcome") footer.Content = null;
         else footer.Content = FloatBar(Plain("Choose your folder…", "", ChooseVault, accent: true));
     }
@@ -1185,7 +1185,7 @@ public sealed partial class MainWindow : Window
     private static readonly (string, string)[] Glyphs =
     {
         ("Settings", "\uE713"), ("New meeting", "\uE710"), ("Follow up", "\uE710"), ("Finish setting up", "\uE896"), ("Get Norwegian", "\uE896"), ("Downloading", "\uE896"), ("Download", "\uE896"), ("Choose your folder", "\uE8B7"),
-        ("Look up", "\uE721"), ("Transcript", "\uE8BD"), ("Summary", "\uE8FD"), ("Stop", "\uE71A"), ("Resume", "\uE768"), ("Save now", "\uE74E"),
+        ("Look up", "\uE721"), ("Search", "\uE721"), ("Transcript", "\uE8BD"), ("Summary", "\uE8FD"), ("Stop", "\uE71A"), ("Resume", "\uE768"), ("Save now", "\uE74E"),
         ("Back to notes", "\uE72B"), ("Copy", "\uE8C8"), ("Add what", "\uE72C"), ("All meetings", "\uE72B"), ("Rename", "\uE8AC"), ("Open", "\uE8A7"), ("Follow-up", "\uE72A"), ("Write the notes", "\uE70F"),
     };
 
@@ -1294,7 +1294,7 @@ public sealed partial class MainWindow : Window
     private FrameworkElement ReadyBar() => FloatBar(
         Plain("Start from a note", "Copy one of your notes into these", () => _ = Lookup(load: true), key: KeyOf("load")),
         Plain("Look up", "Find something in your notes", () => _ = Lookup(load: false), key: KeyOf("lookup")),
-        Plain("Close", "Close without recording. What you wrote is kept as a note.", CloseMeeting),
+        Plain("Close", "Close without listening. What you wrote is kept as a note.", CloseMeeting),
         Plain("Start", "Start listening", Begin, accent: true, key: KeyOf("start-stop")));
 
     /// Where they are, beside who they are: a call, or one room.  Chosen before Start.
@@ -1310,7 +1310,7 @@ public sealed partial class MainWindow : Window
 
     private FrameworkElement StoppedBar() => FloatBar(
         new TextBlock { Text = Left > 0 ? $"Stopped · still writing down the last {Left} min" : countdown > 0 ? $"Stopped · saving in {countdown} s" : "Stopped · not saved yet", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, Margin = new Thickness(14, 0, 8, 0) },
-        Plain("Resume", "Carry on recording", Resume, key: "Ctrl Z"),
+        Plain("Resume", "Carry on listening", Resume, key: "Ctrl Z"),
         Plain("Save now", "", Save, accent: true));
 
     /// Whether there is anything in the summary.
@@ -1527,7 +1527,7 @@ public sealed partial class MainWindow : Window
         panel.Children.Add(calendar);
         panel.Children.Add(Small("With a calendar, a new meeting takes its title and people from the event that is on. Nothing about your meetings is sent."));
         var atOnce = Switch("Listen as soon as a meeting opens", "When it's off, Elg waits for you to press Start.", Flag("auto_start", false));
-        var offerOn = Switch("Offer to take notes when a call starts", "When another app starts using the microphone. Nothing is recorded until you say so.", Flag("offer_on_call", true));
+        var offerOn = Switch("Offer to take notes when a call starts", "When another app starts using the microphone. Elg doesn't listen until you say so.", Flag("offer_on_call", true));
 
         panel.Children.Add(Head("Your notes"));
         panel.Children.Add(Small(core.Text("vault")));
@@ -1569,7 +1569,7 @@ public sealed partial class MainWindow : Window
         panel.Children.Add(Head("AI models"));
         // Who turns speech into text: the models on this PC unless the user says otherwise.
         var byService = new ComboBox { Header = "Meetings are transcribed by", HorizontalAlignment = HorizontalAlignment.Stretch,
-            ItemsSource = new List<string> { "This PC", "OpenAI, or a service like it" }, SelectedIndex = Str("service") == "openai" ? 1 : 0 };
+            ItemsSource = new List<string> { "This PC", "OpenAI or similar" }, SelectedIndex = Str("service") == "openai" ? 1 : 0 };
         var serviceAbout = Small("Each piece of speech, yours and the others', is sent to the service as it is said, under your own account and key. Nothing is kept here as audio. Voices are still told apart on this PC.");
         var serviceKey = new PasswordBox { Header = "API key", PlaceholderText = got?["has_speech_key"]?.GetValue<bool>() == true ? "One is saved; type to replace it" : "" };
         var serviceModel = new TextBox { Header = "Model", PlaceholderText = "e.g. gpt-4o-transcribe", Text = Str("service_model") };
@@ -1588,7 +1588,7 @@ public sealed partial class MainWindow : Window
         var kinds = new[] { "", "anthropic", "openai", "command" };
         var hasKey = got?["has_key"]?.GetValue<bool>() == true;
         var who = new ComboBox { Header = "Notes are written by", HorizontalAlignment = HorizontalAlignment.Stretch,
-            ItemsSource = new List<string> { "This PC", "Claude (Anthropic API)", "OpenAI, or a service like it", "A command of my own" },
+            ItemsSource = new List<string> { "This PC", "Claude (Anthropic API)", "OpenAI or similar", "A command of my own" },
             SelectedIndex = Math.Max(0, Array.IndexOf(kinds, w?["by"]?.GetValue<string>() ?? "")) };
         var about = Small("");
         var apiKey = new PasswordBox { Header = "API key", PlaceholderText = hasKey ? "One is saved; type to replace it" : "" };

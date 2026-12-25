@@ -1,6 +1,6 @@
 //! How a line of a note reads when it is shown outside an editor, as in the
 //! search results: the words, which of them are bold, and whether it is a task.
-use crate::checklist::box_mark;
+use crate::checklist::{box_mark, quoted, talked_mark};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Run { pub text: String, pub bold: bool }
@@ -10,9 +10,14 @@ pub struct Run { pub text: String, pub bold: bool }
 pub struct Shown { pub done: Option<bool>, pub runs: Vec<Run> }
 
 pub fn shown(line: &str) -> Shown {
-    let mut runs = vec![];
-    inline(words(line), false, &mut runs);
-    Shown { done: box_mark(line.trim()).map(|t| t.done), runs }
+    let (mut runs, said, task) = (vec![], words(line), box_mark(line.trim()));
+    // The page draws an icon where an item's line says it came up.  Here its moment is set
+    // off with a dot: the mark itself is a character, and reads as nothing.
+    match (task.is_some() || quoted(line).is_some()).then(|| talked_mark(said)).flatten() {
+        Some((from, to)) => { inline(&said[..from], false, &mut runs); push(" \u{b7} ", false, &mut runs); inline(&said[to..], false, &mut runs) }
+        None => inline(said, false, &mut runs),
+    }
+    Shown { done: task.map(|t| t.done), runs }
 }
 
 /// The line without its box, heading, quote or bullet marker, to put inside
@@ -102,6 +107,16 @@ mod tests {
         ] {
             assert_eq!((shown(line).done, read(line).as_str()), (done, words));
         }
+    }
+
+    #[test]
+    fn the_mark_of_what_came_up_is_an_icon_on_the_page_and_a_dot_here() {
+        assert_eq!(read("- [ ] Pricing 💬 [[2026-12-18 Weekly transcript#^t-0126|01:26]]"), "Pricing · 01:26");
+        assert_eq!(read("  > Lina signs it, I think. 💬 Kari 12:04"), "Lina signs it, I think. · Kari 12:04");
+        assert_eq!(read("1. [ ] **Budget** ✓? 01:00"), "<Budget> · 01:00");
+        // A tick is read as a tick, and a bubble somebody typed is theirs.
+        assert_eq!(read("- [x] pricing ✓ Lina 12:40"), "pricing ✓ Lina 12:40");
+        for line in ["plain 💬 12:40", "- [ ] I 💬 you", "- [ ] 💬 12:40 and more"] { assert_eq!(read(line), words(line)) }
     }
 
     #[test]

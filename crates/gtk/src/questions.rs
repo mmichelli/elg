@@ -68,7 +68,7 @@ fn row(ui: &Rc<Ui>, note: &Path, listed: &Listed) -> gtk::Box {
     row.append(&label(&listed.asked.question, &["heading"]));
     let at = clock(listed.asked.at);
     let by = if listed.asked.by == elg_core::meeting::ME { fill("You asked at {time}", &[("time", &at)]) }
-        else { fill("{who} asked at {time}", &[("who", &listed.asked.by), ("time", &at)]) };
+        else { fill("{who} asked at {time}", &[("who", &elg_core::meeting::label(&listed.asked.by)), ("time", &at)]) };
     if let Some(entry) = listed.entry.as_ref().filter(|e| e.answered()) {
         row.append(&label(&fill("{by}. Already answered:", &[("by", &by)]), &["caption", "dim-label"]));
         row.append(&label(entry.answer.lines().next().unwrap_or_default(), &[]));
@@ -80,7 +80,7 @@ fn row(ui: &Rc<Ui>, note: &Path, listed: &Listed) -> gtk::Box {
     }
     let waiting = listed.entry.is_some();
     let about = match (&listed.asked.said, waiting) {
-        (Some(said), _) => fill("{by}. {who} answered:", &[("by", &by), ("who", &said.by)]),
+        (Some(said), _) => fill("{by}. {who} answered:", &[("by", &by), ("who", &elg_core::meeting::label(&said.by))]),
         (None, true) => fill("{by}. Nobody answered, so it's in your folder, waiting for an answer.", &[("by", &by)]),
         (None, false) => fill("{by}. Nobody answered.", &[("by", &by)]),
     };

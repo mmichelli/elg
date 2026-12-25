@@ -66,6 +66,13 @@ pub(crate) fn moment(rest: &str) -> Option<(usize, &str)> {
     (clock || link).then_some((start, at))
 }
 
+/// In what stands after a box or a quote's mark: where the mark of something that was only
+/// talked about stands, spaces and all, when the line ends with its moment.
+pub(crate) fn talked_mark(rest: &str) -> Option<(usize, usize)> {
+    let start = moment(rest)?.0;
+    [TALKED, TALKED_BEFORE].into_iter().find(|mark| rest[start..].starts_with(mark)).map(|mark| (start, start + mark.len()))
+}
+
 /// Whether a line is an item that is done.
 pub(crate) fn ticked(line: &str) -> bool { boxed(line).is_some_and(|t| t.done) }
 

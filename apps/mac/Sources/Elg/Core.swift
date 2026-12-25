@@ -183,7 +183,7 @@ final class Core: ObservableObject {
             DispatchQueue.main.async {
                 guard let self, !self.quitting else { return }
                 self.stopped = true
-                self.message = "Part of Elg has stopped, and the recording with it. What you type is kept in \(Core.rescue.path). Restart Elg to carry on with this meeting."
+                self.message = "Part of Elg has stopped, so it isn't listening any more. What you type is kept in \(Core.rescue.path). Restart Elg to carry on with this meeting."
             }
         }
         do {
@@ -240,7 +240,7 @@ final class Core: ObservableObject {
             if reply.event == "update_installing" { NSApplication.shared.terminate(nil) }
             if state.cut_off == true && !cutOffSaid {
                 cutOffSaid = true
-                message = "Elg closed while recording, so the meeting stopped there. Press Resume to carry on."
+                message = "Elg closed while listening, so the meeting stopped there. Press Resume to carry on."
             }
             if quitWhenWritten && state.writing == nil { quitWhenWritten = false; NSApplication.shared.reply(toApplicationShouldTerminate: true) }
             if let id = reply.id, let done = waiting.removeValue(forKey: id) { done(reply) }

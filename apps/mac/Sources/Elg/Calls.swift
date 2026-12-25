@@ -99,7 +99,7 @@ enum Calls {
             guard granted else { return }
             let content = UNMutableNotificationContent()
             content.title = "Has the call ended?"
-            content.body = "Elg is still recording."
+            content.body = "Elg is still listening."
             center.add(UNNotificationRequest(identifier: "ended", content: content, trigger: nil))
         }
     }
@@ -203,7 +203,7 @@ struct CallEndedBanner: View {
         if let ended = watch.ended, core.state.phase == "recording" {
             HStack(spacing: 10) {
                 Text("\(ended) has left the microphone. Has the call ended?").frame(maxWidth: .infinity, alignment: .leading)
-                Button("Carry on recording") { watch.ended = nil; Calls.withdraw() }
+                Button("Carry on listening") { watch.ended = nil; Calls.withdraw() }
                 Button("Stop and save", action: stop).mainButton()
             }
             .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 10)

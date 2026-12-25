@@ -486,12 +486,12 @@ impl Ui {
                 let title = self.store.borrow().as_ref().map(|s| s.meeting.title.clone()).unwrap_or_default();
                 if self.phase() != Phase::Recording { Err("The meeting could not be started.".to_string()) }
                 else if self.config.borrow().engine.is_none() { Ok(format!("Started \"{title}\", but nothing is being transcribed: the download isn't finished. Press \"Finish setting up\" on the home screen.")) }
-                else { Ok(format!("Recording \"{title}\".")) }
+                else { Ok(format!("Started \"{title}\". Elg is listening.")) }
             }
-            ("start", Phase::Ready) => { self.begin(); Ok(format!("Recording \"{}\", the meeting that was open and waiting.", self.title.text())) }
+            ("start", Phase::Ready) => { self.begin(); Ok(format!("Started \"{}\", the meeting that was open and waiting. Elg is listening.", self.title.text())) }
             ("start", _) => Err("A meeting is already open in the app. Stop it first.".into()),
             ("stop", Phase::Recording) => { self.stop(); Ok("Stopped. The app saves it to the vault in a few seconds; Resume in the app undoes the stop.".into()) }
-            ("stop", _) => Err("No meeting is being recorded.".into()),
+            ("stop", _) => Err("Elg isn't listening to a meeting.".into()),
             _ => Err("Only start and stop can be asked for.".into()),
         };
         elg_core::control::answer(&data, asked.id, &how);
@@ -649,7 +649,7 @@ impl Ui {
                         self.toasts.add_toast(toast.clone());
                         *self.ended.borrow_mut() = Some(toast);
                         let n = gio::Notification::new(&t("Has the call ended?"));
-                        n.set_body(Some(&t("Elg is still recording.")));
+                        n.set_body(Some(&t("Elg is still listening.")));
                         n.set_default_action("app.stop-notes");
                         n.add_button(&t("Stop and save"), "app.stop-notes");
                         // With the notes in front, the line in the window is enough.
@@ -717,8 +717,8 @@ impl Ui {
     }
     /// Closing in the middle of a recording is asked about: the meeting would end with it.
     fn ask_before_closing(self: &Rc<Self>) {
-        let d = adw::AlertDialog::new(Some(&t("Elg is recording")), Some(&t("Close now and the meeting is stopped and saved first.")));
-        d.add_responses(&[("keep", t("Keep recording").as_str()), ("close", t("Stop, save, and close").as_str())]);
+        let d = adw::AlertDialog::new(Some(&t("Elg is listening")), Some(&t("Close now and the meeting is stopped and saved first.")));
+        d.add_responses(&[("keep", t("Keep listening").as_str()), ("close", t("Stop, save, and close").as_str())]);
         d.set_response_appearance("close", adw::ResponseAppearance::Suggested);
         d.set_default_response(Some("keep"));
         d.set_close_response("keep");
@@ -899,7 +899,7 @@ impl Ui {
             }
         } else { marks = format!("<span alpha=\"60%\">{}</span>  ", glib::markup_escape_text(&trouble)); words.push(trouble) }
         self.status.set_markup(&format!("{marks}<span foreground=\"#e01b24\">●</span>"));
-        let said = format!("{}\n{}", fill("Recording \u{00b7} {time}", &[("time", &clock(self.elapsed()))]), words.join("\n"));
+        let said = format!("{}\n{}", fill("Listening \u{00b7} {time}", &[("time", &clock(self.elapsed()))]), words.join("\n"));
         self.status.set_tooltip_text(Some(&said));
         self.status.update_property(&[gtk::accessible::Property::Label(&said)]);
     }
@@ -1032,7 +1032,7 @@ impl Ui {
                 // A meeting cut off by a crash comes back stopped and is saved like any other,
                 // but with time to press Resume: the call may still be going on.
                 if self.phase() == Phase::Stopped { self.begin_countdown(30) }
-                if self.store.borrow().as_ref().is_some_and(|s| s.cut_off()) { self.toast(&t("Elg closed while recording, so the meeting stopped there. Press Resume to carry on.")) }
+                if self.store.borrow().as_ref().is_some_and(|s| s.cut_off()) { self.toast(&t("Elg closed while listening, so the meeting stopped there. Press Resume to carry on.")) }
             }
             Err(e) => self.toast(&fill("I can't use that folder. Choose another one. ({e})", &[("e", &e)])),
         }

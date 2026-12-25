@@ -106,7 +106,7 @@ pub struct Meeting {
     /// The questions whose answer came up in this meeting already: each does so once (spec: offered).
     #[serde(default)]
     pub offered: Vec<String>,
-    /// Where recording carried on after a stop, the user's or a crash's (spec: gaps).
+    /// Where listening carried on after a stop, the user's or a crash's (spec: gaps).
     #[serde(default)]
     pub pauses: Vec<Pause>,
     /// The time of day of the last stop, "14:05": when a pause began.
@@ -114,7 +114,7 @@ pub struct Meeting {
     pub stopped_at: String,
 }
 
-/// A pause in the recording, kept on the record (spec 18): after how many
+/// A pause in the listening, kept on the record (spec 18): after how many
 /// lines of the transcript, from and to which time of day, and whether it
 /// was a crash that stopped it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -127,7 +127,7 @@ impl Pause {
     /// The line in the transcript where it happened.
     fn mark(&self) -> String {
         if self.cut_off {
-            format!("_Recording cut off at {} when Elg closed, and resumed at {}. Nothing was heard in between._", self.from, self.to)
+            format!("_Cut off at {} when Elg closed, and resumed at {}. Nothing was heard in between._", self.from, self.to)
         } else {
             format!("_Paused at {} and resumed at {}. Nothing was heard in between._", self.from, self.to)
         }
@@ -135,7 +135,7 @@ impl Pause {
     fn span(&self) -> String { format!("from {} to {}{}", self.from, self.to, if self.cut_off { " when Elg closed" } else { "" }) }
 }
 
-/// The line at the top of a note that says the recording was paused, and when.
+/// The line at the top of a note that says the meeting was paused, and when.
 fn pauses_line(pauses: &[Pause]) -> Option<String> {
     let spans: Vec<String> = pauses.iter().map(Pause::span).collect();
     match spans.as_slice() {
@@ -349,6 +349,19 @@ fn citable(name: &str) -> bool { !anonymous(name) && !name.contains(['[', ']', '
 
 pub fn anonymous(label: &str) -> bool { label.is_empty() || label.starts_with("Speaker ") || label == "Them" }
 
+/// A speaker's label as the app shows it.  The transcript keeps "Me" and "Speaker 2" as they
+/// are whatever the app speaks, so a saved meeting is read the same in every language; on
+/// screen they are in the user's own words.  A name is shown as it is.
+pub fn label(kept: &str) -> String { label_in(kept, crate::words::t) }
+
+fn label_in(kept: &str, t: impl Fn(&str) -> String) -> String {
+    if kept == ME { return t("Me") }
+    match kept.strip_prefix("Speaker ").filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) {
+        Some(n) => t("Speaker {n}").replace("{n}", n),
+        None => kept.to_string(),
+    }
+}
+
 pub const MEETINGS_DIR: &str = "Meetings";
 
 /// A title as it was typed, pasted, or read from a calendar, without the line breaks and tabs
@@ -557,7 +570,8 @@ impl Store {
         if !m.notes.is_empty() && !m.notes.ends_with('\n') { m.notes.push('\n') }
         if !m.notes.is_empty() && !m.notes.ends_with("\n\n") { m.notes.push('\n') }
         // The earlier meeting is named once: over what was left from it, when something was.
-        m.notes.push_str(&if carried.is_empty() { format!("Follows [[{stem}]]\n") } else { format!("## From [[{stem}]]\n\n{}\n", carried.join("\n")) });
+        // In the user's language, as everything else on their page: nothing reads these lines back.
+        m.notes.push_str(&if carried.is_empty() { crate::words::fill("Follows [[{note}]]", &[("note", &stem)]) + "\n" } else { format!("{}\n\n{}\n", crate::words::fill("## From [[{note}]]", &[("note", &stem)]), carried.join("\n")) });
         m.notes.push('\n');
         if untouched { m.carried = m.notes.clone() }
         for p in people_in(&text) { if !m.people.contains(&p) { m.people.push(p) } }
@@ -567,7 +581,7 @@ impl Store {
 
     pub fn stop(&mut self) -> Result<()> {
         self.doing("stop");
-        if self.meeting.phase != Phase::Recording { return Err(Error::WrongPhase("Nothing is being recorded")) }
+        if self.meeting.phase != Phase::Recording { return Err(Error::WrongPhase("Elg isn't listening")) }
         let last = self.meeting.segments.last().map_or(0.0, |s| s.at);
         self.meeting.elapsed = self.meeting.elapsed.max(last);
         self.meeting.phase = Phase::Stopped;
@@ -760,7 +774,7 @@ impl Store {
     /// somebody is in the middle of a turn, that turn is part of it.  A line
     /// that came up by itself, or an earlier list, makes way.
     pub fn find_answers(&mut self) -> Result<()> {
-        if self.meeting.phase != Phase::Recording { return Err(Error::WrongPhase("Nothing is being recorded")) }
+        if self.meeting.phase != Phase::Recording { return Err(Error::WrongPhase("Elg isn't listening")) }
         if self.seek.is_some() { return Ok(()) }
         // With a list up, the key goes to its next answer, and past the last puts it away.
         if let Some(list) = self.found.as_mut().filter(|l| l.up() && !l.entries.is_empty()) {
@@ -1670,6 +1684,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn me_and_a_voice_without_a_name_are_shown_in_the_app_s_language() {
+        for (kept, en, nb) in [("Me", "Me", "Meg"), ("Speaker 2", "Speaker 2", "Stemme 2"), ("Speaker 12", "Speaker 12", "Stemme 12"),
+                               // A name is a name, and so is what only looks like a label.
+                               ("Lina", "Lina", "Lina"), ("Me too", "Me too", "Me too"), ("Speaker", "Speaker", "Speaker"), ("Speaker two", "Speaker two", "Speaker two"), ("Speaker 2b", "Speaker 2b", "Speaker 2b"), ("", "", "")] {
+            assert_eq!(label(kept), en);
+            assert_eq!(label_in(kept, crate::words::norwegian), nb, "{kept}");
+        }
+    }
+
+    #[test]
     fn a_speaker_line_in_a_code_block_is_no_person() {
         let note = "# Notes\n\n**Ada** (00:10): hello\n```\n**Bob** (00:20): an example\n```\n";
         assert_eq!(people_in(note), ["Ada"]);
@@ -2335,7 +2359,7 @@ mod tests {
         list(&mut s);
         s.stop().unwrap();
         assert!(s.found().is_none() && !s.looking());
-        assert!(s.find_answers().is_err(), "nothing is being recorded");
+        assert!(s.find_answers().is_err(), "Elg is not listening");
     }
 
     #[test]
@@ -2944,10 +2968,14 @@ mod tests {
         s.stop().unwrap();
         let note = s.save().unwrap();
         let said = fs::read_to_string(transcript_path(&note)).unwrap();
-        let mark = said.find("_Recording cut off at ").expect(&said);
+        let mark = said.find("_Cut off at ").expect(&said);
         assert!(said.find("Before the crash").unwrap() < mark && mark < said.find("After the crash").unwrap(), "{said}");
         assert!(said.contains("when Elg closed, and resumed at "), "{said}");
         assert!(fs::read_to_string(&note).unwrap().contains("_Paused once, from "));
+        // Whoever writes the notes is told of it, also in a note saved when the line began with "Recording".
+        let all = whole(&note).unwrap();
+        assert!(crate::writer::request(&all).unwrap().contains("[Cut off at "), "{all}");
+        assert!(crate::writer::request(&all.replace("_Cut off at ", "_Recording cut off at ")).unwrap().contains("[Recording cut off at "));
     }
 
     #[test]

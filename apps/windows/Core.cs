@@ -112,7 +112,7 @@ public sealed class Core
     {
         if (Stopped || closing) return;
         Stopped = true;
-        Failed?.Invoke("Part of Elg has stopped, and the recording with it. Restart Elg to carry on with this meeting.");
+        Failed?.Invoke("Part of Elg has stopped, so it isn't listening any more. Restart Elg to carry on with this meeting.");
     }
 
     public void Close()

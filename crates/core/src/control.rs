@@ -46,7 +46,7 @@ pub fn ask(data: &Path, cmd: &str, title: &str, wait: Duration) -> Result<String
         }
     }
     let _ = std::fs::remove_file(request_file(data));
-    Err("Elg did not answer. Recording is done by the app, so it has to be open.".into())
+    Err("Elg did not answer. The app does the listening, so it has to be open.".into())
 }
 
 /// The request waiting for the app, if there is a fresh one.  It is taken: asking again gives nothing.
@@ -76,10 +76,10 @@ mod tests {
         // The app answers.
         let d = data.clone();
         let app = std::thread::spawn(move || loop {
-            if let Some(r) = take(&d) { assert_eq!((r.cmd.as_str(), r.title.as_str()), ("start", "Pricing")); answer(&d, r.id, &Ok("Recording".into())); return }
+            if let Some(r) = take(&d) { assert_eq!((r.cmd.as_str(), r.title.as_str()), ("start", "Pricing")); answer(&d, r.id, &Ok("Listening".into())); return }
             std::thread::sleep(Duration::from_millis(20));
         });
-        assert_eq!(ask(&data, "start", "Pricing", Duration::from_secs(5)), Ok("Recording".into()));
+        assert_eq!(ask(&data, "start", "Pricing", Duration::from_secs(5)), Ok("Listening".into()));
         app.join().unwrap();
         assert_eq!(take(&data), None);
         // A request that has been lying there is not carried out.

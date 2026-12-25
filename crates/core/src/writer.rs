@@ -17,8 +17,8 @@ const ASK: &str = "Write the notes for this meeting in Markdown. Start from my o
 /// Told when the recording was paused, so no point joins what was said on either side.
 const PAUSED: &str = " A line in square brackets marks a pause in the recording: nothing was heard there, so do not join what was said before it with what was said after it.";
 const PAUSED_NB: &str = " En linje i hakeparenteser markerer en pause i opptaket: ingenting ble hørt der, så ikke slå sammen det som ble sagt før og etter den.";
-/// Whether a transcript line is the mark of a pause in the recording.
-fn pause(line: &str) -> bool { line.starts_with("_Paused at ") || line.starts_with("_Recording cut off at ") }
+/// Whether a transcript line is the mark of a pause.  A note saved before 0.5 says "Recording cut off".
+fn pause(line: &str) -> bool { ["_Paused at ", "_Cut off at ", "_Recording cut off at "].iter().any(|start| line.starts_with(start)) }
 const SYSTEM: &str = "You write the notes of a meeting from its transcript and the user's own notes. Reply with the notes only, in Markdown.";
 /// The model asked for when the user chose Claude and named no other.
 pub const CLAUDE: &str = "claude-opus-5-5";

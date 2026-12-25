@@ -131,13 +131,17 @@ fn source(dir: &str, file: &str) -> String {
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
+/// The files whose texts are shown: the app's own, and the core's that say something.
+fn files() -> Vec<(&'static str, String)> {
+    let own = std::fs::read_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src")).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string());
+    own.filter(|f| f.ends_with(".rs") && f != "words.rs").map(|f| ("src", f)).chain(CORE.iter().map(|f| ("../core/src", f.to_string()))).collect()
+}
+
 /// Everything the app says, with where it is said.
 fn everything() -> BTreeMap<String, String> {
     let mut all = BTreeMap::new();
     let mut hidden = vec![];
-    let own = std::fs::read_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src")).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string());
-    let files = own.filter(|f| f.ends_with(".rs") && f != "words.rs").map(|f| ("src", f)).chain(CORE.iter().map(|f| ("../core/src", f.to_string())));
-    for (dir, file) in files {
+    for (dir, file) in files() {
         let (texts, more) = said(&source(dir, &file), SAY);
         for text in texts { all.entry(text).or_insert_with(|| file.clone()); }
         hidden.extend(more.into_iter().map(|h| format!("{file}: {h}")));
@@ -203,4 +207,17 @@ fn the_norwegian_keeps_to_one_name_for_one_thing() {
     let wrong: Vec<String> = nb.iter().flat_map(|(text, said)| said.split(|c: char| !c.is_alphabetic())
         .filter_map(move |word| NOT_SAID.iter().find(|(not, _)| word.to_lowercase().starts_with(not)).map(|(_, name)| format!("{text:?} says \"{word}\": the app's word is {name}")))).collect();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn what_is_quoted_stands_in_the_language_s_own_marks() {
+    // Marks written straight into the code would be English in every language: a text that quotes is one the app says.
+    let all = everything();
+    let fixed: Vec<String> = files().into_iter().flat_map(|(dir, file)| read(&source(dir, &file)).0.into_iter().map(move |(_, text)| (file.clone(), text)))
+        .filter(|(_, text)| text.contains(['\u{201c}', '\u{201d}']) && !all.contains_key(text)).map(|(file, text)| format!("{file}: {text:?}")).collect();
+    assert!(fixed.is_empty(), "Quotation marks outside a text given to t or fill:\n{}", fixed.join("\n"));
+    // And Norwegian quotes with « and », wherever the English has marks of its own.
+    let nb: BTreeMap<String, String> = serde_json::from_str(include_str!("../../core/src/words/nb.json")).expect("nb.json is a list of texts and their translations");
+    let english: Vec<String> = nb.iter().filter(|(text, said)| *text != "_language" && said.contains(['\u{201c}', '\u{201d}', '"'])).map(|(text, said)| format!("{text:?} is {said:?}")).collect();
+    assert!(english.is_empty(), "Norwegian quotes with « and »:\n{}", english.join("\n"));
 }

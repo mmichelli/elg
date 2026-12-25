@@ -9,9 +9,9 @@ final class Quitting: NSObject, NSApplicationDelegate {
         guard let core = Core.shared, !core.stopped else { return .terminateNow }
         if core.state.phase == "recording" {
             let alert = NSAlert()
-            alert.messageText = "Elg is recording"
+            alert.messageText = "Elg is listening"
             alert.informativeText = "Quit now and the meeting is stopped and saved first."
-            alert.addButton(withTitle: "Keep recording")
+            alert.addButton(withTitle: "Keep listening")
             alert.addButton(withTitle: "Stop, save, and quit")
             guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
             // The core saves once the last words are in, then the notes are written.
@@ -273,7 +273,7 @@ struct ContentView: View {
             if phase == "ready" && screen == .meeting { Text("Not listening yet").font(.caption).foregroundStyle(.secondary).padding(6) }
             // A red dot while recording; the time is there on hover.  Only trouble takes words.
             if phase == "recording" {
-                let recording = "Recording · \(core.state.elapsed ?? "")"
+                let recording = "Listening · \(core.state.elapsed ?? "")"
                 HStack(spacing: 6) {
                     if core.state.has_engine == true, let hears = core.state.hears { HearingView(hears: hears) }
                     if core.state.has_engine != true { Text("Only what you type is saved").font(.caption).foregroundStyle(.secondary) }
@@ -344,11 +344,11 @@ struct ContentView: View {
         .floatBar {
             if phase == "stopped" {
                 Text((core.state.left ?? 0) > 0 ? "Stopped · still writing down the last \(core.state.left ?? 0) min" : countdown > 0 ? "Stopped · saving in \(countdown) s" : "Stopped · not saved yet").padding(.horizontal, 10)
-                Button(action: resume) { WithKey("Resume", "⌘Z") }.keyboardShortcut("z").help("Carry on recording")
+                Button(action: resume) { WithKey("Resume", "⌘Z") }.keyboardShortcut("z").help("Carry on listening")
                 Button("Save now", action: save).mainButton()
             } else if phase == "ready" {
                 Button { lookup = .lookup } label: { WithKey("Look up", keys.shown["lookup"]) }.help("Find something in your notes")
-                Button("Close", action: close).help("Close without recording. What you wrote is kept as a note.")
+                Button("Close", action: close).help("Close without listening. What you wrote is kept as a note.")
                 Button(action: begin) { WithKey("Start", keys.shown["start-stop"]) }
                     .mainButton().help("Start listening")
             } else {
@@ -649,7 +649,7 @@ struct Home: View {
         .floatBar {
             if !hasVault { Button("Choose your folder…") { core.chooseVault() }.help("Your Obsidian vault, or any folder") }
             Button(action: settings) { WithKey("Settings", keys.shown["settings"]) }.help("Folder, languages, microphone, and remembered voices")
-            if hasVault { Button(action: lookUp) { WithKey("Look up", keys.shown["lookup"]) }.help("Find something in your notes") }
+            if hasVault { Button(action: lookUp) { WithKey("Search", keys.shown["lookup"]) }.help("Find something in your notes") }
             if hasVault && (core.state.missing_models == true || core.state.models == "downloading") {
                 let busy = core.state.models == "downloading"
                 Button(busy ? core.state.downloaded.map { "Downloading… \($0) so far" } ?? "Downloading…" : core.state.to_fetch ?? "Finish setting up") { core.send("get_models") }.disabled(busy)
@@ -705,7 +705,7 @@ struct Sidebar: View {
     var body: some View {
         List {
             Section("Meetings") {
-                if let state = ["ready": "Not started yet", "recording": "Recording now", "stopped": "Stopped, not saved yet"][core.state.phase] {
+                if let state = ["ready": "Not started yet", "recording": "Listening now", "stopped": "Stopped, not saved yet"][core.state.phase] {
                     Button { screen = .meeting } label: {
                         VStack(alignment: .leading) {
                             Text(core.state.title ?? "")

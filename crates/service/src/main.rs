@@ -1080,13 +1080,13 @@ fn main() {
                         app.find_engine();
                         run(&mut app, "start", &asked.title).map(|_| {
                             let title = app.store.as_ref().map(|s| s.meeting.title.clone()).unwrap_or_default();
-                            if app.engine_cmd.is_empty() { format!("Started \"{title}\", but nothing is being transcribed: the download isn't finished. Press \"Finish setting up\" on the home screen.") } else { format!("Recording \"{title}\".") }
+                            if app.engine_cmd.is_empty() { format!("Started \"{title}\", but nothing is being transcribed: the download isn't finished. Press \"Finish setting up\" on the home screen.") } else { format!("Started \"{title}\". Elg is listening.") }
                         })
                     }
-                    ("start", Some(Phase::Ready)) => run(&mut app, "begin", "").map(|_| format!("Recording \"{}\", the meeting that was open and waiting.", app.store.as_ref().map(|s| s.meeting.title.as_str()).unwrap_or_default())),
+                    ("start", Some(Phase::Ready)) => run(&mut app, "begin", "").map(|_| format!("Started \"{}\", the meeting that was open and waiting. Elg is listening.", app.store.as_ref().map(|s| s.meeting.title.as_str()).unwrap_or_default())),
                     ("start", _) => Err("A meeting is already open in the app. Stop it first.".into()),
                     ("stop", Some(Phase::Recording)) => run(&mut app, "stop", "").map(|_| "Stopped. The app saves it to the vault in a few seconds; Resume in the app undoes the stop.".into()),
-                    ("stop", _) => Err("No meeting is being recorded.".into()),
+                    ("stop", _) => Err("Elg isn't listening to a meeting.".into()),
                     _ => Err("Only start and stop can be asked for.".into()),
                 };
                 elg_core::control::answer(&app.data_dir, asked.id, &how);

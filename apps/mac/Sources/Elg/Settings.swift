@@ -57,7 +57,7 @@ struct WriterSettings: View {
             Picker("Notes are written by", selection: $by.by) {
                 Text("This Mac").tag("")
                 Text("Claude (Anthropic API)").tag("anthropic")
-                Text("OpenAI, or a service like it").tag("openai")
+                Text("OpenAI or similar").tag("openai")
                 Text("A command of my own").tag("command")
             }
             if by.by == "anthropic" || by.by == "openai" {
@@ -126,7 +126,7 @@ struct SettingsView: View {
                     Toggle(isOn: $systemCalendar) { Text("Use this Mac's calendar"); Text("The accounts set up in the Calendar app. The Mac asks for your permission once.") }
                         .onChange(of: systemCalendar) { _, _ in SystemCalendar.read(into: core) }
                     TextField("Another calendar", text: $t.calendar, prompt: Text("an .ics file, or its private address")).onSubmit(save)
-                    Toggle(isOn: $t.offer_on_call) { Text("Offer to take notes when a call starts"); Text("When another app starts using the microphone. Nothing is recorded until you say so.") }
+                    Toggle(isOn: $t.offer_on_call) { Text("Offer to take notes when a call starts"); Text("When another app starts using the microphone. Elg doesn't listen until you say so.") }
                 } header: { Text("Starting a meeting") } footer: {
                     Text("A new meeting takes its title and people from the calendar event that is on. The calendar is only read; nothing about your meetings is sent.").explains()
                 }
@@ -166,7 +166,7 @@ struct SettingsView: View {
                 Section {
                     Picker("Meetings are transcribed by", selection: $t.service) {
                         Text("This Mac").tag("")
-                        Text("OpenAI, or a service like it").tag("openai")
+                        Text("OpenAI or similar").tag("openai")
                     }
                     if t.service == "openai" {
                         SecureField("API key", text: $speechKey, prompt: Text(hasSpeechKey ? "One is saved; type to replace it" : "")).onSubmit(save)
@@ -175,7 +175,7 @@ struct SettingsView: View {
                     }
                 } header: { Text("AI models") } footer: {
                     if t.service == "openai" {
-                        Text("Each piece of speech, yours and the others', is sent to the service as it is said, under your own account and key. Nothing is kept here as audio. Voices are still told apart on this Mac. Used from the next time a recording starts.").explains()
+                        Text("Each piece of speech, yours and the others', is sent to the service as it is said, under your own account and key. Nothing is kept here as audio. Voices are still told apart on this Mac. Used from the next time you press Start.").explains()
                     }
                 }
                 if loaded { WriterSettings(by: $writer, hasKey: $hasKey) }

@@ -24,26 +24,34 @@ const HEAD: &[(&str, &str)] = &[("People: ", "Deltakere: "), ("Transcript: [[", 
 /// The first words of the lines under the decisions.
 const POINTS: &[(&str, &str)] = &[("- Decision: ", "- Beslutning: "), ("- Action: ", "- Oppgave: ")];
 /// The words of the line that says who wrote the notes, in the order they are put right.
+/// Where a phrase was worded otherwise before, today's words stand first and the earlier
+/// ones after them: a line is turned by the first that fits, so a note from then is still read.
 const WRITTEN: &[(&str, &str)] = &[
     ("_Written on this computer", "_Skrevet på denne datamaskinen"),
     ("_Written by your assistant", "_Skrevet av assistenten din"),
     ("_Written by your own command", "_Skrevet av din egen kommando"),
     ("_Written by ", "_Skrevet av "),
+    (" from your notes and the transcript below._", " ut fra notatene dine og transkripsjonen nedenfor._"),
+    (" from your notes and the transcript._", " ut fra notatene dine og transkripsjonen._"),
     (" from your notes and the transcript below._", " fra notatene dine og transkripsjonen nedenfor._"),
     (" from your notes and the transcript._", " fra notatene dine og transkripsjonen._"),
 ];
-/// The lines that say the recording was paused: how they start, and their
-/// phrases, the longer before the shorter.
-const PAUSED: &[(&str, &str)] = &[("_Paused", "_Satt på pause"), ("_Recording cut off", "_Opptaket ble avbrutt")];
+/// The lines that say the meeting was paused: how they start, and their
+/// phrases, the longer before the shorter and today's before the earlier ones.
+const PAUSED: &[(&str, &str)] = &[("_Paused", "_Satt på pause"), ("_Cut off", "_Avbrutt"), ("_Recording cut off", "_Opptaket ble avbrutt")];
 const PAUSE_WORDS: &[(&str, &str)] = &[
     ("_Paused once, from ", "_Satt på pause én gang, fra "),
     ("_Paused twice: from ", "_Satt på pause to ganger: fra "),
     ("_Paused at ", "_Satt på pause klokka "),
     ("_Paused ", "_Satt på pause "),
     (" times: from ", " ganger: fra "),
-    ("_Recording cut off at ", "_Opptaket ble avbrutt klokka "),
+    ("_Cut off at ", "_Avbrutt klokka "),
+    ("_Recording cut off at ", "_Avbrutt klokka "),
+    ("_Cut off at ", "_Opptaket ble avbrutt klokka "),
+    (" when Elg closed, and resumed at ", " da Elg ble lukket, og startet igjen klokka "),
     (" when Elg closed, and resumed at ", " da Elg ble lukket, og fortsatt klokka "),
     (" when Elg closed", " da Elg ble lukket"),
+    (" and resumed at ", " og startet igjen klokka "),
     (" and resumed at ", " og fortsatt klokka "),
     (". Nothing was heard in between._", ". Ingenting ble hørt i mellomtiden._"),
     (", and from ", " og fra "),
@@ -120,7 +128,7 @@ mod tests {
     fn a_note_in_norwegian_has_norwegian_headings_and_reads_back_the_same() {
         let nb = localised(NOTE, "nb");
         for line in ["Deltakere: [[Anna]], [[Tomas]]", "Transkripsjon: [[2026-12-19 Prising transcript]]", "## Notater",
-                     "_Skrevet på denne datamaskinen fra notatene dine og transkripsjonen._", "## Mine notater", "### Allerede gjort",
+                     "_Skrevet på denne datamaskinen ut fra notatene dine og transkripsjonen._", "## Mine notater", "### Allerede gjort",
                      "## Sammendrag", "## Beslutninger og oppgaver", "- Beslutning: Two months free. (**Anna**, 00:50)",
                      "- Oppgave: Draft the email. (**Tomas**, 01:53)", "## Spørsmål", "## Transkripsjon"] {
             assert!(nb.lines().any(|l| l == line), "{line} not in:\n{nb}");
@@ -140,14 +148,16 @@ mod tests {
     #[test]
     fn who_wrote_the_notes_is_said_in_the_note_s_language() {
         for (en, nb) in [
-            ("_Written by your assistant from your notes and the transcript._", "_Skrevet av assistenten din fra notatene dine og transkripsjonen._"),
-            ("_Written by your own command from your notes and the transcript._", "_Skrevet av din egen kommando fra notatene dine og transkripsjonen._"),
-            ("_Written by Claude (claude-opus-5-5) from your notes and the transcript._", "_Skrevet av Claude (claude-opus-5-5) fra notatene dine og transkripsjonen._"),
-            ("_Written on this computer from your notes and the transcript below._", "_Skrevet på denne datamaskinen fra notatene dine og transkripsjonen nedenfor._"),
+            ("_Written by your assistant from your notes and the transcript._", "_Skrevet av assistenten din ut fra notatene dine og transkripsjonen._"),
+            ("_Written by your own command from your notes and the transcript._", "_Skrevet av din egen kommando ut fra notatene dine og transkripsjonen._"),
+            ("_Written by Claude (claude-opus-5-5) from your notes and the transcript._", "_Skrevet av Claude (claude-opus-5-5) ut fra notatene dine og transkripsjonen._"),
+            ("_Written on this computer from your notes and the transcript below._", "_Skrevet på denne datamaskinen ut fra notatene dine og transkripsjonen nedenfor._"),
         ] {
             let note = format!("# T\n\n## Notes\n\n{en}\n");
             assert_eq!(localised(&note, "nb"), format!("# T\n\n## Notater\n\n{nb}\n"));
             assert_eq!(english(&localised(&note, "nb")).0, note);
+            // A note written before "ut fra" is read all the same.
+            assert_eq!(english(&format!("# T\n\n## Notater\n\n{}\n", nb.replace(" ut fra ", " fra "))).0, note);
         }
     }
 
@@ -182,10 +192,25 @@ mod tests {
         let no = localised(en, "nb");
         assert!(no.contains("_Satt på pause to ganger: fra 10:00 til 10:05 og fra 10:20 til 10:21 da Elg ble lukket._"), "{no}");
         assert_eq!(english(&no).0, en);
-        let mark = "# M – transcript\n\nNotes: [[M]]\n\n## Transcript\n\n_Paused at 10:00 and resumed at 10:05. Nothing was heard in between._\n\n_Recording cut off at 10:20 when Elg closed, and resumed at 10:21. Nothing was heard in between._\n";
+        let mark = "# M – transcript\n\nNotes: [[M]]\n\n## Transcript\n\n_Paused at 10:00 and resumed at 10:05. Nothing was heard in between._\n\n_Cut off at 10:20 when Elg closed, and resumed at 10:21. Nothing was heard in between._\n";
         let no = localised(mark, "nb");
-        assert!(no.contains("_Satt på pause klokka 10:00 og fortsatt klokka 10:05. Ingenting ble hørt i mellomtiden._"), "{no}");
-        assert!(no.contains("_Opptaket ble avbrutt klokka 10:20 da Elg ble lukket, og fortsatt klokka 10:21. Ingenting ble hørt i mellomtiden._"), "{no}");
+        assert!(no.contains("_Satt på pause klokka 10:00 og startet igjen klokka 10:05. Ingenting ble hørt i mellomtiden._"), "{no}");
+        assert!(no.contains("_Avbrutt klokka 10:20 da Elg ble lukket, og startet igjen klokka 10:21. Ingenting ble hørt i mellomtiden._"), "{no}");
         assert_eq!(english(&no).0, mark);
+    }
+
+    #[test]
+    fn a_pause_worded_as_it_was_before_is_read_in_today_s_words() {
+        let now = "# M – transcript\n\nNotes: [[M]]\n\n## Transcript\n\n_Paused at 10:00 and resumed at 10:05. Nothing was heard in between._\n\n_Cut off at 10:20 when Elg closed, and resumed at 10:21. Nothing was heard in between._\n";
+        // A Norwegian note from before: "fortsatt" for resumed, and an "opptak" that was cut off.
+        let before = "# M – transkripsjon\n\nNotater: [[M]]\n\n## Transkripsjon\n\n_Satt på pause klokka 10:00 og fortsatt klokka 10:05. Ingenting ble hørt i mellomtiden._\n\n_Opptaket ble avbrutt klokka 10:20 da Elg ble lukket, og fortsatt klokka 10:21. Ingenting ble hørt i mellomtiden._\n";
+        assert_eq!(english(before), (now.to_string(), "nb"));
+        // An English one from before, saved again in Norwegian.
+        let no = localised(&now.replace("_Cut off at ", "_Recording cut off at "), "nb");
+        assert!(no.contains("_Avbrutt klokka 10:20 da Elg ble lukket, og startet igjen klokka 10:21. Ingenting ble hørt i mellomtiden._"), "{no}");
+        // What somebody said or typed is nobody's line but theirs.
+        let said = "# M – transcript\n\n## Transcript\n\n**Anna** (00:12): _Recording cut off at ten._\n";
+        assert_eq!(english(&localised(said, "nb")).0, said);
+        assert!(localised(said, "nb").contains("**Anna** (00:12): _Recording cut off at ten._"));
     }
 }

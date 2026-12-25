@@ -245,7 +245,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let models_btn = pill(&t("Finish setting up"), "");
     models_btn.set_action_name(Some("win.models"));
     let settings_btn = with_key_of(pill(&t("Settings"), &t("Folder, languages, microphone, and remembered voices")), "settings"); settings_btn.set_action_name(Some("win.settings"));
-    let search = with_key_of(pill(&t("Look up"), &t("Find something in your notes")), "lookup"); search.set_action_name(Some("win.lookup"));
+    let search = with_key_of(pill(&t("Search"), &t("Find something in your notes")), "lookup"); search.set_action_name(Some("win.lookup"));
     let home = floating(&column(&home_page, READING), &[&vault_btn, &settings_btn, &search, &models_btn, &start]);
 
     // --- meeting: title, people, notepad; one small floating bar for the controls ---
@@ -287,13 +287,13 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     rec_bar.append(&stop);
     let ready_bar = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     ready_bar.append(&with_key_of(plain(&t("Look up"), &t("Find something in your notes"), "win.lookup"), "lookup"));
-    ready_bar.append(&plain(&t("Close"), &t("Close without recording. What you wrote is kept as a note."), "win.close-meeting"));
+    ready_bar.append(&plain(&t("Close"), &t("Close without listening. What you wrote is kept as a note."), "win.close-meeting"));
     let begin = with_key_of(plain(&t("Start"), &t("Start listening"), "win.begin"), "start-stop"); begin.remove_css_class("flat"); begin.add_css_class("suggested-action");
     ready_bar.append(&begin);
     let stopped_bar = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     let stopped_text = gtk::Label::builder().margin_start(14).margin_end(8).build();
     stopped_bar.append(&stopped_text);
-    stopped_bar.append(&with_key(plain(&t("Resume"), &t("Carry on recording"), "win.resume"), "Ctrl Z"));
+    stopped_bar.append(&with_key(plain(&t("Resume"), &t("Carry on listening"), "win.resume"), "Ctrl Z"));
     let save = plain(&t("Save now"), "", "win.save"); save.remove_css_class("flat"); save.add_css_class("suggested-action");
     stopped_bar.append(&save);
     let footer = gtk::Stack::builder().hhomogeneous(false).halign(gtk::Align::Center).css_classes(["floatbar"]).build();
@@ -661,9 +661,14 @@ thread_local! {
     static ALL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// What a list's last row says when it does not show every meeting.
+fn older(hidden: usize) -> String {
+    if hidden == 1 { t("Show 1 older meeting") } else { fill("Show {n} older meetings", &[("n", &hidden)]) }
+}
+
 /// A list's last row, when it does not show every meeting: activating it shows them all.
 fn show_all_row(hidden: usize) -> gtk::Label {
-    gtk::Label::builder().label(fill("Show {n} older meetings", &[("n", &hidden)])).xalign(0.0).margin_top(8).margin_bottom(8).css_classes(["accent"]).build()
+    gtk::Label::builder().label(older(hidden)).xalign(0.0).margin_top(8).margin_bottom(8).css_classes(["accent"]).build()
 }
 
 /// Activating the row after the last meeting, which is the one that shows them all.
@@ -765,7 +770,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     let Some(store) = guard.as_ref() else { ui.home_text.set_visible(true); ui.sidebar.remove_all(); ui.home_list.remove_all(); LISTED.set(0); return };
     let n = ui.home_picked.borrow().len();
     rename_button(&ui.home_start, &match n { 0 => t("New meeting"), 1 => t("Follow up 1 meeting"), n => fill("Follow up {n} meetings", &[("n", &n)]) });
-    let open = match store.meeting.phase { Phase::Ready => Some(t("Not started yet")), Phase::Recording => Some(t("Recording now")), Phase::Stopped => Some(t("Stopped, not saved yet")), Phase::Idle => None };
+    let open = match store.meeting.phase { Phase::Ready => Some(t("Not started yet")), Phase::Recording => Some(t("Listening now")), Phase::Stopped => Some(t("Stopped, not saved yet")), Phase::Idle => None };
     // The lists are built again only when what they show has changed: this runs every second
     // of a meeting, and a few thousand rows built each time leave the window no time for anything else.
     use std::hash::{Hash, Hasher};
@@ -908,12 +913,12 @@ fn make_todo(ui: &Rc<Ui>, list: Vec<elg_core::todo::ToDo>) {
 
 fn todo_row(ui: &Rc<Ui>, item: &elg_core::todo::ToDo) -> gtk::Revealer {
     let today = elg_core::calendar::now().date_naive();
-    let words = if item.who.is_empty() { item.what.clone() } else { format!("{}: {}", item.who, item.what) };
+    let words = if item.who.is_empty() { item.what.clone() } else { format!("{}: {}", elg_core::meeting::label(&item.who), item.what) };
     let text = gtk::Label::builder().label(&words).xalign(0.0).hexpand(true).wrap(true).build();
     if item.done { crate::motion::strike(&text) }
     let tip = |done: bool| if done { t("Untick it") } else { t("Tick it off, here and in the note") };
     let tick = gtk::CheckButton::builder().child(&text).active(item.done).hexpand(true).tooltip_text(tip(item.done)).build();
-    let from = gtk::Label::builder().label(format!("{} · {}", item.title, elg_core::calendar::day_said(&item.date, today))).ellipsize(pango::EllipsizeMode::End).max_width_chars(28).css_classes(["caption", "dim-label"]).build();
+    let from = gtk::Label::builder().label(format!("{} · {}", item.title, elg_core::calendar::day_in_line(&item.date, today, &elg_core::words::language()))).ellipsize(pango::EllipsizeMode::End).max_width_chars(28).css_classes(["caption", "dim-label"]).build();
     let open = gtk::Button::builder().child(&from).valign(gtk::Align::Center).css_classes(["flat", "from"]).tooltip_text(t("Open the note")).build();
     let (u, path) = (ui.clone(), item.path.clone());
     open.connect_clicked(move |_| u.open_saved(path.clone()));
@@ -961,7 +966,7 @@ pub fn fill_unnamed(ui: &Rc<Ui>, note: &std::path::Path) {
     if ui.writing.borrow().as_ref().is_some_and(|job| job.path == note) { return }
     for voice in elg_core::meeting::unnamed(&elg_core::meeting::whole(&note).unwrap_or_default()) {
         let body = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).margin_top(6).margin_bottom(6).margin_start(6).margin_end(6).width_request(260).build();
-        body.append(&gtk::Label::builder().label(format!("“{}”", voice.said)).wrap(true).max_width_chars(34).xalign(0.0).css_classes(["saying", "dim-label"]).build());
+        body.append(&gtk::Label::builder().label(fill("“{words}”", &[("words", &voice.said)])).wrap(true).max_width_chars(34).xalign(0.0).css_classes(["saying", "dim-label"]).build());
         let pop = gtk::Popover::builder().child(&body).build();
         let named = {
             let (u, note, label, pop) = (ui.clone(), note.clone(), voice.label.clone(), pop.clone());
@@ -991,7 +996,7 @@ pub fn fill_unnamed(ui: &Rc<Ui>, note: &std::path::Path) {
         entry.connect_activate(move |e| named(&e.text()));
         body.append(&entry);
         pop.connect_map(move |_| { let entry = entry.clone(); glib::idle_add_local_once(move || { entry.grab_focus(); }); });
-        let ask = gtk::MenuButton::builder().label(fill("Who is {label}?", &[("label", &voice.label)])).popover(&pop).css_classes(["flat", "person", "who-is"]).build();
+        let ask = gtk::MenuButton::builder().label(fill("Who is {label}?", &[("label", &elg_core::meeting::label(&voice.label))])).popover(&pop).css_classes(["flat", "person", "who-is"]).build();
         ui.saved_people.append(&ask);
         ui.saved_people.set_visible(true);
     }
@@ -1029,7 +1034,7 @@ pub fn show_summary(ui: &Rc<Ui>, extend: bool) {
             let text = gtk::Label::builder().xalign(0.0).wrap(true).build();
             if s.keep { text.set_text(&s.text) } else { text.set_markup(&format!("<s>{}</s>", glib::markup_escape_text(&s.text))); text.add_css_class("dim-label") }
             words.append(&text);
-            words.append(&gtk::Label::builder().label(format!("{} \u{00b7} {}", s.speaker, clock(s.at))).xalign(0.0).css_classes(["caption", "dim-label"]).build());
+            words.append(&gtk::Label::builder().label(format!("{} \u{00b7} {}", elg_core::meeting::label(&s.speaker), clock(s.at))).xalign(0.0).css_classes(["caption", "dim-label"]).build());
             row.append(&words);
             let btn = gtk::Button::builder().label(if s.keep { "\u{00d7}".to_string() } else { t("Undo") }).valign(gtk::Align::Center).css_classes(["flat", "circular", "quiet"])
                 .tooltip_text(if s.keep { t("Leave this line out of the saved note") } else { t("Put this line back") }).build();
@@ -1057,7 +1062,7 @@ fn summary_markdown(ui: &Rc<Ui>) -> String {
         let mine: Vec<_> = m.summary(ui.summary_upto.get()).into_iter().map(|i| &m.segments[i]).filter(|s| s.kind == kind && s.keep).collect();
         if mine.is_empty() { continue }
         out.push_str(&format!("## {name}\n\n"));
-        for s in mine { out.push_str(&format!("- {} ({}, {})\n", s.text, s.speaker, clock(s.at))) }
+        for s in mine { out.push_str(&format!("- {} ({}, {})\n", s.text, elg_core::meeting::label(&s.speaker), clock(s.at))) }
         out.push('\n');
     }
     out
@@ -1098,7 +1103,7 @@ pub fn fill_people(ui: &Rc<Ui>) {
 fn turn_row(speaker: &str, at: Option<f32>, words: &gtk::Label) -> gtk::Box {
     let line = gtk::Box::new(gtk::Orientation::Vertical, 2);
     let head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    head.append(&gtk::Label::builder().label(speaker).css_classes(["who"]).build());
+    head.append(&gtk::Label::builder().label(elg_core::meeting::label(speaker)).css_classes(["who"]).build());
     if let Some(at) = at { head.append(&gtk::Label::builder().label(clock(at)).css_classes(["caption", "dim-label", "numeric"]).build()) }
     line.append(&head);
     line.append(words);
@@ -1203,8 +1208,9 @@ fn rename_speaker(ui: &Rc<Ui>) {
     let Some(note) = ui.saved_note() else { return };
     let names = elg_core::meeting::speakers_in(&elg_core::meeting::whole(&note).unwrap_or_default());
     if names.is_empty() { ui.toast(&t("This meeting has no transcript")); return }
-    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
-    let who = gtk::DropDown::from_strings(&refs);
+    // Each is shown in the user's language, and renamed by the label the transcript keeps.
+    let shown: Vec<String> = names.iter().map(|name| elg_core::meeting::label(name)).collect();
+    let who = gtk::DropDown::from_strings(&shown.iter().map(String::as_str).collect::<Vec<_>>());
     // The one most likely to want a name is the first who has none yet.
     if let Some(i) = names.iter().position(|n| elg_core::meeting::anonymous(n)) { who.set_selected(i as u32) }
     let entry = gtk::Entry::builder().placeholder_text(t("Their name")).activates_default(true).build();
@@ -1320,4 +1326,14 @@ fn clear_of_the_bar(view: &gtk::TextView) {
         // After the view has done its own scrolling.
         glib::idle_add_local_once(move || if let Some(adj) = v.vadjustment() { adj.set_value(motion::cursor_in_sight(&v, &adj)) });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_older_meeting_is_one() {
+        assert_eq!([older(1), older(2), older(150)], ["Show 1 older meeting", "Show 2 older meetings", "Show 150 older meetings"]);
+    }
 }

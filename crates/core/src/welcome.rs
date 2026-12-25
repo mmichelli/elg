@@ -466,7 +466,7 @@ fn sound(now: Instant, is: Now, can_listen: bool, tried: &Try) -> Item {
     if is.folder.is_none() { return item("later", t("Say a few words, and see them written down."), vec![]) }
     if tried.on() {
         let silent = tried.since.is_some_and(|s| now.duration_since(s) >= QUIET) && !tried.spoke();
-        let text = if !tried.saying.is_empty() { format!("“{}…”", tried.saying) }
+        let text = if !tried.saying.is_empty() { fill("“{words}…”", &[("words", &tried.saying)]) }
             else if silent { t("It's very quiet. Is this the right microphone?") }
             else if can_listen { t("I'm listening. Say a few words.") }
             else if tried.spoke() { t("I can hear you.") }

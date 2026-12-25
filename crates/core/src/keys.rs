@@ -10,7 +10,7 @@
 //!   { "key": "ctrl+m", "command": "-summary" } ]
 //! ```
 
-use crate::{words::fill, Phase};
+use crate::{words::{fill, t}, Phase};
 use std::{fmt, path::Path};
 
 /// The user's keymap file, beside the app's other settings.
@@ -112,6 +112,8 @@ impl Key {
         if let Some(first) = name.get_mut(0..1) { first.make_ascii_uppercase() }
         // A Mac's keyboard calls it Return.
         if mac && name == "Enter" { name = "Return".into() }
+        // The one key with a word on it that every language has its own for.
+        if name == "Space" { name = t("Space") }
         let signs = if mac {
             [(self.ctrl, "\u{2303}"), (self.alt, "\u{2325}"), (self.shift, "\u{21e7}"), (self.cmd, "\u{2318}")]
         } else {
