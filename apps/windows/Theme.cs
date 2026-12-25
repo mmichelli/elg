@@ -41,12 +41,19 @@ public static class Theme
         worn = true;
     }
 
-    /// A dialog in the colours of what opens over the page.  It does not take them from the app by itself, as a menu does.
+    /// A dialog in the colours of what opens over the page, which it does not take from the app by itself, as a menu
+    /// does; and with its title in the face of headings, as a page's title.
     public static ContentDialog Raised(this ContentDialog dialog)
     {
         var app = Application.Current.Resources;
         dialog.Background = (Brush)app["ContentDialogBackground"];
         dialog.Resources["ContentDialogTopOverlay"] = app["ContentDialogTopOverlay"];
+        if (HeadingFace is not null && dialog.Title is string words)
+        {
+            dialog.Title = new TextBlock { Text = words, TextWrapping = TextWrapping.Wrap }.Headed();
+            // A screen reader is still told the title as the dialog's name.
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(dialog, words);
+        }
         return dialog;
     }
 

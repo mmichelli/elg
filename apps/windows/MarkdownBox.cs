@@ -279,7 +279,8 @@ public sealed partial class MarkdownBox : RichEditBox
                         var inner = Part(words, to - width);
                         switch (kind)
                         {
-                            case "bold": inner.Bold = FormatEffect.On; break;
+                            // As heavy as bold is in the notes on Linux: semibold, where the box takes a weight.
+                            case "bold": try { inner.Weight = 600; } catch (Exception) { inner.Bold = FormatEffect.On; } break;
                             case "italic": inner.Italic = FormatEffect.On; break;
                             case "code": inner.Name = "Consolas"; break;
                             default: inner.ForegroundColor = accent; break;
