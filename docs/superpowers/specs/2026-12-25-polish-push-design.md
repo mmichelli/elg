@@ -113,6 +113,49 @@ No sound is kept. Nothing leaves the computer unless a provider was chosen. No a
 - **A model is loaded when a meeting first needs it and let go after ten minutes of talk
   without it.** A meeting set to Norwegian and English that turns out to be Norwegian does
   not keep the main model, and the other way round.
+
+Added on 25 December, after the rule was built and run on recordings held back from the
+ones it was tuned on (an English, a Norwegian, and a mixed conversation of 25 minutes
+each):
+
+- **Where a turn's words say nothing, its sound may.** In a meeting in Norwegian and
+  English a Norwegian speaker's turn that does not sound Norwegian is taken to be English,
+  and an English speaker's turn is taken to be Norwegian only when it sounds like nothing
+  else. The detector knows Norwegian when it hears it and little else: a Norwegian turn
+  sounds like another language once in 300, and it gives Norwegian nine tenths of the
+  chance for four Norwegian turns in five of two seconds and more, and for one English turn
+  in 400. With this no speech went to the wrong model in the English or the Norwegian
+  recording, set to Norwegian and English; in the mixed one 2.9% of the English and 4.5% of
+  the Norwegian did (18.3% of the English before), and half of that Norwegian is in turns
+  that hold both languages.
+- **A Norwegian speaker's turn that surely sounds Scandinavian is not in doubt.** Where any
+  language may be spoken, one Norwegian turn in thirteen is in doubt, most of them because
+  the detector takes them for Swedish or Danish, and a doubt loads the main model: in the
+  Norwegian recording nine times, and half of the speech was read twice. The chance that a
+  turn is Norwegian, Danish, or Swedish, whichever of them, is counted together, and at
+  nine tenths a Norwegian speaker's turn stays theirs. On what the detector made of the
+  same recording that leaves 7 turns in doubt of 19, five loads of nine, and 319 seconds
+  read twice of 585; of the English turns in doubt it loses none in the held recordings and
+  one of 73 in a tuning recording.
+- **A model loaded on a guess is let go after a minute of talk without being needed**, and
+  so is one that only wrote a turn another model made nothing of. Ten minutes stands for a
+  model the meeting has needed.
+- **What a Whisper writes.** It may write twelve tokens for a second of speech (six cut a
+  quarter of the Norwegian turns short, and cost 1.5 points of words wrong). A round of
+  words that it repeats is kept once. The small model for other languages chooses among the
+  meeting's languages, where the meeting names any. The Norwegian model writes by Whisper's
+  rules for times, which have it begin a turn with the moment its first words are said:
+  without them it returned nothing for one turn in twenty-five (8 of 199, 100 of 1,214
+  seconds of speech), and the smaller model that stood in wrote those as nonsense. With
+  them it writes six of the eight and the rest as it did (36.0% of words wrong against
+  35.8%), for an eighth more processor time. A shorter padding after the turn was cheaper
+  and worse (38.0% at three seconds), and reading an empty turn again from a moment later
+  gave text for 3 of 16 tries: neither was built.
+- **Memory is given back.** On Linux the engine starts itself once more with the C library
+  told to hand large blocks back to the system when they are freed. Measured on one pair of
+  processor cores: 1,862 MB at most and 1,649 MB typically became 1,589 and 1,397 in the
+  English recording, and 1,869 and 1,757 became 1,725 and 1,528 in the mixed one. A setting
+  the user has made themselves stands.
 - Section 5 of the design of 16 December (the budget) stands. The figures measured against
   it are in `DEVELOPERS.md`.
 
