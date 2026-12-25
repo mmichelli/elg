@@ -62,8 +62,8 @@ struct AppState: Decodable {
     var update_waits: String?
     var updating: Bool?
     var can_write: Bool?
-    var notes_leave: Bool?
-    var speech_leaves: Bool?
+    /// What the home screen says where something of the meetings leaves this Mac; nothing where all of it stays.
+    var leaves: String?
     var writing: Writing?
     /// Once stopped: the minutes still to be transcribed, 0 for the last seconds.
     var left: Int?

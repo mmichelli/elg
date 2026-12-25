@@ -321,7 +321,7 @@ impl Ui {
                 elg_core::welcome::waited(&data, path);
                 // Without its download Elg heard nothing: that is the reason, not the microphone.
                 let deaf = self.config.borrow().engine.is_none() && !elg_core::meeting::transcript_path(path).exists();
-                let why = if deaf { t("Elg couldn't listen: its download wasn't here.") } else { t(&why) };
+                let why = if deaf { t("Elg couldn't listen: the download wasn't finished.") } else { t(&why) };
                 if asked { self.toast(&why) } else { *self.unwritten.borrow_mut() = Some((path.to_path_buf(), why)) }
                 self.show_writing();
                 return
@@ -1249,7 +1249,7 @@ fn empty_page(phase: Phase, can_listen: bool) -> String {
 }
 
 /// Without its download Elg cannot listen: said before a meeting starts, and while it is on.
-fn cannot_listen() -> String { t("Elg can't listen until its download is here. Get it on the home screen.") }
+fn cannot_listen() -> String { t("Elg can't listen yet. Finish setting up on the home screen.") }
 
 /// Whether a new meeting listens as soon as it is opened: the user's setting.
 pub fn auto_start() -> bool { elg_core::Transcriber::load(&glib::user_data_dir().join("elg")).auto_start }
@@ -1551,7 +1551,7 @@ mod tests {
         assert_eq!(first(Phase::Ready, true), "Elg isn't listening yet. Press Start when the meeting begins.");
         assert_eq!(first(Phase::Recording, true), "Type your notes, or what you want to find out.");
         // Without its download Elg cannot listen, before Start and after it.
-        for phase in [Phase::Ready, Phase::Recording] { assert_eq!(first(phase, false), "Elg can't listen until its download is here. Get it on the home screen.") }
+        for phase in [Phase::Ready, Phase::Recording] { assert_eq!(first(phase, false), "Elg can't listen yet. Finish setting up on the home screen.") }
         // What the keys do is said under it, whatever the first line is.
         for (phase, can_listen) in [(Phase::Ready, true), (Phase::Ready, false), (Phase::Recording, true)] { assert!(empty_page(phase, can_listen).ends_with("Ctrl+Shift+Enter adds what was just said.")) }
     }

@@ -2741,7 +2741,7 @@ mod tests {
         s.begin().unwrap();
         s.stop().unwrap();
         let deaf = s.save().unwrap();
-        assert_eq!(why(&deaf).as_deref(), Some("Elg couldn't listen: its download wasn't here."));
+        assert_eq!(why(&deaf).as_deref(), Some("Elg couldn't listen: the download wasn't finished."));
         // Listened to, and nothing heard: there the microphone is what to look at.
         s.prepare("Stand-up").unwrap();
         s.begin().unwrap();
@@ -2754,7 +2754,7 @@ mod tests {
         s.set_notes("- pricing\n").unwrap();
         let closed = s.close().unwrap().unwrap();
         assert_eq!(why(&closed).as_deref(), Some("I didn't hear anything in this meeting. Is the right microphone chosen in Settings?"));
-        assert_eq!(why(&deaf).as_deref(), Some("Elg couldn't listen: its download wasn't here."), "also after the download has come and other meetings were held");
+        assert_eq!(why(&deaf).as_deref(), Some("Elg couldn't listen: the download wasn't finished."), "also after the download has come and other meetings were held");
     }
 
     #[test]

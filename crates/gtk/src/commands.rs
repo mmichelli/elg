@@ -117,7 +117,7 @@ pub fn check(ui: &Rc<Ui>) {
     glib::spawn_future_local(async move {
         // Aside: the microphones are asked for, which takes a moment.
         let Ok(found) = gio::spawn_blocking(move || elg_core::admin::shown(&elg_core::admin::doctor(&place))).await else { return };
-        dialog.set_heading(Some(&if found.iter().all(|line| line.ok) { t("Everything is in place") } else { t("Something to put right") }));
+        dialog.set_heading(Some(&if found.iter().all(|line| line.ok) { t("Everything is in place") } else { t("Something needs fixing") }));
         let list = gtk::Box::new(gtk::Orientation::Vertical, 10);
         for line in &found {
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);

@@ -819,7 +819,7 @@ public sealed partial class MainWindow : Window
         if (!changed) return;
         FillOffer();
         // What the home screen tells of may come in after it was made.  A tick changes its own row.
-        var tells = $"{core.LibraryRead}|{allMeetings}|" + string.Join("|", new[] { "everyone", "open_questions", "newer", "can_update", "updating", "update_waits", "speech_leaves", "notes_leave" }.Select(k => core.State[k]?.ToJsonString()));
+        var tells = $"{core.LibraryRead}|{allMeetings}|" + string.Join("|", new[] { "everyone", "open_questions", "newer", "can_update", "updating", "update_waits", "leaves" }.Select(k => core.State[k]?.ToJsonString()));
         if (view == "home" && tells != homeKey) { homeKey = tells; shownScreen = ""; }
         if (view == "summary") { body.Content = SummaryPage(); }
         else if (view != shownScreen)
@@ -827,7 +827,7 @@ public sealed partial class MainWindow : Window
             body.Content = view switch
             {
                 "novault" => HomePage("Choose the folder your notes go in: your Obsidian vault, or any other. Notes and transcripts stay on this PC."),
-                "home" => HomePage(core.State["speech_leaves"]?.GetValue<bool>() == true ? "Saved in your folder as plain files. What is said is sent to the transcription service you chose in Settings; no audio is kept." : core.State["notes_leave"]?.GetValue<bool>() == true ? "Saved in your folder as plain files. Each meeting's notes and transcript go to the service or command you chose in Settings, which writes the finished notes. Audio never leaves this PC." : "Notes and transcripts stay on this PC, as plain files in your folder."),
+                "home" => HomePage(core.Text("leaves") is { Length: > 0 } sent ? sent : "Notes and transcripts stay on this PC, as plain files in your folder."),
                 "saved" => SavedPage(),
                 "welcome" => welcome.Element,
                 _ => MeetingPage(),
@@ -947,9 +947,8 @@ public sealed partial class MainWindow : Window
         var p = new StackPanel { Spacing = 6 };
         p.Children.Add(PageTitle("Meetings"));
         // That everything stays here is said until there are meetings; that something leaves, always.
-        var leaves = core.State["speech_leaves"]?.GetValue<bool>() == true || core.State["notes_leave"]?.GetValue<bool>() == true;
         // Whose meetings are listed, once a person is picked, is said by the name that is lit: this line stays as it is.
-        if (leaves || core.State["library"]?.AsArray() is not { Count: > 0 }) p.Children.Add(Quiet(text, 17));
+        if (core.Text("leaves") != "" || core.State["library"]?.AsArray() is not { Count: > 0 }) p.Children.Add(Quiet(text, 17));
         // A newer version, when there is one: a line to the side, gone once it is installed.
         if (core.State["newer"]?.GetValue<string>() is string newer && Uri.TryCreate(core.Text("download"), UriKind.Absolute, out var page))
         {

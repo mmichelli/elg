@@ -30,7 +30,7 @@ const FROM_CORE: &[(&str, &[&str])] = &[
     ("writer.rs", &[
         "Add your Anthropic API key in Settings", "Enter the model's name in Settings", "The service's address must start with https://", "Add the service's API key in Settings", "Enter the command in Settings",
         "That doesn't look like an API key", "The service reported an error", "The service declined to write these notes",
-        "I didn't hear anything in this meeting. Is the right microphone chosen in Settings?", "Elg couldn't listen: its download wasn't here.",
+        "I didn't hear anything in this meeting. Is the right microphone chosen in Settings?", "Elg couldn't listen: the download wasn't finished.",
         "Too little was said to write notes from. All of it is in the transcript.",
         "Elg can't write notes yet. Press \"Finish setting up\" on the home screen.",
         "This computer doesn't have enough memory to write notes. Choose who writes them in Settings, or ask your own assistant.",

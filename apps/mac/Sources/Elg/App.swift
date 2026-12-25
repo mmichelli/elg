@@ -644,8 +644,8 @@ struct Home: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Meetings").font(.heading(Scale.title))
             // That everything stays here is said until there are meetings; that something leaves, always.
-            if (core.state.library ?? []).isEmpty || core.state.speech_leaves == true || core.state.notes_leave == true {
-                Text(hasVault ? (core.state.speech_leaves == true ? "Saved in your folder as plain files. What is said is sent to the transcription service you chose in Settings; no audio is kept." : core.state.notes_leave == true ? "Saved in your folder as plain files. Each meeting's notes and transcript go to the service or command you chose in Settings, which writes the finished notes. Audio never leaves this Mac." : "Notes and transcripts stay on this Mac, as plain files in your folder.")
+            if (core.state.library ?? []).isEmpty || core.state.leaves != nil {
+                Text(hasVault ? core.state.leaves ?? "Notes and transcripts stay on this Mac, as plain files in your folder."
                               : "Choose the folder your notes go in: your Obsidian vault, or any other. Notes and transcripts stay on this Mac.").foregroundStyle(Theme.muted)
             }
             if let v = core.state.newer, let page = URL(string: core.state.download ?? "") {

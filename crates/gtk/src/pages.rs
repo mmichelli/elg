@@ -858,10 +858,10 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
         h.append(&gtk::Label::builder().label(sub).css_classes(["caption", "dim-label"]).build());
         ui.home_list.append(&said_row(&h, &[title, people, sub]));
     };
+    let data = glib::user_data_dir().join("elg");
+    let sent = elg_core::leaves::at_home(&elg_core::Transcriber::load(&data), &elg_core::writer::By::load(&data));
     ui.home_text.set_text(&if ui.store.borrow().is_none() { t("Choose the folder your notes go in: your Obsidian vault, or any other. Notes and transcripts stay on this computer.") }
-        else if !elg_core::Transcriber::load(&glib::user_data_dir().join("elg")).local() { t("Saved in your folder as plain files. What is said is sent to the transcription service you chose in Settings; no audio is kept.") }
-        else if !elg_core::writer::By::load(&glib::user_data_dir().join("elg")).local() { t("Saved in your folder as plain files. Each meeting's notes and transcript go to the service or command you chose in Settings, which writes the finished notes. Audio never leaves this computer.") }
-        else { t("Notes and transcripts stay on this computer, as plain files in your folder.") });
+        else { sent.clone().unwrap_or_else(|| t("Notes and transcripts stay on this computer, as plain files in your folder.")) });
     // What is on now.  A call that has started comes first; then the calendar.
     let now = elg_core::calendar::now();
     let (caller, events) = (ui.caller.borrow().clone().filter(|c| ui.not_now.borrow().as_ref() != Some(c)), ui.today.borrow());
@@ -892,7 +892,6 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     ui.offer_no.set_visible(caller.is_some());
     // Offer the models when the app has its engine but not the models, or not this release's checklist model.
     let downloading = ui.models_job.borrow().running();
-    let data = glib::user_data_dir().join("elg");
     let models = data.join("models");
     let missing = elg_core::engine::fetch_models(&models).and_then(|_| elg_core::admin::to_fetch(&data, crate::given_engine().is_some()));
     ui.models_btn.set_visible(missing.is_some() || downloading);
@@ -923,8 +922,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     today.hash(&mut h);
     let library = store.library();
     // That everything stays here is said until there are meetings; that something leaves, always.
-    let leaves = !elg_core::Transcriber::load(&data).local() || !elg_core::writer::By::load(&data).local();
-    ui.home_text.set_visible(leaves || library.is_empty());
+    ui.home_text.set_visible(sent.is_some() || library.is_empty());
     ui.home_earlier.set_visible(!library.is_empty());
     if n > 0 { ui.home_list.add_css_class("picking") } else { ui.home_list.remove_css_class("picking") }
     for m in &library { (&m.path, &m.people).hash(&mut h) }

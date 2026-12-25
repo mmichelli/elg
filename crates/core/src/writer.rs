@@ -1064,7 +1064,7 @@ impl Job {
         // The note and, from its own file, what was said.
         let saved = crate::meeting::whole(path).map_err(|e| e.to_string())?;
         // Nothing was said: for want of the download, or of a microphone that hears.
-        let request = request(&saved).ok_or(if crate::meeting::unheard(data, path) { "Elg couldn't listen: its download wasn't here." } else { "I didn't hear anything in this meeting. Is the right microphone chosen in Settings?" })?;
+        let request = request(&saved).ok_or(if crate::meeting::unheard(data, path) { "Elg couldn't listen: the download wasn't finished." } else { "I didn't hear anything in this meeting. Is the right microphone chosen in Settings?" })?;
         if too_thin(&saved) { return Err("Too little was said to write notes from. All of it is in the transcript.".into()) }
         let read = request.len();
         let by = By::load(data);

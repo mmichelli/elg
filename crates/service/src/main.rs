@@ -376,10 +376,8 @@ impl App {
             "can_update": self.newer.as_ref().is_some_and(|n| n.signed) && elg_core::update::can_install(),
             "update_waits": self.update_waits(), "updating": self.updating,
             "can_write": elg_core::writer::able(&self.data_dir),
-            // True when the user chose a provider or a command to write the notes: then a meeting does leave the computer.
-            "notes_leave": !elg_core::writer::By::load(&self.data_dir).local(),
-            // True when the user chose a service to transcribe: then speech leaves the computer as it is said.
-            "speech_leaves": !elg_core::Transcriber::load(&self.data_dir).local(),
+            // What the home screen says where something of the meetings leaves this computer; nothing where all of it stays.
+            "leaves": elg_core::leaves::at_home(&settings, &elg_core::writer::By::load(&self.data_dir)),
             // A meeting without written notes says why, where the notes would have been.
             "unwritten": self.unwritten.as_ref().map(|(path, why)| json!({"path": path, "why": why})),
             // Saved meetings whose notes are written when the model for it has arrived, and what to say of them.
@@ -1274,7 +1272,7 @@ mod tests {
         app.handle(req(json!({"cmd": "stop"}))).unwrap();
         let saved = app.handle(req(json!({"cmd": "save"}))).unwrap();
         // Nothing listened here: that is the reason, and the microphone is not asked about.
-        assert_eq!(app.state()["unwritten"], json!({"path": saved["saved"], "why": "Elg couldn't listen: its download wasn't here."}));
+        assert_eq!(app.state()["unwritten"], json!({"path": saved["saved"], "why": "Elg couldn't listen: the download wasn't finished."}));
     }
 
     #[cfg(unix)]
@@ -1531,6 +1529,15 @@ mod tests {
         app.handle(req(json!({"cmd": "set_writer", "text": json!({"by": "command", "command": "cat >/dev/null; sleep 5"}).to_string()}))).unwrap();
         app.write_waiting();
         assert_eq!(app.state()["writing"]["path"], saved);
+    }
+
+    #[test]
+    fn the_home_screen_is_told_what_leaves_the_computer_once_something_does() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        assert_eq!(app.state()["leaves"], Value::Null, "all of it stays here until someone else is chosen");
+        app.handle(req(json!({"cmd": "set_writer", "text": json!({"by": "command", "command": "claude -p"}).to_string()}))).unwrap();
+        assert_eq!(app.state()["leaves"], "Saved in your folder as plain files. Each meeting's notes and transcript are handed to your own command. Audio never leaves.");
     }
 
     #[test]
