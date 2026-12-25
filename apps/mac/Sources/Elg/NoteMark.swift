@@ -34,7 +34,9 @@ enum NoteMark: String {
 
     /// The line may end before the first letter of `words`, and nowhere in them.
     private static func keep(_ storage: NSTextStorage, _ words: NSRange) {
-        storage.addAttribute(whole, value: true, range: NSRange(location: words.location + 1, length: words.length - 1))
+        // The speech bubble is two characters to the text: parted, it loses half its room.
+        let first = storage.mutableString.rangeOfComposedCharacterSequence(at: words.location).length
+        storage.addAttribute(whole, value: true, range: NSRange(location: words.location + first, length: words.length - first))
     }
 
     /// Style the start of a line, if it is a point or an item: `here` when the cursor is on it.
