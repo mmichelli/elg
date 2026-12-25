@@ -15,7 +15,7 @@ public sealed partial class MarkdownBox : RichEditBox
     public event Action? Edited;
 
     private bool styling, contentChanged;
-    private const float Body = 11.25f;   // points; 15 px
+    private const float Body = 12.75f;   // points; 17 px
 
     private static readonly (Regex, string, int)[] Inline =
     {
@@ -39,7 +39,7 @@ public sealed partial class MarkdownBox : RichEditBox
         Padding = new Thickness(0, 5, 6, 6);
         VerticalAlignment = VerticalAlignment.Stretch;
         IsSpellCheckEnabled = false;
-        FontSize = 15;
+        FontSize = 17;
         // Formatting comes from the Markdown, not from Ctrl+B or pasted styles.
         DisabledFormattingAccelerators = DisabledFormattingAccelerators.All;
         ClipboardCopyFormat = RichEditClipboardFormat.PlainText;
@@ -183,7 +183,8 @@ public sealed partial class MarkdownBox : RichEditBox
             all.Bold = FormatEffect.Off; all.Italic = FormatEffect.Off; all.Hidden = FormatEffect.Off; all.Size = Body; all.Spacing = 0; all.ForegroundColor = primary; all.Name = "Segoe UI";
             var paragraphs = Document.GetRange(0, text.Length).ParagraphFormat;
             paragraphs.SetIndents(0, 0, 0);
-            paragraphs.SetLineSpacing(LineSpacingRule.Multiple, 1.25f);
+            // Lines stand one and a half times their size apart.  The box counts in lines of the face's own, which are 1.33.
+            paragraphs.SetLineSpacing(LineSpacingRule.Multiple, 1.13f);
             marks.Clear();
             cursorLine = CursorLine(text);
             var at = 0;
@@ -198,7 +199,7 @@ public sealed partial class MarkdownBox : RichEditBox
                     // On a copy, as for the headings.  The empty lines between them are a little air.
                     var fact = Document.GetRange(at, Math.Min(at + line.Length + 1, text.Length));
                     var small = fact.CharacterFormat.GetClone();
-                    small.Size = line.Length > 0 || number == facts - 1 ? 9.75f : 3f; small.ForegroundColor = grey;
+                    small.Size = line.Length > 0 || number == facts - 1 ? 10.6f : 3f; small.ForegroundColor = grey;
                     fact.CharacterFormat = small;
                 }
                 ITextCharacterFormat Part(int from, int to) => Document.GetRange(at + from, at + to).CharacterFormat;
@@ -214,8 +215,10 @@ public sealed partial class MarkdownBox : RichEditBox
                     // Set on a copy and handed back: the size does not take when set on the range's own format.
                     var whole = Document.GetRange(at, at + line.Length);
                     var h = whole.CharacterFormat.GetClone();
-                    h.Bold = FormatEffect.On; h.Size = new[] { 19f, 15.5f, 13f }[hashes - 1];
+                    h.Bold = FormatEffect.On; h.Size = new[] { 22f, 18.4f, 15.3f }[hashes - 1];
                     whole.CharacterFormat = h;
+                    // A heading's lines stand closer than the lines that are read.
+                    whole.ParagraphFormat.SetLineSpacing(LineSpacingRule.Multiple, 1f);
                     Marker(0, hashes + 1);
                 }
                 else if (line.TrimStart().StartsWith("> "))

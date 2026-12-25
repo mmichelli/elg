@@ -16,7 +16,7 @@ public sealed partial class MainWindow : Window
     private readonly Core core;
     private readonly SplitView split = new() { DisplayMode = SplitViewDisplayMode.Inline, IsPaneOpen = false, OpenPaneLength = 260 };
     private readonly StackPanel meetings = new() { Spacing = 2 };
-    private readonly TextBlock vaultLabel = new() { TextWrapping = TextWrapping.Wrap, Opacity = 0.7, FontSize = 12 };
+    private readonly TextBlock vaultLabel = new() { TextWrapping = TextWrapping.Wrap, Opacity = 0.7, FontSize = 14 };
     private readonly StackPanel people = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
     private readonly ScrollViewer peopleScroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Auto };
     private readonly StackPanel transcript = new() { Spacing = 14, Padding = new Thickness(18) };
@@ -27,9 +27,10 @@ public sealed partial class MainWindow : Window
     private string summaryMarkdown = "";
     private string peopleKey = "\u0000";
     private bool naming;
-    private readonly TextBox title = new() { BorderThickness = new Thickness(0), FontWeight = FontWeights.SemiBold, FontSize = 28, MinWidth = 240, PlaceholderText = "Meeting title",
-        Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), Padding = new Thickness(0), Margin = new Thickness(0, 20, 0, 4) };
-    private readonly TextBlock status = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12, Padding = new Thickness(8), Margin = new Thickness(0, 0, 150, 0) };
+    private readonly TextBox title = new() { BorderThickness = new Thickness(0), FontWeight = FontWeights.Bold, FontSize = 29.4, MinWidth = 240, PlaceholderText = "Meeting title",
+        // It wraps, as words on a page do: a field of one line has an × beside it to empty it with.
+        TextWrapping = TextWrapping.Wrap, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), Padding = new Thickness(0), Margin = new Thickness(0, 20, 0, 4) };
+    private readonly TextBlock status = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 14, Padding = new Thickness(8), Margin = new Thickness(0, 0, 150, 0) };
     private readonly ContentPresenter body = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly ContentPresenter footer = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly MarkdownBox notes = new() { PlaceholderText = "Type your notes, or what you want to find out. Ctrl+Enter turns a line into a checkbox. When it comes up, Elg adds who and when. Ctrl+Shift+Enter adds what was just said." };
@@ -67,7 +68,7 @@ public sealed partial class MainWindow : Window
     private string renderKey = "", homeKey = "";
     private readonly InfoBar ended = new() { IsOpen = false, IsClosable = true, Severity = InfoBarSeverity.Informational, IsIconVisible = false, Title = "Has the call ended?" };
     private int ticks;
-    private readonly TextBlock savedWhere = new() { Opacity = 0.65, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock savedWhere = new() { Opacity = 0.7, TextWrapping = TextWrapping.Wrap };
     private string shownScreen = "";
     private readonly Welcome welcome;
     private bool welcomeTried;   // for the screenshots
@@ -99,9 +100,9 @@ public sealed partial class MainWindow : Window
     private readonly InfoBar trouble = new() { IsOpen = false, IsClosable = true, Severity = InfoBarSeverity.Warning };
     // The answer to a question that was just asked: one quiet line over the notes' lower edge.  It leaves them and the keyboard alone.
     private readonly Border answer = new() { Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Stretch, MaxWidth = 640,
-        CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(14, 8, 8, 8), Margin = new Thickness(0, 0, 0, 12) };
+        CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Padding = new Thickness(14, 8, 8, 8), Margin = new Thickness(0, 0, 0, 12) };
     // Vim's mode, when its keys are the chosen ones.
-    private readonly TextBlock mode = new() { FontSize = 12, Opacity = 0.65, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock mode = new() { FontSize = 14, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel bars = new() { Spacing = 6 };
     private bool askedEnded;   // once in a meeting is enough
     private static readonly string Rescue = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Elg", "unsaved-notes.md");
@@ -165,7 +166,7 @@ public sealed partial class MainWindow : Window
         var drag = new Grid { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
         var caption = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
         if (File.Exists(icon)) caption.Children.Add(new Image { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(icon)), Width = 16, Height = 16 });
-        caption.Children.Add(new TextBlock { Text = "Elg", FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+        caption.Children.Add(new TextBlock { Text = "Elg", FontSize = 14, VerticalAlignment = VerticalAlignment.Center });
         caption.Children.Add(mode);
         drag.Children.Add(caption);
         Grid.SetColumn(drag, 1); bar.Children.Add(drag);
@@ -173,17 +174,20 @@ public sealed partial class MainWindow : Window
         Grid.SetColumn(status, 2); bar.Children.Add(status);
         SetTitleBar(drag);
         title.HorizontalAlignment = HorizontalAlignment.Stretch;
+        // The title is words on the page, as the notes are: no field shows around it, and no line under it while it is typed in.
+        foreach (var state in new[] { "", "PointerOver", "Focused", "Disabled" }) title.Resources["TextControlBackground" + state] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        title.Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(0);
         title.LostFocus += (_, _) => { if (IsOpen && title.Text != core.Text("title")) core.Send("set_title", new JsonObject { ["title"] = title.Text }); };
         title.KeyDown += (_, e) => { if (e.Key is VirtualKey.Enter or VirtualKey.Tab) { notes.Focus(FocusState.Programmatic); e.Handled = true; } };
 
-        // --- the page: a layer over the window's Mica, commands along its top ---
+        // --- the page, and its commands in a pill that floats over its lower edge ---
         var main = new Grid();
-        main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        main.RowDefinitions.Add(new RowDefinition());
+        main.Children.Add(body);
+        footer.VerticalAlignment = VerticalAlignment.Bottom;
         main.Children.Add(footer);
-        Grid.SetRow(body, 1); main.Children.Add(body);
         split.PaneBackground = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        split.Content = new Border { Child = main, CornerRadius = new CornerRadius(8, 0, 0, 0), BorderThickness = new Thickness(1, 1, 0, 0),
+        // In Elg's colours the page is the ground itself, with a line only towards the list of meetings; in the PC's it is a sheet on the window's Mica.
+        split.Content = new Border { Child = main, CornerRadius = new CornerRadius(Theme.Worn ? 0 : 8, 0, 0, 0), BorderThickness = new Thickness(1, Theme.Worn ? 0 : 1, 0, 0),
             Background = (Brush)Application.Current.Resources["LayerFillColorDefaultBrush"], BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"] };
         if (Theme.Ground is { } ground) Root.Background = ground;
         Root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -562,10 +566,12 @@ public sealed partial class MainWindow : Window
     }
 
     // ---------- drawing ----------
-    private static TextBlock Heading(string text) => new() { Text = text, FontWeight = FontWeights.SemiBold, Opacity = 0.7, FontSize = 13, Margin = new Thickness(0, 14, 0, 0) };
+    private static TextBlock Heading(string text) => new() { Text = text, FontWeight = FontWeights.SemiBold, Opacity = 0.7, FontSize = 14, Margin = new Thickness(0, 14, 0, 0) };
 
+    /// The page's one column.  It ends above the bar, which floats over the page's lower edge.
     private static FrameworkElement Column(FrameworkElement child, double width) =>
-        new Grid { MaxWidth = width, Padding = new Thickness(20, 20, 20, 0), Children = { child } };
+        new Grid { MaxWidth = width, Padding = new Thickness(20, 20, 20, BarRoom), Children = { child } };
+    private const double BarRoom = 72;
 
     // The phase last drawn: a meeting can also be started or stopped from outside (the assistant's server).
     private string lastPhase = "";
@@ -771,6 +777,7 @@ public sealed partial class MainWindow : Window
             };
         }
         shownScreen = view;
+        PlaceBar();
 
         if (view == "meeting")
         {
@@ -797,7 +804,8 @@ public sealed partial class MainWindow : Window
             var saved = savedNote;
             var onNotes = shown == saved;
             // What is done to the note is in one menu, so that the bar holds only where to go from it.
-            var does = new MenuFlyout();
+            // The bar is at the page's lower edge: its menu opens upwards.
+            var does = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Top };
             void Does(string name, bool can, Action act)
             {
                 var item = new MenuFlyoutItem { Text = name, IsEnabled = can };
@@ -849,8 +857,9 @@ public sealed partial class MainWindow : Window
         else footer.Content = FloatBar(Plain("Choose your folder…", "", ChooseVault, accent: true));
     }
 
-    private static TextBlock PageTitle(string text) => new() { Text = text, FontSize = 28, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-    private static TextBlock Quiet(string text) => new() { Text = text, Opacity = 0.65, TextWrapping = TextWrapping.Wrap };
+    private static TextBlock PageTitle(string text) => new() { Text = text, FontSize = 29.4, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis };
+    /// What is beside the point, in the one grey: small, or at the size the page is read at.
+    private static TextBlock Quiet(string text, double size = 14) => new() { Text = text, FontSize = size, Opacity = 0.7, TextWrapping = TextWrapping.Wrap };
 
     // Show the meetings list, for one person or (null) everyone.
     private void ShowPerson(string? person)
@@ -895,7 +904,7 @@ public sealed partial class MainWindow : Window
         foreach (var q in open.Take(3))
         {
             var file = q!["path"]!.GetValue<string>();
-            var b = new Button { Content = new TextBlock { Text = q["question"]!.GetValue<string>(), TextTrimming = TextTrimming.CharacterEllipsis },
+            var b = new Button { Content = new TextBlock { Text = q["question"]!.GetValue<string>(), FontSize = 17, TextTrimming = TextTrimming.CharacterEllipsis },
                 Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(12, 5, 12, 6), Margin = new Thickness(-12, 0, 0, 0) }.OnClick(() => _ = OpenNote(file));
             ToolTipService.SetToolTip(b, "Open it and write the answer");
             p.Children.Add(b);
@@ -908,7 +917,7 @@ public sealed partial class MainWindow : Window
         {
             var name = e!["name"]!.GetValue<string>();
             var b = Pill(name, () => ShowPerson(homePerson == name ? null : name));
-            if (homePerson == name) { b.Background = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"]; b.Foreground = (Brush)Application.Current.Resources["TextOnAccentFillColorPrimaryBrush"]; }
+            if (homePerson == name) Lit(b);
             everyone.Children.Add(b);
         }
         // The people narrow the list of meetings, so they stand beside its heading.
@@ -934,10 +943,11 @@ public sealed partial class MainWindow : Window
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var name2 = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
-            name2.Children.Add(new TextBlock { Text = m["title"]!.GetValue<string>(), FontWeight = FontWeights.Medium, TextTrimming = TextTrimming.CharacterEllipsis });
-            name2.Children.Add(new TextBlock { Text = string.Join(", ", who), Opacity = 0.65, TextTrimming = TextTrimming.CharacterEllipsis });
+            // A meeting in the list is set at the size the notes are read at.
+            name2.Children.Add(new TextBlock { Text = m["title"]!.GetValue<string>(), FontSize = 17, FontWeight = FontWeights.Medium, TextTrimming = TextTrimming.CharacterEllipsis });
+            name2.Children.Add(new TextBlock { Text = string.Join(", ", who), FontSize = 17, Opacity = 0.7, TextTrimming = TextTrimming.CharacterEllipsis });
             row.Children.Add(name2);
-            var date = new TextBlock { Text = (m["day"] ?? m["date"])!.GetValue<string>(), FontSize = 12, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center };
+            var date = new TextBlock { Text = (m["day"] ?? m["date"])!.GetValue<string>(), FontSize = 14, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(date, 2); row.Children.Add(date);
             // Tick earlier meetings for the next one to follow.
             var on = homePicked.Contains(path);
@@ -962,7 +972,7 @@ public sealed partial class MainWindow : Window
             p.Children.Add(open2.Named(string.Join(", ", new[] { m["title"]!.GetValue<string>(), string.Join(", ", who), date.Text }.Where(x => x.Length > 0))));
         }
         if (!allMeetings && listed.Count > MeetingsFirst) p.Children.Add(MoreMeetings(listed.Count - MeetingsFirst));
-        return new ScrollViewer { Content = new Grid { Children = { Column(p, 760) } } };   // the grid keeps the column centred
+        return new ScrollViewer { Content = new Grid { Children = { Column(p, 680) } } };   // the grid keeps the column centred
     }
 
     /// So many meetings are listed at first: each is several things on the page, and a list of years takes seconds to make.
@@ -978,7 +988,7 @@ public sealed partial class MainWindow : Window
     {
         var p = new StackPanel { Padding = new Thickness(4, 2, 4, 2) };
         p.Children.Add(new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis });
-        p.Children.Add(new TextBlock { Text = sub, FontSize = 12, Opacity = 0.7 });
+        p.Children.Add(new TextBlock { Text = sub, FontSize = 14, Opacity = 0.7 });
         return new Button { Content = p, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0) }.OnClick(open).Named($"{name}, {sub}");
     }
@@ -994,7 +1004,6 @@ public sealed partial class MainWindow : Window
         if (bars.Children.Count == 0) { bars.Children.Add(ended); bars.Children.Add(trouble); }
         Detach(bars); Grid.SetRow(bars, 4); g.Children.Add(bars); held[bars] = g;
         Detach(answer); Grid.SetRow(answer, 3); Canvas.SetZIndex(answer, 1); g.Children.Add(answer); held[answer] = g;
-        Detach(tip); Grid.SetRow(tip, 3); Canvas.SetZIndex(tip, 1); g.Children.Add(tip); held[tip] = g;
         Detach(title); g.Children.Add(title); held[title] = g;
         Detach(peopleScroll); Grid.SetRow(peopleScroll, 1); g.Children.Add(peopleScroll); held[peopleScroll] = g;
         Detach(notes); Grid.SetRow(notes, 3); g.Children.Add(notes); held[notes] = g;
@@ -1002,9 +1011,11 @@ public sealed partial class MainWindow : Window
         var both = new Grid();
         both.ColumnDefinitions.Add(new ColumnDefinition());
         both.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        both.Children.Add(Column(g, 760));
+        both.Children.Add(Column(g, 680));
         Detach(transcriptScroll); transcriptScroll.Content ??= transcript;
         Grid.SetColumn(transcriptScroll, 1); both.Children.Add(transcriptScroll); held[transcriptScroll] = both;
+        // A tip stands in the window's corner, outside the column: out of the way of the notes.
+        Detach(tip); Grid.SetColumnSpan(tip, 2); Canvas.SetZIndex(tip, 1); both.Children.Add(tip); held[tip] = both;
         return both;
     }
 
@@ -1034,7 +1045,7 @@ public sealed partial class MainWindow : Window
         foreach (var x in saying)
         {
             var line = new StackPanel { Spacing = 2 };
-            line.Children.Add(new TextBlock { Text = x!["speaker"]!.GetValue<string>(), FontWeight = FontWeights.SemiBold, FontSize = 13 });
+            line.Children.Add(new TextBlock { Text = x!["speaker"]!.GetValue<string>(), FontWeight = FontWeights.SemiBold, FontSize = 14 });
             line.Children.Add(new TextBlock { Text = x["text"]!.GetValue<string>() + " …", TextWrapping = TextWrapping.Wrap, Opacity = 0.6, FontStyle = Windows.UI.Text.FontStyle.Italic });
             onTheirWay.Children.Add(line);
         }
@@ -1055,8 +1066,8 @@ public sealed partial class MainWindow : Window
             if (i < turnsShown.Count && turnsShown[i] == key) continue;
             var line = new StackPanel { Spacing = 2 };
             var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            head.Children.Add(new TextBlock { Text = speaker, FontWeight = FontWeights.SemiBold, FontSize = 13 });
-            head.Children.Add(new TextBlock { Text = at, FontSize = 12, Opacity = 0.65, VerticalAlignment = VerticalAlignment.Center });
+            head.Children.Add(new TextBlock { Text = speaker, FontWeight = FontWeights.SemiBold, FontSize = 14 });
+            head.Children.Add(new TextBlock { Text = at, FontSize = 14, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
             line.Children.Add(head);
             line.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true,
                 Opacity = keep ? 1 : 0.6, TextDecorations = keep ? TextDecorations.None : TextDecorations.Strikethrough });
@@ -1076,6 +1087,7 @@ public sealed partial class MainWindow : Window
         transcriptScroll.Visibility = transcriptScroll.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
         // Only while the transcript is open does the engine report words as they are said.
         core.Send("watching", new JsonObject { ["on"] = transcriptScroll.Visibility == Visibility.Visible });
+        PlaceBar();
         FillTranscript();
         if (transcriptScroll.Visibility == Visibility.Visible) ToTranscriptEnd();
     }
@@ -1117,14 +1129,13 @@ public sealed partial class MainWindow : Window
         people.Children.Clear();
         var lit = speaking?["name"]?.GetValue<string>() ?? "";
         var now = speaking?["now"]?.GetValue<bool>() ?? false;
-        var accent = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
         for (var i = 0; i < names.Count; i++)
         {
             var name = names[i];
             var b = Pill(name, () => core.Send("name_speaking", new JsonObject { ["name"] = name }));
             ToolTipService.SetToolTip(b, "Click while they talk. Right-click to remove.");
-            if (name == lit && now) { b.Background = accent; b.Foreground = (Brush)Application.Current.Resources["TextOnAccentFillColorPrimaryBrush"]; }
-            else if (name == lit) { b.BorderBrush = accent; b.BorderThickness = new Thickness(1.5); }
+            if (name == lit && now) Lit(b);
+            else if (name == lit) Ringed(b);
             var remove = new MenuFlyoutItem { Text = $"Remove {name}" };
             remove.Click += (_, _) => core.Send("remove_person", new JsonObject { ["name"] = name });
             b.ContextFlyout = new MenuFlyout { Items = { remove } };
@@ -1148,7 +1159,8 @@ public sealed partial class MainWindow : Window
             ask.Closed += (_, _) => { naming = false; peopleKey = ""; FillPeople(); };
             var who = Pill(now ? "Who's this?" : "Who was that?", () => { });
             // The colour for accent text: the fill's colour is a background, and in a contrast theme it is the button's own.
-            who.Foreground = (Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"]; who.FontWeight = FontWeights.SemiBold; who.Flyout = ask;
+            who.Dress(Theme.Accent(0.12), Theme.Accent(0.18), Theme.Accent(0.24), (Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"]);
+            who.Flyout = ask;
             people.Children.Add(who);
         }
         var box = new TextBox { PlaceholderText = "Names, separated by commas", Width = 260 };
@@ -1166,57 +1178,64 @@ public sealed partial class MainWindow : Window
         if (ready) people.Children.Add(InRoom());
     }
 
-    // A standard button; "+" and "✓" are drawn with the system's icons.
+    // A chip: a pill filled with a little of the ink.  "+" and "✓" are drawn with the system's icons.
+    // Its edge is there and not seen, so that a ring around it (who spoke last) moves nothing.
     private static Button Pill(string text, Action run)
     {
         object content = text switch { "+" => new FontIcon { Glyph = "\uE710", FontSize = 12 }, "✓" => new FontIcon { Glyph = "\uE73E", FontSize = 12 }, _ => text };
-        return new Button { Content = content, Padding = new Thickness(11, 5, 11, 6) }.OnClick(run);
+        return new Button { Content = content, Padding = new Thickness(10.5, 3.5, 10.5, 4.5), BorderThickness = new Thickness(1.5), BackgroundSizing = BackgroundSizing.OuterBorderEdge,
+            MinHeight = 30, FontWeight = FontWeights.Medium, CornerRadius = new CornerRadius(999) }
+            .OnClick(run).Dress(Theme.Ink(0.07), Theme.Ink(0.11), Theme.Ink(0.15));
     }
 
-    // The page's commands, along its top edge like a command bar: icon and label, the main one in the accent colour.
+    /// The chip of who is talking, or of the one that is chosen: filled with the accent, under the pointer too.
+    private static void Lit(Button chip)
+    {
+        var (fill, words) = ((Brush)Application.Current.Resources["AccentFillColorDefaultBrush"], (Brush)Application.Current.Resources["TextOnAccentFillColorPrimaryBrush"]);
+        chip.Background = fill; chip.Foreground = words;
+        foreach (var state in new[] { "PointerOver", "Pressed" }) { chip.Resources["ButtonBackground" + state] = fill; chip.Resources["ButtonForeground" + state] = words; }
+    }
+
+    /// A ring in the accent colour around a chip: who spoke last, or a choice that is on.  The chip keeps its size.
+    private static void Ringed(Button chip)
+    {
+        var accent = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+        chip.BorderBrush = accent;
+        foreach (var state in new[] { "PointerOver", "Pressed" }) chip.Resources["ButtonBorderBrush" + state] = accent;
+    }
+
+    // The page's commands, as words in one pill that floats over the page's lower edge; the main one is filled.
     private FrameworkElement FloatBar(params UIElement[] items)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
         foreach (var item in items) row.Children.Add(item);
-        return new Border { Child = row, Padding = new Thickness(12, 8, 12, 8), BorderThickness = new Thickness(0, 0, 0, 1),
-            BorderBrush = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"] };
+        var pill = new Border { Child = row, Padding = new Thickness(5), CornerRadius = new CornerRadius(999), BorderThickness = new Thickness(1),
+            HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(20, 0, 20, 18) };
+        Raise(pill);
+        return pill;
     }
 
-    private static readonly (string, string)[] Glyphs =
-    {
-        ("Settings", "\uE713"), ("New meeting", "\uE710"), ("Follow up", "\uE710"), ("Finish setting up", "\uE896"), ("Get Norwegian", "\uE896"), ("Downloading", "\uE896"), ("Download", "\uE896"), ("Choose your folder", "\uE8B7"),
-        ("Look up", "\uE721"), ("Search", "\uE721"), ("Transcript", "\uE8BD"), ("Summary", "\uE8FD"), ("Stop", "\uE71A"), ("Resume", "\uE768"), ("Save now", "\uE74E"),
-        ("Back to notes", "\uE72B"), ("Copy", "\uE8C8"), ("Add what", "\uE72C"), ("All meetings", "\uE72B"), ("Rename", "\uE8AC"), ("Open", "\uE8A7"), ("Follow-up", "\uE72A"), ("Write the notes", "\uE70F"),
-    };
+    /// The bar is centred under the notes: beside the transcript when that is open, not over it.
+    private void PlaceBar() => footer.Margin = new Thickness(0, 0, shownScreen == "meeting" && transcriptScroll.Visibility == Visibility.Visible ? transcriptScroll.Width : 0, 0);
 
     /// <summary>Open a note in the app this computer opens Markdown files with: Obsidian, if that is the one.</summary>
     private static async Task OpenNote(string path) => await Launcher.LaunchFileAsync(await Windows.Storage.StorageFile.GetFileFromPathAsync(path));
 
-    /// `key` is the shortcut, shown beside the name.
+    /// A command in words.  `key` is its shortcut, shown beside the name; `accent` fills it, one on a page at most.
     private static Button Plain(string text, string tip, Action run, bool accent = false, string key = "")
     {
         object content = text;
         if (text == "×") content = new FontIcon { Glyph = "\uE711", FontSize = 12 };
-        else if (Glyphs.FirstOrDefault(g => text.StartsWith(g.Item1)).Item2 is { } glyph)
+        else if (key.Length > 0)
         {
-            var both = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            both.Children.Add(new FontIcon { Glyph = glyph, FontSize = 16 });
-            both.Children.Add(new TextBlock { Text = text });
-            content = both;
+            var named = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            named.Children.Add(new TextBlock { Text = text });
+            named.Children.Add(new TextBlock { Text = key, FontWeight = FontWeights.Normal, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
+            content = named;
         }
-        if (key.Length > 0)
-        {
-            if (content is not StackPanel named)
-            {
-                named = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-                named.Children.Add(new TextBlock { Text = text });
-                content = named;
-            }
-            named.Children.Add(new TextBlock { Text = key, FontSize = 11, Opacity = 0.65, VerticalAlignment = VerticalAlignment.Center });
-        }
-        var b = new Button { Content = content, Padding = new Thickness(11, 6, 11, 7) }.OnClick(run);
+        var b = new Button { Content = content, Padding = text == "×" ? new Thickness(10) : new Thickness(14, 6, 14, 7), FontWeight = FontWeights.Medium, CornerRadius = new CornerRadius(999) }.OnClick(run);
         if (accent) b.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
-        else { b.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent); b.BorderThickness = new Thickness(0); }
+        else b.Dress(new SolidColorBrush(Microsoft.UI.Colors.Transparent), Theme.Ink(0.07), Theme.Ink(0.11));
         b.Named(text == "×" ? tip : text);
         if (tip.Length > 0) ToolTipService.SetToolTip(b, tip);
         return b;
@@ -1249,7 +1268,7 @@ public sealed partial class MainWindow : Window
         for (var n = 0; n < found.Count; n++)
         {
             var words = new StackPanel();
-            words.Children.Add(new TextBlock { Text = found[n]!["question"]!.GetValue<string>(), FontSize = 12, Opacity = 0.7, TextTrimming = TextTrimming.CharacterEllipsis });
+            words.Children.Add(new TextBlock { Text = found[n]!["question"]!.GetValue<string>(), FontSize = 14, Opacity = 0.7, TextTrimming = TextTrimming.CharacterEllipsis });
             words.Children.Add(new TextBlock { Text = found[n]!["text"]!.GetValue<string>(), TextTrimming = TextTrimming.CharacterEllipsis });
             // With several to choose from, the chosen one stands out, and a click chooses another.
             var item = new Border { Child = words, CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(-8, 0, 0, 0),
@@ -1283,7 +1302,7 @@ public sealed partial class MainWindow : Window
     private FrameworkElement RecordingBar()
     {
         var stop = Plain("Stop", "", Stop, key: KeyOf("start-stop"));
-        stop.Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
+        stop.Dress(new SolidColorBrush(Microsoft.UI.Colors.Transparent), Theme.Ink(0.07), Theme.Ink(0.11), (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"]);
         return FloatBar(
             Plain("Look up", "Find something in your notes", () => _ = Lookup(load: false), key: KeyOf("lookup")),
             Plain("Transcript", "Show or hide the transcript", ToggleTranscript, key: KeyOf("transcript")),
@@ -1302,7 +1321,7 @@ public sealed partial class MainWindow : Window
     {
         var on = core.State["in_room"]?.GetValue<bool>() ?? false;
         var b = Pill("Everyone is in the room", () => core.Send("set_in_room", new JsonObject { ["on"] = !on }));
-        if (on) { b.BorderBrush = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"]; b.BorderThickness = new Thickness(1.5); }
+        if (on) Ringed(b);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, on ? "Everyone is in the room: on" : "Everyone is in the room: off");
         ToolTipService.SetToolTip(b, "Tells apart the voices around this PC, not only those on the call. Name your own voice once.");
         return b;
@@ -1323,14 +1342,14 @@ public sealed partial class MainWindow : Window
         var upto = s?["upto"]?.GetValue<int>() ?? 0;
         var until = s?["until"]?.GetValue<string>() ?? "";
         p.Children.Add(PageTitle("Summary"));
-        p.Children.Add(Quiet(upto == 0 ? "Nothing has been said yet." : Summed(s) ? $"What was said up to {until}." : $"No decisions, action items, or questions up to {until}."));
+        p.Children.Add(Quiet(upto == 0 ? "Nothing has been said yet." : Summed(s) ? $"What was said up to {until}." : $"No decisions, action items, or questions up to {until}.", 17));
         var markdown = new System.Text.StringBuilder();
         foreach (var (key, name) in new[] { ("points", "Key points"), ("decisions", "Decisions"), ("actions", "Action items"), ("questions", "Open questions") })
         {
             var lines = s?[key]?.AsArray() ?? new JsonArray();
             if (lines.Count == 0) continue;
             var kept = lines.Where(l => l!["keep"]!.GetValue<bool>()).ToList();
-            p.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, FontSize = 16, Margin = new Thickness(0, 16, 0, 0) });
+            p.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.Bold, FontSize = 20.4, Margin = new Thickness(0, 16, 0, 0) });
             if (kept.Count > 0) markdown.Append($"## {name}\n\n");
             foreach (var l in lines)
             {
@@ -1343,8 +1362,8 @@ public sealed partial class MainWindow : Window
                 row.ColumnDefinitions.Add(new ColumnDefinition());
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var words = new StackPanel { Spacing = 2 };
-                words.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Opacity = keep ? 1 : 0.6, TextDecorations = keep ? TextDecorations.None : TextDecorations.Strikethrough });
-                words.Children.Add(new TextBlock { Text = who, FontSize = 12, Opacity = 0.65 });
+                words.Children.Add(new TextBlock { Text = text, FontSize = 17, TextWrapping = TextWrapping.Wrap, Opacity = keep ? 1 : 0.6, TextDecorations = keep ? TextDecorations.None : TextDecorations.Strikethrough });
+                words.Children.Add(new TextBlock { Text = who, FontSize = 14, Opacity = 0.7 });
                 var drop = Plain(keep ? "×" : "Undo", keep ? "Leave this line out of the saved note" : "Put this line back", () => core.Send("toggle_keep", new JsonObject { ["index"] = index }));
                 drop.Opacity = 0.7; drop.VerticalAlignment = VerticalAlignment.Center;
                 Grid.SetColumn(drop, 1);
@@ -1354,7 +1373,7 @@ public sealed partial class MainWindow : Window
             if (kept.Count > 0) markdown.Append('\n');
         }
         summaryMarkdown = markdown.ToString();
-        return new ScrollViewer { Content = new Grid { Children = { Column(p, 760) } } };   // the grid keeps the column centred
+        return new ScrollViewer { Content = new Grid { Children = { Column(p, 680) } } };   // the grid keeps the column centred
     }
 
     private FrameworkElement SavedPage()
@@ -1381,14 +1400,14 @@ public sealed partial class MainWindow : Window
         Grid.SetRow(where, 1); g.Children.Add(where);
         Detach(savedText); Grid.SetRow(savedText, 2); g.Children.Add(savedText); held[savedText] = g;
         Detach(savedLine); Grid.SetRow(savedLine, 2); Canvas.SetZIndex(savedLine, 1); g.Children.Add(savedLine); held[savedLine] = g;
-        return Column(g, 760);
+        return Column(g, 680);
     }
 
     /// A voice in a saved meeting that nobody has named: something it said, and who it may be.
     private Button WhoIs(string path, JsonNode voice)
     {
         var label = voice["label"]!.GetValue<string>();
-        var ask = new Button { Content = $"Who is {label}?", Padding = new Thickness(11, 5, 11, 6), Foreground = (Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"] };
+        var ask = Pill($"Who is {label}?", () => { }).Dress(Theme.Accent(0.12), Theme.Accent(0.18), Theme.Accent(0.24), (Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"]);
         var panel = new StackPanel { Spacing = 8, Width = 260 };
         var fly = new Flyout { Content = panel };
         void Name(string who)
@@ -1445,7 +1464,8 @@ public sealed partial class MainWindow : Window
         var row = new Grid { ColumnSpacing = 8, Tag = "todo" };
         row.ColumnDefinitions.Add(new ColumnDefinition());
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var words = new TextBlock { Text = who.Length == 0 ? what : $"{who}: {what}", TextWrapping = TextWrapping.Wrap };
+        // A thing to do is set at the size the notes are read at.
+        var words = new TextBlock { Text = who.Length == 0 ? what : $"{who}: {what}", FontSize = 17, TextWrapping = TextWrapping.Wrap };
         if (done) Motion.Strike(words, atOnce: true);
         var tick = new CheckBox { IsChecked = done, Content = words, Tag = new Todo(key, row, words) };
         ToolTipService.SetToolTip(tick, done ? "Untick it" : "Tick it off, here and in the note");
@@ -1453,7 +1473,7 @@ public sealed partial class MainWindow : Window
         tick.Click += (_, _) => TickTodo(tick);
         firstTodo ??= tick;
         row.Children.Add(tick);
-        var from = new HyperlinkButton { Content = new TextBlock { Text = $"{t["title"]!.GetValue<string>()} · {t["day"]!.GetValue<string>()}", FontSize = 12, Opacity = 0.7 }, Padding = new Thickness(0) }.OnClick(() => OpenSaved(path));
+        var from = new HyperlinkButton { Content = new TextBlock { Text = $"{t["title"]!.GetValue<string>()} · {t["day"]!.GetValue<string>()}", FontSize = 14, FontWeight = FontWeights.Medium, Opacity = 0.7 }, Padding = new Thickness(0) }.OnClick(() => OpenSaved(path));
         ToolTipService.SetToolTip(from, "Open the note");
         Grid.SetColumn(from, 1); row.Children.Add(from);
         return row;
@@ -1500,7 +1520,7 @@ public sealed partial class MainWindow : Window
         bool Flag(string key, bool otherwise) => t?[key]?.GetValue<bool>() ?? otherwise;
         var panel = new StackPanel { Spacing = 10, Width = 440 };
         TextBlock Head(string text) => new() { Text = text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 0) };
-        TextBlock Small(string text) => new() { Text = text, FontSize = 12, Opacity = 0.65, TextWrapping = TextWrapping.Wrap };
+        TextBlock Small(string text) => new() { Text = text, FontSize = 14, Opacity = 0.7, TextWrapping = TextWrapping.Wrap };
         ToggleSwitch Switch(string title, string about, bool on)
         {
             var sw = new ToggleSwitch { Header = title, IsOn = on, OnContent = about, OffContent = about };
@@ -1669,7 +1689,7 @@ public sealed partial class MainWindow : Window
         var typing = IsOpen && screen == "meeting";
         var box = new TextBox { PlaceholderText = load ? "Find a note to start from" : "Search your notes" };
         var list = new ListView { Height = 300, SelectionMode = ListViewSelectionMode.Single };
-        var count = new TextBlock { FontSize = 12, Opacity = 0.7 };
+        var count = new TextBlock { FontSize = 14, Opacity = 0.7 };
         var hits = new List<JsonNode>();
         void Search() => core.Send(load ? "notes" : "search", new JsonObject { ["query"] = box.Text }, reply =>
         {
@@ -1680,7 +1700,7 @@ public sealed partial class MainWindow : Window
                 var row = new StackPanel { Padding = new Thickness(0, 6, 0, 6), Spacing = 2 };
                 var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
                 head.Children.Add(new TextBlock { Text = h["title"]!.GetValue<string>(), FontWeight = FontWeights.SemiBold });
-                head.Children.Add(new TextBlock { Text = h["folder"]!.GetValue<string>(), FontSize = 12, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
+                head.Children.Add(new TextBlock { Text = h["folder"]!.GetValue<string>(), FontSize = 14, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
                 row.Children.Add(head);
                 var line = new TextBlock { TextWrapping = TextWrapping.Wrap, MaxLines = 3 };
                 foreach (var run in h["shown"]!.AsArray())
@@ -1697,7 +1717,7 @@ public sealed partial class MainWindow : Window
         box.TextChanged += (_, _) => Search();
         var panel = new StackPanel { Spacing = 8, Width = 560 };
         panel.Children.Add(box); panel.Children.Add(count); panel.Children.Add(list);
-        panel.Children.Add(new TextBlock { FontSize = 12, Text = load ? "↑ ↓ move    Enter copies the note into your notes    Esc closes"
+        panel.Children.Add(new TextBlock { FontSize = 14, Text = load ? "↑ ↓ move    Enter copies the note into your notes    Esc closes"
             : typing ? "↑ ↓ move    Enter inserts the line into your notes    Esc closes" : "↑ ↓ move    Enter opens the note    Esc closes" });
         var dialog = new ContentDialog
         {
@@ -1779,7 +1799,7 @@ public sealed partial class MainWindow : Window
         else if (said.Length > 0) about = $"{by} {Str("said_by")} answered:";
         else if (have == "open") about = $"{by} Nobody answered, so it's in your folder, waiting for an answer.";
         else about = $"{by} Nobody answered.";
-        row.Children.Add(new TextBlock { Text = about, FontSize = 12, Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
+        row.Children.Add(new TextBlock { Text = about, FontSize = 14, Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
         if (have == "answer") { row.Children.Add(new Button { Content = "Open" }.OnClick(() => _ = OpenNote(Str("entry")))); return row; }
 
         var answer = AnswerBox(said);
@@ -1809,7 +1829,7 @@ public sealed partial class MainWindow : Window
         var who = new ComboBox { ItemsSource = names, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var name = new TextBox { PlaceholderText = "Their name" };
         var panel = new StackPanel { Spacing = 8, Width = 320 };
-        panel.Children.Add(new TextBlock { Text = "Every line by this speaker in this meeting is renamed.", TextWrapping = TextWrapping.Wrap, FontSize = 12 });
+        panel.Children.Add(new TextBlock { Text = "Every line by this speaker in this meeting is renamed.", TextWrapping = TextWrapping.Wrap, FontSize = 14 });
         panel.Children.Add(who); panel.Children.Add(name);
         var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Rename a speaker", Content = panel, PrimaryButtonText = "Rename", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary };
         ContentDialogResult result;
@@ -1823,10 +1843,10 @@ public sealed partial class MainWindow : Window
     {
         var heard = new TextBox { PlaceholderText = "What Elg heard" };
         var right = new TextBox { PlaceholderText = "What it should be" };
-        var said = new TextBlock { FontSize = 12, Opacity = 0.65, TextWrapping = TextWrapping.Wrap };
+        var said = new TextBlock { FontSize = 14, Opacity = 0.7, TextWrapping = TextWrapping.Wrap };
         var later = new CheckBox { Content = "Do this in later meetings too", IsChecked = true };
         var panel = new StackPanel { Spacing = 8, Width = 320 };
-        panel.Children.Add(new TextBlock { Text = "For a name or a word Elg heard wrongly. It is changed in the transcript and in what Elg wrote, never in what you typed.", TextWrapping = TextWrapping.Wrap, FontSize = 12 });
+        panel.Children.Add(new TextBlock { Text = "For a name or a word Elg heard wrongly. It is changed in the transcript and in what Elg wrote, never in what you typed.", TextWrapping = TextWrapping.Wrap, FontSize = 14 });
         foreach (var c in new FrameworkElement[] { heard, right, said, later }) panel.Children.Add(c);
         var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Correct a word", Content = panel, PrimaryButtonText = "Correct it", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary, IsPrimaryButtonEnabled = false };
         void Count()

@@ -83,27 +83,29 @@ jobs:
             # In a meeting: the key makes the line an item and typing goes on where it was, Enter starts
             # the next one, Backspace takes its box away, and a click ticks the first.
             if ($screen -eq "meeting") {
-              Click 400 252; Start-Sleep -Seconds 1
+              Click 400 300; Start-Sleep -Seconds 1
               foreach ($keys in "parking space", "^{ENTER}", "s", "{ENTER}legal", "{ENTER}", "{BACKSPACE}", "plain") { [System.Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep -Seconds 1 }
               Start-Sleep -Seconds 2
               Shot "live"
               $kept = [IO.File]::ReadAllText("$data\current.json")
               if ($kept -match '"notes":"[^"]*"') { $Matches[0] }
               if ($kept.Contains('- [ ] parking spaces\n- [ ] legal\nplain')) { "live by key"; New-Item live-keyed.txt | Out-Null }
-              foreach ($y in 240, 246, 252, 258, 264, 270) {
-                Click 162 $y; Start-Sleep -Seconds 2
-                if ([IO.File]::ReadAllText("$data\current.json").Contains('- [x] parking')) { "live, ticked at $y"; New-Item live-ticked.txt | Out-Null; break }
+              # The first box is looked for from above, a few pixels at a time: where it is found is where the first line is.
+              $first = 204
+              foreach ($y in 182, 187, 192, 197, 202, 207, 212, 217, 222, 227) {
+                Click 202 $y; Start-Sleep -Seconds 2
+                if ([IO.File]::ReadAllText("$data\current.json").Contains('- [x] parking')) { "live, ticked at $y"; $first = $y; New-Item live-ticked.txt | Out-Null; break }
               }
               Shot "live-ticked"
               # The key that adds what was said: the last thing said at once, and under a question the one that is picked.
-              Click 400 252; Start-Sleep -Seconds 1
+              Click 400 $first; Start-Sleep -Seconds 1
               # A first question, and on to the next line: a tip says which key will fetch its answer.
               foreach ($keys in "^{END}", "{ENTER}Who drafts the email?{ENTER}") { [System.Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep -Seconds 2 }
               Start-Sleep -Seconds 2
               Shot "tip"
               if (Test-Path "$data\tips.json") { "tip given"; New-Item tip.txt | Out-Null }
-              Click 400 252; Start-Sleep -Seconds 1
-              foreach ($keys in "{END}", "^+{ENTER}", "^{END}", "{BACKSPACE}", "^+{ENTER}") { [System.Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep -Seconds 2 }
+              Click 400 $first; Start-Sleep -Seconds 1
+              foreach ($keys in "^{HOME}", "{END}", "^+{ENTER}", "^{END}", "{BACKSPACE}", "^+{ENTER}") { [System.Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep -Seconds 2 }
               Start-Sleep -Seconds 2
               Shot "said"
               [System.Windows.Forms.SendKeys]::SendWait("^1"); Start-Sleep -Seconds 3
@@ -115,12 +117,16 @@ jobs:
             # A click on the first box ticks it, and the note on disk says so.
             if ($screen -eq "saved") {
               $note = (Get-Item "$vault\Meetings\*Pricing sync.md").FullName; $untouched = [IO.File]::ReadAllBytes($note)
-              Click 162 510
-              Start-Sleep -Seconds 5
-              if (Select-String -LiteralPath $note -Pattern "- [x] annual discount" -SimpleMatch -Quiet) { "ticked"; New-Item ticked.txt | Out-Null }
+              # The note's first box is looked for from above, a few pixels at a time; the line it is found on is clicked again below.
+              $script:boxLine = 448
+              foreach ($y in 414, 420, 426, 432, 438, 444, 450, 456, 462, 468, 474, 480) {
+                Click 202 $y; Start-Sleep -Seconds 3
+                if (Select-String -LiteralPath $note -Pattern "- [x] annual discount" -SimpleMatch -Quiet) { "ticked at $y"; $script:boxLine = $y; New-Item ticked.txt | Out-Null; break }
+              }
+              Start-Sleep -Seconds 2
               Shot "ticked"
               # On the words, the key takes the tick away; at the end of the line, Enter starts the next box.
-              Click 240 510; Start-Sleep -Seconds 1
+              Click 240 $script:boxLine; Start-Sleep -Seconds 1
               [System.Windows.Forms.SendKeys]::SendWait("^{ENTER}"); Start-Sleep -Seconds 2
               [System.Windows.Forms.SendKeys]::SendWait("{END}{ENTER}legal"); Start-Sleep -Seconds 4
               if ([IO.File]::ReadAllText($note) -match "- \[ \] annual discount\r?\n- \[ \] legal") { "ticked by key"; New-Item keyed.txt | Out-Null }
@@ -167,10 +173,10 @@ jobs:
               $p = Start-Process -FilePath out\Elg.exe -PassThru
               Start-Sleep -Seconds 11
               if ($screen -eq "meeting") {
-                Click 400 252; Start-Sleep -Seconds 1
+                Click 400 300; Start-Sleep -Seconds 1
                 foreach ($keys in "parking space", "^{ENTER}", "{ENTER}legal") { [System.Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep -Seconds 1 }
               }
-              if ($screen -eq "saved") { Click 240 510; Start-Sleep -Seconds 1 }
+              if ($screen -eq "saved") { Click 240 $script:boxLine; Start-Sleep -Seconds 1 }
               if ($p.HasExited -or (Test-Path "$env:LOCALAPPDATA\Elg\crash.txt")) { Get-Content "$env:LOCALAPPDATA\Elg\crash.txt" -ErrorAction SilentlyContinue; throw "Elg reported an error on $screen, $as" }
               Shot "$as-$screen"
               if ($as -eq "dark") { Nameless $p.Id $screen }

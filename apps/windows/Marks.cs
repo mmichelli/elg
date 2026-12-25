@@ -17,11 +17,11 @@ public sealed partial class MarkdownBox
 
     private static readonly Regex Marked = new(@"^([ \t]*(?:\d{1,3}\. (?=\[))?)((?:(?<=\d\. )|[-*+] )\[([ xX])\] |[-*+] )");
     /// As wide as the characters are, so that the words don't move when the cursor comes to the line.
-    private const float BoxRoom = 27, BulletRoom = 11, Space = 4.1f, Capitals = 10.5f, Points = 0.75f;
+    private const float BoxRoom = 30.6f, BulletRoom = 12.5f, Space = 4.65f, Capitals = 11.9f, Points = 0.75f;
 
     /// Who and when, noted beside an item the talk came to (the core's `moment_span`).
     private static readonly Regex Moment = new(@" (\uD83D\uDCAC|\u2713\??) [^\uD83D\u2713]*(?:\d:\d\d|\]\])\s*$");
-    private const float BubbleRoom = 18;
+    private const float BubbleRoom = 20.4f;
 
     private enum Kind { Bullet, Open, Done, Talked }
     /// A mark, the line it is in, and the words it stands before.
@@ -39,7 +39,7 @@ public sealed partial class MarkdownBox
     {
         var box = m.Groups[3].Success;
         var room = (box ? BoxRoom : BulletRoom) * Points;
-        var before = m.Groups[1].Value.Sum(c => c == '\t' ? 48 : char.IsDigit(c) ? 8.1f : Space) * Points;
+        var before = m.Groups[1].Value.Sum(c => c == '\t' ? 48 : char.IsDigit(c) ? 9.2f : Space) * Points;
         // Lines that go on start below the words, not below the mark.
         Document.GetRange(at, at + line.Length).ParagraphFormat.SetIndents(-before, room + before, 0);
         marks.Add(new NoteMark(at, at + line.Length, at + m.Length, !box ? Kind.Bullet : m.Groups[3].Value == " " ? Kind.Open : Kind.Done));
@@ -50,7 +50,7 @@ public sealed partial class MarkdownBox
     {
         characters.ForegroundColor = page;
         // As wide as the box's room: an x is wider than a space, and after a number there is no dash.
-        var wide = BoxRoom + (m.Groups[3].Value == " " ? 0 : 2.8f) - (m.Groups[2].Value[0] == '[' ? 10 : 0);
+        var wide = BoxRoom + (m.Groups[3].Value == " " ? 0 : 3.2f) - (m.Groups[2].Value[0] == '[' ? 11.3f : 0);
         characters.Spacing = (BoxRoom - wide) / m.Groups[2].Length * Points;
         Mark(at, line, m);
         var format = Document.GetRange(at, at + line.Length).ParagraphFormat;
@@ -62,7 +62,7 @@ public sealed partial class MarkdownBox
     {
         var whole = Document.GetRange(at + m.Index, at + m.Index + m.Length);
         var quiet = whole.CharacterFormat.GetClone();
-        quiet.Size = 9.75f; quiet.ForegroundColor = grey;
+        quiet.Size = 10.6f; quiet.ForegroundColor = grey;
         whole.CharacterFormat = quiet;
         var bubble = m.Groups[1];
         if (bubble.Value == "\u2713") return;
@@ -111,24 +111,24 @@ public sealed partial class MarkdownBox
 
     private static Brush Of(string name) => (Brush)Application.Current.Resources[name];
 
-    private static FrameworkElement Bullet() => new Ellipse { Width = 4.5, Height = 4.5, Fill = Of("TextFillColorSecondaryBrush"), IsHitTestVisible = false };
+    private static FrameworkElement Bullet() => new Ellipse { Width = 5, Height = 5, Fill = Of("TextFillColorSecondaryBrush"), IsHitTestVisible = false };
 
-    private static FrameworkElement Bubble() => new FontIcon { Glyph = "\uE8BD", FontSize = 12, Width = 14, Height = 14, Foreground = Of("TextFillColorSecondaryBrush"), IsHitTestVisible = false };
+    private static FrameworkElement Bubble() => new FontIcon { Glyph = "\uE8BD", FontSize = 13, Width = 15, Height = 15, Foreground = Of("TextFillColorSecondaryBrush"), IsHitTestVisible = false };
 
     private FrameworkElement Box(NoteMark mark)
     {
-        var square = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(4) };
+        var square = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(5) };
         if (mark.Kind == Kind.Done)
         {
             square.Background = Of("AccentFillColorDefaultBrush");
-            square.Child = new FontIcon { Glyph = "\uE73E", FontSize = 11, Foreground = Of("TextOnAccentFillColorPrimaryBrush") };
+            square.Child = new FontIcon { Glyph = "\uE73E", FontSize = 12, Foreground = Of("TextOnAccentFillColorPrimaryBrush") };
         }
         else
         {
             // Painted, though see-through: only then can the inside be clicked.
             square.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
             square.BorderBrush = Of("ControlStrongStrokeColorDefaultBrush");
-            square.BorderThickness = new Thickness(1.25);
+            square.BorderThickness = new Thickness(1.5);
         }
         square.PointerPressed += (_, e) => e.Handled = true;
         square.Tapped += (_, e) => { e.Handled = true; if (!IsReadOnly) Ticked?.Invoke(mark.Start, mark.End); };

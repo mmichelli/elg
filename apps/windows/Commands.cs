@@ -126,7 +126,7 @@ public sealed partial class MainWindow
                 found.Add(c!["id"]!.GetValue<string>());
                 var row = new Grid { ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } } };
                 row.Children.Add(new TextBlock { Text = c["title"]!.GetValue<string>() });
-                var key = new TextBlock { Text = c["key"]!.GetValue<string>(), FontSize = 12, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center };
+                var key = new TextBlock { Text = c["key"]!.GetValue<string>(), FontSize = 14, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center };
                 Grid.SetColumn(key, 1);
                 row.Children.Add(key);
                 list.Items.Add(new ListViewItem { Content = row, HorizontalContentAlignment = HorizontalAlignment.Stretch });

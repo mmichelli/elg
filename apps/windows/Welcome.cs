@@ -15,8 +15,8 @@ namespace Elg;
 public sealed class Welcome
 {
     private readonly Action<string, FrameworkElement> press;
-    private readonly TextBlock title = new() { FontSize = 34, FontWeight = FontWeights.Bold, CharacterSpacing = -25, TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock lead = new() { FontSize = 15, LineHeight = 24, Opacity = 0.7, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 22) };
+    private readonly TextBlock title = new() { FontSize = 29.4, FontWeight = FontWeights.Bold, CharacterSpacing = -20, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock lead = new() { FontSize = 17, LineHeight = 25.5, Opacity = 0.7, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 22) };
     private readonly StackPanel items = new();
     private readonly StackPanel foot = new() { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(0, 14, 0, 0) };
     private readonly Image picture = new() { Stretch = Stretch.Uniform };
@@ -121,7 +121,7 @@ public sealed class Welcome
         }
         line.Children.Add(tick);
         var words = new StackPanel { Spacing = 5 };
-        var head = new TextBlock { Text = Text(item, "title"), FontSize = 16, FontWeight = FontWeights.SemiBold, Opacity = state == "later" ? 0.6 : 1, TextWrapping = TextWrapping.Wrap };
+        var head = new TextBlock { Text = Text(item, "title"), FontSize = 17, FontWeight = FontWeights.SemiBold, Opacity = state == "later" ? 0.6 : 1, TextWrapping = TextWrapping.Wrap };
         // The box beside it is only drawn: who can't see it hears it here.
         AutomationProperties.SetName(head, $"{head.Text}. {(done ? "Done" : state == "stopped" ? "Needs your help" : "Not done yet")}");
         words.Children.Add(head);
@@ -134,7 +134,7 @@ public sealed class Welcome
         for (var i = 0; i < bars; i++)
         {
             var bar = new ProgressBar { Minimum = 0, Maximum = 1, Margin = new Thickness(0, 6, 0, 0) };
-            var (left, right) = (new TextBlock { FontSize = 12 }, new TextBlock { FontSize = 12, Opacity = 0.7, HorizontalAlignment = HorizontalAlignment.Right });
+            var (left, right) = (new TextBlock { FontSize = 14 }, new TextBlock { FontSize = 14, Opacity = 0.7, HorizontalAlignment = HorizontalAlignment.Right });
             var under = new Grid { Children = { left, right } };
             words.Children.Add(bar); words.Children.Add(under);
             row.Bars.Add((bar, left, right));
