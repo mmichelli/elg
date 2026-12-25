@@ -10,8 +10,8 @@ enum Theme {
     /// Ticks, links, outlines and washes.
     static var nsAccent: NSColor { elg ? colour(light: 0x2F63B0, dark: 0x8FB1EA) : .controlAccentColor }
     static var accent: Color { elg ? Color(nsColor: nsAccent) : .accentColor }
-    /// What Elg fills itself, such as a chosen name: the accent, with `onFill` on it.  The filled button is the
-    /// Mac's own: it takes the accent as its tint and chooses its words' colour itself.
+    /// What Elg fills itself, such as a chosen name: the accent, with `onFill` on it.  By day the filled button is
+    /// the Mac's own, with the accent as its tint; in the dark Elg fills that one too (`mainButton`).
     static var fill: Color { accent }
     /// What stands on something filled: white by day, the ground's own colour in the dark.
     static var onFill: Color { elg ? Color(nsColor: colour(light: 0xFFFFFF, dark: 0x12161E)) : .white }
@@ -48,9 +48,33 @@ enum Theme {
 
 extension View {
     /// The button most people press next.
-    func mainButton() -> some View { buttonStyle(.borderedProminent).tint(Theme.fill) }
+    func mainButton() -> some View { modifier(MainButton()) }
     /// A sheet in the colours of the window it opens over.
     func raisedSheet() -> some View { tint(Theme.fill).scrollContentBackground(.hidden).presentationBackground(Theme.raised) }
+}
+
+/// By day the button most people press next is the Mac's own filled button, with the accent as its tint.  In the
+/// dark the Mac keeps white words on it, which the light accent of the dark does not carry: there Elg fills it
+/// itself, the accent with the ground's colour on it, as high as the Mac's own.
+private struct MainButton: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    @ViewBuilder func body(content: Content) -> some View {
+        if Theme.elg && scheme == .dark { content.buttonStyle(Filled()) }
+        else { content.buttonStyle(.borderedProminent).tint(Theme.fill) }
+    }
+}
+
+private struct Filled: ButtonStyle {
+    @Environment(\.controlSize) private var size
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        let large = size == .large
+        return configuration.label
+            .foregroundStyle(Theme.onFill)
+            .padding(.horizontal, large ? 10 : 8).frame(height: large ? 28 : 20)
+            .background(Theme.fill.opacity(configuration.isPressed ? 0.8 : 1), in: RoundedRectangle(cornerRadius: large ? 6 : 5))
+            .opacity(enabled ? 1 : 0.45)
+    }
 }
 
 /// The type is the design (docs/design-system.md): one scale, each step 1.2 times the last,
