@@ -6,12 +6,31 @@
 //! as what is being said.  This module decides where a piece ends: at a
 //! pause, so that a word is not cut in two.  It knows nothing of models.
 
-use crate::RATE;
+use crate::{RATE, speech::LEAST};
+
+/// A finished turn is read with this much of what was heard before it, and after it.  The
+/// detector begins a turn where the voice is at its full strength and ends it where the voice
+/// drops: a soft first sound falls outside, or a last one, and of words given from their very
+/// first moment a model now and then makes nothing at all.
+const BEFORE: usize = RATE as usize * 3 / 10;
+const AFTER: usize = RATE as usize * 3 / 10;
+
+/// The detector is sure of speech this long after the place it gives for its start: the
+/// least voice it needs, and two of its windows, with some room.
+const SURE: usize = (LEAST * RATE as f32) as usize + RATE as usize / 10;
+
+/// How far back a turn is read from when it has just been noticed.
+pub const LEAD: usize = SURE + BEFORE;
 
 /// What was heard last, kept so that speech still in progress can be read.
 /// Places in it are counted in samples since the listening began.
 #[derive(Default)]
-pub struct Tape { samples: Vec<f32>, starts: usize }
+pub struct Tape {
+    samples: Vec<f32>,
+    starts: usize,
+    /// Up to where a finished turn has been read.
+    read: usize,
+}
 
 impl Tape {
     pub fn push(&mut self, heard: &[f32]) { self.samples.extend_from_slice(heard) }
@@ -23,6 +42,14 @@ impl Tape {
     pub fn between(&self, from: usize, to: usize) -> &[f32] {
         let at = |place: usize| place.clamp(self.starts, self.end()) - self.starts;
         &self.samples[at(from)..at(to).max(at(from))]
+    }
+
+    /// The sound to read a finished turn from, which the detector found from `start` to
+    /// `end`: with a little of what was heard around it, as far as no other turn was read with that.
+    pub fn turn(&mut self, start: usize, end: usize) -> Vec<f32> {
+        let from = start.saturating_sub(BEFORE).max(self.read.min(start));
+        self.read = (end + AFTER).min(self.end());
+        self.between(from, self.read).to_vec()
     }
 
     /// Everything before `place` is no longer needed.
@@ -70,7 +97,10 @@ pub fn cut(unread: &[f32]) -> Option<usize> {
 pub struct Turn {
     /// Where the detector noticed the speech.
     pub noticed: usize,
-    /// Where the speech not yet read begins: a little before it was noticed, then at each cut.
+    /// Where it begins, a little before it was noticed.  The tape is needed from here for as
+    /// long as the turn goes on: when it ends it is read once more, as a whole.
+    pub from: usize,
+    /// Where the speech not yet read begins: at the start, then at each cut.
     unread: usize,
     /// Up to where a pause has been looked for.
     looked: usize,
@@ -89,8 +119,8 @@ impl Turn {
     /// A turn noticed at `noticed`.  The detector needs a moment to be sure
     /// of speech, so the first words are a little before that: `lead`.
     pub fn new(noticed: usize, lead: usize, shown: bool) -> Turn {
-        let unread = noticed.saturating_sub(lead);
-        Turn { noticed, unread, looked: unread, words: String::new(), shown, settled: true }
+        let from = noticed.saturating_sub(lead);
+        Turn { noticed, from, unread: from, looked: from, words: String::new(), shown, settled: true }
     }
 
     /// The same turn, with whether its words are shown still to be settled or not.
@@ -105,10 +135,6 @@ impl Turn {
         self.unread += piece.len();
         Some(piece)
     }
-
-    /// From where the tape is still needed: the voice is told from where the
-    /// speech was noticed, the words from where they have not been read.
-    pub fn unread_from(&self) -> usize { self.noticed.min(self.unread) }
 
     pub fn add(&mut self, words: &str) {
         if words.is_empty() { return }
@@ -147,6 +173,48 @@ mod tests {
         assert!(tape.between(9, 3).is_empty());
         tape.forget_before(99);
         assert_eq!((tape.end(), tape.between(0, 99).len()), (5, 0));
+    }
+
+    /// Sound where each sample says its place.
+    fn numbered(from: usize, to: usize) -> Vec<f32> { (from..to).map(|i| i as f32).collect() }
+    fn first_and_last(sound: &[f32]) -> (usize, usize) { (sound[0] as usize, sound[sound.len() - 1] as usize + 1) }
+
+    #[test]
+    fn a_finished_turn_is_read_with_a_little_of_what_was_heard_around_it() {
+        let mut tape = Tape::default();
+        tape.push(&numbered(0, SECOND * 3));
+        assert_eq!(first_and_last(&tape.turn(SECOND, SECOND * 2)), (SECOND - BEFORE, SECOND * 2 + AFTER));
+        // As far as there is any: the first turn of a meeting, and one that Stop ended.
+        let mut tape = Tape::default();
+        tape.push(&numbered(0, SECOND));
+        assert_eq!(first_and_last(&tape.turn(100, SECOND)), (0, SECOND));
+    }
+
+    #[test]
+    fn what_one_turn_is_read_with_is_not_read_again_in_the_next() {
+        let mut tape = Tape::default();
+        tape.push(&numbered(0, SECOND * 9));
+        let first = first_and_last(&tape.turn(SECOND, SECOND * 2));
+        let second = first_and_last(&tape.turn(SECOND * 2 + AFTER + 100, SECOND * 4));
+        assert_eq!(second.0, first.1, "from where the last one was read to");
+        // Somebody who goes on past the longest turn: the next has all of its own speech.
+        let third = first_and_last(&tape.turn(SECOND * 4 + 100, SECOND * 6));
+        assert_eq!(third.0, SECOND * 4 + 100);
+    }
+
+    #[test]
+    fn a_turn_read_as_it_was_said_can_still_be_read_whole_when_it_ends() {
+        let (mut tape, mut turn, mut fed) = (Tape::default(), None::<Turn>, 0usize);
+        let (start, end) = (SECOND * 2, SECOND * 9);
+        let sure = start + (LEAST * RATE as f32) as usize + 2 * 576;
+        for block in voice(SECOND * 10).chunks(SECOND / 10) {
+            tape.push(block);
+            tape.forget_before(turn.as_ref().map_or(fed.saturating_sub(LEAD), |turn| turn.from));
+            fed += block.len();
+            if turn.is_none() && fed > sure { turn = Some(Turn::new(fed - block.len(), LEAD, true)) }
+            if let Some(turn) = &mut turn { turn.piece(&tape); }
+        }
+        assert_eq!(tape.turn(start, end).len(), BEFORE + (end - start) + AFTER);
     }
 
     #[test]

@@ -54,7 +54,7 @@ mod wording;
 use elg_core::{Channel, EngineEvent};
 use langid::reads_alike;
 use sound::Sound;
-use speech::{Known, Recognizer, Vad, Voices};
+use speech::{Known, Piece, Recognizer, Vad, Voices};
 use std::{collections::VecDeque, io::Write, path::{Path, PathBuf}, sync::mpsc, time::{Duration, Instant}};
 
 /// The languages the main speech model (Parakeet v3) transcribes.
@@ -210,8 +210,6 @@ impl Input {
     }
 }
 
-/// The detector is sure of speech a little after it began: a turn's first words are this far back.
-const LEAD: usize = RATE as usize / 2;
 /// Sound that waited longer than this to be looked at: the computer is behind,
 /// and words are not read as they are said until it has caught up.
 const BEHIND: Duration = Duration::from_millis(750);
@@ -304,8 +302,8 @@ impl Lane {
 
     fn feed(&mut self, samples: &[f32]) {
         self.tape.push(samples);
-        // Of a turn, what is still to be read is kept; between turns, the moment before the next one.
-        self.tape.forget_before(self.turn.as_ref().map_or(self.fed.saturating_sub(LEAD), live::Turn::unread_from));
+        // A turn is kept until it has been written; between turns, the moment before the next one.
+        self.tape.forget_before(self.turn.as_ref().map_or(self.fed.saturating_sub(live::LEAD), |turn| turn.from));
         self.pending.extend_from_slice(samples);
         self.fed += samples.len();
         let whole = self.pending.len() / WINDOW * WINDOW;
@@ -433,16 +431,22 @@ fn is_echo(mic: &str, at: f32, heard: &VecDeque<(f32, String)>) -> bool {
     })
 }
 
+/// A finished turn.  The speech is what the detector found, and says whose voice it is, in
+/// which language, and for how long; the sound it is written from has a little more around it.
+#[derive(Clone, Copy)]
+struct Spoken<'a> { speech: &'a [f32], sound: &'a [f32] }
+
 impl Engine {
-    /// Transcribe a finished piece of speech and report it.  `known` is the voice
-    /// already recognised while it was being said, if one was.
-    /// `start` and `fed` are places in the sound of that side, of which `missed` seconds were not heard.
-    fn segment(&mut self, chan: Channel, start: usize, samples: Vec<f32>, (fed, missed): (usize, f32), known: Option<&str>) {
-        if samples.len() < RATE as usize / 4 { return emit(&EngineEvent::Nothing { chan }) }
+    /// Transcribe a finished piece of speech from its `sound` (`live::Tape::turn`) and report
+    /// it.  `known` is the voice already recognised while it was being said, if one was.
+    /// Where it starts and `fed` are places in the sound of that side, of which `missed` seconds were not heard.
+    fn segment(&mut self, chan: Channel, piece: Piece, sound: &[f32], (fed, missed): (usize, f32), known: Option<&str>) {
+        let Piece { start, samples } = piece;
         let talk = samples.len() as f32 / RATE as f32;
-        let (text, lang) = if self.service.is_none() && words_tell(&self.languages, self.have()) { self.by_words(chan, &samples) } else {
+        let turn = Spoken { speech: &samples, sound };
+        let (text, lang) = if self.service.is_none() && words_tell(&self.languages, self.have()) { self.by_words(chan, turn) } else {
             let lang = self.language(chan, &samples);
-            (self.by_service(&samples, &lang).unwrap_or_else(|| self.by_models(&samples, &lang, None)), lang)
+            (self.by_service(sound, &lang).unwrap_or_else(|| self.by_models(turn, &lang, None)), lang)
         };
         if langid::explains() { eprintln!("elg-engine: languages: turn of {talk:.1} s at {:.1} on {chan:?} taken as {lang:?}", start as f32 / RATE as f32) }
         for model in [&mut self.asr, &mut self.norwegian, &mut self.whisper] { model.rest(talk, LET_GO) }
@@ -495,8 +499,8 @@ impl Engine {
 
     /// What the models on this computer made of a piece of speech in `lang`.
     /// What the main model has `written` of it already is not written again.
-    fn by_models(&mut self, samples: &[f32], lang: &str, mut written: Option<String>) -> String {
-        let long = samples.len() >= 2 * RATE as usize;
+    fn by_models(&mut self, turn: Spoken, lang: &str, mut written: Option<String>) -> String {
+        let long = turn.speech.len() >= 2 * RATE as usize;
         for (n, r) in routes(lang, self.have()).into_iter().enumerate() {
             let model = self.model(r);
             if !tried(n, long, model.loaded()) { continue }
@@ -504,7 +508,7 @@ impl Engine {
             let own = n == 0;
             let text = match already(&mut written, r) {
                 Some(text) => { if own && !text.is_empty() { model.needed() } text }
-                None => model.ask(own).map(|m| m.transcribe(RATE, samples)).unwrap_or_default(),
+                None => model.ask(own).map(|m| m.transcribe(RATE, turn.sound)).unwrap_or_default(),
             };
             if text.is_empty() { continue }
             if n > 0 { eprintln!("elg-engine: {r:?} read a turn the first model made nothing of") }
@@ -518,23 +522,23 @@ impl Engine {
     /// the turn first, where `asks_main` says so, and what it wrote says
     /// whether the Norwegian model is to write it instead (`told`).  Where
     /// its words say nothing, its sound may (`by_sound`).
-    fn by_words(&mut self, chan: Channel, samples: &[f32]) -> (String, String) {
+    fn by_words(&mut self, chan: Channel, turn: Spoken) -> (String, String) {
         let taken = self.expected_language(chan).to_string();
-        let seconds = samples.len() as f32 / RATE as f32;
+        let seconds = turn.speech.len() as f32 / RATE as f32;
         let (to, loaded) = (route(&taken, self.have()), self.asr.loaded());
         let mut sound = None;
-        let written = asks_main(to, loaded, || langid::doubts(&taken, self.sound(samples, &mut sound), seconds))
-            .then(|| self.asr.consult().map(|m| m.transcribe(RATE, samples)).unwrap_or_default());
+        let written = asks_main(to, loaded, || langid::doubts(&taken, self.sound(turn.speech, &mut sound), seconds))
+            .then(|| self.asr.consult().map(|m| m.transcribe(RATE, turn.sound)).unwrap_or_default());
         let languages = self.languages.clone();
         let words = written.as_deref().and_then(|text| wording::reads(text, norwegian_and_english(&languages)));
-        let reading = words.or_else(|| by_sound(&taken, &languages, seconds, || self.sound(samples, &mut sound).cloned()));
-        let lang = told(&taken, reading, &languages, |among| self.sounds(chan, samples, among));
+        let reading = words.or_else(|| by_sound(&taken, &languages, seconds, || self.sound(turn.speech, &mut sound).cloned()));
+        let lang = told(&taken, reading, &languages, |among| self.sounds(chan, turn.speech, among));
         if langid::explains() {
             let sounds = match reading { Some(by) if words.is_none() => format!("; it sounds {by:?}"), _ => String::new() };
             eprintln!("elg-engine: languages: the main model wrote {:?}, which reads as {words:?}{sounds}", written.as_deref().unwrap_or("nothing: not asked"));
         }
         self.last_lang[side(chan)] = lang.clone();
-        (self.by_models(samples, &lang, written), lang)
+        (self.by_models(turn, &lang, written), lang)
     }
 
     /// What the sound of a turn on `chan` says of its language: among the
@@ -674,7 +678,8 @@ fn drain(lane: &mut Lane, chan: Channel, engine: &mut Engine) -> usize {
         let shown = engine.watched && (first || engine.can_say(chan));
         lane.turn = lane.talking.then(|| live::Turn::new(end, 0, shown).settled(!first));
         let known = recognised(&mut lane.said, &mut lane.tries, lane.talking);
-        engine.segment(chan, piece.start, piece.samples, (lane.fed, lane.missed), known.as_deref());
+        let sound = lane.tape.turn(piece.start, end);
+        engine.segment(chan, piece, &sound, (lane.fed, lane.missed), known.as_deref());
         pieces += 1;
     }
     pieces
@@ -696,7 +701,7 @@ fn hear(lane: &mut Lane, chan: Channel, samples: &[f32], heard: Instant, engine:
             lane.tries = 0;
             let first = engine.hears_first();
             let shown = engine.watched && (first || engine.can_say(chan));
-            lane.turn = Some(live::Turn::new(lane.fed - samples.len(), LEAD, shown).settled(!first));
+            lane.turn = Some(live::Turn::new(lane.fed - samples.len(), live::LEAD, shown).settled(!first));
         }
         emit(&EngineEvent::Talking { chan, on: now, at, speaker: String::new() });
     }

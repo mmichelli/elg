@@ -265,8 +265,9 @@ pub struct Store {
     ears: [Ear; 2],
     /// The call is listened to; and what has been said of a side that is not heard.
     hears_call: bool, unheard_said: bool,
-    /// When anybody last made a sound, on either side, since Elg began to listen.
-    sound: Option<Instant>,
+    /// When anybody last said something, on either side, since Elg began to listen: words,
+    /// not a cough or a keyboard that was taken for speech.
+    words: Option<Instant>,
     /// The meeting saved last: its stop can be undone while its note stands as Elg wrote it.
     saved: Option<Saved>,
     /// When the meeting was stopped, in this run of the app: a pause is measured from it.
@@ -499,7 +500,7 @@ impl Store {
             let last: Option<chrono::DateTime<chrono::Local>> = fs::metadata(&current).and_then(|m| m.modified()).ok().map(Into::into);
             meeting.stopped_at = last.map_or_else(time_of_day, |t| t.format("%H:%M").to_string());
         }
-        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, cut_off, asking: Asking::default(), talking: None, said: None, saying: vec![], pending: None, people_cache: Default::default(), todo_cache: Default::default(), ticked: Default::default(), ears: Default::default(), hears_call: true, unheard_said: false, sound: None, saved: None, stopped: None, tip_due: false, left_line: false, editing_line: None, made: 0, made_at: Default::default(), hint: None, hint_also: 0, seek: None, found: None, trace: Default::default(), unkept: Default::default(), ev: std::cell::Cell::new("unlabelled") };
+        let s = Store { data_dir: data_dir.into(), vault: vault.into(), meeting, cut_off, asking: Asking::default(), talking: None, said: None, saying: vec![], pending: None, people_cache: Default::default(), todo_cache: Default::default(), ticked: Default::default(), ears: Default::default(), hears_call: true, unheard_said: false, words: None, saved: None, stopped: None, tip_due: false, left_line: false, editing_line: None, made: 0, made_at: Default::default(), hint: None, hint_also: 0, seek: None, found: None, trace: Default::default(), unkept: Default::default(), ev: std::cell::Cell::new("unlabelled") };
         s.persist()?;
         let mut s = s;
         if let Some(path) = std::env::var_os("ELG_TRACE") { let _ = s.trace_to(Path::new(&path)); }
@@ -1008,7 +1009,7 @@ impl Store {
     pub fn engine_event(&mut self, ev: EngineEvent) -> Result<()> {
         self.doing("segment");
         self.open_meeting()?;
-        if matches!(ev, EngineEvent::Segment { .. } | EngineEvent::Talking { .. } | EngineEvent::Saying { .. } | EngineEvent::Heard { .. }) { self.sound = Some(Instant::now()) }
+        if matches!(ev, EngineEvent::Segment { .. } | EngineEvent::Saying { .. }) { self.words = Some(Instant::now()) }
         // The turn is answered, or everything is: what was being said is said.
         match &ev {
             EngineEvent::Segment { chan, .. } | EngineEvent::Nothing { chan } => self.saying.retain(|s| s.chan != *chan),
@@ -1385,7 +1386,7 @@ impl Store {
     /// Whether the call is listened to in this recording; from the start of an engine on.
     pub fn listens(&mut self, call: bool) {
         self.meeting.listened = true;
-        (self.hears_call, self.sound) = (call, Some(Instant::now()));
+        (self.hears_call, self.words) = (call, Some(Instant::now()));
         for ear in &mut self.ears { (ear.on, ear.silent) = (false, None) }
     }
 
@@ -1420,10 +1421,10 @@ impl Store {
         true
     }
 
-    /// For how long nobody has made a sound on either side, while Elg listens.
+    /// For how long nobody has said anything on either side, while Elg listens.
     pub fn quiet_for(&self) -> Duration { self.quiet_at(Instant::now()) }
     fn quiet_at(&self, now: Instant) -> Duration {
-        match self.sound {
+        match self.words {
             Some(then) if self.meeting.phase == Phase::Recording && !self.ears.iter().any(|ear| ear.on) => now.saturating_duration_since(then),
             _ => Duration::ZERO,
         }
@@ -3574,7 +3575,7 @@ mod tests {
     }
 
     #[test]
-    fn how_long_nobody_has_made_a_sound_is_known_while_elg_listens() {
+    fn how_long_nobody_has_said_anything_is_known_while_elg_listens() {
         let t = tempfile::tempdir().unwrap();
         let mut s = Store::open(&t.path().join("data"), t.path()).unwrap();
         let later = Instant::now() + Duration::from_secs(700);
@@ -3613,6 +3614,22 @@ mod tests {
         let now = fs::read_to_string(&note).unwrap();
         assert!(now.contains("- [ ] Kari will draft it with Speaker 12\n") && now.contains("Speaker 1 is the tall one"), "{now}");
         assert_eq!(unnamed(&whole(&note).unwrap()).len(), 1);
+    }
+
+    #[test]
+    fn a_cough_or_a_keyboard_does_not_keep_a_meeting_going() {
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::open(&t.path().join("data"), t.path()).unwrap();
+        s.start("Room").unwrap();
+        s.listens(false);
+        s.words = Instant::now().checked_sub(Duration::from_secs(650));
+        let quiet = |s: &Store| s.quiet_for() >= Duration::from_secs(649);
+        assert!(quiet(&s));
+        // A sound that is taken for speech, and that nothing could be made of.
+        for ev in [talking(Channel::Mic, true), talking(Channel::Mic, false), EngineEvent::Heard { chan: Channel::Mic }, EngineEvent::Nothing { chan: Channel::Mic }] { s.engine_event(ev).unwrap() }
+        assert!(quiet(&s), "nobody has said anything");
+        s.engine_event(EngineEvent::Segment { at: 1.0, chan: Channel::Mic, speaker: String::new(), text: "Are we done?".into(), lang: String::new() }).unwrap();
+        assert!(!quiet(&s));
     }
 
     #[test]

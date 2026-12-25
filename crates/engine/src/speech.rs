@@ -6,6 +6,10 @@ use sherpa_onnx::{OfflineRecognizer, OfflineRecognizerConfig, OfflineTransducerM
     SileroVadModelConfig, SpeakerEmbeddingExtractor, SpeakerEmbeddingExtractorConfig, SpeakerEmbeddingManager, VadModelConfig,
     VoiceActivityDetector, Wave};
 
+/// For how many seconds a voice is heard before it counts as speech.  The detector's usual
+/// quarter of a second loses a "yes", an "okay", and a "right".
+pub const LEAST: f32 = 0.1;
+
 /// Finds where speech starts and stops.
 pub struct Vad(VoiceActivityDetector);
 
@@ -17,7 +21,7 @@ impl Vad {
     pub fn new(model: &std::path::Path, rate: u32, window: usize) -> Result<Vad, String> {
         let config = VadModelConfig {
             silero_vad: SileroVadModelConfig { model: Some(model.display().to_string()), threshold: 0.5, min_silence_duration: 0.6,
-                min_speech_duration: 0.25, max_speech_duration: 20.0, window_size: window as i32 },
+                min_speech_duration: LEAST, max_speech_duration: 20.0, window_size: window as i32 },
             sample_rate: rate as i32, num_threads: 1, ..Default::default()
         };
         VoiceActivityDetector::create(&config, 60.0).map(Vad).ok_or_else(|| format!("voice detection model: cannot load {}", model.display()))
@@ -240,6 +244,38 @@ mod tests {
     use super::*;
 
     fn listed(languages: &[&str]) -> Vec<String> { languages.iter().map(|l| l.to_string()).collect() }
+
+    /// A voice that says "ah" for this long: the pulses of the vocal cords, 120 a second,
+    /// through the three resonances that make the vowel.
+    fn ah(seconds: f32) -> Vec<f32> {
+        const RATE: f32 = 16_000.0;
+        let n = (seconds * RATE) as usize;
+        let mut sound: Vec<f32> = (0..n).map(|i| if i % (RATE as usize / 120) == 0 { 1.0 } else { 0.0 }).collect();
+        for (hertz, width) in [(730.0, 90.0), (1090.0, 110.0), (2440.0, 170.0)] {
+            let r = (-std::f32::consts::PI * width / RATE).exp();
+            let (b, c) = (2.0 * r * (std::f32::consts::TAU * hertz / RATE).cos(), -r * r);
+            let (mut one, mut two) = (0.0, 0.0);
+            for x in &mut sound { let y = *x + b * one + c * two; (two, one) = (one, y); *x = y }
+        }
+        let loudest = sound.iter().fold(0.0f32, |a, x| a.max(x.abs()));
+        let edge = 0.02 * RATE;
+        sound.iter().enumerate().map(|(i, x)| x / loudest * 0.4 * (i.min(n - i) as f32 / edge).min(1.0)).collect()
+    }
+
+    /// Run where the models are: `ELG_MODELS=DIR cargo test -p elg-engine`.
+    #[test]
+    fn a_word_as_short_as_yes_is_heard_and_a_click_is_not() {
+        let Some(models) = std::env::var_os("ELG_MODELS") else { return };
+        let turns = |sound: Vec<f32>| {
+            let vad = Vad::new(&std::path::Path::new(&models).join("silero_vad.onnx"), 16_000, 512).unwrap();
+            let quiet = vec![0.0; 16_000];
+            for block in [&quiet[..], &sound, &quiet].concat().chunks(512) { vad.accept_waveform(block) }
+            std::iter::from_fn(|| vad.next()).count()
+        };
+        assert_eq!(turns(ah(0.8)), 1);
+        assert_eq!(turns(ah(0.2)), 1, "yes, okay, right");
+        assert_eq!(turns(ah(0.03)), 0);
+    }
 
     #[test]
     fn a_whisper_chooses_among_the_languages_of_the_meeting() {

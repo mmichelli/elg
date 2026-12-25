@@ -33,18 +33,18 @@ impl Offer {
 }
 
 /// "Has the call ended?"  Asked once when the call app lets go of the microphone, and when
-/// nobody on either side has made a sound for ten minutes, in a room as well; once asked, not
+/// nobody on either side has said anything for ten minutes, in a room as well; once asked, not
 /// again for half an hour.  The answer is the user's.
 #[derive(Debug, Default)]
 pub struct Ended { left: bool, last: Option<Instant> }
 
 impl Ended {
-    /// Whether the question still stands: the call app back at the microphone, or a sound
+    /// Whether the question still stands: the call app back at the microphone, or a word
     /// from anybody, takes it away.
     pub fn stands(left: bool, quiet: Duration) -> bool { left || quiet >= QUIET }
 
     /// `left`: the call app has let go of the microphone.  `quiet`: for how long nobody has
-    /// made a sound.  True when it is time to ask.
+    /// said anything.  True when it is time to ask.
     pub fn ask(&mut self, left: bool, quiet: Duration, now: Instant) -> bool {
         let rested = self.last.is_none_or(|then| now.duration_since(then) >= BETWEEN);
         let due = (left && !self.left) || (quiet >= QUIET && rested);
@@ -96,7 +96,7 @@ mod tests {
         assert!(!ended.ask(false, none, start));
         assert!(ended.ask(true, none, start + MIN), "the call app let go of the microphone");
         assert!(!ended.ask(true, none, start + 2 * MIN), "once for that");
-        // Ten minutes without a sound from anybody, in a room as well: but not so soon after the last time.
+        // Ten minutes without a word from anybody, in a room as well: but not so soon after the last time.
         assert!(!ended.ask(false, 10 * MIN, start + 12 * MIN));
         assert!(ended.ask(false, 29 * MIN, start + 31 * MIN), "half an hour after it was asked");
         assert!(!ended.ask(false, 40 * MIN, start + 42 * MIN));

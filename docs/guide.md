@@ -121,7 +121,7 @@ the switch, with the command that gets one.
 When Elg is listening and the call app lets go of the microphone, the
 app asks *Has the call ended?* with a **Stop and save** button, in the window
 and as a notification that stays until you answer it. It asks again when
-nobody has made a sound for ten minutes, in a room as well, and after that at
+nobody has said a word for ten minutes, in a room as well, and after that at
 most every half hour. It never stops by itself, and a stop can be undone for
 a few seconds as always. After the save, **Resume the meeting** under **Actions**
 (on Linux) carries on in the same meeting, for as long as the note is still
