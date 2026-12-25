@@ -1,0 +1,45 @@
+name: Engine
+# The speech engine opens both Whispers on Elg's own steps (crates/engine/src/lean.rs).  With the real models, on
+# each kind of computer: do they open, do they write what the downloaded ones write, are the numbers the same to
+# the last bit, and are the steps in the repository the ones the script makes?
+on:
+  workflow_dispatch:
+  push:
+    paths: ['crates/engine/**', 'scripts/lean-whisper.py', '.github/workflows/engine.yml']
+jobs:
+  whispers:
+    strategy:
+      fail-fast: false
+      matrix:
+        computer: [ubuntu-24.04, macos-15, windows-latest]
+    runs-on: ${{ matrix.computer }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libpulse-dev
+      - name: The models
+        run: |
+          mkdir -p models/nb-whisper-small && cd models
+          K2=https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models
+          curl -fsSL -o silero_vad.onnx "$K2/silero_vad.onnx"
+          curl -fsSL "$K2/sherpa-onnx-whisper-tiny.tar.bz2" | tar xj
+          for part in encoder.int8.onnx decoder.int8.onnx tokens.txt; do
+            curl -fsSL -o "nb-whisper-small/nb-whisper-small-$part" "https://github.com/mmichelli/elg/releases/download/languages-1/nb-whisper-small-$part"
+          done
+      - name: They write the same
+        run: cargo test --release -p elg-engine
+        env:
+          ELG_MODELS: ${{ github.workspace }}/models
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: To the last bit
+        run: |
+          pip install --quiet numpy==2.3.5 onnx==1.23.2 onnxruntime==1.28.0
+          python scripts/lean-whisper.py models/nb-whisper-small nb-whisper-small crates/engine/lean
+          python scripts/lean-whisper.py models/sherpa-onnx-whisper-tiny tiny crates/engine/lean
+          git diff --stat --exit-code

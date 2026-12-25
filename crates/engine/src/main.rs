@@ -39,6 +39,7 @@ mod capture;
 mod clean;
 mod langid;
 mod later;
+mod lean;
 mod level;
 mod live;
 mod playback;
@@ -59,7 +60,11 @@ use sound::Sound;
 use speech::{Piece, Recognizer, Vad, Voices};
 use std::{collections::VecDeque, io::Write, path::{Path, PathBuf}, sync::mpsc, time::{Duration, Instant}};
 
-/// The languages the main speech model (Parakeet v3) transcribes.
+/// How many threads a speech model works with.  With four a line came a tenth
+/// of a second sooner in English, and two tenths in Norwegian, for a fifth to
+/// a quarter more of the processor's time, as long as anybody talks.
+const THREADS: i32 = 2;
+
 /// Which speech models are installed.
 #[derive(Clone, Copy)]
 struct Have { main: bool, norwegian: bool, whisper: bool }
@@ -801,7 +806,7 @@ fn run() -> Result<(), String> {
     let mut folders: Vec<PathBuf> = std::fs::read_dir(models).map_err(|e| format!("{}: {e}", models.display()))?.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
     // The folder the user asked for comes first.
     folders.sort_by_key(|p| (wanted.is_empty() || !p.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase().contains(&wanted)), p.clone()));
-    let threads = arg("--threads").and_then(|n| n.parse().ok()).filter(|&n| n > 0).unwrap_or_else(|| std::thread::available_parallelism().map_or(2, |n| n.get().min(4)) as i32);
+    let threads = arg("--threads").and_then(|n| n.parse().ok()).filter(|&n| n > 0).unwrap_or(THREADS);
     // To try on a Mac: --provider coreml, or with settings of one's own, --provider coreml:ModelFormat=NeuralNetwork,MLComputeUnits=CPUAndGPU.
     // The processor is the default on a Mac too.  Measured on GitHub's virtual M1 (the "Mac benchmark" workflow), three
     // minutes of speech: the processor is 1.0 s behind on a quarter of a core and 1.5 GB; Apple's runtime does not load the
@@ -853,7 +858,7 @@ fn run() -> Result<(), String> {
         let (encoder, decoder, tokens, provider, languages) = (encoder.clone(), decoder.clone(), tokens.clone(), provider.clone(), languages.clone());
         later::Later::new(what, move || {
             let writes = one.map_or(speech::Writes::Any(&languages), speech::Writes::One);
-            Recognizer::whisper(encoder.clone(), decoder.clone(), tokens.clone(), writes, threads, &provider)
+            Recognizer::whisper(encoder.clone(), decoder.clone(), tokens.clone(), &writes, threads, &provider)
         })
     };
     let mut whisper = whispers.iter().max_by_key(|(p, _)| size(p)).map_or_else(later::Later::none, |(_, parts)| whisper_for("the model for other languages", parts, None));

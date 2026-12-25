@@ -221,20 +221,22 @@ however good the notes are. So these are requirements, not targets:
 
 | The meeting | Memory |
 |---|---|
-| In Norwegian, or in English | 0.9 to 1.1 GB |
-| In one of them, set to both | 1.2 to 1.3 GB |
-| Back and forth between the two | 1.8 GB |
+| In Norwegian | 0.6 GB |
+| In English | 1.1 GB |
+| In one of them, set to both | 0.9 to 1.3 GB |
+| Back and forth between the two | 1.5 GB |
 
 Somebody who keeps a folder of questions and answers has 0.1 GB on top, for a second
 model that knows a question from the talk around it.
 
-So the budget holds for a meeting in one language, with that folder and without. It does not
-for one that goes back and forth between two, because that one needs a model for each.
-Either could be let go at every change of language, and the next line would then wait
-for it to be read from the disk again. Elg keeps both, and lets go of the one that has
-not been needed for ten minutes. 0.4.7 was further over: its engine alone held 1.8 GB in such a meeting,
-where it holds 1.6 GB now. The requirement stands as it was written, and whether a
-release may go out with this one over it is the owner's to say.
+So the budget holds, and only just for a meeting that goes back and forth between two languages, which
+needs a model for each. With that folder it is 0.1 GB over there, and nowhere else. Elg keeps both
+models, because the next line would otherwise wait for one to be read from the disk again, and lets go
+of the one that has not been needed for ten minutes. In 0.4.7 the engine alone held 1.8 GB in such a
+meeting, where it holds 1.3 GB now.
+
+The processor's share is 0.2 of a core in English and 0.4 in Norwegian or in both, on average through 25
+minutes of talk, on a computer from 2022.
 
 ### 6. MCP
 

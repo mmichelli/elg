@@ -188,13 +188,22 @@ The engine's own memory, looked at four times a second. "Most" is the highest it
 | | Before: typical | most | Now: typical | most |
 |---|---|---|---|---|
 | Whole meetings, set to English | 1,270 MB | 1,515 MB | 892 MB | 1,133 MB |
-| One of them, set to Norwegian and English | 1,680 MB | 1,991 MB | 1,113 MB | 1,504 MB |
-| Norwegian, set to Norwegian | 1,694 MB | 1,907 MB | 773 MB | 943 MB |
-| Norwegian, set to both | 1,853 MB | 2,117 MB | 991 MB | 1,727 MB |
-| Norwegian and English, set to both | 1,803 MB | 2,045 MB | 1,612 MB | 1,866 MB |
+| One of them, set to Norwegian and English | 1,680 MB | 1,991 MB | 1,100 MB | 1,336 MB |
+| Norwegian, set to Norwegian | 1,694 MB | 1,907 MB | 485 MB | 571 MB |
+| Norwegian, set to both | 1,853 MB | 2,117 MB | 701 MB | 1,411 MB |
+| Norwegian and English, set to both | 1,803 MB | 2,045 MB | 1,327 MB | 1,517 MB |
 
 A model is loaded when it is first needed and let go again: after ten minutes of talk without it, or
 after one if it was loaded on a guess. On Linux, memory that is freed goes back to the system at once.
+
+**The Norwegian model, and the small one for other languages, do the same work without the copying.**
+Both are Whispers, in the form sherpa-onnx exports them. For every piece of a word that form copies all
+that each layer keeps, with room for 448 pieces however few there are, and in every layer it cuts the
+whole of what was heard into heads again. Over four minutes of Norwegian that came to 276 GB of memory
+asked for and given back, and most of the processor's time. The engine now carries the steps of the two
+models said again without it (`scripts/lean-whisper.py`), and the tables stay in the files that people
+have downloaded. A piece of a word takes 11 thousandths of a second where it took 60 to 77. The numbers
+that come out are the same to the last bit, and so are all 1,141 lines of the six recordings it was tried on.
 
 What follows the agenda and finds the answers is a program of its own. It holds 160 MB through a meeting,
 and 255 MB for somebody who keeps a folder of questions and answers. It was 373 and 673 MB while each model
@@ -208,15 +217,17 @@ computer is doing.
 | | Before | Now | |
 |---|---|---|---|
 | Whole meetings, set to English | 14,719 | 16,549 | +12% |
-| One of them, set to Norwegian and English | 2,129 | 1,995 | −6% |
+| One of them, set to Norwegian and English | 2,129 | 1,990 | −7% |
 | Short turns, set to English | 1,819 | 2,218 | +22% |
-| Short turns, set to Norwegian and English | 2,386 | 2,286 | −4% |
-| Norwegian, set to Norwegian | 4,131 | 4,818 | +17% |
-| Norwegian, set to both | 4,485 | 5,205 | +16% |
-| Norwegian and English, set to both | 3,846 | 4,845 | +26% |
+| Short turns, set to Norwegian and English | 2,386 | 2,280 | −4% |
+| Norwegian, set to Norwegian | 4,131 | 3,563 | −14% |
+| Norwegian, set to both | 4,485 | 3,951 | −12% |
+| Norwegian and English, set to both | 3,846 | 3,992 | +4% |
 
-More is read, so it costs more: the sound around each turn, the short turns that went unheard before,
-and the Norwegian that the model now writes where it gave up.
+More is read than before: the sound around each turn, the short turns that went unheard, and the
+Norwegian that the model now writes where it gave up. In English that costs more. In Norwegian the
+copying that is gone was worth all of it, and more than this table shows, since copying takes few
+instructions and much time.
 
 In seconds, on one performance core of an i9-12900H and with nothing else of weight running, as shares of one
 core through 25 minutes of talk:
@@ -225,10 +236,14 @@ core through 25 minutes of talk:
 |---|---|---|
 | English | 276 s | 0.2 cores |
 | Short turns in English | 297 s | 0.2 cores |
-| Norwegian and English by turns | 1,171 s | 0.8 cores |
-| Norwegian | 1,613 s | 1.1 cores |
+| Norwegian and English by turns | 640 s | 0.4 cores |
+| Norwegian | 653 s | 0.4 cores |
 
-The budget is about 1.5 cores on average.
+With the copying it was 1,171 s for the two by turns and 1,613 s for Norwegian. The budget is about 1.5
+cores on average.
+
+Each speech model runs on two threads. With four a line came 0.1 seconds sooner in English and 0.2 in
+Norwegian, for a fifth to a quarter more of the processor's time.
 
 ## Tried and left
 
@@ -238,6 +253,11 @@ The budget is about 1.5 cores on average.
 - **The voice's print from the first ten seconds of a turn** in place of all of it: the right name for
   68% where it is 70%.
 - **Keeping freed memory in larger pieces**, 1 MB for 128 KB: the same.
+- **Leaving the speech models' tables in their files**, as those that follow the agenda are: no gain.
+  Every table is used for every piece of a word, so all of them are in memory anyway.
+- **A cheap first look at which piece of a word comes next**, with a proof that the choice is the same:
+  mostly four or five of the 51,865 were left to compare in full, but in one case out of eleven nearly
+  all of them were.
 - **Adding up what two meetings taught of a voice**, where Elg keeps the longer: the same.
 
 ## Known limits

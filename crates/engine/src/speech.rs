@@ -171,8 +171,21 @@ impl Recognizer {
         Self::open(config, tokens, threads, provider, Kind::Transducer)
     }
 
-    /// A Whisper, for what it `writes`.
-    pub fn whisper(encoder: String, decoder: String, tokens: String, writes: Writes, threads: i32, provider: &str) -> Result<Recognizer, String> {
+    /// A Whisper, for what it `writes`: on Elg's own steps where it has them for this model (`lean`), or as it was downloaded.
+    pub fn whisper(encoder: String, decoder: String, tokens: String, writes: &Writes, threads: i32, provider: &str) -> Result<Recognizer, String> {
+        // Apple's runtime makes its own of a model, and is given the one that was downloaded.
+        let lean = if provider.starts_with("cpu") { crate::lean::in_place_of(encoder.as_ref(), decoder.as_ref()) } else { None };
+        if let Some((encoder, decoder)) = lean {
+            match Self::whisper_in(encoder.display().to_string(), decoder.display().to_string(), tokens.clone(), writes, threads, provider) {
+                Ok(model) => return Ok(model),
+                Err(_) => eprintln!("elg-engine: {} does not open: the model runs as it was downloaded", encoder.display()),
+            }
+        }
+        Self::whisper_in(encoder, decoder, tokens, writes, threads, provider)
+    }
+
+    /// The Whisper in these files.
+    fn whisper_in(encoder: String, decoder: String, tokens: String, writes: &Writes, threads: i32, provider: &str) -> Result<Recognizer, String> {
         let mut config = OfflineRecognizerConfig::default();
         config.model_config.whisper = writes.set_up(encoder, decoder);
         let among = match writes { Writes::One(_) => None, Writes::Any(languages) => among(languages) };
@@ -246,22 +259,41 @@ mod tests {
 
     fn listed(languages: &[&str]) -> Vec<String> { languages.iter().map(|l| l.to_string()).collect() }
 
-    /// A voice that says "ah" for this long: the pulses of the vocal cords, 120 a second,
-    /// through the three resonances that make the vowel.
-    fn ah(seconds: f32) -> Vec<f32> {
+    /// The three resonances of a mouth that says "ee", and "ah", in hertz.
+    const EE: [f32; 3] = [280.0, 2250.0, 2900.0];
+    const AH: [f32; 3] = [730.0, 1090.0, 2440.0];
+
+    /// A voice: the pulses of the vocal cords, from so many a second to so many, through a mouth
+    /// that goes from one shape to another in each part, which is so many seconds long.
+    fn voice((high, low): (f32, f32), parts: &[(f32, [f32; 3], [f32; 3])]) -> Vec<f32> {
         const RATE: f32 = 16_000.0;
-        let n = (seconds * RATE) as usize;
-        let mut sound: Vec<f32> = (0..n).map(|i| if i % (RATE as usize / 120) == 0 { 1.0 } else { 0.0 }).collect();
-        for (hertz, width) in [(730.0, 90.0), (1090.0, 110.0), (2440.0, 170.0)] {
+        let mouth: Vec<[f32; 3]> = parts.iter().flat_map(|&(seconds, from, to)| {
+            let n = (seconds * RATE) as usize;
+            (0..n).map(move |i| std::array::from_fn(|k| from[k] + (to[k] - from[k]) * i as f32 / n as f32))
+        }).collect();
+        let n = mouth.len();
+        let mut turned = 0.0f32;
+        let mut sound: Vec<f32> = (0..n).map(|i| {
+            turned += (high + (low - high) * i as f32 / n as f32) / RATE;
+            if turned >= 1.0 { turned -= 1.0; 1.0 } else { 0.0 }
+        }).collect();
+        for (k, width) in [90.0, 110.0, 170.0].into_iter().enumerate() {
             let r = (-std::f32::consts::PI * width / RATE).exp();
-            let (b, c) = (2.0 * r * (std::f32::consts::TAU * hertz / RATE).cos(), -r * r);
             let (mut one, mut two) = (0.0, 0.0);
-            for x in &mut sound { let y = *x + b * one + c * two; (two, one) = (one, y); *x = y }
+            for (x, hertz) in sound.iter_mut().zip(&mouth) {
+                let y = *x + 2.0 * r * (std::f32::consts::TAU * hertz[k] / RATE).cos() * one - r * r * two;
+                (two, one) = (one, y);
+                *x = y;
+            }
         }
         let loudest = sound.iter().fold(0.0f32, |a, x| a.max(x.abs()));
         let edge = 0.02 * RATE;
         sound.iter().enumerate().map(|(i, x)| x / loudest * 0.4 * (i.min(n - i) as f32 / edge).min(1.0)).collect()
     }
+
+    fn ah(seconds: f32) -> Vec<f32> { voice((120.0, 120.0), &[(seconds, AH, AH)]) }
+    /// "Ja", which is "yeah" to an English ear.
+    fn ja() -> Vec<f32> { voice((130.0, 95.0), &[(0.06, EE, EE), (0.12, EE, AH), (0.3, AH, AH)]) }
 
     /// Run where the models are: `ELG_MODELS=DIR cargo test -p elg-engine`.
     #[test]
@@ -276,6 +308,44 @@ mod tests {
         assert_eq!(turns(ah(0.8)), 1);
         assert_eq!(turns(ah(0.2)), 1, "yes, okay, right");
         assert_eq!(turns(ah(0.03)), 0);
+    }
+
+    /// Run where the models are, as the one above.
+    #[test]
+    fn a_whisper_runs_on_elg_s_own_steps_and_as_it_was_downloaded_where_they_do_not_open() {
+        let Some(models) = std::env::var_os("ELG_MODELS") else { return };
+        for (model, name, writes) in [("sherpa-onnx-whisper-tiny", "tiny", Writes::Any(&[])), ("nb-whisper-small", "nb-whisper-small", Writes::One("no"))] {
+            let from = std::path::Path::new(&models).join(model);
+            if !from.exists() { eprintln!("{model} is not here to be tried"); continue }
+            let folder = tempfile::tempdir().unwrap();
+            let [encoder, decoder, tokens] = ["encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt"].map(|part| {
+                let file = folder.path().join(format!("{name}-{part}"));
+                std::fs::copy(from.join(file.file_name().unwrap()), &file).unwrap();
+                file.display().to_string()
+            });
+            let written = || std::fs::read_dir(folder.path()).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".lean.onnx")).count();
+            let whisper = |provider: &str| Recognizer::whisper(encoder.clone(), decoder.clone(), tokens.clone(), &writes, 1, provider);
+            let sounds = [ja(), [ja(), vec![0.0; 2500], ja()].concat()];
+            let said = |model: &Recognizer| sounds.iter().map(|sound| model.transcribe(16_000, sound)).collect::<Vec<_>>();
+
+            // Apple's runtime makes its own of a model, and is given the one that was downloaded.
+            let _ = whisper("coreml");
+            assert_eq!(written(), 0, "{model}");
+
+            let opened = whisper("cpu").unwrap();
+            assert_eq!(written(), 2, "{model}");
+            let (lean_encoder, lean_decoder) = crate::lean::in_place_of(encoder.as_ref(), decoder.as_ref()).unwrap();
+            let lean = || Recognizer::whisper_in(lean_encoder.display().to_string(), lean_decoder.display().to_string(), tokens.clone(), &writes, 1, "cpu");
+            let downloaded = said(&Recognizer::whisper_in(encoder.clone(), decoder.clone(), tokens.clone(), &writes, 1, "cpu").unwrap());
+            assert!(downloaded.iter().all(|text| !text.is_empty()), "{model}: {downloaded:?}");
+            assert_eq!(said(&lean().unwrap()), downloaded, "{model}");
+            assert_eq!(said(&opened), downloaded, "{model}");
+
+            // The runtime reads no tables from a file that has a second name on the disk.
+            std::fs::hard_link(&decoder, folder.path().join("a second name")).unwrap();
+            assert!(lean().is_err(), "{model}");
+            assert_eq!(said(&whisper("cpu").unwrap()), downloaded, "{model}");
+        }
     }
 
     #[test]

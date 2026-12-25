@@ -219,9 +219,27 @@ Added on the evening of 25 December. The figures for all of section 8 are in
   somebody keeps their own.
 - **What only describes a sound is not written**, "[Music]" or "(coughs)", and neither is a text in
   an alphabet that none of the meeting's languages has.
-- The budget in section 5 of the design of 16 December holds for a meeting in one language. One
-  that goes back and forth between Norwegian and English is over it, though by less than in 0.4.7,
-  and so is one with a folder of questions and answers. The figures and the reasons are there.
+- **The two Whispers do the same work without the copying.** As sherpa-onnx exports a Whisper, it copies
+  all that each layer keeps for every piece of a word, with room for 448 pieces however few there are, and
+  cuts all that was heard into heads again in every layer. That was most of what Norwegian cost. The
+  engine now carries the steps of the Norwegian model and of the small one for other languages said
+  again without it (`scripts/lean-whisper.py`, 300 kB for both). They refer to the tables in the files
+  that people have downloaded, so there is nothing new to download. **The numbers are the same to the
+  last bit**, and with them every line of a meeting: that was the condition, and it is why the steps are
+  the runtime's own, in the runtime's order.
+  - The runtime takes tables only from the folder of the file that names them, so the engine writes the
+    steps beside the model when it opens one, and again when a newer Elg brings others.
+  - It knows a model by its name, its length, and a number made of 64 pieces of it. Another model, a
+    folder where nothing can be written, and steps that don't open are no error: the model runs
+    as it was downloaded, and the log says why.
+  - On Apple's runtime (`--provider coreml`, to try it) the model runs as it was downloaded.
+- **Two threads for the speech models**, where there were four on a computer with four cores or more. The
+  last two save a tenth or two of a second on a line and cost a fifth to a quarter of the processor's
+  time, for as long as somebody talks. Two are enough on a much slower computer than the one this was
+  measured on, where a single core reads a meeting in both languages in a quarter of the meeting's time.
+- **The budget in section 5 of the design of 16 December holds**, just, for a meeting that goes back and
+  forth between Norwegian and English as well. Such a meeting is 0.1 GB over it for somebody who keeps a
+  folder of questions and answers. The figures are there.
 
 ## 9. Say less
 
