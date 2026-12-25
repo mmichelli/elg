@@ -661,6 +661,7 @@ public sealed partial class MainWindow : Window
             _ = Tell("Elg closed while listening, so the meeting stopped there. Press Resume to carry on.");
         }
         var phase = core.Phase;
+        StayAwake(phase == "recording" || core.State["left"] is not null);
         if (phase != lastPhase)
         {
             // Stopped from outside: saved after a few seconds, as when the button is pressed.
@@ -1932,6 +1933,16 @@ public sealed partial class MainWindow : Window
     private delegate IntPtr SubclassProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data);
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint modifiers, uint key);
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern uint SetThreadExecutionState(uint flags);
+    private bool awake;
+    /// The PC is asked not to go to sleep by itself while Elg listens, and after Stop until the transcript has
+    /// caught up.  Always asked from the window's own thread: Windows keeps the wish by thread.
+    private void StayAwake(bool wanted)
+    {
+        if (wanted == awake) return;
+        awake = wanted;
+        SetThreadExecutionState(wanted ? 0x80000001u : 0x80000000u);   // ES_CONTINUOUS, and ES_SYSTEM_REQUIRED while it is wanted
+    }
     [System.Runtime.InteropServices.DllImport("comctl32.dll")] private static extern bool SetWindowSubclass(IntPtr hWnd, SubclassProc proc, UIntPtr id, UIntPtr data);
     [System.Runtime.InteropServices.DllImport("comctl32.dll")] private static extern IntPtr DefSubclassProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
     private SubclassProc? keyHook;   // kept so it is not collected while Windows still calls it
