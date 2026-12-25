@@ -66,7 +66,8 @@ pub struct Meeting {
     pub saving_as: String,
     pub segments: Vec<Segment>,
     pub elapsed: f32,
-    /// Signatures of voices first heard in this meeting, by the label the engine gave them.
+    /// How the voices without a name from the user have sounded in this meeting, by the number
+    /// or the name the engine gave them.
     #[serde(default)]
     pub voices: BTreeMap<String, Signature>,
     /// Engine labels the user has given a name ("Speaker 2" -> "Tomas").
@@ -156,6 +157,8 @@ fn pauses_line(pauses: &[Pause]) -> Option<String> {
 pub struct Noted { pub line: usize, pub text: String }
 
 impl Meeting {
+    /// The file the open meeting is kept in; there is none when no meeting is open.
+    pub fn path(data_dir: &Path) -> PathBuf { data_dir.join("current.json") }
     pub(crate) fn idle() -> Self {
         Meeting { phase: Phase::Idle, title: String::new(), date: String::new(), notes: String::new(),
                   loaded_from: vec![], carried: String::new(), saving_as: String::new(), segments: vec![], elapsed: 0.0, voices: BTreeMap::new(), names: BTreeMap::new(), people: vec![],
@@ -484,7 +487,7 @@ impl Store {
     /// back as stopped, so it is still saved (spec: Crash).
     pub fn open(data_dir: &Path, vault: &Path) -> Result<Self> {
         fs::create_dir_all(data_dir)?;
-        let current = data_dir.join("current.json");
+        let current = Meeting::path(data_dir);
         let mut meeting = match fs::read(&current).map(|b| serde_json::from_slice::<Meeting>(&b)) {
             Ok(Ok(meeting)) => meeting,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Meeting::idle(),
@@ -541,7 +544,7 @@ impl Store {
 
     fn persist(&self) -> Result<()> {
         self.record(None);
-        let p = self.data_dir.join("current.json");
+        let p = Meeting::path(&self.data_dir);
         if self.meeting.phase == Phase::Idle { let _ = fs::remove_file(p); self.unkept.take(); return Ok(()) }
         let kept = write_atomic(&p, &serde_json::to_vec(&self.meeting).expect("meeting serialises")).map_err(Error::from);
         self.unkept.replace(kept.as_ref().err().map(Error::to_string));
@@ -1060,7 +1063,16 @@ impl Store {
                     _ => return Ok(()),
                 }
             }
-            EngineEvent::Voice { speaker, signature } => { self.meeting.voices.insert(speaker, signature); }
+            EngineEvent::Voice { speaker, signature } => {
+                let mut book = VoiceBook::load(&self.data_dir);
+                match self.meeting.names.get(&speaker) {
+                    // Named while the engine went on learning the voice: it is known better now.
+                    Some(name) if book.known.contains_key(name) => { book.remember(name, signature); book.save(&self.data_dir)?; }
+                    None if anonymous(&speaker) || book.known.contains_key(&speaker) => { self.meeting.voices.insert(speaker, signature); }
+                    // The user has forgotten that voice.
+                    _ => {}
+                }
+            }
             EngineEvent::Talking { chan, on, at, speaker } => {
                 // Speech that began is owed a piece until the engine announces one, after
                 // the talking ended: a stop in between must not drop it.
@@ -1155,12 +1167,14 @@ impl Store {
             self.meeting.names.insert(old.clone(), name.into());
             // A corrected name replaces the wrong one in the list of people.
             if !anonymous(&old) && !self.meeting.people.iter().any(|p| p == name) { self.meeting.people.retain(|p| *p != old) }
-            if !self.meeting.people.iter().any(|p| p == name) { self.meeting.people.push(name.into()) }
-            let mut book = VoiceBook::load(&self.data_dir);
-            // A new voice gets the name; a voice already known under the old name is renamed.
-            let sig = self.meeting.voices.remove(&old).or_else(|| book.known.remove(&old));
-            if let Some(sig) = sig {
-                book.remember(name, sig);
+            if !anonymous(name) && !self.meeting.people.iter().any(|p| p == name) { self.meeting.people.push(name.into()) }
+            let heard = self.meeting.voices.remove(&old);
+            if anonymous(name) {
+                // "Speaker 3 is Speaker 1" is still nobody in particular.
+                if let Some(heard) = heard { self.meeting.voices.entry(name.into()).or_insert(heard); }
+            } else {
+                let mut book = VoiceBook::load(&self.data_dir);
+                book.rename(&old, name, heard);
                 book.save(&self.data_dir)?;
             }
         }
@@ -1268,11 +1282,12 @@ impl Store {
         let kept = wrote.then(|| fs::read_to_string(&path).ok()).flatten()
             .map(|text| Saved { meeting: self.meeting.clone(), said: fs::read_to_string(transcript_path(&path)).ok(), text, note: path.clone() });
         // From here on the meeting is saved, and nothing that fails makes it unsaved again.
-        // Voices nobody has named yet are kept aside, so naming them later still works.
-        let unnamed = std::mem::take(&mut self.meeting.voices);
-        if !unnamed.is_empty() {
+        // How they sounded is kept aside, so naming them later, or putting a name right, still works.
+        let voices = std::mem::take(&mut self.meeting.voices);
+        if !voices.is_empty() {
             let mut book = VoiceBook::load(&self.data_dir);
-            book.park(&path, unnamed);
+            book.learn(&voices);
+            book.park(&path, voices);
             let _ = book.save(&self.data_dir);
         }
         self.meeting = Meeting::idle();
@@ -1317,10 +1332,11 @@ impl Store {
 
     /// The people whose voices the app knows.
     pub fn known_voices(&self) -> Vec<String> { VoiceBook::load(&self.data_dir).known.into_keys().collect() }
-    pub fn forget_voice(&self, name: &str) -> Result<bool> {
+    pub fn forget_voice(&mut self, name: &str) -> Result<bool> {
         let mut book = VoiceBook::load(&self.data_dir);
         let gone = book.forget(name);
         if gone { book.save(&self.data_dir)?; }
+        if self.meeting.voices.remove(name).is_some() { self.persist()?; }
         Ok(gone)
     }
 
@@ -3798,6 +3814,95 @@ mod tests {
         s.save().unwrap();
         assert!(s.forget_voice("Lena").unwrap());
         assert_eq!(s.known_voices(), vec!["Tomas"]);
+    }
+
+    #[test]
+    fn a_voice_named_during_the_meeting_is_remembered_as_well_as_it_got_to_be_known() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        let voice = |print: [f32; 2]| EngineEvent::Voice { speaker: "Speaker 1".into(), signature: print.to_vec() };
+        s.start("x").unwrap();
+        s.engine_event(voice([0.5, 0.25])).unwrap();
+        s.engine_event(seg(Channel::System, "Speaker 1", "hello there")).unwrap();
+        s.relabel(0, "Tomas", true).unwrap();
+        // The engine goes on learning the voice, by the label it gave it.
+        s.engine_event(voice([5.0, 3.0])).unwrap();
+        assert_eq!(VoiceBook::load(&d).known.get("Tomas"), Some(&vec![5.0, 3.0]));
+        assert!(s.meeting.voices.is_empty(), "it is not a voice without a name");
+        // Forgotten is forgotten, also while they are still talking.
+        assert!(s.forget_voice("Tomas").unwrap());
+        s.engine_event(voice([9.0, 6.0])).unwrap();
+        assert!(s.known_voices().is_empty());
+    }
+
+    #[test]
+    fn somebody_known_is_known_better_after_every_meeting_they_are_in() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        // One turn is all an earlier Elg kept of a voice.
+        let mut book = VoiceBook::default();
+        book.remember("Lena", vec![20.0, 0.0]);
+        book.save(&d).unwrap();
+        s.start("x").unwrap();
+        s.engine_event(EngineEvent::Voice { speaker: "Lena".into(), signature: vec![200.0, 25.0] }).unwrap();
+        s.engine_event(seg(Channel::System, "Lena", "hello there")).unwrap();
+        assert_eq!(VoiceBook::load(&d).known["Lena"], [20.0, 0.0], "not while the meeting is on: it may be put right");
+        s.stop().unwrap();
+        s.save().unwrap();
+        assert_eq!(VoiceBook::load(&d).known["Lena"], [200.0, 25.0]);
+    }
+
+    #[test]
+    fn somebody_taken_for_a_friend_gets_a_voice_of_their_own_and_the_friend_keeps_theirs() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        let (lena, kari, tomas) = (vec![300.0, 0.0, 0.0], vec![0.0, 8.0, 0.0], vec![0.0, 0.0, 8.0]);
+        let mut book = VoiceBook::default();
+        book.remember("Lena", lena.clone());
+        book.save(&d).unwrap();
+        // The engine takes somebody for Lena, and tells how they sounded today.
+        let taken_for_her = |s: &mut Store, heard: &Vec<f32>| {
+            s.start("x").unwrap();
+            s.engine_event(EngineEvent::Voice { speaker: "Lena".into(), signature: heard.clone() }).unwrap();
+            s.engine_event(seg(Channel::System, "Lena", "hello there")).unwrap();
+        };
+        taken_for_her(&mut s, &kari);
+        s.relabel(0, "Kari", true).unwrap();
+        s.stop().unwrap();
+        s.save().unwrap();
+        // The same, seen only once the meeting is saved.
+        taken_for_her(&mut s, &tomas);
+        s.stop().unwrap();
+        let note = s.save().unwrap();
+        s.rename_saved_speaker(&note, "Lena", "Tomas").unwrap();
+        assert_eq!(VoiceBook::load(&d).known, BTreeMap::from([("Kari".to_string(), kari.clone()), ("Lena".to_string(), lena), ("Tomas".to_string(), tomas)]));
+        // Forgotten in the middle of a meeting is forgotten: the meeting keeps nothing of it either.
+        taken_for_her(&mut s, &kari);
+        assert!(s.forget_voice("Lena").unwrap());
+        assert!(s.meeting.voices.is_empty());
+        s.engine_event(EngineEvent::Voice { speaker: "Lena".into(), signature: kari }).unwrap();
+        assert!(s.meeting.voices.is_empty());
+    }
+
+    #[test]
+    fn two_voices_the_user_makes_one_are_still_nobody_in_particular() {
+        let (_t, d, v) = dirs();
+        let mut s = Store::open(&d, &v).unwrap();
+        s.start("x").unwrap();
+        for who in ["Speaker 1", "Speaker 3"] {
+            s.engine_event(EngineEvent::Voice { speaker: who.into(), signature: vec![0.5, 0.25] }).unwrap();
+            s.engine_event(seg(Channel::System, who, "hello there")).unwrap();
+        }
+        s.relabel(1, "Speaker 1", true).unwrap();
+        s.engine_event(seg(Channel::System, "Speaker 3", "me again")).unwrap();
+        assert_eq!(s.meeting.segments[2].speaker, "Speaker 1");
+        assert!(s.known_voices().is_empty(), "the next meeting has another Speaker 1");
+        assert!(s.meeting.people.is_empty());
+        // Named after all, both are that person.
+        s.relabel(2, "Lena", true).unwrap();
+        s.engine_event(seg(Channel::System, "Speaker 1", "and me")).unwrap();
+        assert!(s.meeting.segments.iter().all(|line| line.speaker == "Lena"));
+        assert_eq!((s.known_voices(), s.meeting.people.clone()), (vec!["Lena".to_string()], vec!["Lena".to_string()]));
     }
 
     #[test]

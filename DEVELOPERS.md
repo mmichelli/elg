@@ -191,14 +191,24 @@ The "Mac benchmark" workflow, run by hand in GitHub Actions, compares it with
 the processor on GitHub's virtual M1. It measured worse there (slower, twice
 the processor, over 4 GB), so the processor is the default on every computer.
 
-What has been measured about the agenda marks and the answers, and what was
-tried and dropped, is in `docs/research/papers.md`.
+With `ELG_EXPLAIN_LANGUAGES=1` the engine says on standard error, for every turn, what the
+detector and the words made of its language and which model wrote it.
+
+What has been measured about the speech engine (words right, languages, voices, memory, and
+processor time, before and after each change) is in `docs/research/speech.md`; about the
+agenda marks and the answers, and what was tried and dropped, in `docs/research/papers.md`.
 
 ## Tests
 
-    cargo test --workspace --exclude elg-engine
+    cargo test --workspace
+    ELG_MODELS=~/.local/share/elg/models cargo test -p elg-engine
     spec/check.sh /path/to/tla2tools.jar && spec/mutants.py /path/to/tla2tools.jar
     spec/trace.py /path/to/tla2tools.jar --selftest
+
+With `ELG_MODELS` the tests that need the speech models run as well; without it they pass
+unrun. The computers that run the tests on GitHub have none of the programs a developer has
+installed. To see what they will say, give the tests a `PATH` with only what the system
+came with.
 
 ## The website
 

@@ -218,11 +218,18 @@ pub fn bundled(models: &std::path::Path, how: &Transcriber) -> Option<String> {
     let has_models = if service.is_some() { has_small_models(models) } else { has_models };
     has_models.then(|| {
         let mut parts = vec![engine.display().to_string(), "--models".into(), models.display().to_string()];
-        if let Some(data) = models.parent() { parts.extend(["--voices".to_string(), crate::voices::VoiceBook::path(data).display().to_string()]) }
+        if let Some(data) = models.parent() { parts.extend(voices(data)) }
         parts.extend(service.unwrap_or_default());
         parts.extend(how.args());
         parts.join("\t")
     })
+}
+
+/// Where the engine finds the voices known already: those of the people the user has named,
+/// and those of the meeting that is on.
+fn voices(data: &std::path::Path) -> Vec<String> {
+    let files = [("--voices", crate::voices::VoiceBook::path(data)), ("--meeting", crate::Meeting::path(data))];
+    files.into_iter().flat_map(|(name, file)| [name.to_string(), file.display().to_string()]).collect()
 }
 
 /// True when the models that transcription needs are in `models`: all the
@@ -472,6 +479,27 @@ pub fn ended_by_itself(failed: bool, restarts: &mut u8) -> (bool, &'static str) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_engine_started_again_in_a_meeting_is_given_its_voices() {
+        // After a pause it is another engine: without them everybody would get another number.
+        let t = tempfile::tempdir().unwrap();
+        let mut store = crate::Store::open(t.path(), &t.path().join("vault")).unwrap();
+        store.start("x").unwrap();
+        for (who, print) in [("Speaker 1", [0.5, 0.25]), ("Speaker 2", [0.25, 0.5])] {
+            store.engine_event(EngineEvent::Voice { speaker: who.into(), signature: print.to_vec() }).unwrap();
+            store.engine_event(EngineEvent::Segment { at: 1.0, chan: Channel::System, speaker: who.into(), text: "hello there".into(), lang: String::new() }).unwrap();
+        }
+        store.relabel(0, "Tomas", true).unwrap();
+        store.stop().unwrap();
+        store.resume().unwrap();
+        let given = voices(t.path());
+        let file = |name: &str| std::path::PathBuf::from(&given[given.iter().position(|arg| arg == name).unwrap() + 1]);
+        let heard = crate::voices::Heard::read(&file("--meeting"));
+        assert_eq!(heard.voices, [("Speaker 2".to_string(), vec![0.25, 0.5])].into());
+        assert_eq!(heard.names, [("Speaker 1".to_string(), "Tomas".to_string())].into());
+        assert_eq!(crate::voices::VoiceBook::read(&file("--voices")).known, [("Tomas".to_string(), vec![0.5, 0.25])].into());
+    }
 
     #[test]
     fn a_side_with_no_sound_is_told_in_a_line_of_its_own() {

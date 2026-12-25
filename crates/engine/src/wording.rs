@@ -5,7 +5,7 @@
 //! Danish.  So what it wrote tells whether a turn was Norwegian, and tells
 //! it better than the sound does: the detector that listens to the sound
 //! (`langid`) hears the accent, and takes English with a Scottish accent for
-//! Welsh, or with a Dutch one for Dutch (docs/research/papers.md).
+//! Welsh, or with a Dutch one for Dutch (docs/research/speech.md).
 //!
 //! The Norwegian model's text tells nothing: given English, it writes a
 //! Norwegian translation.

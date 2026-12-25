@@ -266,10 +266,15 @@ Under the meeting title is a row with the people in the meeting: add their
 names once with **+** (several at a time, separated by commas). While someone
 talks, their name lights up. When a voice the app does not know yet is
 talking, click that person's name: their
-lines get the name for the rest of the meeting, and the app keeps their voice
-signature in `voices.json` in its data folder, so next time it lights up their
-name by itself about a second and a half after they start talking. Naming a
-speaker afterwards, in a saved meeting, teaches the app the voice as well.
+lines get the name for the rest of the meeting, and Elg remembers the voice. Next
+time their name lights up by itself, a second or two after they start talking. Elg
+learns a voice from everything that person says in the meeting, so the longer they
+talk, the more surely they are recognised. Naming a speaker afterwards, in a saved
+meeting, teaches it the voice as well.
+
+If Elg takes somebody for a person they are not, put the name right as you would
+any other. The voice goes to the right person, and Elg still knows the one it
+took them for.
 
 A name is plain words. Give two voices the same name and they are one person
 from then on, which is what you want when one person was heard as two. It
@@ -287,9 +292,9 @@ typed yourself is left as it is.
 Linux it shows something that voice said too, so you know whose name you are changing;
 the Mac shows it for a voice that has no name yet.
 
-A voice signature is a list of numbers, not audio; speech cannot be played
-back from it. It stays on this computer. Delete a name from `voices.json` to
-forget that person.
+Of a voice, Elg keeps a list of numbers that describe it, not audio: speech cannot be
+played back from it. It stays on this computer, in `voices.json` in the data folder. To
+make Elg forget somebody's voice, remove them under **What Elg remembers** in Settings.
 
 ### A word heard wrongly
 

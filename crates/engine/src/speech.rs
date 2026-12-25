@@ -3,7 +3,7 @@
 //! engine uses it, so the engine reads the same whatever sherpa's API is.
 
 use sherpa_onnx::{OfflineRecognizer, OfflineRecognizerConfig, OfflineTransducerModelConfig, OfflineWhisperModelConfig,
-    SileroVadModelConfig, SpeakerEmbeddingExtractor, SpeakerEmbeddingExtractorConfig, SpeakerEmbeddingManager, VadModelConfig,
+    SileroVadModelConfig, SpeakerEmbeddingExtractor, SpeakerEmbeddingExtractorConfig, VadModelConfig,
     VoiceActivityDetector, Wave};
 
 /// For how many seconds a voice is heard before it counts as speech.  The detector's usual
@@ -225,7 +225,6 @@ impl Voices {
         let config = SpeakerEmbeddingExtractorConfig { model: Some(model.display().to_string()), num_threads: 1, ..Default::default() };
         SpeakerEmbeddingExtractor::create(&config).map(Voices).ok_or_else(|| format!("speaker model: cannot load {}", model.display()))
     }
-    pub fn dim(&self) -> usize { self.0.dim() as usize }
     pub fn signature(&self, rate: u32, samples: &[f32]) -> Option<Vec<f32>> {
         let stream = self.0.create_stream()?;
         stream.accept_waveform(rate as i32, samples);
@@ -233,17 +232,6 @@ impl Voices {
         if !self.0.is_ready(&stream) { return None }
         self.0.compute(&stream)
     }
-}
-
-/// The voices heard or named so far.
-pub struct Known(SpeakerEmbeddingManager);
-
-impl Known {
-    pub fn new(dim: usize) -> Result<Known, String> {
-        SpeakerEmbeddingManager::create(dim as i32).map(Known).ok_or_else(|| "speaker list: cannot start".to_string())
-    }
-    pub fn add(&self, name: &str, signature: &[f32]) -> bool { self.0.add(name, signature) }
-    pub fn search(&self, signature: &[f32], threshold: f32) -> Option<String> { self.0.search(signature, threshold) }
 }
 
 /// A WAV file's samples and their rate.

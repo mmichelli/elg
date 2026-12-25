@@ -15,8 +15,9 @@
 //! speech model knows are transcribed by it; any other language goes to
 //! Whisper.  Every line is reported with its language.
 //!
-//! Known voices: voice signatures saved by the app (`--voices FILE`) are
-//! loaded at the start, so people you have named before are named again.
+//! Known voices: the voices the app keeps (`--voices FILE`) are loaded at the start, so people
+//! you have named before are named again.  So are those of the meeting itself (`--meeting
+//! FILE`): after a pause everybody has the name or the number they had.
 //!
 //! While somebody is still talking: with `--live`, or after "live on" on
 //! standard input ("live off" ends it), the words so far are reported as
@@ -26,7 +27,7 @@
 //!
 //! Usage:
 //!   elg-engine --models DIR [--at SECONDS] [--mic NAME] [--system NAME|off]
-//!                    [--languages en,de] [--model NAME] [--voices FILE] [--one-remote-speaker] [--in-room]
+//!                    [--languages en,de] [--model NAME] [--voices FILE] [--meeting FILE] [--one-remote-speaker] [--in-room]
 //!                    [--no-echo-cancelling] [--noise-removal] [--live] [--threads N] [--provider cpu|coreml]
 //!   elg-engine --models DIR --mic-wav a.wav --system-wav b.wav [--real-time]   (testing: played to the
 //!                    end, then finished as after `stop`; a `stop` or the end of the input before that cuts it short)
@@ -49,12 +50,13 @@ mod repeats;
 mod sound;
 mod speech;
 mod still;
+mod whose;
 mod wording;
 
-use elg_core::{Channel, EngineEvent};
+use elg_core::{voices::{Heard, VoiceBook}, Channel, EngineEvent};
 use langid::reads_alike;
 use sound::Sound;
-use speech::{Known, Piece, Recognizer, Vad, Voices};
+use speech::{Piece, Recognizer, Vad, Voices};
 use std::{collections::VecDeque, io::Write, path::{Path, PathBuf}, sync::mpsc, time::{Duration, Instant}};
 
 /// The languages the main speech model (Parakeet v3) transcribes.
@@ -214,16 +216,6 @@ impl Input {
 /// and words are not read as they are said until it has caught up.
 const BEHIND: Duration = Duration::from_millis(750);
 
-/// The voice recognised while a turn was being said, for writing that turn:
-/// nobody when no known voice was found.  When the speech `goes_on` past the
-/// longest piece, what follows is a new turn and may be somebody else, so who
-/// it is is asked afresh.
-fn recognised(said: &mut String, tries: &mut u8, goes_on: bool) -> Option<String> {
-    let known = Some(said.clone()).filter(|name| !name.is_empty() && name != "?");
-    if goes_on { said.clear(); *tries = 0 }
-    known
-}
-
 fn arg(name: &str) -> Option<String> {
     let a: Vec<String> = std::env::args().collect();
     a.iter().position(|x| x == name).and_then(|i| a.get(i + 1)).cloned()
@@ -298,6 +290,12 @@ impl Lane {
         let next = self.at(offset);
         let at = if on { (next + samples as f32 / RATE as f32 - self.still.secs()).max(offset) } else { next };
         emit(&EngineEvent::Silent { chan, on, at });
+    }
+
+    /// Somebody begins, or goes on past the longest turn: who it is, is a new question.
+    fn asks_who(&mut self) {
+        self.said.clear();
+        self.tries = 0;
     }
 
     fn feed(&mut self, samples: &[f32]) {
@@ -400,9 +398,8 @@ struct Engine {
     /// Everyone is in the room: the microphone's voices are told apart too.
     in_room: bool,
     voices: Voices,
-    known: Known,
-    speakers: usize,
-    /// Who spoke last on each side (microphone, system), for pieces too short to tell.
+    known: whose::Known,
+    /// Who spoke last on each side (microphone, system), for pieces that say nothing of a voice.
     last: [Option<String>; 2],
     /// Recent system-audio lines, to spot the far side echoing into the microphone.
     heard: VecDeque<(f32, String)>,
@@ -443,10 +440,9 @@ fn in_its_letters(languages: &[String], text: &str) -> bool {
 }
 
 impl Engine {
-    /// Transcribe a finished piece of speech from its `sound` (`live::Tape::turn`) and report
-    /// it.  `known` is the voice already recognised while it was being said, if one was.
+    /// Transcribe a finished piece of speech from its `sound` (`live::Tape::turn`) and report it.
     /// Where it starts and `fed` are places in the sound of that side, of which `missed` seconds were not heard.
-    fn segment(&mut self, chan: Channel, piece: Piece, sound: &[f32], (fed, missed): (usize, f32), known: Option<&str>) {
+    fn segment(&mut self, chan: Channel, piece: Piece, sound: &[f32], (fed, missed): (usize, f32)) {
         let Piece { start, samples } = piece;
         let talk = samples.len() as f32 / RATE as f32;
         let turn = Spoken { speech: &samples, sound };
@@ -462,12 +458,12 @@ impl Engine {
             Channel::Mic => {
                 if is_echo(&text, at, &self.heard) { return emit(&EngineEvent::Nothing { chan }) }
                 // An empty name is the person at this computer.
-                if self.in_room { self.who(chan, &samples, known) } else { String::new() }
+                if self.in_room { self.who(chan, &samples) } else { String::new() }
             }
             Channel::System => {
                 self.heard.push_back((at, text.clone()));
                 if self.heard.len() > 12 { self.heard.pop_front(); }
-                self.who(chan, &samples, known)
+                self.who(chan, &samples)
             }
         };
         let end = (start + samples.len()) as f32 / RATE as f32;
@@ -624,42 +620,26 @@ impl Engine {
         fit.then_some(words)
     }
 
-    /// A quick look at who is talking, from the first second or two of speech.
-    /// Only matches voices already known; never registers a new one.
+    /// A quick look at who is talking, from the first second or two of speech, to show until
+    /// the turn is over.  Only voices already known are found.
     fn peek(&self, samples: &[f32]) -> Option<String> {
         if !self.split_speakers { return None }
-        let emb = self.voices.signature(RATE, samples)?;
-        self.known.search(&emb, 0.45)
+        self.known.near(&self.voices.signature(RATE, samples)?).map(str::to_string)
     }
 
-    /// Match the voice against the people already known and the voices heard
-    /// so far in this meeting.  A new voice gets a number, and its signature
-    /// is reported so the app can keep it once the user gives it a name.
-    ///
-    /// A voice recognised while it was talking (`known`) is not looked at a
-    /// second time: the name that lit up is the name that is written, and the
-    /// whole turn need not be listened through again.
-    fn who(&mut self, chan: Channel, samples: &[f32], known: Option<&str>) -> String {
+    /// Whose a finished turn is, by all of it: the first seconds of a turn say much less of a
+    /// voice than the whole.  The app is told of a voice it can keep once the user names it.
+    fn who(&mut self, chan: Channel, samples: &[f32]) -> String {
         let side = side(chan);
-        if let Some(name) = known.filter(|_| self.split_speakers) {
-            self.last[side] = Some(name.to_string());
-            return name.to_string();
-        }
         // Before anyone else is told apart, the microphone is the user; the call is Speaker 1.
         let nobody = if side == 0 { String::new() } else { "Speaker 1".to_string() };
         if !self.split_speakers { return nobody }
-        let long_enough = samples.len() >= RATE as usize * 3 / 2;
-        let found = self.voices.signature(RATE, samples).and_then(|emb| {
-            if let Some(name) = self.known.search(&emb, 0.45) { return Some(name) }
-            if !long_enough { return None }          // too short to tell a new voice from a known one
-            self.speakers += 1;
-            let name = format!("Speaker {}", self.speakers);
-            self.known.add(&name, &emb).then(|| {
-                emit(&EngineEvent::Voice { speaker: name.clone(), signature: emb });
-                name
-            })
+        let turn = self.voices.signature(RATE, samples).and_then(|print| self.known.whose(&print, samples.len() as f32 / RATE as f32));
+        let name = turn.map(|whose::Turn { name, news }| {
+            if let Some(signature) = news { emit(&EngineEvent::Voice { speaker: name.clone(), signature }) }
+            name
         });
-        let name = found.or_else(|| self.last[side].clone()).unwrap_or(nobody);
+        let name = name.or_else(|| self.last[side].clone()).unwrap_or(nobody);
         self.last[side] = Some(name.clone());
         name
     }
@@ -683,9 +663,9 @@ fn drain(lane: &mut Lane, chan: Channel, engine: &mut Engine) -> usize {
         let (end, first) = (piece.start + piece.samples.len(), engine.hears_first());
         let shown = engine.watched && (first || engine.can_say(chan));
         lane.turn = lane.talking.then(|| live::Turn::new(end, 0, shown).settled(!first));
-        let known = recognised(&mut lane.said, &mut lane.tries, lane.talking);
+        if lane.talking { lane.asks_who() }
         let sound = lane.tape.turn(piece.start, end);
-        engine.segment(chan, piece, &sound, (lane.fed, lane.missed), known.as_deref());
+        engine.segment(chan, piece, &sound, (lane.fed, lane.missed));
         pieces += 1;
     }
     pieces
@@ -702,9 +682,7 @@ fn hear(lane: &mut Lane, chan: Channel, samples: &[f32], heard: Instant, engine:
     if now != lane.talking {
         lane.talking = now;
         if now {
-            // Who it was stays known until the turn is written; a new turn is a new question.
-            lane.said.clear();
-            lane.tries = 0;
+            lane.asks_who();
             let first = engine.hears_first();
             let shown = engine.watched && (first || engine.can_say(chan));
             lane.turn = Some(live::Turn::new(lane.fed - samples.len(), live::LEAD, shown).settled(!first));
@@ -881,17 +859,10 @@ fn run() -> Result<(), String> {
     if service.is_none() && !asr.installed() && !whisper.installed() && !norwegian.installed() { return Err("no speech model found in the models directory".into()) }
     if languages.len() > 1 && lang_id.is_none() { eprintln!("elg-engine: no language detector installed; lines will not be tagged with a language") }
     let voices = Voices::new(&models.join("speaker.onnx"))?;
-    let dim = voices.dim();
-    let known = Known::new(dim)?;
-    // People the user has named before: {"known": {"Anna": [..numbers..]}}
-    if let Some(book) = arg("--voices").and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()) {
-        for (name, sig) in book["known"].as_object().into_iter().flatten() {
-            let v: Vec<f32> = sig.as_array().into_iter().flatten().filter_map(|x| x.as_f64()).map(|x| x as f32).collect();
-            if v.len() == dim { known.add(name, &v); }
-        }
-    }
+    let file = |name| PathBuf::from(arg(name).unwrap_or_default());
+    let known = whose::Known::new(&VoiceBook::read(&file("--voices")).known, &Heard::read(&file("--meeting")));
     let mut engine = Engine { service, asr, whisper, norwegian, lang_id, languages, last_lang: [String::new(), String::new()],
-        split_speakers: !std::env::args().any(|a| a == "--one-remote-speaker"), in_room: std::env::args().any(|a| a == "--in-room"), voices, known, speakers: 0, last: [None, None], heard: VecDeque::new(),
+        split_speakers: !std::env::args().any(|a| a == "--one-remote-speaker"), in_room: std::env::args().any(|a| a == "--in-room"), voices, known, last: [None, None], heard: VecDeque::new(),
         offset: arg("--at").and_then(|s| s.parse().ok()).unwrap_or(0.0), started, live: live || paced, watched: std::env::args().any(|a| a == "--live") };
     let mut mic = Lane::new(models, started)?;
     let mut system = Lane::new(models, started)?;
@@ -1006,20 +977,6 @@ mod tests {
         assert_eq!(silence(s(1.5)), Some((s(1.5), s(0.0))));
         // An hour asleep is counted, not listened through.
         assert_eq!(silence(s(3600.0)), Some((s(2.0), s(3598.0))));
-    }
-
-    #[test]
-    fn a_voice_recognised_while_talking_names_that_turn_and_not_the_one_after_a_split() {
-        // The turn ended: the name is written, and stays until somebody starts again.
-        let (mut said, mut tries) = ("Lena".to_string(), 2);
-        assert_eq!(recognised(&mut said, &mut tries, false), Some("Lena".to_string()));
-        assert_eq!((said.as_str(), tries), ("Lena", 2));
-        // The speech went on past the longest piece: whoever talks now is asked about afresh.
-        assert_eq!(recognised(&mut said, &mut tries, true), Some("Lena".to_string()));
-        assert_eq!((said.as_str(), tries), ("", 0));
-        // Nobody recognised, or given up on: no name to write.
-        assert_eq!(recognised(&mut String::new(), &mut 0, false), None);
-        assert_eq!(recognised(&mut "?".to_string(), &mut 3, true), None);
     }
 
     #[test]
