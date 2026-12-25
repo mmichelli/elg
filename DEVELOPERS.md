@@ -176,13 +176,14 @@ Whisper or a transcription service is written when it ends, as before.
 
 ## Measuring
 
-    scripts/benchmark.py target/release/elg-engine MODELS MEETING.wav [--minutes N] [--live] [--provider cpu|coreml]
+    scripts/benchmark.py target/release/elg-engine MODELS MEETING.wav [--minutes N] [--live] [--languages en,no] [--provider cpu|coreml]
 
 plays a recording of your own to the engine as if it were heard live, and
 reports how far behind the transcript runs, how soon a turn's first words are
 on screen, the processor use and the peak memory. `--live` runs the engine as
-it is while the transcript is open. The engine plays the recording to its end
-and stops by itself.
+it is while the transcript is open. `--languages` says what is spoken, as
+Settings does; without it the engine takes any language. The engine plays the
+recording to its end and stops by itself.
 
 `--provider coreml` hands the speech models to Apple's runtime on a Mac
 (`coreml:ModelFormat=NeuralNetwork,MLComputeUnits=ALL` to try its settings).

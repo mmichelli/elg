@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """How much Elg asks of a computer, measured on a real meeting recording.
 
-    scripts/benchmark.py ENGINE MODELS MEETING.wav [--minutes N] [--checker CHECKER] [--live] [--provider cpu|coreml]
+    scripts/benchmark.py ENGINE MODELS MEETING.wav [--minutes N] [--checker CHECKER] [--live] [--languages en,no] [--provider cpu|coreml]
 
 ENGINE is elg-engine, MODELS the models folder (scripts/get-models.sh), and
 MEETING.wav a 16 kHz mono recording.  The first N minutes (default 5) are
@@ -19,6 +19,10 @@ call.  Reported:
   - with --checker (elg-checker), how long the checklist checker takes for
     each sentence against a five-item agenda, and its peak memory
 
+--languages says what is spoken, as Settings does (en, or en,no): with one
+language nothing is told apart, and Norwegian goes to its own speech model.
+Without it the engine takes any language, as it does before Settings is filled in.
+
 A free test meeting: the AMI Meeting Corpus (CC BY 4.0), e.g.
 https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/ES2002a/audio/ES2002a.Mix-Headset.wav
 Linux and macOS.
@@ -35,7 +39,7 @@ def args():
     live = "--live" in a
     if live: a.remove("--live")
     # On a Mac: --provider coreml runs the speech models on Apple's runtime, to compare with the processor.
-    extra = (["--live"] if live else []) + (["--provider", opt("--provider", "")] if "--provider" in a else [])
+    extra = (["--live"] if live else []) + [x for name in ("--provider", "--languages") if name in a for x in (name, opt(name, ""))]
     if len(a) != 3: sys.exit(__doc__)
     return a[0], a[1], a[2], minutes, checker, extra
 
