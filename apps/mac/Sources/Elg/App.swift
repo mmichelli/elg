@@ -106,7 +106,7 @@ struct ContentView: View {
                     ToolbarItem(placement: .principal) { titleView }
                     ToolbarItem(placement: .primaryAction) {
                         // Vim's mode, when its keys are the chosen ones.
-                        if let mode = core.state.editor?.mode, !mode.isEmpty { Text(mode).font(.small).foregroundStyle(.secondary) }
+                        if let mode = core.state.editor?.mode, !mode.isEmpty { Text(mode).font(.small).foregroundStyle(Theme.muted) }
                     }
                     ToolbarItem(placement: .primaryAction) { status }
                     ToolbarItem(placement: .primaryAction) {
@@ -271,14 +271,14 @@ struct ContentView: View {
 
     var status: some View {
         Group {
-            if phase == "ready" && screen == .meeting { Text("Not listening yet").font(.small).foregroundStyle(.secondary).padding(6) }
+            if phase == "ready" && screen == .meeting { Text("Not listening yet").font(.small).foregroundStyle(Theme.muted).padding(6) }
             // A red dot while recording; the time is there on hover.  Only trouble takes words.
             if phase == "recording" {
                 let recording = "Listening · \(core.state.elapsed ?? "")"
                 HStack(spacing: 6) {
                     if core.state.has_engine == true, let hears = core.state.hears { HearingView(hears: hears) }
-                    if core.state.has_engine != true { Text("Only what you type is saved").font(.small).foregroundStyle(.secondary) }
-                    Image(systemName: "circle.fill").font(.system(size: 8)).foregroundStyle(.red).accessibilityLabel(recording)
+                    if core.state.has_engine != true { Text("Only what you type is saved").font(.small).foregroundStyle(Theme.muted) }
+                    Image(systemName: "circle.fill").font(.system(size: 8)).foregroundStyle(Theme.stop).accessibilityLabel(recording)
                 }.padding(6).contentShape(Rectangle()).help(recording)
             }
         }
@@ -310,7 +310,7 @@ struct ContentView: View {
                 .overlay(alignment: .topLeading) {
                     if notes.isEmpty {
                         Text("Type your notes, or what you want to find out.\n⌘Return turns a line into a checkbox. When it comes up, Elg adds who and when.\n⇧⌘Return adds what was just said.")
-                            .font(.reading).lineSpacing(NoteMark.air).foregroundStyle(.secondary).padding(.top, 6).allowsHitTesting(false)
+                            .font(.reading).lineSpacing(NoteMark.air).foregroundStyle(Theme.muted).padding(.top, 6).allowsHitTesting(false)
                     }
                 }
                 .onChange(of: notes) { _, new in if new != sentNotes { push() } }
@@ -436,7 +436,7 @@ struct PeopleRow: View {
                     let talking = lit && speaking?.now == true
                     Button { core.send("name_speaking", ["name": name]) } label: {
                         Text(name).fontWeight(.medium).padding(.horizontal, 12).padding(.vertical, 5)
-                            .foregroundStyle(talking ? Color.white : Color.primary)
+                            .foregroundStyle(talking ? Theme.onFill : Color.primary)
                             .background(talking ? Theme.fill : Color.primary.opacity(0.07), in: Capsule())
                             .overlay(Capsule().strokeBorder(Theme.accent, lineWidth: lit && !talking ? 1.5 : 0))
                     }
@@ -490,7 +490,7 @@ extension View {
     func floatBar<Controls: View>(@ViewBuilder _ controls: () -> Controls) -> some View {
         overlay(alignment: .bottom) {
             HStack(spacing: 12) { controls() }
-                .buttonStyle(.borderless).buttonBorderShape(.capsule).controlSize(.large).tint(Theme.accent)
+                .buttonStyle(.borderless).buttonBorderShape(.capsule).controlSize(.large).tint(Color.primary)
                 .font(.small.weight(.medium))
                 .padding(.horizontal, 14).padding(.vertical, 8)
                 .floats(in: Capsule())
@@ -512,7 +512,7 @@ struct Tip: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(Theme.accent).accessibilityHidden(true)
-            Text(text).font(.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(text).font(.small).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.leading, 10).padding(.trailing, 13).padding(.vertical, 8)
         .frame(maxWidth: 290, alignment: .leading)
@@ -524,10 +524,15 @@ struct Tip: View {
 
 /// A button's name with its shortcut beside it.
 struct WithKey: View {
-    let name: String, key: String
-    init(_ name: String, _ key: String?) { self.name = name; self.key = key ?? "" }
+    let name: String, key: String, loud: Bool
+    /// `loud` on the filled button and on Stop, where the key takes the button's own colour; elsewhere it is quiet.
+    init(_ name: String, _ key: String?, loud: Bool = false) { self.name = name; self.key = key ?? ""; self.loud = loud }
     var body: some View {
-        HStack(spacing: 6) { Text(name); Text(key).font(.small).opacity(0.9).accessibilityHidden(true) }
+        HStack(spacing: 6) {
+            Text(name)
+            if loud { Text(key).font(.small).opacity(0.9).accessibilityHidden(true) }
+            else { Text(key).font(.small).foregroundStyle(Theme.muted).accessibilityHidden(true) }
+        }
     }
 }
 
@@ -555,7 +560,7 @@ struct TranscriptPanel: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    if segments.isEmpty && saying.isEmpty { Text("Nothing has been said yet.").foregroundStyle(.secondary) }
+                    if segments.isEmpty && saying.isEmpty { Text("Nothing has been said yet.").foregroundStyle(Theme.muted) }
                     ForEach(segments) { s in
                         Turn(said: s).equatable().id(s.index)
                     }
@@ -564,7 +569,7 @@ struct TranscriptPanel: View {
                         ForEach(Array(saying.enumerated()), id: \.offset) { _, s in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(s.speaker).fontWeight(.medium)
-                                Text(s.text + " …").italic().foregroundStyle(.secondary)
+                                Text(s.text + " …").italic().foregroundStyle(Theme.muted)
                             }
                         }
                     }.id("saying")
@@ -594,7 +599,7 @@ struct Home: View {
             // That everything stays here is said until there are meetings; that something leaves, always.
             if (core.state.library ?? []).isEmpty || core.state.speech_leaves == true || core.state.notes_leave == true {
                 Text(hasVault ? (core.state.speech_leaves == true ? "Saved in your folder as plain files. What is said is sent to the transcription service you chose in Settings; no audio is kept." : core.state.notes_leave == true ? "Saved in your folder as plain files. Each meeting's notes and transcript go to the service or command you chose in Settings, which writes the finished notes. Audio never leaves this Mac." : "Notes and transcripts stay on this Mac, as plain files in your folder.")
-                              : "Choose the folder your notes go in: your Obsidian vault, or any other. Notes and transcripts stay on this Mac.").foregroundStyle(.secondary)
+                              : "Choose the folder your notes go in: your Obsidian vault, or any other. Notes and transcripts stay on this Mac.").foregroundStyle(Theme.muted)
             }
             if let v = core.state.newer, let page = URL(string: core.state.download ?? "") {
                 if core.state.can_update == true {
@@ -617,7 +622,7 @@ struct Home: View {
                     ForEach(open.prefix(3)) { q in
                         Button(q.question) { openNote(q.path) }.buttonStyle(.plain).font(.reading).lineLimit(1).padding(.vertical, 3).help("Open it and write the answer")
                     }
-                    if open.count > 3 { Text("and \(open.count - 3) more").font(.small).foregroundStyle(.secondary) }
+                    if open.count > 3 { Text("and \(open.count - 3) more").font(.small).foregroundStyle(Theme.muted) }
                 }
             }
             TodoList(person: person, open: open)
@@ -630,7 +635,7 @@ struct Home: View {
                             ForEach(core.state.everyone ?? []) { p in
                                 Button { person = person == p.name ? nil : p.name } label: {
                                     Text(p.name).fontWeight(.medium).padding(.horizontal, 12).padding(.vertical, 5)
-                                        .foregroundStyle(person == p.name ? Color.white : Color.primary)
+                                        .foregroundStyle(person == p.name ? Theme.onFill : Color.primary)
                                         .background(person == p.name ? Theme.fill : Color.primary.opacity(0.07), in: Capsule())
                                 }.buttonStyle(.plain).help("\(p.meetings) meeting\(p.meetings == 1 ? "" : "s")")
                             }
@@ -658,7 +663,7 @@ struct Home: View {
             }
             if hasVault {
                 Button(action: newMeeting) {
-                    WithKey(core.picked.isEmpty ? "New meeting" : "Follow up \(core.picked.count) meeting\(core.picked.count == 1 ? "" : "s")", keys.shown["new"])
+                    WithKey(core.picked.isEmpty ? "New meeting" : "Follow up \(core.picked.count) meeting\(core.picked.count == 1 ? "" : "s")", keys.shown["new"], loud: true)
                 }.mainButton()
             }
         }
@@ -669,7 +674,7 @@ struct Home: View {
 struct Part: View {
     let words: String
     init(_ words: String) { self.words = words }
-    var body: some View { Text(words).font(.small.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 14) }
+    var body: some View { Text(words).font(.small.weight(.semibold)).foregroundStyle(Theme.muted).padding(.top, 14) }
 }
 
 /// A meeting in the list: what it was and who was there on the left, when on the right.
@@ -686,17 +691,17 @@ struct MeetingRow: View {
             Button(action: open) {
                 HStack(spacing: 12) {
                     Text(meeting.title).fontWeight(.medium).foregroundStyle(over ? Theme.accent : Color.primary).lineLimit(1)
-                    Text((meeting.people ?? []).joined(separator: ", ")).foregroundStyle(.secondary).lineLimit(1)
+                    Text((meeting.people ?? []).joined(separator: ", ")).foregroundStyle(Theme.muted).lineLimit(1)
                     Spacer()
                 }.font(.reading).frame(minHeight: 36).contentShape(Rectangle())
             }.buttonStyle(.plain)
             Button { if on { core.picked.removeAll { $0 == meeting.path } } else { core.picked.append(meeting.path) } } label: {
                 Text(on ? "✓" : "+").frame(width: 26, height: 22)
-                    .foregroundStyle(on ? Color.white : Color.primary)
+                    .foregroundStyle(on ? Theme.onFill : Color.primary)
                     .background(on ? Theme.fill : Color.primary.opacity(0.07), in: Capsule())
             }.buttonStyle(.plain).focused($reached).opacity(over || reached || !core.picked.isEmpty ? 1 : 0)
              .help(on ? "Your next meeting will follow this one up. Click to undo." : "Follow this up in your next meeting")
-            Text(meeting.day ?? meeting.date).font(.small).foregroundStyle(.secondary)
+            Text(meeting.day ?? meeting.date).font(.small).foregroundStyle(Theme.muted)
         }.onHover { over = $0 }
     }
 }

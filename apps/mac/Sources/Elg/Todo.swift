@@ -19,7 +19,7 @@ struct TodoList: View {
         if !everything.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
                 Part("Still to do")
-                if list.isEmpty { Text("Nothing left. Well done.").font(.reading).foregroundStyle(.secondary).padding(.vertical, 3) }
+                if list.isEmpty { Text("Nothing left. Well done.").font(.reading).foregroundStyle(Theme.muted).padding(.vertical, 3) }
                 ForEach(list.prefix(shown)) { row($0) }
                 HStack(spacing: 14) {
                     if list.count > shown { Button("Show \(list.count - shown) more") { all = true } }
@@ -36,12 +36,12 @@ struct TodoList: View {
         HStack(spacing: 8) {
             Toggle(isOn: Binding(get: { item.done }, set: { _ in tick(item) })) {
                 Struck(words: item.who.isEmpty ? item.what : "\(item.who): \(item.what)", part: item.done ? 1 : 0)
-                    .font(.reading).foregroundStyle(item.done ? .secondary : .primary)
+                    .font(.reading).foregroundStyle(item.done ? Theme.muted : Color.primary)
                     .animation(Motion.animation, value: item.done)
             }
             .toggleStyle(.checkbox).help(item.done ? "Untick it" : "Tick it off, here and in the note")
             Spacer(minLength: 8)
-            Button("\(item.title) · \(item.day)") { open(item.path) }.buttonStyle(.plain).font(.small).foregroundStyle(.secondary).lineLimit(1).help("Open the note")
+            Button("\(item.title) · \(item.day)") { open(item.path) }.buttonStyle(.plain).font(.small).foregroundStyle(Theme.muted).lineLimit(1).help("Open the note")
         }
         .frame(minHeight: 36)
         // Gone before the next row has moved up over it.
@@ -71,7 +71,7 @@ struct HearingView: View {
     }
     private func side(_ name: String, _ how: String) -> some View {
         // Told by the ring as well as by how strong the word is, not by colour alone.
-        let (ring, said, strength) = how == "now" ? ("●", "speaking now", 1.0) : how == "before" ? ("○", "heard", 0.65) : ("◌", "not heard yet", 0.45)
+        let (ring, said, strength) = how == "now" ? ("●", "speaking now", 1.0) : how == "before" ? ("○", "heard", 0.65) : ("◌", "not heard yet", 0.65)
         return Text("\(ring) \(name)").fontWeight(.medium).opacity(strength).help("\(name): \(said)").accessibilityLabel("\(name): \(said)")
     }
 }
@@ -90,7 +90,7 @@ struct WhoIs: View {
         .buttonStyle(.plain)
         .popover(isPresented: $asking, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("“\(voice.said)”").italic().foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text("“\(voice.said)”").italic().foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 ForEach(names, id: \.self) { who in Button(who) { give(who) } }
                 TextField("Their name", text: $name).textFieldStyle(.roundedBorder).onSubmit { give(name) }
             }.padding(14).frame(width: 270)

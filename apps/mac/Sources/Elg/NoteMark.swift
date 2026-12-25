@@ -67,10 +67,10 @@ enum NoteMark: String {
     func draw(in place: NSRect) {
         switch self {
         case .bullet:
-            NSColor.secondaryLabelColor.setFill()
+            Theme.nsMuted.setFill()
             NSBezierPath(ovalIn: NSRect(x: place.minX + 1.5, y: place.midY - 2, width: 4.5, height: 4.5)).fill()
         case .talked:
-            let size = NSImage.SymbolConfiguration(pointSize: 11, weight: .regular).applying(.init(hierarchicalColor: .secondaryLabelColor))
+            let size = NSImage.SymbolConfiguration(pointSize: 11, weight: .regular).applying(.init(hierarchicalColor: Theme.nsMuted))
             guard let icon = NSImage(systemSymbolName: "bubble.left", accessibilityDescription: nil)?.withSymbolConfiguration(size) else { return }
             icon.draw(in: NSRect(x: place.minX, y: place.midY - icon.size.height / 2, width: icon.size.width, height: icon.size.height), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         case .open, .done:
@@ -78,7 +78,7 @@ enum NoteMark: String {
             let edge = NSBezierPath(roundedRect: square, xRadius: 4, yRadius: 4)
             edge.lineWidth = 1.5
             // The edge of an empty box is what shows it is one: the quieter grey was too faint to see.
-            guard self == .done else { NSColor.secondaryLabelColor.setStroke(); edge.stroke(); return }
+            guard self == .done else { Theme.nsMuted.setStroke(); edge.stroke(); return }
             Theme.nsAccent.setFill()
             edge.fill()
             // The text view counts downwards.

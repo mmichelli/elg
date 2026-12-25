@@ -21,24 +21,24 @@ struct LookupView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
                 TextField(mode == .lookup ? "Search your notes" : "Find a note to start from", text: $query)
                     .textFieldStyle(.plain).font(.reading).focused($focused)
                     .onSubmit(pick)
                 Button("Esc") { dismiss() }.keyboardShortcut(.cancelAction)
             }.padding(14)
             Divider()
-            Text("\(hits.count) note\(hits.count == 1 ? "" : "s")").font(.small).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 6)
+            Text("\(hits.count) note\(hits.count == 1 ? "" : "s")").font(.small).foregroundStyle(Theme.muted).padding(.horizontal, 14).padding(.vertical, 6)
             ScrollViewReader { proxy in
                 List(Array(hits.enumerated()), id: \.element.id) { i, h in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(alignment: .firstTextBaseline) {
                             Text(h.title).font(.small.weight(.semibold))
-                            Text(h.folder).font(.small).foregroundStyle(.secondary)
+                            Text(h.folder).font(.small).foregroundStyle(Theme.muted)
                         }
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             if let done = h.done {
-                                Image(systemName: done ? "checkmark.square.fill" : "square").foregroundStyle(done ? Theme.accent : Color.secondary)
+                                Image(systemName: done ? "checkmark.square.fill" : "square").foregroundStyle(done ? Theme.accent : Theme.muted)
                                     .accessibilityLabel(done ? "Done" : "Not done")
                             }
                             h.shown.reduce(Text("")) { $0 + Text($1.text).fontWeight($1.bold ? .semibold : .regular) }.lineLimit(3)
@@ -101,7 +101,7 @@ struct SummaryView: View {
                 Text("Summary").font(.heading(Scale.title))
                 Text((s?.upto ?? 0) == 0 ? "Nothing has been said yet."
                      : markdown(all: true).isEmpty ? "No decisions, action items, or questions up to \(s?.until ?? "")."
-                     : "What was said up to \(s?.until ?? "").").foregroundStyle(.secondary)
+                     : "What was said up to \(s?.until ?? "").").foregroundStyle(Theme.muted)
                 group("Key points", s?.points ?? [])
                 group("Decisions", s?.decisions ?? [])
                 group("Action items", s?.actions ?? [])
@@ -367,7 +367,7 @@ struct PutRight: View {
             TextField("What Elg heard", text: $heard)
             TextField("What it should be", text: $right)
             Text(blank(heard) ? " " : times == 0 ? "Elg didn't hear or write that in this meeting." : times == 1 ? "In one place in this meeting." : "In \(times) places in this meeting.")
-                .font(.small).foregroundStyle(.secondary)
+                .font(.small).foregroundStyle(Theme.muted)
             Toggle("Do this in later meetings too", isOn: $later)
             HStack {
                 Spacer()

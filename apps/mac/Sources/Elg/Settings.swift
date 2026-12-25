@@ -133,7 +133,7 @@ struct SettingsView: View {
                 Section("Your notes") {
                     LabeledContent("Folder") {
                         HStack {
-                            Text(core.state.vault ?? "Not chosen yet").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                            Text(core.state.vault ?? "Not chosen yet").foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.middle)
                             Button("Change…") { dismiss(); core.chooseVault() }
                         }
                     }
@@ -141,7 +141,7 @@ struct SettingsView: View {
                 }
                 Section {
                     let known = core.state.known_voices ?? [], words = core.state.words ?? []
-                    if known.isEmpty && words.isEmpty { Text("Nothing yet. Name a speaker or correct a word in a meeting, and Elg remembers it.").foregroundStyle(.secondary) }
+                    if known.isEmpty && words.isEmpty { Text("Nothing yet. Name a speaker or correct a word in a meeting, and Elg remembers it.").foregroundStyle(Theme.muted) }
                     ForEach(known, id: \.self) { name in
                         LabeledContent(name) { Button("Forget") { core.send("forget_voice", ["name": name]) } }
                     }
@@ -220,5 +220,5 @@ struct SettingsView: View {
 
 private extension View {
     /// The words under a group of settings, from its left edge.
-    func explains() -> some View { foregroundStyle(.secondary).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 10) }
+    func explains() -> some View { foregroundStyle(Theme.muted).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 10) }
 }

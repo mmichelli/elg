@@ -73,13 +73,13 @@ struct WelcomePage: View {
         HStack(alignment: .top, spacing: 14) {
             tick(item.state)
             VStack(alignment: .leading, spacing: 5) {
-                Text(item.title).font(.reading.weight(.semibold)).foregroundStyle(item.state == "later" ? .secondary : .primary)
+                Text(item.title).font(.reading.weight(.semibold)).foregroundStyle(item.state == "later" ? Theme.muted : Color.primary)
                 if !item.text.isEmpty {
-                    Text(item.text).lineSpacing(3).foregroundStyle(item.state == "stopped" ? Color.orange : Color.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(item.text).lineSpacing(3).foregroundStyle(item.state == "stopped" ? Color.orange : Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 ForEach(Array(item.bars.enumerated()), id: \.offset) { _, bar in
                     ProgressView(value: min(max(bar.share, 0), 1)).accessibilityLabel(bar.left).padding(.top, 4)
-                    HStack { Text(bar.left); Spacer(); Text(bar.right).foregroundStyle(.secondary) }.font(.small.monospacedDigit())
+                    HStack { Text(bar.left); Spacer(); Text(bar.right).foregroundStyle(Theme.muted) }.font(.small.monospacedDigit())
                 }
                 if let levels = item.levels { Meter(levels: levels).padding(.vertical, 4) }
                 if !item.buttons.isEmpty { HStack(spacing: 8) { ForEach(item.buttons, id: \.act) { button($0) } }.padding(.top, 6) }

@@ -29,7 +29,7 @@ struct QuestionsView: View {
             }.padding(20)
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
-                    Text("Add the ones worth keeping to your questions and answers.").foregroundStyle(.secondary)
+                    Text("Add the ones worth keeping to your questions and answers.").foregroundStyle(Theme.muted)
                     ForEach(asked) { AskedRow(path: path, asked: $0) }
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Add a question of your own").font(.small.weight(.semibold))
@@ -83,7 +83,7 @@ private struct AskedRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(asked.question).font(.small.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-            Text(about).font(.small).foregroundStyle(.secondary)
+            Text(about).font(.small).foregroundStyle(Theme.muted)
             if asked.have == "answer" {
                 if let entry = asked.entry { Button("Open") { openNote(entry) } }
             } else {
@@ -107,17 +107,17 @@ struct AnswerList: View {
     var body: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
-                if list.listening { Text("Listening…").foregroundStyle(.secondary) }
-                else if list.found.isEmpty { Text("Nothing about that in your questions and answers").foregroundStyle(.secondary) }
+                if list.listening { Text("Listening…").foregroundStyle(Theme.muted) }
+                else if list.found.isEmpty { Text("Nothing about that in your questions and answers").foregroundStyle(Theme.muted) }
                 ForEach(Array(list.found.enumerated()), id: \.offset) { n, found in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(found.question).font(.small).foregroundStyle(.secondary).lineLimit(1)
+                        Text(found.question).font(.small).foregroundStyle(Theme.muted).lineLimit(1)
                         Text(found.text).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     // With several to choose from, the chosen one stands out.
-                    .background(list.found.count > 1 && n == list.chosen ? Color.accentColor.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    .background(list.found.count > 1 && n == list.chosen ? Theme.accent.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 6))
                     .contentShape(Rectangle())
                     .onTapGesture { core.send("choose_answer", ["index": n]) }
                 }
@@ -128,7 +128,7 @@ struct AnswerList: View {
                 Button("Open") { run("answer-open") }.help("Open the answer \(keys.shown["answer-open"] ?? "")")
                 Button("Link") { run("answer-link") }.help("Link to it in your notes \(keys.shown["answer-link"] ?? "")")
             }
-            Button { core.send("put_away") } label: { Image(systemName: "xmark").foregroundStyle(.secondary) }.buttonStyle(.borderless).help("Hide this answer").accessibilityLabel("Hide this answer")
+            Button { core.send("put_away") } label: { Image(systemName: "xmark").foregroundStyle(Theme.muted) }.buttonStyle(.borderless).help("Hide this answer").accessibilityLabel("Hide this answer")
         }
         .focusable(false)
         .padding(.leading, 6).padding(.trailing, 10).padding(.vertical, 8)
@@ -146,13 +146,13 @@ struct AnswerLine: View {
     var body: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(answer.question).font(.small).foregroundStyle(.secondary).lineLimit(1)
+                Text(answer.question).font(.small).foregroundStyle(Theme.muted).lineLimit(1)
                 Text(answer.text).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button("Open") { run("answer-open") }.help("Open the answer \(keys.shown["answer-open"] ?? "")")
             Button("Link") { run("answer-link") }.help("Link to it in your notes \(keys.shown["answer-link"] ?? "")")
-            Button { core.send("put_away") } label: { Image(systemName: "xmark").foregroundStyle(.secondary) }.buttonStyle(.borderless).help("Hide this answer").accessibilityLabel("Hide this answer")
+            Button { core.send("put_away") } label: { Image(systemName: "xmark").foregroundStyle(Theme.muted) }.buttonStyle(.borderless).help("Hide this answer").accessibilityLabel("Hide this answer")
         }
         .focusable(false)
         .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 8)

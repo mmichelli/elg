@@ -94,7 +94,7 @@ struct PaletteView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
                 TextField("What do you want to do?", text: $query).textFieldStyle(.plain).font(.reading).focused($focused).onSubmit(run)
                 Button("Esc") { dismiss() }.keyboardShortcut(.cancelAction)
             }.padding(14)
@@ -104,7 +104,7 @@ struct PaletteView: View {
                     HStack {
                         Text(c.title)
                         Spacer()
-                        Text(c.key).font(.small).foregroundStyle(.secondary)
+                        Text(c.key).font(.small).foregroundStyle(Theme.muted)
                     }
                     .padding(.vertical, 4).contentShape(Rectangle())
                     .listRowBackground(i == selected ? Theme.accent.opacity(0.18) : Color.clear)
