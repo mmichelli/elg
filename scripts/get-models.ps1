@@ -3,9 +3,15 @@
 # writes the notes, in every language (3.1 GB).  With "any" as second
 # argument, for meetings in languages other than English, also Norwegian
 # speech (375 MB).  With ELG_NO_WRITER set, the notes model is left out: the
-# notes are not written on this computer.
+# notes are not written on this computer.  With ELG_EASY set to a number it
+# takes no more than that many bytes a second, as get-models.sh does, so that
+# a call keeps most of the line.
 param([string]$Dir = "$env:LOCALAPPDATA\Elg\data\models", [string]$More = "")
 $ErrorActionPreference = "Stop"
+# What fetches and what unpacks come with Windows.  Where they do not, it is said in
+# the words get-models.sh has for it: the app knows them.
+if (-not (Get-Command curl.exe -ErrorAction SilentlyContinue)) { [Console]::Error.WriteLine("nothing to download with: this computer has no curl."); exit 1 }
+if ($More -ne "light" -and -not (Get-Command tar -ErrorAction SilentlyContinue)) { [Console]::Error.WriteLine("nothing to unpack with: this computer has no tar."); exit 1 }
 $Base = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
 $Asr = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
 New-Item -ItemType Directory -Force $Dir | Out-Null
@@ -19,11 +25,12 @@ while (-not $Turn) {
 }
 # How far it is, only for somebody who is looking.
 $Quiet = @(if ([Console]::IsErrorRedirected) { "-sS" })
+$Easy = @(if ($env:ELG_EASY) { "--limit-rate", $env:ELG_EASY })
 # Fetch an address into a file.  A connection that breaks or stalls is taken up
 # where it was, now and the next time this is run: the largest file is 3 GB.
 function Get-Into($Address, $File) {
   foreach ($Try in 1..5) {
-    curl.exe @Quiet -fL --connect-timeout 20 --speed-limit 1000 --speed-time 60 -C - -o $File $Address
+    curl.exe @Quiet -fL --connect-timeout 20 --speed-limit 1000 --speed-time 60 @Easy -C - -o $File $Address
     if ($LASTEXITCODE -eq 0) { return }
     if ($Try -lt 5) { Start-Sleep ($Try * 2) }
   }
