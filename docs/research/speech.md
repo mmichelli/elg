@@ -232,15 +232,15 @@ instructions and much time.
 In seconds, on one performance core of an i9-12900H and with nothing else of weight running, as shares of one
 core through 25 minutes of talk:
 
-| | Processor | On average |
-|---|---|---|
-| English | 276 s | 0.2 cores |
-| Short turns in English | 297 s | 0.2 cores |
-| Norwegian and English by turns | 640 s | 0.4 cores |
-| Norwegian | 653 s | 0.4 cores |
+| | Before | Now | | On average |
+|---|---|---|---|---|
+| English | 224 s | 276 s | +23% | 0.2 cores |
+| Short turns in English | 233 s | 297 s | +27% | 0.2 cores |
+| Norwegian and English by turns | 791 s | 640 s | −19% | 0.4 cores |
+| Norwegian | 943 s | 653 s | −31% | 0.4 cores |
 
-With the copying it was 1,171 s for the two by turns and 1,613 s for Norwegian. The budget is about 1.5
-cores on average.
+All that is read now, with the copying still in it, was 1,171 s for the two by turns and 1,613 s for
+Norwegian. The budget is about 1.5 cores on average.
 
 Each speech model runs on two threads. With four a line came 0.1 seconds sooner in English and 0.2 in
 Norwegian, for a fifth to a quarter more of the processor's time.

@@ -1840,6 +1840,13 @@ public sealed partial class MainWindow : Window
         var tick = new CheckBox { IsChecked = done, Content = words, Tag = new Todo(key, row, words) };
         // Not on Checked: that is also raised when the page is made.
         tick.Click += (_, _) => TickTodo(tick);
+        // Windows draws the box halfway down all of the words.  It belongs to the first line, however large that is set.
+        tick.Loaded += (_, _) =>
+        {
+            if (VisualTreeHelper.GetChildrenCount(tick) == 0 || VisualTreeHelper.GetChild(tick, 0) is not Grid { Children: [Grid box, ..] }) return;
+            var line = words.ContentStart.GetCharacterRect(Microsoft.UI.Xaml.Documents.LogicalDirection.Forward).Height;
+            (box.VerticalAlignment, box.Margin) = (VerticalAlignment.Top, new Thickness(0, Math.Max(0, tick.Padding.Top + (line - box.Height) / 2), 0, 0));
+        };
         firstTodo ??= tick;
         row.Children.Add(tick);
         // Where it comes from stands on the first line of the words, as the box does, however many there are.
