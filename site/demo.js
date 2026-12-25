@@ -140,3 +140,6 @@ document.querySelectorAll(".lang").forEach(lang => {
   get.textContent = NO ? { mac: "Last ned for Mac", windows: "Last ned for Windows", linux: "Last ned for Linux" }[os]
                        : { mac: "Download for Mac", windows: "Download for Windows", linux: "Download for Linux" }[os];
 })();
+
+// On a phone the pages in the bar slide sideways: the one you are on is brought into view.
+document.querySelector(".bar .pages [aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" });

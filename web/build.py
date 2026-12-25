@@ -10,7 +10,7 @@ import os
 import shutil
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site")
-V = "32"  # bump when style.css or demo.js changes, so browsers fetch them again
+V = "33"  # bump when style.css or demo.js changes, so browsers fetch them again
 REL = "https://github.com/mmichelli/elg/releases/latest/download/"
 
 SLUG = {
@@ -123,7 +123,7 @@ def shell(lang, page, body):
 <header class="bar">
   <a class="brand" href="{url(lang, 'home')}"><img src="/img/elg-mark.svg?v=3" alt="" width="40" height="40"><span>Elg</span></a>
   <nav>
-    {nav}
+    <span class="pages">{nav}</span>
     <a class="nav-get" href="{url(lang, 'download')}">{t("Download", "Last ned")}</a>
     {switch}
   </nav>
