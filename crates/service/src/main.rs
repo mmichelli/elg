@@ -41,6 +41,8 @@ struct Req {
     #[serde(default)] line: Option<usize>,
     /// With "set_notes": how many of the moments beside items the app had shown ("ticks_made").
     #[serde(default)] seen_ticks: Option<u64>,
+    /// With "rename_speaker": the user has said that two voices are one person.
+    #[serde(default)] sure: bool,
     /// With "name_speaking": when the voice that is named began to talk; without it, whoever is talking now.
     #[serde(default)] since: Option<f32>,
     /// With "edit_key": the two ends of the selection, the cursor's last, in UTF-16 units; "key" is the key.
@@ -362,6 +364,7 @@ impl App {
         let Some(s) = &self.store else { return json!({"phase": "none"}) };
         let m = &s.meeting;
         let settings = elg_core::Transcriber::load(&self.data_dir);
+        let written_by = elg_core::writer::By::load(&self.data_dir);
         let above = self.answers();
         // The folder is looked through once for the list and for everyone in it.
         let library = s.library();
@@ -434,7 +437,9 @@ impl App {
             "update_waits": self.update_waits(), "updating": self.updating,
             "can_write": elg_core::writer::able(&self.data_dir),
             // What the home screen says where something of the meetings leaves this computer; nothing where all of it stays.
-            "leaves": elg_core::leaves::at_home(&settings, &elg_core::writer::By::load(&self.data_dir)),
+            "leaves": elg_core::leaves::at_home(&settings, &written_by),
+            // What Settings says of it before anything else, a line for each.
+            "what_leaves": elg_core::leaves::lines(&settings, &written_by),
             // A meeting without written notes says why, where the notes would have been.
             "unwritten": self.unwritten.as_ref().map(|(path, why)| json!({"path": path, "why": why})),
             // Saved meetings whose notes are written when the model for it has arrived, and what to say of them.
@@ -1063,7 +1068,20 @@ impl App {
                     }
                 }
             }
-            "rename_speaker" => { extra = json!({"renamed": s.rename_saved_speaker(&PathBuf::from(&r.path), &r.old, &r.name).map_err(e)?}); self.voices.take(); }
+            "rename_speaker" => {
+                let path = PathBuf::from(&r.path);
+                let note = elg_core::meeting::note_of(&path).unwrap_or_else(|| path.clone());
+                // Notes on their way were asked for with the old name, and would bring it back.
+                if self.writing.as_ref().is_some_and(|job| job.path == note) { return Err(elg_core::heard::WAIT.into()) }
+                let joining = elg_core::meeting::whole(&note).ok().and_then(|whole| elg_core::meeting::joining(&whole, &r.old, &r.name));
+                // Two voices are made one person only once the user has said so: the app asks, and sends it again with "sure".
+                if let Some(title) = joining.as_ref().filter(|_| !r.sure) {
+                    return Ok(json!({"ask": {"title": title, "text": "This can't be undone.", "yes": "Rename"}}));
+                }
+                let n = s.rename_saved_speaker(&path, &r.old, &r.name).map_err(e)?;
+                extra = json!({"renamed": n, "tell": elg_core::meeting::renamed(&r.old, &r.name, n, joining.is_some())});
+                self.voices.take();
+            }
             // "old" is what was heard and "name" what it should be; with "all", in later meetings too.
             "word_times" => extra = json!({"times": elg_core::heard::times(&PathBuf::from(&r.path), &r.old, &r.name)}),
             "put_right" => {
@@ -1965,6 +1983,64 @@ mod tests {
         assert_eq!(app.state()["leaves"], Value::Null, "all of it stays here until someone else is chosen");
         app.handle(req(json!({"cmd": "set_writer", "text": json!({"by": "command", "command": "claude -p"}).to_string()}))).unwrap();
         assert_eq!(app.state()["leaves"], "Saved in your folder as plain files. Each meeting's notes and transcript are handed to your own command. Audio never leaves.");
+    }
+
+    #[test]
+    fn settings_say_what_leaves_the_computer_as_things_stand() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        const GITHUB: &str = "Once a day Elg asks GitHub whether there's a newer version.";
+        assert_eq!(app.state()["what_leaves"], json!(["Nothing from your meetings.", GITHUB]));
+        app.handle(req(json!({"cmd": "set_writer", "text": json!({"by": "command", "command": "claude -p"}).to_string()}))).unwrap();
+        assert_eq!(app.state()["what_leaves"], json!(["Each meeting's notes and transcript are handed to your own command. Audio never leaves.", GITHUB]));
+        app.handle(req(json!({"cmd": "set_settings", "text": r#"{"ask_for_updates": false}"#}))).unwrap();
+        assert_eq!(app.state()["what_leaves"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn two_voices_become_one_person_only_once_the_user_has_said_so() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        app.handle(req(json!({"cmd": "start", "title": "Sync", "now": true}))).unwrap();
+        for (at, who, said) in [(5, "Speaker 1", "We raise the price."), (20, "Speaker 2", "Not before January."), (40, "Speaker 1", "Then January it is.")] {
+            app.on_engine(&json!({"event": "segment", "at": at, "chan": "system", "speaker": who, "text": said}).to_string());
+        }
+        app.handle(req(json!({"cmd": "stop"}))).unwrap();
+        let path = app.handle(req(json!({"cmd": "save"}))).unwrap()["saved"].as_str().unwrap().to_string();
+        let mut rename = |old: &str, name: &str, sure: bool| app.handle(req(json!({"cmd": "rename_speaker", "path": path, "old": old, "name": name, "sure": sure}))).unwrap();
+        // A name nobody has yet is given at once.
+        assert_eq!(rename("Speaker 1", "Anna", false), json!({"renamed": 2, "tell": "Changed to Anna in the transcript and the notes."}));
+        // Somebody else's is asked about first, and nothing is changed meanwhile.
+        let asked = json!({"ask": {"title": "Speaker 2 and Anna become one person", "text": "This can't be undone.", "yes": "Rename"}});
+        assert_eq!(rename("Speaker 2", " Anna ", false), asked);
+        assert_eq!(rename("Speaker 2", "Anna", false), asked);
+        assert_eq!(rename("Speaker 2", "Anna", true), json!({"renamed": 1, "tell": "Speaker 2 and Anna are one person now."}));
+    }
+
+    #[test]
+    fn a_name_and_a_word_wait_for_the_notes_that_are_being_written() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        app.handle(req(json!({"cmd": "set_writer", "text": json!({"by": "command", "command": "cat >/dev/null; sleep 5"}).to_string()}))).unwrap();
+        app.handle(req(json!({"cmd": "start", "title": "Sync", "now": true}))).unwrap();
+        for at in 0..12 {
+            let said = format!("We decided to ship part {at} of the pricing page in January, and Lina writes the announcement for it.");
+            app.on_engine(&json!({"event": "segment", "at": at * 20, "chan": "system", "speaker": "Speaker 1", "text": said}).to_string());
+        }
+        app.handle(req(json!({"cmd": "stop"}))).unwrap();
+        let note = app.handle(req(json!({"cmd": "save"}))).unwrap()["saved"].as_str().unwrap().to_string();
+        assert_eq!(app.state()["writing"]["path"], note, "the notes are on their way");
+        // They were asked for with the old name and the old word, and would bring both back.
+        let transcript = elg_core::meeting::transcript_path(std::path::Path::new(&note));
+        for page in [json!(note), json!(transcript)] {
+            for cmd in ["rename_speaker", "put_right"] {
+                let old = if cmd == "put_right" { "January" } else { "Speaker 1" };
+                assert_eq!(app.handle(req(json!({"cmd": cmd, "path": page, "old": old, "name": "Anna"}))).unwrap_err(), elg_core::heard::WAIT);
+            }
+        }
+        app.handle(req(json!({"cmd": "stop_writing"}))).unwrap();
+        let renamed = app.handle(req(json!({"cmd": "rename_speaker", "path": note, "old": "Speaker 1", "name": "Anna"}))).unwrap();
+        assert_eq!(renamed["tell"], "Changed to Anna in the transcript and the notes.");
     }
 
     #[test]

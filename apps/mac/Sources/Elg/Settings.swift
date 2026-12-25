@@ -109,6 +109,12 @@ struct SettingsView: View {
                 Button("Done") { save(); dismiss() }.keyboardShortcut(.defaultAction).mainButton()
             }.padding(20)
             Form {
+                // First what nobody can see for themselves; it follows what is chosen below.
+                if let sent = core.state.what_leaves {
+                    Section("What leaves this Mac") {
+                        VStack(alignment: .leading, spacing: 4) { ForEach(sent, id: \.self) { Text($0) } }.fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 Section {
                     TextField("Languages spoken", text: $languages, prompt: Text("e.g. English, Norwegian (any if left empty)")).onSubmit(save)
                     Picker("Microphone", selection: $t.microphone) {

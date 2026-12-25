@@ -73,6 +73,8 @@ struct AppState: Decodable {
     var can_write: Bool?
     /// What the home screen says where something of the meetings leaves this Mac; nothing where all of it stays.
     var leaves: String?
+    /// What Settings says of it before anything else, a line for each.
+    var what_leaves: [String]?
     /// While the download runs, what the button that started it says; and why it stopped, for as long as it stands still.
     var downloading: String?
     var download_stopped: String?
@@ -136,7 +138,9 @@ struct Hit: Decodable, Identifiable {
     var id: String { path + link }
 }
 struct HeardWord: Decodable, Identifiable { let heard: String; let right: String; var id: String { heard } }
-struct ReplyResult: Decodable { var times: Int?; var keeps: Bool?; var unnamed: [Unnamed]?; var names: [String]?; var welcome: Bool?; var reread: Bool?; var gone: Bool?; var hits: [Hit]?; var questions: [AskedQuestion]?; var text: String?; var saved: String?; var renamed: Int?; var writer: WrittenBy?; var has_key: Bool?; var has_speech_key: Bool?; var speakers: [String]?; var transcript: String?; var transcriber: Transcriber?; var inputs: [String]?; var keys: [KeyBinding]?; var shown: [String: String]?; var wrong: [String]?; var commands: [Command]?; var path: String?; var edit: KeyEdit?; var said: SaidEdit?; var open: [Int]?; var html: String?; var plain: String? }
+/// What Elg asks before it does something that cannot be undone, and the answer that does it.
+struct Asking: Decodable { let title: String; let text: String; let yes: String }
+struct ReplyResult: Decodable { var ask: Asking?; var tell: String?; var times: Int?; var keeps: Bool?; var unnamed: [Unnamed]?; var names: [String]?; var welcome: Bool?; var reread: Bool?; var gone: Bool?; var hits: [Hit]?; var questions: [AskedQuestion]?; var text: String?; var saved: String?; var renamed: Int?; var writer: WrittenBy?; var has_key: Bool?; var has_speech_key: Bool?; var speakers: [String]?; var transcript: String?; var transcriber: Transcriber?; var inputs: [String]?; var keys: [KeyBinding]?; var shown: [String: String]?; var wrong: [String]?; var commands: [Command]?; var path: String?; var edit: KeyEdit?; var said: SaidEdit?; var open: [Int]?; var html: String?; var plain: String? }
 struct Reply: Decodable {
     var id: Int?; var ok: Bool?; var error: String?; var event: String?; var state: AppState?; var result: ReplyResult?
     /// With the event "welcome": the welcome page as it is now, or nothing once it has been left.

@@ -1622,12 +1622,25 @@ pub fn people_in(text: &str) -> Vec<String> {
 /// Where a meeting file that could not be read is kept, in the data folder.
 pub const SET_ASIDE: &str = "current.unreadable.json";
 
-/// Whether giving the voice `old` the name `new` makes two voices of a saved meeting one
-/// person: somebody else speaks under that name already.  It cannot be taken apart
-/// again, so it is asked first.
-pub fn joins(whole: &str, old: &str, new: &str) -> bool {
+/// What is asked before giving the voice `old` the name `new` makes two voices of a saved
+/// meeting one person, as somebody else speaks under that name already: they cannot be taken
+/// apart again.  Nothing where it is only a name.
+pub fn joining(whole: &str, old: &str, new: &str) -> Option<String> {
+    use crate::words::fill;
     let new = new.trim();
-    new != old && speakers_in(whole).iter().any(|name| name == new)
+    let joins = new != old && speakers_in(whole).iter().any(|name| name == new);
+    joins.then(|| fill("{old} and {new} become one person", &[("old", &label(old)), ("new", &new)]))
+}
+
+/// What is said once the voice `old` has the name `new` in `lines` lines of a saved meeting,
+/// and has become one person with another voice where they are `joined`.
+pub fn renamed(old: &str, new: &str, lines: usize, joined: bool) -> String {
+    use crate::words::fill;
+    let new = new.trim();
+    if joined { return fill("{old} and {new} are one person now.", &[("old", &label(old)), ("new", &new)]) }
+    if anonymous(old) { return fill("Changed to {name} in the transcript and the notes.", &[("name", &new)]) }
+    if lines == 1 { return fill("Renamed 1 line. Write the notes again, and they'll say {new} too.", &[("new", &new)]) }
+    fill("Renamed {n} lines. Write the notes again, and they'll say {new} too.", &[("n", &lines), ("new", &new)])
 }
 
 /// Rename a speaker in a saved meeting file.  The file is re-read and written
@@ -3023,13 +3036,22 @@ mod tests {
         rename_speaker_in_file(&note, "Speaker 1", "Lena").unwrap();
         // A name nobody has yet is only a name; one that is another voice's makes the two one person.
         let all = whole(&note).unwrap();
-        assert!(!joins(&all, "Speaker 2", "Anna"));
-        assert!(!joins(&all, "Speaker 2", "Speaker 2"));
-        assert!(joins(&all, "Speaker 2", " Lena "));
+        assert_eq!(joining(&all, "Speaker 2", "Anna"), None);
+        assert_eq!(joining(&all, "Speaker 2", "Speaker 2"), None);
+        assert_eq!(joining(&all, "Speaker 2", " Lena ").as_deref(), Some("Speaker 2 and Lena become one person"));
         assert!(rename_speaker_in_file(&note, "Speaker 2", "Lena").unwrap() > 0);
         let now = fs::read_to_string(&note).unwrap();
         assert!(now.contains("- [ ] Lena will send the offer to Kari."), "{now}");
         assert!(!whole(&note).unwrap().contains("Speaker 2"));
+    }
+
+    #[test]
+    fn what_is_said_of_a_new_name_says_whether_the_written_notes_have_it() {
+        // The notes that Elg writes follow a voice that had no name; a name in them may be anybody's.
+        assert_eq!(renamed("Speaker 2", "Lena", 4, false), "Changed to Lena in the transcript and the notes.");
+        assert_eq!(renamed("Lina", " Lena ", 1, false), "Renamed 1 line. Write the notes again, and they'll say Lena too.");
+        assert_eq!(renamed("Lina", "Lena", 4, false), "Renamed 4 lines. Write the notes again, and they'll say Lena too.");
+        assert_eq!(renamed("Speaker 2", "Lena", 4, true), "Speaker 2 and Lena are one person now.");
     }
 
     #[test]

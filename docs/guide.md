@@ -548,7 +548,7 @@ the notes, see [Keys](keys.md).
 
 ## Settings
 
-**Settings** (Ctrl , or ⌘ ,) begins, on Linux, with what leaves this computer, in at most
+**Settings** (Ctrl , or ⌘ ,) begins, on Linux and the Mac, with what leaves your computer, in at most
 three lines that are true of your settings as they stand: what of your meetings goes
 where (nothing, unless you chose a service, and then the service is named), that Elg asks
 GitHub once a day whether there's a newer version (while that is switched on), and that

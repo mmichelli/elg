@@ -104,8 +104,12 @@ jobs:
             if [ $screen = saved ]; then osascript -e 'tell application "System Events" to click at {547, 664}' & sleep 3; shot actions; fi
             # Rename a speaker, from the menu that is open: the voice with no name is the one chosen, with something it said.
             if [ $screen = saved ]; then osascript -e 'tell application "System Events" to click at {590, 519}' & sleep 3; shot rename; fi
+            # A name that somebody else in the meeting has: Elg asks before the two become one person.  Left at that.
+            if [ $screen = saved ]; then osascript -e 'tell application "System Events"' -e 'keystroke "Me"' -e 'delay 1' -e 'key code 36' -e 'end tell' || true; sleep 3; shot join; osascript -e 'tell application "System Events" to key code 53' || true; sleep 1; fi
             # The list of commands with a saved meeting on screen: what is done to the meeting comes first, above a line.
             if [ $screen = saved ]; then osascript -e 'tell application "System Events"' -e 'key code 53' -e 'delay 1' -e 'keystroke "p" using {command down, shift down}' -e 'end tell' || true; sleep 3; shot commands; fi
+            # One of them is done, and says so for a moment.
+            if [ $screen = saved ]; then osascript -e 'tell application "System Events"' -e 'keystroke "copy the notes"' -e 'delay 1' -e 'key code 36' -e 'end tell' || true; sleep 1; shot copied; fi
             # A word typed on the home screen opens Search with it: two letters at once, then the rest.
             if [ $screen = home ]; then
               osascript -l JavaScript scripts/ci-click.js 930 420 || true; sleep 1

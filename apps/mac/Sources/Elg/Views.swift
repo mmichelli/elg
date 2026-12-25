@@ -198,8 +198,11 @@ struct SavedView: View {
     @State private var looked: Int?
     /// Why there are no written notes has been read and put away.
     @State private var toldWhy = false
-    /// The notes were put on the clipboard a moment ago.
-    @State private var copied = false
+    /// What was done a moment ago, said at the lower edge; it goes away by itself.
+    @State private var passing: String?
+    /// A name that would make two voices one person, while Elg asks about it.
+    @State private var joining: Joining?
+    private struct Joining { let old: String; let name: String; let ask: Asking }
     /// The file on screen: the note, or its transcript.
     var shown: String { said && !transcript.isEmpty ? transcript : path }
 
@@ -239,7 +242,7 @@ struct SavedView: View {
         } else {
             // Notes on their way were asked for with the old labels, and would bring them back.
             ForEach(unnamed) { voice in
-                WhoIs(voice: voice, names: names) { who in core.send("rename_speaker", ["path": path, "old": voice.label, "name": who]) { _ in load() } }
+                WhoIs(voice: voice, names: names) { who in rename(voice.label, who) }
             }
             // One place for the questions: while one of the user's own is open the chip says so and goes to it.
             if !said, !unanswered.isEmpty {
@@ -303,10 +306,9 @@ struct SavedView: View {
             VStack(spacing: 8) {
                 // One card at a time: what was asked for with a key, else what Elg has to say of this meeting.
                 if let up = core.state.said, up.path == path, !said { SaidList(said: up, pick: { pick($0) }) }
-                else if copied {
-                    // Said for a moment; it goes away by itself.
-                    Text("Notes copied").padding(.horizontal, 14).padding(.vertical, 10).floats(in: RoundedRectangle(cornerRadius: 12))
-                        .onAppear { sayAloud("Notes copied") }
+                else if let passing {
+                    Text(passing).padding(.horizontal, 14).padding(.vertical, 10).floats(in: RoundedRectangle(cornerRadius: 12))
+                        .onAppear { sayAloud(passing) }.id(passing)
                 }
                 else if let why, !toldWhy {
                     HStack(spacing: 10) {
@@ -341,6 +343,10 @@ struct SavedView: View {
             load()
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { justWritten = false }
         }
+        .alert(joining?.ask.title ?? "", isPresented: Binding(get: { joining != nil }, set: { if !$0 { joining = nil } }), presenting: joining) { two in
+            Button(two.ask.yes) { rename(two.old, two.name, sure: true) }
+            Button("Cancel", role: .cancel) {}
+        } message: { two in Text(two.ask.text) }
         .sheet(isPresented: $correcting) { PutRight(path: path, done: { load() }).environmentObject(core).raisedSheet() }
         .sheet(isPresented: $questions) { QuestionsView(path: path, asked: asked).environmentObject(core).raisedSheet() }
         .sheet(isPresented: $renaming) {
@@ -356,7 +362,7 @@ struct SavedView: View {
                     Button("Cancel") { renaming = false }.keyboardShortcut(.cancelAction)
                     Button("Rename") {
                         renaming = false
-                        core.send("rename_speaker", ["path": path, "old": oldName, "name": newName]) { _ in load() }
+                        rename(oldName, newName)
                     }.keyboardShortcut(.defaultAction).mainButton().disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }.font(.small).padding(20).frame(width: 340).raisedSheet()
@@ -408,8 +414,20 @@ struct SavedView: View {
             // Said to be UTF-8: a program handed the bare text reads æ, ø and å as something else.
             board.setString("<meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\">" + html, forType: .html)
             board.setString(plain, forType: .string)
-            copied = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { copied = false }
+            pass("Notes copied")
+        }
+    }
+    /// Say what was done, for as long as it takes to read.
+    private func pass(_ text: String) {
+        passing = text
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(3, Double(text.count) / 12)) { if passing == text { passing = nil } }
+    }
+    /// Give a voice a name.  Where somebody else has that name the two become one person, and Elg asks first.
+    private func rename(_ old: String, _ name: String, sure: Bool = false) {
+        core.send("rename_speaker", ["path": path, "old": old, "name": name, "sure": sure]) { reply in
+            if let ask = reply.result?.ask { joining = Joining(old: old, name: name, ask: ask); return }
+            if let done = reply.result?.tell { pass(done) }
+            load()
         }
     }
 
