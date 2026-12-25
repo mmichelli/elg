@@ -82,6 +82,8 @@ struct App {
     unwritten: Option<(PathBuf, String)>,
     /// What tells whether notes wait, and for what: the meeting that is on, or memory that other programs hold.
     held_by: fn(&std::path::Path, bool) -> Option<Held>,
+    /// What asks for the free memory ahead of the notes, as a meeting stops.
+    ahead_by: fn(&std::path::Path),
     /// The saved meeting the app read last, and whether it has enough said in it for notes and has none.
     shown: Option<(PathBuf, bool)>,
     /// What each saved note's file held when the app last read or wrote it (spec promise 21).
@@ -199,7 +201,7 @@ impl App {
         App { reading: 0, looking: false, store: None, index: Arc::default(), engine_cmd: String::new(), engine: None, tx, since: None, base: 0.0, summary_upto: 0,
               data_dir: PathBuf::new(), engine_given: false, models: "missing", download: Default::default(), download_stopped: None, writing: None, to_write: Default::default(), unwritten: None,
               // A test never asks this computer how much memory it has free: there nothing holds notes unless the test says so.
-              held_by: if cfg!(test) { |_, _| None } else { elg_core::writer::held_now }, shown: None, known: Default::default(), voices: Default::default(), words: Default::default(), welcome: None, offered: PathBuf::new(), welcome_told: Value::Null, restarts: 0, job: 0, notes_from: 0, notes_rev: 0,
+              held_by: if cfg!(test) { |_, _| None } else { elg_core::writer::held_now }, ahead_by: if cfg!(test) { |_| () } else { elg_core::writer::ahead }, shown: None, known: Default::default(), voices: Default::default(), words: Default::default(), welcome: None, offered: PathBuf::new(), welcome_told: Value::Null, restarts: 0, job: 0, notes_from: 0, notes_rev: 0,
               editing: Editing::default(), events: vec![], events_age: 0, from_file: vec![], from_system: vec![], checker: None, later: None, later_shows: Shows::Nothing, later_checker: None, answers_told: Value::Null, newer: None, updating: false,
               draining: None, lag: 0.0, waiting: vec![], engine_in: None, engines: 0, watching: false }
     }
@@ -674,10 +676,10 @@ impl App {
     /// the sentence somebody was in the middle of, too - and then ends (spec:
     /// Stop, then Transcribe until AllTranscribed).  The checker stays to judge those last turns.
     fn finish_engine(&mut self) {
-        // The notes are asked for next.  Free memory is asked for now, while the engine still runs
-        // and nothing waits for the answer: on the Mac and Windows a program is started to read it,
-        // and what was read then stands for the notes.
-        self.held();
+        // The notes are asked for next.  Free memory is asked for now, and nothing waits for the
+        // answer: on the Mac and Windows a program is started to read it, and what was read then
+        // stands for the notes.
+        (self.ahead_by)(&self.data_dir);
         let Some(mut input) = self.engine_in.take() else { return self.stop_engine() };
         if writeln!(input, "stop").and_then(|_| input.flush()).is_err() { return self.stop_engine() }
         self.draining = Some(Instant::now());
@@ -2407,7 +2409,7 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let mut app = opened(&t);
         app.handle(req(json!({"cmd": "start", "title": "One", "now": true}))).unwrap();
-        app.held_by = |_, _| { ASKED.fetch_add(1, Ordering::Relaxed); None };
+        app.ahead_by = |_| { ASKED.fetch_add(1, Ordering::Relaxed); };
         app.handle(req(json!({"cmd": "stop"}))).unwrap();
         assert_eq!(ASKED.load(Ordering::Relaxed), 1, "while the engine still runs and nothing waits for the answer");
     }

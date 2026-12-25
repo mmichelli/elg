@@ -198,9 +198,10 @@ pub enum Held { Meeting, Memory }
 
 /// Whether notes wait, on a computer with `total` memory of which `free` is free at this
 /// moment, while a meeting is on or not.  It is what is free that decides, whatever the
-/// computer has: a call and a browser can hold most of a large one.
-pub fn held(total: Option<u64>, free: Option<u64>, meeting: bool) -> Option<Held> {
-    if meeting && tight(total) { Some(Held::Meeting) } else if free.is_some_and(|free| free < ROOM) { Some(Held::Memory) } else { None }
+/// computer has: a call and a browser can hold most of a large one.  It is asked for only
+/// where it decides: not while a meeting holds the notes anyway.
+pub fn held(total: Option<u64>, free: impl FnOnce() -> Option<u64>, meeting: bool) -> Option<Held> {
+    if meeting && tight(total) { Some(Held::Meeting) } else if free().is_some_and(|free| free < ROOM) { Some(Held::Memory) } else { None }
 }
 
 impl Held {
@@ -211,8 +212,12 @@ impl Held {
 
 /// What the notes wait for just now, where they are written by the model on this computer.
 pub fn held_now(data: &Path, meeting: bool) -> Option<Held> {
-    if By::load(data).local() { held(memory(), free(meeting), meeting) } else { None }
+    if By::load(data).local() { held(memory(), || free(meeting), meeting) } else { None }
 }
+
+/// Free memory is asked for ahead of the notes, and nothing waits for the answer: where a
+/// program is started to read it, the reading is there when the notes are asked for.
+pub fn ahead(data: &Path) { if By::load(data).local() { free(true); } }
 
 /// A figure of Linux's own account of its memory, in bytes.
 fn kb(info: &str, field: &str) -> Option<u64> {
@@ -1673,15 +1678,17 @@ mod tests {
     fn notes_wait_for_the_memory_that_is_free_whatever_the_computer_has() {
         const GB: u64 = 1_000_000_000;
         // A laptop sold as 8 GB, straight after a call: the call and the browser still hold most of it.
-        assert_eq!(held(Some(7_600_000_000), Some(3_100_000_000), false), Some(Held::Memory));
+        assert_eq!(held(Some(7_600_000_000), || Some(3_100_000_000), false), Some(Held::Memory));
         // The same laptop once they are closed.
-        assert_eq!(held(Some(7_600_000_000), Some(6_300_000_000), false), None);
+        assert_eq!(held(Some(7_600_000_000), || Some(6_300_000_000), false), None);
         // A large computer with little free waits as well.  What cannot be read is not held against one.
-        assert_eq!(held(Some(32 * GB), Some(4 * GB), false), Some(Held::Memory));
-        assert_eq!(held(Some(32 * GB), None, false), None);
+        assert_eq!(held(Some(32 * GB), || Some(4 * GB), false), Some(Held::Memory));
+        assert_eq!(held(Some(32 * GB), || None, false), None);
         // While a meeting is on, a computer without the memory for both waits for the meeting, as it did.
-        assert_eq!(held(Some(7_600_000_000), Some(6_300_000_000), true), Some(Held::Meeting));
-        assert_eq!(held(Some(32 * GB), Some(20 * GB), true), None);
+        assert_eq!(held(Some(7_600_000_000), || Some(6_300_000_000), true), Some(Held::Meeting));
+        assert_eq!(held(Some(32 * GB), || Some(20 * GB), true), None);
+        // What is free decides nothing then, and is not asked for: on the Mac and Windows a program is started for it.
+        assert_eq!(held(Some(7_600_000_000), || panic!("what is free was asked for"), true), Some(Held::Meeting));
         // As Linux gives the figures.
         let info = "MemTotal:        7837404 kB\nMemFree:          212340 kB\nMemAvailable:    3124568 kB\n";
         assert_eq!((kb(info, "MemTotal:"), kb(info, "MemAvailable:")), (Some(7837404 * 1024), Some(3124568 * 1024)));
@@ -1693,7 +1700,7 @@ mod tests {
         let said = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:                                3582.\nPages active:                            129330.\nPages inactive:                          127195.\nPages speculative:                         1049.\nPages throttled:                              0.\nPages wired down:                        103064.\nPages purgeable:                           1513.\n\"Translation faults\":                 508470953.\nPages copy-on-write:                   17581862.\nPages zero filled:                    258146457.\nPages reactivated:                     14713594.\nPages purged:                           2870413.\nFile-backed pages:                        87327.\nAnonymous pages:                         170247.\nPages stored in compressor:              574308.\nPages occupied by compressor:            139345.\n";
         // Free, holding a file, or to be purged: 92,422 pages of 16 KB, a gigabyte and a half.
         assert_eq!(free_pages(said), Some(92_422 * 16_384));
-        assert_eq!(held(Some(8_000_000_000), free_pages(said), false), Some(Held::Memory));
+        assert_eq!(held(Some(8_000_000_000), || free_pages(said), false), Some(Held::Memory));
         // What cannot be read is not known, and never nothing: that would make the notes wait for ever.
         assert_eq!(free_pages(&said.replace("File-backed pages:", "Pages with a file:")), None);
         assert_eq!(free_pages(&said.replace("(page size of 16384 bytes)", "")), None);
