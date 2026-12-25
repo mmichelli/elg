@@ -563,7 +563,7 @@ same lines in a terminal. Below it, **Elg's own files** says where Elg keeps the
 and your settings and how much room they take, with a button that opens the folder. On Linux, what few people change is folded under
 **More**, the last row: the colours, the keyboard shortcuts in the notes, the folder for
 questions and answers, the model Claude writes with, and a command of your own that
-writes the notes. On the Mac **More** is the last group, and holds the first three. Changes are used from the next time you press Start. The folder can be changed only when no meeting is open: a meeting
+writes the notes. On the Mac and Windows **More** is the last group, and holds the first three. Changes are used from the next time you press Start. The folder can be changed only when no meeting is open: a meeting
 is finished in the folder it began in.
 
 The same settings, and a few that Elg takes care of by itself, live in `transcriber.json` in the app's data folder, which is
