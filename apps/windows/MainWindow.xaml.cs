@@ -71,7 +71,14 @@ public sealed partial class MainWindow : Window
     private string renderKey = "", homeKey = "";
     private readonly InfoBar ended = new() { IsOpen = false, IsClosable = true, Severity = InfoBarSeverity.Informational, IsIconVisible = false, Title = "Has the call ended?" };
     private int ticks;
-    private readonly TextBlock savedWhere = new() { Opacity = 0.7, TextWrapping = TextWrapping.Wrap };
+    // In the title bar while a saved meeting is on the page: whose its voices are and how many questions were asked,
+    // what Elg is doing with its notes, and the offer to write them now.  Nothing stands above the note's title.
+    private readonly Grid savedDoing = new() { ColumnSpacing = 10, Margin = new Thickness(0, 0, 150, 0), Visibility = Visibility.Collapsed };
+    private readonly StackPanel savedChips = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
+    private readonly TextBlock savedWhere = new() { Opacity = 0.7, FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 460 };
+    private readonly HyperlinkButton savedOffer = new() { Content = "Write them now", Padding = new Thickness(6, 3, 6, 4), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
+    /// What the core tells of the saved meeting on the page: the line that goes with it, and whether its notes can be written now and its stop undone.
+    private JsonNode? SavedTold => core.State["saved"] is { } told && told["path"]?.GetValue<string>() == savedPath ? told : null;
     private string shownScreen = "";
     private readonly Welcome welcome;
     private bool welcomeTried;   // for the screenshots
@@ -180,6 +187,16 @@ public sealed partial class MainWindow : Window
         Grid.SetColumn(drag, 1); bar.Children.Add(drag);
         // Beside the part that drags the window: hovering does nothing there.
         Grid.SetColumn(status, 2); bar.Children.Add(status);
+        // The same place has what is said of a saved meeting.  Its chips take the room that is left, and scroll sideways where that is too little.
+        savedDoing.ColumnDefinitions.Add(new ColumnDefinition());
+        savedDoing.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        savedDoing.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        savedDoing.Children.Add(new ScrollViewer { Content = savedChips, VerticalAlignment = VerticalAlignment.Center, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Auto });
+        Grid.SetColumn(savedWhere, 1); savedDoing.Children.Add(savedWhere);
+        Grid.SetColumn(savedOffer, 2); savedDoing.Children.Add(savedOffer);
+        savedOffer.Click += (_, _) => core.Send("write_notes", new JsonObject { ["path"] = savedNote });
+        Grid.SetColumn(savedDoing, 2); bar.Children.Add(savedDoing);
+        Root.SizeChanged += (_, _) => savedDoing.MaxWidth = Math.Max(160, Root.ActualWidth - 330);
         SetTitleBar(drag);
         title.HorizontalAlignment = HorizontalAlignment.Stretch;
         // The title is words on the page, as the notes are: no field shows around it, and no line under it while it is typed in.
@@ -779,7 +796,13 @@ public sealed partial class MainWindow : Window
         // Most of what follows is rebuilt, and a rebuilt button loses a click that is under way: so only
         // when something other than the clock, the notes or the words being written has changed.
         // The large parts are not read through for that: they have come anew, or they have not.
-        var seen = string.Join("|", core.State.AsObject().Where(part => !Fast.Contains(part.Key) && !Core.Large.Contains(part.Key)).Select(part => part.Key == "writing" ? part.Value?["path"]?.ToJsonString() : part.Value?.ToJsonString()));
+        var seen = string.Join("|", core.State.AsObject().Where(part => !Fast.Contains(part.Key) && !Core.Large.Contains(part.Key)).Select(part => part.Key switch
+        {
+            // Without the words that grow while notes are written.
+            "writing" => part.Value?["path"]?.ToJsonString(),
+            "saved" => $"{part.Value?["path"]}|{part.Value?["write_now"]}|{part.Value?["can_resume"]}",
+            _ => part.Value?.ToJsonString(),
+        }));
         var key = $"{seen}|{core.LargeRead}|{view}|{shownScreen}|{countdown}|{string.Join(",", homePicked)}|{homePerson}|{caller}|{notNow}|{savedPath}";
         var changed = key != renderKey;
         renderKey = key;
@@ -830,15 +853,15 @@ public sealed partial class MainWindow : Window
             catch (IOException) { }
         }
 
-        // The notes of a saved meeting, written by the model on this PC: say so while it writes, show them when done.
+        // What is said of a saved meeting's written notes, as the core tells it of the meeting it read last: in the title bar,
+        // with Write them now where they can be had for the asking.
+        savedDoing.Visibility = view == "saved" ? Visibility.Visible : Visibility.Collapsed;
         if (view == "saved")
         {
-            var words = (writing?["text"]?.GetValue<string>() ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
-            var unwritten = core.State["unwritten"];
-            var waits = (core.State["waiting"]?["paths"]?.AsArray() ?? new JsonArray()).Any(x => x!.GetValue<string>() == savedPath);
-            savedWhere.Text = waits && nowWriting != savedPath ? core.State["waiting"]!["said"]!.GetValue<string>() : nowWriting != savedPath && unwritten?["path"]?.GetValue<string>() == savedPath ? $"No written notes. {unwritten!["why"]!.GetValue<string>()}"
-                : nowWriting != savedPath ? "" : words == 0 ? "Writing the notes: reading the meeting…" : $"Writing the notes: {words} words so far…";
-            savedWhere.Visibility = savedWhere.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            var said = SavedTold?["notes"]?.GetValue<string>() ?? "";
+            if (said != savedWhere.Text) { savedWhere.Text = said; ToolTipService.SetToolTip(savedWhere, said); }
+            savedWhere.Visibility = said.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            savedOffer.Visibility = SavedTold?["write_now"]?.GetValue<bool>() == true ? Visibility.Visible : Visibility.Collapsed;
             FillSavedLine();
         }
 
@@ -897,6 +920,8 @@ public sealed partial class MainWindow : Window
                 item.Click += (_, _) => act();
                 does.Items.Add(item);
             }
+            // The stop undone, for as long as the note is still only what the meeting was.
+            if (SavedTold?["can_resume"]?.GetValue<bool>() == true) { Does("Resume the meeting", true, Resume); does.Items.Add(new MenuFlyoutSeparator()); }
             if (core.State["can_write"]?.GetValue<bool>() == true) Does("Write the notes again", nowWriting is null, () =>
             {
                 if (!onNotes) OpenSaved(saved);
@@ -1488,26 +1513,22 @@ public sealed partial class MainWindow : Window
     {
         var g = new Grid { RowSpacing = 8 };
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         g.RowDefinitions.Add(new RowDefinition());
         var path = savedPath!;
         // A note that opens with its own title is not given the file's name above it as well.
         if (!savedText.Text.StartsWith("# ")) g.Children.Add(PageTitle(Path.GetFileNameWithoutExtension(path)));
-        var where = new StackPanel { Spacing = 8 };
-        Detach(savedWhere); where.Children.Add(savedWhere); held[savedWhere] = where;
-        var pills = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        // Nothing stands above the title: whose the voices are and how many questions were asked are in the title bar.
+        savedChips.Children.Clear();
         // Notes on their way were asked for with the old labels, and would bring them back.
-        if (core.State["writing"]?["path"]?.GetValue<string>() != savedNote) foreach (var voice in savedUnnamed) pills.Children.Add(WhoIs(path, voice!));
+        if (core.State["writing"]?["path"]?.GetValue<string>() != savedNote) foreach (var voice in savedUnnamed) savedChips.Children.Add(WhoIs(path, voice!));
         if (path == savedNote && keepsAnswers && savedAsked.Count > 0)
         {
             var look = Pill(savedAsked.Count == 1 ? "One question from the meeting" : $"{savedAsked.Count} questions from the meeting", () => _ = Questions(path));
             ToolTipService.SetToolTip(look, "See what was asked, and keep the answers");
-            pills.Children.Add(look);
+            savedChips.Children.Add(look);
         }
-        if (pills.Children.Count > 0) where.Children.Add(pills);
-        Grid.SetRow(where, 1); g.Children.Add(where);
-        Detach(savedText); Grid.SetRow(savedText, 2); g.Children.Add(savedText); held[savedText] = g;
-        Detach(savedLine); Grid.SetRow(savedLine, 2); Canvas.SetZIndex(savedLine, 1); g.Children.Add(savedLine); held[savedLine] = g;
+        Detach(savedText); Grid.SetRow(savedText, 1); g.Children.Add(savedText); held[savedText] = g;
+        Detach(savedLine); Grid.SetRow(savedLine, 1); Canvas.SetZIndex(savedLine, 1); g.Children.Add(savedLine); held[savedLine] = g;
         return Column(g, 680);
     }
 

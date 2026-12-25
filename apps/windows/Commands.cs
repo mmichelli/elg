@@ -82,7 +82,7 @@ public sealed partial class MainWindow
             case "palette": _ = Palette(); break;
             case "new": if (!IsOpen) NewMeeting(); break;
             case "start-stop": if (core.Phase == "ready") Begin(); else Stop(); break;
-            case "resume": if (core.Phase == "stopped") Resume(); break;
+            case "resume": if (core.Phase == "stopped" || (shownScreen == "saved" && SavedTold?["can_resume"]?.GetValue<bool>() == true)) Resume(); break;
             case "save": Save(); break;
             case "close-meeting": if (core.Phase == "ready") CloseMeeting(); break;
             case "lookup": _ = Lookup(load: false); break;

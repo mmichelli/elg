@@ -124,7 +124,7 @@ and as a notification that stays until you answer it. It asks again when
 nobody has said a word for ten minutes, in a room as well, and after that at
 most every half hour. It never stops by itself, and a stop can be undone for
 a few seconds as always. After the save, **Resume the meeting** under **Actions**
-(on Linux) carries on in the same meeting, for as long as the note is still
+(on Linux and Windows) carries on in the same meeting, for as long as the note is still
 only what the meeting was: once its notes are written, or you have changed
 it, it is a note.
 
