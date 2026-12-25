@@ -50,6 +50,8 @@ jobs:
               osascript -l JavaScript scripts/ci-click.js 300 204 || true; sleep 1
               osascript -e 'tell application "System Events"' -e 'keystroke "parking space"' -e 'delay 1' -e 'key code 36 using command down' -e 'delay 2' -e 'keystroke "s"' -e 'key code 36' -e 'keystroke "legal"' -e 'key code 36' -e 'delay 1' -e 'key code 51' -e 'delay 1' -e 'keystroke "plain"' -e 'end tell' || true; sleep 3
               shot live
+              # While Elg listens the Mac is kept awake: the system's own list says who holds it so.
+              pmset -g assertions | grep -i 'elg' || echo "nothing keeps the Mac awake"
               grep -o '"notes":"[^"]*"' "$DATA/current.json" || true
               if grep -qF -- '- [ ] parking spaces\n- [ ] legal\nplain' "$DATA/current.json"; then echo "live by key"; touch /tmp/live-keyed; fi
               for y in $(seq 198 6 240); do

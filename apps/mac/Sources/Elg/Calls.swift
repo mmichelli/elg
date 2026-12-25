@@ -73,40 +73,57 @@ enum Calls {
         return NSWorkspace.shared.runningApplications.compactMap(name).first ?? "Another app"
     }
 
-    /// A notification, for when Elg is not the app in front.  Clicking it brings the app forward.
-    static func notify(_ caller: String) {
+    /// The two questions Elg asks in a notification.  Each has the one button that answers it there,
+    /// and what the button does is set by the window.
+    static let offer = "call", over = "ended"
+    static var takeNotes: (() -> Void)?
+    static var stopAndSave: (() -> Void)?
+
+    /// A notification, for when Elg is not the app in front; a new one takes the place of the last of its kind.
+    /// Clicking it brings the app forward, and one that asks carries its button.
+    private static func post(_ kind: String, title: String = "", body: String, asks: Bool = false) {
         guard Bundle.main.bundleIdentifier != nil else { return }
         let center = UNUserNotificationCenter.current()
+        tell(center)
         center.requestAuthorization(options: [.alert]) { granted, _ in
             guard granted else { return }
             let content = UNMutableNotificationContent()
-            content.title = "\(caller) is using the microphone"
-            content.body = "Take notes of this call?"
-            center.add(UNNotificationRequest(identifier: "call", content: content, trigger: nil))
+            content.title = title
+            content.body = body
+            if asks { content.categoryIdentifier = kind }
+            center.add(UNNotificationRequest(identifier: kind, content: content, trigger: nil))
         }
     }
+
+    /// A call has started: **Take notes** on the notification opens the meeting listening.
+    static func notify(_ caller: String) { post(offer, title: "\(caller) is using the microphone", body: "Take notes of this call?", asks: true) }
 
     static func withdraw() {
         guard Bundle.main.bundleIdentifier != nil else { return }
-        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["call", "ended"])
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [offer, over])
     }
 
-    /// The call seems to be over while the notes are still recording.
-    static func notifyEnded() {
-        guard Bundle.main.bundleIdentifier != nil else { return }
-        let center = UNUserNotificationCenter.current()
-        center.requestAuthorization(options: [.alert]) { granted, _ in
-            guard granted else { return }
-            let content = UNMutableNotificationContent()
-            content.title = "Has the call ended?"
-            content.body = "Elg is still listening."
-            center.add(UNNotificationRequest(identifier: "ended", content: content, trigger: nil))
-        }
+    /// The call seems to be over while Elg still listens: **Stop and save** on the notification ends it there.
+    static func notifyEnded() { post(over, title: "Has the call ended?", body: "Elg is still listening.", asks: true) }
+
+    /// Something Elg has to say while it listens and is not the app in front, such as that one side is not heard.
+    static func say(_ words: String) { post("said", body: words) }
+
+    /// Before the first notification the Mac is told, once, which button each question has and who hears of a press.
+    private static var told = false
+    private static func tell(_ center: UNUserNotificationCenter) {
+        guard !told else { return }
+        told = true
+        center.delegate = CallWatch.shared
+        center.setNotificationCategories([
+            UNNotificationCategory(identifier: offer, actions: [UNNotificationAction(identifier: offer, title: "Take notes", options: [.foreground])], intentIdentifiers: [], options: []),
+            UNNotificationCategory(identifier: over, actions: [UNNotificationAction(identifier: over, title: "Stop and save", options: [.foreground])], intentIdentifiers: [], options: []),
+        ])
     }
 }
 
 /// Watches for a call starting and ending, for as long as the app runs.
-final class CallWatch: ObservableObject {
+final class CallWatch: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
     static let shared = CallWatch()
     /// A call app has the microphone and no meeting is open: offer to take notes.
     @Published var caller: String?
@@ -128,6 +145,16 @@ final class CallWatch: ObservableObject {
         self.core = core
         SystemCalendar.read(into: core)
         timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in self?.tick() }
+    }
+
+    /// The button on a notification was pressed: the question is answered where it was asked.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
+        let answer = response.actionIdentifier
+        DispatchQueue.main.async {
+            if answer == Calls.offer { Calls.takeNotes?() }
+            if answer == Calls.over { Calls.stopAndSave?() }
+            completionHandler()
+        }
     }
 
     private func tick() {
@@ -170,6 +197,8 @@ struct OfferBanner: View {
     @EnvironmentObject var core: Core
     @ObservedObject private var watch = CallWatch.shared
     let start: () -> Void
+    /// The answer to "Take notes of this call?": the meeting opens listening.
+    let listen: () -> Void
 
     var body: some View {
         let now = core.state.calendar?.now
@@ -184,10 +213,10 @@ struct OfferBanner: View {
                 HStack(spacing: 10) {
                     Text(text).frame(maxWidth: .infinity, alignment: .leading)
                     if asking { Button("Not now") { watch.notNow = caller } }
-                    if asking || now != nil { Button("Take notes", action: start).mainButton() }
+                    if asking || now != nil { Button("Take notes", action: asking ? listen : start).mainButton() }
                 }
                 .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 10)
-                .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
             }
         }
     }

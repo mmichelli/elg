@@ -79,7 +79,7 @@ a line that stays until that side is heard or you close it, and as a
 notification when Elg's window is behind others. Without *Transcribe the other
 people* there is no **Call**.
 
-On Linux, Elg asks the computer not to go to sleep by itself while it listens,
+On Linux and the Mac, Elg asks the computer not to go to sleep by itself while it listens,
 and until the transcript has caught up after **Stop**.
 
 ## Starting from the calendar, or when a call starts

@@ -152,6 +152,9 @@ struct ContentView: View {
         }
         .onAppear {
             CallWatch.shared.start(core)
+            // The answers that a notification's own button gives.
+            Calls.takeNotes = { NSApp.activate(ignoringOtherApps: true); listen() }
+            Calls.stopAndSave = { NSApp.activate(ignoringOtherApps: true); if phase == "recording" { stop() } }
             keys.listen(run)
             GlobalHotKey.action = {
                 NSApp.activate(ignoringOtherApps: true)
@@ -241,23 +244,27 @@ struct ContentView: View {
     func resume() { countdown = 0; core.send("resume") }
     func summarize() { core.send("summarize"); screen = .summary }
     /// A new meeting, following the earlier ones ticked on the home screen.
-    func newFromHome() {
-        if core.picked.isEmpty { start() } else { follow(core.picked); core.picked = [] }
+    func newFromHome(now: Bool = false) {
+        if core.picked.isEmpty { newMeeting(now: now) } else { follow(core.picked, now: now); core.picked = [] }
+    }
+    /// The answer to an offer: the meeting opens listening, and a page that waits starts to listen.
+    func listen() {
+        if phase == "ready" { screen = .meeting; begin() } else if phase == "idle" { newFromHome(now: true) } else { newMeeting(now: true) }
     }
 
     @ViewBuilder var detail: some View {
         if let page = core.welcome, !open, screen == .meeting {
-            WelcomePage(page: page, start: start)
+            WelcomePage(page: page, start: start, listen: listen)
         } else if core.welcoming, phase == "none" {
             Color.clear   // the page is on its way
         } else if phase == "none" {
-            Home(person: $person, newMeeting: newFromHome, settings: { settings = true }, lookUp: { lookup = .lookup }) { screen = .saved($0) }
+            Home(person: $person, newMeeting: { newFromHome() }, listen: listen, settings: { settings = true }, lookUp: { lookup = .lookup }) { screen = .saved($0) }
         } else if case .saved(let path, let said) = screen {
             SavedView(path: path, opensOn: said,
                       followUp: { core.send("follow_up", ["path": path]) { r in if r.ok == true { screen = .meeting } } },
                       showPerson: { person = $0; screen = .meeting }).id([path, said])
         } else if !open {
-            Home(person: $person, newMeeting: newFromHome, settings: { settings = true }, lookUp: { lookup = .lookup }) { screen = .saved($0) }
+            Home(person: $person, newMeeting: { newFromHome() }, listen: listen, settings: { settings = true }, lookUp: { lookup = .lookup }) { screen = .saved($0) }
         } else if screen == .summary {
             SummaryView(back: { screen = .meeting })
         } else {
@@ -626,6 +633,8 @@ struct Home: View {
     @EnvironmentObject var keys: Keys
     @Binding var person: String?
     let newMeeting: () -> Void
+    /// The answer to an offer: the meeting opens listening.
+    let listen: () -> Void
     let settings: () -> Void
     let lookUp: () -> Void
     let open: (String) -> Void
@@ -652,7 +661,7 @@ struct Home: View {
                     Link("Elg \(v) is out. Get it from the website.", destination: page)
                 }
             }
-            OfferBanner(start: newMeeting)
+            OfferBanner(start: newMeeting, listen: listen)
             // Questions nobody could answer, until somebody has.
             if let open = core.state.open_questions, !open.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {

@@ -14,6 +14,8 @@ struct WelcomePage: View {
     @Environment(\.colorScheme) private var scheme
     let page: Welcome
     let start: () -> Void
+    /// Start a meeting is an answer too: the meeting opens listening.
+    let listen: () -> Void
     @State private var why = false
     /// The microphones there are, once somebody asks for another.
     @State private var microphones: [String] = []
@@ -120,7 +122,7 @@ struct WelcomePage: View {
         case "listen": core.send("welcome_listen")
         case "quiet": core.send("welcome_quiet")
         case "microphone": core.send("settings") { reply in microphones = reply.result?.inputs ?? []; choosing = true }
-        case "start": start()
+        case "start": listen()
         case "type": core.send("welcome_done") { _ in start() }
         case "look": core.send("welcome_done")
         // What is spoken in meetings: the core has the answers.

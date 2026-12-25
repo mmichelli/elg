@@ -183,6 +183,7 @@ final class Core: ObservableObject {
             DispatchQueue.main.async {
                 guard let self, !self.quitting else { return }
                 self.stopped = true
+                self.stayAwake(false)
                 self.message = "Part of Elg has stopped, so it isn't listening any more. What you type is kept in \(Core.rescue.path). Restart Elg to carry on with this meeting."
             }
         }
@@ -226,10 +227,15 @@ final class Core: ObservableObject {
                 s.library = s.library ?? state.library; s.everyone = s.everyone ?? state.everyone; s.todo = s.todo ?? state.todo
                 s.segments = s.segments ?? state.segments; s.summary = s.summary ?? state.summary; s.words = s.words ?? state.words
                 state = s
+                stayAwake(s.phase == "recording" || (s.phase == "stopped" && s.left != nil))
             }
             if reply.ok == false, let e = reply.error { message = e }
             if reply.event == "welcome" { welcome = reply.welcome; welcoming = reply.welcome != nil }
-            if reply.event == "said", let text = reply.text { message = text }
+            if reply.event == "said", let text = reply.text {
+                message = text
+                // Not in front while it listens: what Elg has to say is a notification as well.
+                if state.phase == "recording", !NSApp.isActive { Calls.say(text) }
+            }
             if reply.event == "tip", let text = reply.text {
                 tip = text
                 tipTurn += 1
@@ -245,6 +251,13 @@ final class Core: ObservableObject {
             if quitWhenWritten && state.writing == nil { quitWhenWritten = false; NSApplication.shared.reply(toApplicationShouldTerminate: true) }
             if let id = reply.id, let done = waiting.removeValue(forKey: id) { done(reply) }
         }
+    }
+
+    /// Held while Elg listens and until the transcript has caught up: the Mac does not go to sleep on a meeting.
+    private var awake: NSObjectProtocol?
+    private func stayAwake(_ on: Bool) {
+        if on, awake == nil { awake = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Elg is listening to a meeting") }
+        if !on, let held = awake { ProcessInfo.processInfo.endActivity(held); awake = nil }
     }
 
     /// Tell the core what the notes are; returns the number of that request.
