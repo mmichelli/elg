@@ -109,6 +109,9 @@ pub fn edit_keymap(ui: &Rc<Ui>) {
 pub fn check(ui: &Rc<Ui>) {
     let dialog = adw::AlertDialog::new(Some(&t("Checking…")), None);
     dialog.add_response("close", &t("Close"));
+    // Wide enough from the start for a folder to stand on two lines at most.
+    let list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).width_request(396).build();
+    dialog.set_extra_child(Some(&list));
     dialog.present(Some(&ui.win));
     let mut place = elg_core::admin::Place::here();
     // The folder the app has open, which it may not have written down yet.
@@ -118,7 +121,6 @@ pub fn check(ui: &Rc<Ui>) {
         // Aside: the microphones are asked for, which takes a moment.
         let Ok(found) = gio::spawn_blocking(move || elg_core::admin::shown(&elg_core::admin::doctor(&place))).await else { return };
         dialog.set_heading(Some(&if found.iter().all(|line| line.ok) { t("Everything is in place") } else { t("Something needs fixing") }));
-        let list = gtk::Box::new(gtk::Orientation::Vertical, 10);
         for line in &found {
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
             row.append(&gtk::Image::builder().icon_name(if line.ok { "object-select-symbolic" } else { "dialog-warning-symbolic" })
@@ -129,7 +131,6 @@ pub fn check(ui: &Rc<Ui>) {
             row.append(&words);
             list.append(&row);
         }
-        dialog.set_extra_child(Some(&list));
         // What the app can put right itself is a button, once for each of its commands that can be given now.
         let mut presses: Vec<&str> = found.iter().filter_map(|line| line.press).collect();
         presses.dedup();
