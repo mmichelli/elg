@@ -10,7 +10,8 @@ enum Theme {
     /// Ticks, links, outlines and washes.
     static var nsAccent: NSColor { elg ? colour(light: 0x2F63B0, dark: 0x8FB1EA) : .controlAccentColor }
     static var accent: Color { elg ? Color(nsColor: nsAccent) : .accentColor }
-    /// Filled buttons and chips: the accent, with `onFill` on them.
+    /// What Elg fills itself, such as a chosen name: the accent, with `onFill` on it.  The filled button is the
+    /// Mac's own: it takes the accent as its tint and chooses its words' colour itself.
     static var fill: Color { accent }
     /// What stands on something filled: white by day, the ground's own colour in the dark.
     static var onFill: Color { elg ? Color(nsColor: colour(light: 0xFFFFFF, dark: 0x12161E)) : .white }
@@ -47,7 +48,7 @@ enum Theme {
 
 extension View {
     /// The button most people press next.
-    func mainButton() -> some View { buttonStyle(.borderedProminent).tint(Theme.fill).foregroundStyle(Theme.onFill) }
+    func mainButton() -> some View { buttonStyle(.borderedProminent).tint(Theme.fill) }
     /// A sheet in the colours of the window it opens over.
     func raisedSheet() -> some View { tint(Theme.fill).scrollContentBackground(.hidden).presentationBackground(Theme.raised) }
 }

@@ -568,14 +568,14 @@ struct Turn: View, Equatable {
 }
 
 /// Who said it and when, the one way wherever the app writes it itself: the name as what is pressed,
-/// a thin space, and the time in the grey with figures of one width.
+/// a space as the notes have it, and the time in the grey with figures of one width.
 struct ByLine: View {
     /// What the core puts before a name, such as that it was just now.
     var lead = ""
     let who: String, at: String
     var body: some View {
         (Text(lead).foregroundColor(Theme.muted) + Text(who).fontWeight(.medium).foregroundColor(.primary)
-            + Text((who.isEmpty ? "" : "\u{2009}") + at).foregroundColor(Theme.muted))
+            + Text((who.isEmpty ? "" : " ") + at).foregroundColor(Theme.muted))
             .font(.small.monospacedDigit())
     }
 }

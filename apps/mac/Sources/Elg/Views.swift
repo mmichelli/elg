@@ -230,7 +230,7 @@ struct SavedView: View {
             // A note that opens with its own title is not given the file's name above it as well.
             if !titled { Text(((path as NSString).lastPathComponent as NSString).deletingPathExtension).font(.heading(Scale.title)).lineLimit(1) }
             // While the notes are being written the file is the model's to finish.
-            MarkdownEditor(text: $text, editable: writingWords == nil, justWritten: justWritten, place: place, above: titled ? 28 : 0, titled: true)
+            MarkdownEditor(text: $text, editable: writingWords == nil, justWritten: justWritten, place: place, above: titled ? 22 : 0, titled: true)
                 .onChange(of: text) { _, new in if loaded && writingWords == nil { write(new) } }
         }
         .frame(maxWidth: Scale.column).padding(.horizontal, 24).padding(.top, titled ? 0 : 28).frame(maxWidth: .infinity)
