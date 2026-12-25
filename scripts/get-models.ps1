@@ -54,7 +54,9 @@ function Unpacked($Address, $Folder) {
   foreach ($Old in "unpacking", $Folder) { if (Test-Path $Old) { Remove-Item -Recurse -Force $Old } }
   New-Item -ItemType Directory unpacking | Out-Null
   tar -xjf "$Folder.tar.bz2" -C unpacking
-  if ($LASTEXITCODE -ne 0) { Remove-Item -Recurse -Force unpacking, "$Folder.tar.bz2"; throw "$($Folder): the download was damaged; run this again" }
+  # Held back while a meeting listens, tar is ended a moment before this is.  The archive
+  # is good then: the wait is so that it is never thrown away for that.
+  if ($LASTEXITCODE -ne 0) { Start-Sleep 2; Remove-Item -Recurse -Force unpacking, "$Folder.tar.bz2"; throw "$($Folder): the download was damaged; run this again" }
   if (Test-Path "unpacking\$Folder\test_wavs") { Remove-Item -Recurse -Force "unpacking\$Folder\test_wavs" }
   Move-Item "unpacking\$Folder" $Folder
   Remove-Item -Recurse -Force unpacking, "$Folder.tar.bz2"
