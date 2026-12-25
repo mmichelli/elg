@@ -277,6 +277,9 @@ the transcript and into what Elg wrote in the note, and that person is one of th
 meeting's people from then on: on the home screen, and with a link in the note. What you
 typed yourself is left as it is.
 
+**Rename a speaker**, under **Actions**, gives any voice in the meeting another name. On
+Linux it shows something that voice said too, so you know whose name you are changing.
+
 A voice signature is a list of numbers, not audio; speech cannot be played
 back from it. It stays on this computer. Delete a name from `voices.json` to
 forget that person.
@@ -396,7 +399,9 @@ into your notes.
 
 Every saved meeting lists who was in it (`People: [[Tomas]], [[Lena]]`, so in
 Obsidian each person's page links back to their meetings). The home screen
-shows everyone you have met; click a person to see only their meetings. The
+shows everyone you have met; click a person to see only their meetings, and
+again to see everyone's. On Linux the list is still theirs when you come back
+from one of the meetings. The
 people on a saved meeting are clickable the same way. **Follow-up** on a saved
 meeting starts a new one with the same people already listed and the earlier
 decisions and action items copied into the notes.

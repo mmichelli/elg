@@ -299,28 +299,31 @@ pub enum Hears { Now, Before, NotYet }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct Hearing { pub you: Hears, pub call: Option<Hears>, pub room: bool }
 
-/// A voice in a saved meeting that nobody has put a name to, and something it said to know it by.
+/// A voice in a saved meeting, and something it said to know it by.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
-pub struct Unnamed { pub label: String, pub said: String }
+pub struct Voice { pub label: String, pub said: String }
 
-/// The voices without a name in a meeting with its transcript, in the order they spoke.
-pub fn unnamed(whole: &str) -> Vec<Unnamed> {
-    let mut all: Vec<Unnamed> = vec![];
+/// Everyone who spoke in a meeting with its transcript, in the order they spoke, each with something they said.
+pub fn voices(whole: &str) -> Vec<Voice> {
+    let mut all: Vec<Voice> = vec![];
     for line in whole.lines() {
         let Some((label, after)) = line.strip_prefix("**").and_then(|r| r.split_once("**")) else { continue };
         let Some(said) = after.strip_prefix(" (").and_then(|r| r.split_once("): ")).map(|(_, said)| said) else { continue };
-        if !anonymous(label) || label.is_empty() { continue }
+        if label.is_empty() { continue }
         let said = said.rsplit_once(" ^t-").map_or(said, |(said, _)| said).trim();
         let long = |s: &str| s.split_whitespace().count() >= 5;
         match all.iter_mut().find(|u| u.label == label) {
             // The first thing long enough to know somebody by; until then, whatever they said.
             Some(u) => if !long(&u.said) && long(said) { u.said = said.into() },
-            None => all.push(Unnamed { label: label.into(), said: said.into() }),
+            None => all.push(Voice { label: label.into(), said: said.into() }),
         }
     }
     for u in &mut all { if u.said.chars().count() > 90 { let cut: String = u.said.chars().take(88).collect(); u.said = format!("{}…", cut.rsplit_once(' ').map_or(cut.as_str(), |(whole, _)| whole)) } }
     all
 }
+
+/// The voices nobody has put a name to.
+pub fn unnamed(whole: &str) -> Vec<Voice> { voices(whole).into_iter().filter(|v| anonymous(&v.label)).collect() }
 
 /// The moment noted beside an item: who spoke, once they have a name, and when.
 pub(crate) fn cite(s: &Segment) -> String {
@@ -3417,6 +3420,16 @@ mod tests {
         let now = fs::read_to_string(&note).unwrap();
         assert!(now.contains("- [ ] Kari will draft it with Speaker 12\n") && now.contains("Speaker 1 is the tall one"), "{now}");
         assert_eq!(unnamed(&whole(&note).unwrap()).len(), 1);
+    }
+
+    #[test]
+    fn every_voice_of_a_meeting_is_known_by_something_it_said() {
+        let said = "## Transcript\n\n**Lena** (00:01): Hi.\n\n**Speaker 2** (00:03): We should move the launch to March. ^t-0003\n\n**Lena** (00:09): I can have the numbers ready by Friday.\n\n~~**Lena** (00:12): Sorry, my dog.~~\n\n**Me** (00:15): Good.\n";
+        let all = voices(said);
+        assert_eq!(all.iter().map(|v| (v.label.as_str(), v.said.as_str())).collect::<Vec<_>>(),
+            [("Lena", "I can have the numbers ready by Friday."), ("Speaker 2", "We should move the launch to March."), ("Me", "Good.")]);
+        // Those nobody has named are the same voices, with the same words.
+        assert_eq!(unnamed(said), all[1..2]);
     }
 
     #[test]

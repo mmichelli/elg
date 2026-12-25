@@ -1301,7 +1301,7 @@ fn main() -> glib::ExitCode {
         // The offer on the home screen: a call that is on is listened to from the press, and the
         // calendar's meeting opens as New meeting does.
         add("take-notes", |u| if u.caller.borrow().is_some() { u.take_notes() } else { u.new_meeting(auto_start()) });
-        add("home", |u| pages::show_person(u, None));
+        add("home", pages::show_meetings);
         add("stop", |u| u.stop());
         add("begin", |u| u.begin());
         // One key starts the meeting that is waiting and stops the one being recorded.

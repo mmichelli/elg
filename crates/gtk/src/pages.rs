@@ -659,7 +659,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
         match target { Some(Some(p)) => u.open_saved(p), Some(None) => u.show_meeting(), None => show_all(&u) }
     });
     let u = ui.clone();
-    all.connect_clicked(move |_| show_person(&u, None));
+    all.connect_clicked(move |_| show_meetings(&u));
     let u = ui.clone();
     asked_open.connect_clicked(move |_| if let Some(p) = u.saved_note() { crate::questions::open(&u, &p) });
     let u = ui.clone();
@@ -976,6 +976,16 @@ fn person_under(ui: &Ui, x: f64, y: f64) -> Option<String> {
     let name = crate::markdown::linked_at(&line, at)?;
     let b = ui.saved_text.buffer();
     elg_core::meeting::people_in(&b.text(&b.start_iter(), &b.end_iter(), true)).contains(&name).then_some(name)
+}
+
+/// Whose meetings are listed when All meetings is asked for on `page`: the person chosen at
+/// home is still chosen on the way back from a meeting, and asked for at home it is everyone.
+fn back_to(page: &str, chosen: Option<String>) -> Option<String> { chosen.filter(|_| page != "home") }
+
+/// All meetings: the list, as it was left.
+pub fn show_meetings(ui: &Rc<Ui>) {
+    let person = back_to(&ui.stack.visible_child_name().unwrap_or_default(), ui.home_person.borrow().clone());
+    show_person(ui, person);
 }
 
 /// Show the meetings list, for one person or (None) everyone.
@@ -1385,8 +1395,20 @@ fn rename_speaker(ui: &Rc<Ui>) {
     // The one most likely to want a name is the first who has none yet.
     if let Some(i) = names.iter().position(|n| elg_core::meeting::anonymous(n)) { who.set_selected(i as u32) }
     let entry = gtk::Entry::builder().placeholder_text(t("Their name")).activates_default(true).build();
+    // Something the chosen voice said, to know whose it is: as the question on the page shows it.
+    let said = gtk::Label::builder().wrap(true).max_width_chars(34).xalign(0.0).css_classes(["saying", "dim-label"]).build();
+    let show = {
+        let (said, names, voices) = (said.clone(), names.clone(), elg_core::meeting::voices(&whole));
+        move |who: &gtk::DropDown| {
+            let words = names.get(who.selected() as usize).and_then(|name| voices.iter().find(|v| v.label == *name)).map(|v| fill("“{words}”", &[("words", &v.said)]));
+            said.set_visible(words.is_some());
+            said.set_label(&words.unwrap_or_default());
+        }
+    };
+    show(&who);
+    who.connect_selected_notify(show);
     let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    body.append(&who); body.append(&entry);
+    body.append(&who); body.append(&said); body.append(&entry);
     let d = adw::AlertDialog::new(Some(&t("Rename a speaker")), Some(&t("Every line by this speaker in this meeting is renamed.")));
     d.set_extra_child(Some(&body));
     d.add_responses(&[("cancel", t("Cancel").as_str()), ("rename", t("Rename").as_str())]);
@@ -1527,6 +1549,14 @@ mod tests {
         assert!(!takes_clicks(Duration::from_millis(400), 400));
         assert!(takes_clicks(Duration::from_millis(401), 400));
         assert!(takes_clicks(Duration::from_secs(5), 400));
+    }
+
+    #[test]
+    fn the_person_chosen_at_home_is_still_chosen_when_one_of_their_meetings_was_opened_and_left() {
+        let per = Some("Per".to_string());
+        for page in ["saved", "meeting", "summary"] { assert_eq!(back_to(page, per.clone()), per, "{page}") }
+        assert_eq!(back_to("home", per), None, "asked for at home, All meetings is everyone again");
+        assert_eq!(back_to("saved", None), None);
     }
 
     #[test]
