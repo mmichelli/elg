@@ -16,7 +16,7 @@ microphone, use the scripted demo engine:
 
 ## Building the Mac app
 
-Needs Xcode 16+, Rust and CMake, on macOS 14 or later:
+Needs Xcode 16+, Rust and CMake, on macOS 14.6 or later (before that, a Mac app can't hear what the computer plays):
 
     apps/mac/make-app.sh        # produces "target/Elg.app" and target/Elg.dmg
 

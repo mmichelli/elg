@@ -34,11 +34,11 @@ cat > "$APP/Info.plist" <<PLIST
 <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>0.4.7</string>
-<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>LSMinimumSystemVersion</key><string>14.6</string>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSAudioCaptureUsageDescription</key><string>Elg listens to what the other people in your meeting say, to write the transcript. Audio is never saved or sent anywhere.</string>
-<key>NSCalendarsFullAccessUsageDescription</key><string>Elg reads today's meetings so a new meeting starts with its title and people. Nothing is changed in your calendar or sent anywhere.</string>
-<key>NSMicrophoneUsageDescription</key><string>Elg listens to your meeting to write the transcript. Audio is never saved or sent anywhere.</string>
+<key>NSAudioCaptureUsageDescription</key><string>Elg listens to what the others in your meeting say and writes the transcript. The audio is never kept, and it stays on this computer unless you choose a service to transcribe it.</string>
+<key>NSCalendarsFullAccessUsageDescription</key><string>Elg reads today's meetings, so that a new meeting starts with its title and people. It changes nothing in your calendar.</string>
+<key>NSMicrophoneUsageDescription</key><string>Elg listens to your meeting and writes the transcript. The audio is never kept, and it stays on this computer unless you choose a service to transcribe it.</string>
 </dict></plist>
 PLIST
 codesign --force --deep -s - "target/Elg.app"
