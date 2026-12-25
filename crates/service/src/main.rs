@@ -9,6 +9,7 @@
 //!   <- {"id":1,"ok":true,"state":{...}}
 //!   <- {"event":"changed","state":{...}}            (unasked, after engine output)
 //!   <- {"event":"tip","text":"..."}                 (an offer, to show lightly and let go of)
+//!   <- {"event":"said","about":"...","text":"..."}  (told once; "about" names which remark it is)
 #![recursion_limit = "256"]   // the state is one big json! literal
 use elg_core::editing::{Editing, Style};
 use elg_core::{asking::Shows, clock, keys, later::{self, Later}, Asked, Checker, EngineEvent, Hit, Kept, Kind, Phase, Store, Verdict, VaultIndex};
@@ -54,8 +55,8 @@ enum Msg { Line(String), Engine(String), Models(bool), Written(u32, elg_core::wr
     /// The vault as it was read aside, and which reading that was; nothing when it had not changed.
     Indexed(u32, Option<VaultIndex>),
     Control, Eof,
-    /// Something to tell the user once, in a message: what came of reading a calendar they gave.
-    Said(String),
+    /// Something to tell the user once, in a message, and which remark it is: see `said`.
+    Said(&'static str, String),
     /// The welcome page is to be looked at again.
     Welcome,
     /// The newer version there is, if any (spec 2d).
@@ -145,6 +146,24 @@ fn todo(s: &Store) -> Value {
         "day": elg_core::calendar::day_said(&t.date, today)})).collect::<Vec<_>>())
 }
 
+/// Something Elg tells the user once.  `about` names the remark, for an app that treats one
+/// of them in a way of its own: "unheard" (one side is not heard), "transcribing_here" (the
+/// transcription service was not reached), "no_norwegian" (Norwegian is not downloaded),
+/// "not_started" (the transcription did not start), "listening_again" and "not_listening"
+/// (the engine ended, and was or was not started again), "unkept" (the meeting is not being
+/// kept on disk), "calendar" (what came of reading one) and "update" (why none was installed).
+fn said(about: &str, text: &str) -> Value { json!({"event": "said", "about": about, "text": text}) }
+
+/// Which side is heard, and each side as it is drawn: its name, its ring ("filled", "whole" or
+/// "dotted") and what is said of it on hover and to a screen reader.
+fn hears(h: &elg_core::meeting::Hearing) -> Value {
+    use elg_core::meeting::Ring;
+    let mut hears = json!(h);
+    hears["sides"] = h.sides().iter().map(|s| json!({"name": s.name, "says": s.says,
+        "ring": match s.ring { Ring::Filled => "filled", Ring::Whole => "whole", Ring::Dotted => "dotted" }})).collect();
+    hears
+}
+
 fn event(e: &elg_core::calendar::Event) -> Value {
     json!({"title": e.title, "time": elg_core::calendar::times(e), "people": e.people})
 }
@@ -173,7 +192,7 @@ impl App {
             self.lag = seconds;
             return self.left() != shown
         }
-        if let EngineEvent::FellBack { why } = &ev { let _ = self.tx.send(Msg::Said(elg_core::engine::fell_back(why))); return false }
+        if let EngineEvent::FellBack { why } = &ev { let _ = self.tx.send(Msg::Said("transcribing_here", elg_core::engine::fell_back(why))); return false }
         let _ = s.engine_event(ev);
         if let (Some(turn), Some(c)) = (turn, self.checker.as_mut()) {
             let seg = s.meeting.segments.len() - 1;
@@ -335,7 +354,9 @@ impl App {
             // The words the user has put right, each as it was heard and as it should be.
             "words": s.words_put_right(),
             // Which side the engine hears: "now", "before" or "not_yet".  Without "call" the call is not listened to.
-            "hears": (m.phase == Phase::Recording).then(|| s.hearing()),
+            // "no_sound": for how many whole minutes you, and the call, have given no sound at all, from one on.
+            // "sides": the sides as they are drawn, so that an app decides neither the ring nor the words.
+            "hears": (m.phase == Phase::Recording).then(|| hears(&s.hearing())),
             // What is still to do from the last month's meetings, yours first; only for the home screen.
             "todo": if m.phase == Phase::Idle { todo(s) } else { json!([]) },
             "people": s.meeting.people,
@@ -467,7 +488,7 @@ impl App {
     }
     /// Tell the user, once, that Norwegian is among their languages and cannot be written down yet.
     fn say_no_norwegian(&self) {
-        if elg_core::admin::norwegian_missing(&self.data_dir, self.engine_given) { let _ = self.tx.send(Msg::Said(elg_core::admin::no_norwegian())); }
+        if elg_core::admin::norwegian_missing(&self.data_dir, self.engine_given) { let _ = self.tx.send(Msg::Said("no_norwegian", elg_core::admin::no_norwegian())); }
     }
     /// Leave the welcome page for good.  The microphone is closed with it.
     fn leave_welcome(&mut self) {
@@ -495,7 +516,7 @@ impl App {
                 Ok(n) => format!("Calendar read: {n} meetings today."),
                 Err(why) => why.said().to_string(),
             };
-            let _ = tx.send(Msg::Said(said));
+            let _ = tx.send(Msg::Said("calendar", said));
         });
     }
 
@@ -566,8 +587,9 @@ impl App {
         self.draining = Some(Instant::now());
     }
     /// The engine ended.  Whatever it never answered is lost.  When nobody asked it to end it is
-    /// started again, a few times (spec promise 25); returns what to tell the user about it.
-    fn engine_ended(&mut self) -> Option<&'static str> {
+    /// started again, a few times (spec promise 25); returns what to tell the user about it,
+    /// and which remark that is.
+    fn engine_ended(&mut self) -> Option<(&'static str, &'static str)> {
         let failed = self.engine.take().and_then(|mut c| c.wait().ok()).is_some_and(|status| !status.success());
         self.engine_in = None;
         (self.draining, self.lag) = (None, 0.0);
@@ -577,8 +599,10 @@ impl App {
         if s.meeting.phase != Phase::Recording { return None }
         let (again, said) = elg_core::engine::ended_by_itself(failed, &mut self.restarts);
         if again { self.start_engine() }
-        Some(said)
+        Some((if again { "listening_again" } else { "not_listening" }, said))
     }
+    /// That one side is not heard, when that is to be said now: once in a meeting.
+    fn unheard(&mut self) -> Option<Value> { self.store.as_mut().and_then(Store::unheard_side).map(|text| said("unheard", text)) }
     fn start_checker(&mut self) {
         let tx = self.tx.clone();
         self.checker = elg_core::checker::find(&self.data_dir.join("models")).and_then(|c| Checker::start(c, move |a, v| { let _ = tx.send(Msg::Checked(a, v)); }).ok());
@@ -596,7 +620,7 @@ impl App {
         if self.store.as_ref().is_some_and(|s| s.meeting.in_room) { command.arg(elg_core::engine::IN_ROOM); }
         let mut child = match command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
             Ok(child) => child,
-            Err(e) => { let _ = self.tx.send(Msg::Said(format!("The transcription didn't start. Your notes are safe. ({e})"))); return }
+            Err(e) => { let _ = self.tx.send(Msg::Said("not_started", format!("The transcription didn't start. Your notes are safe. ({e})"))); return }
         };
         self.engines += 1;
         self.engine_in = child.stdin.take();
@@ -991,7 +1015,7 @@ fn main() {
             },
             Msg::EngineEnded(which) if which != app.engines => {}
             Msg::EngineEnded(_) => {
-                if let Some(text) = app.engine_ended() { send(json!({"event": "said", "text": text})) }
+                if let Some((about, text)) = app.engine_ended() { send(said(about, text)) }
                 for r in std::mem::take(&mut app.waiting) {
                     let id = r.id;
                     match app.handle(r) {
@@ -1036,7 +1060,7 @@ fn main() {
                 let done = got.and_then(|file| match app.update_waits() { None => elg_core::update::install(&file, pid), Some(why) => Err(why.into()) });
                 match done {
                     Ok(()) => send(json!({"event": "update_installing"})),
-                    Err(text) => send(json!({"event": "said", "text": text, "state": told.news(app.state())})),
+                    Err(text) => { let mut event = said("update", &text); event["state"] = told.news(app.state()); send(event) }
                 }
             }
             Msg::Calendar(events) => {
@@ -1047,7 +1071,7 @@ fn main() {
             Msg::Tick if app.draining.is_some_and(|t| t.elapsed() > elg_core::engine::GIVEN_UP) => {
                 if let Some(c) = app.engine.as_mut() { let _ = c.kill(); }
             }
-            Msg::Said(text) => send(json!({"event": "said", "text": text})),
+            Msg::Said(about, text) => send(said(about, &text)),
             Msg::Tick => {
                 // While the models download, the app shows how far it has got.
                 if app.models == "downloading" { told.due = true }
@@ -1056,7 +1080,7 @@ fn main() {
                 if app.store.is_some() && app.events_age >= 120 { app.read_calendar(); app.ask_for_update() }
                 let e = app.elapsed();
                 if let Some(s) = app.store.as_mut() { if s.meeting.phase == Phase::Recording { s.set_elapsed(e) } }
-                if let Some(text) = app.store.as_mut().and_then(Store::unheard_side) { send(json!({"event": "said", "text": text})) }
+                if let Some(event) = app.unheard() { send(event) }
                 if let Some(text) = app.question_tip() { send(json!({"event": "tip", "text": text})) }
                 app.look_at_vault();
                 // Notes that waited for a meeting to end.
@@ -1098,7 +1122,7 @@ fn main() {
         }
         // The disk stopped taking the open meeting: said once, as long as it lasts.
         let unkept = app.store.as_ref().and_then(Store::unkept);
-        if let Some(why) = unkept.as_ref().filter(|_| !told.unkept) { send(json!({"event": "said", "text": why})) }
+        if let Some(why) = unkept.as_ref().filter(|_| !told.unkept) { send(said("unkept", why)) }
         told.unkept = unkept.is_some();
     }
     app.stop_engine();
@@ -1189,8 +1213,8 @@ mod tests {
                 said.extend(app.engine_ended());
             }
         }
-        assert!(said[..3].iter().all(|s| s.contains("started listening again")), "{said:?}");
-        assert!(said[3].contains("can't hear the meeting"), "{said:?}");
+        assert!(said[..3].iter().all(|(about, s)| *about == "listening_again" && s.contains("started listening again")), "{said:?}");
+        assert!(said[3].0 == "not_listening" && said[3].1.contains("can't hear the meeting"), "{said:?}");
         assert!(app.engine.is_none());
         assert_eq!(app.state()["phase"], "recording", "the meeting itself goes on");
         // Stop, then Resume, tries afresh.
@@ -1410,11 +1434,11 @@ mod tests {
         app.handle(req(json!({"id": 1, "cmd": "open", "data_dir": data, "vault": vault}))).unwrap();
         let settings = json!({"calendar": t.path().join("nowhere.ics")}).to_string();
         app.handle(req(json!({"id": 2, "cmd": "set_settings", "text": settings}))).unwrap();
-        let said = rx.iter().take(20).find_map(|m| match m { Msg::Said(text) => Some(text), _ => None });
-        assert_eq!(said.as_deref(), Some("There's no calendar file there. Check the path."));
+        let said = rx.iter().take(20).find_map(|m| match m { Msg::Said(about, text) => Some((about, text)), _ => None });
+        assert_eq!(said, Some(("calendar", "There's no calendar file there. Check the path.".to_string())));
         // The same calendar again is not read and said again.
         app.handle(req(json!({"id": 3, "cmd": "set_settings", "text": settings}))).unwrap();
-        assert!(rx.recv_timeout(Duration::from_millis(300)).into_iter().all(|m| !matches!(m, Msg::Said(_))));
+        assert!(rx.recv_timeout(Duration::from_millis(300)).into_iter().all(|m| !matches!(m, Msg::Said(..))));
     }
 
     #[test]
@@ -1439,6 +1463,77 @@ mod tests {
         let download = "You can update once the download is finished.";
         assert_eq!(app.state()["update_waits"], download);
         assert_eq!(app.handle(req(json!({"cmd": "update_now"}))).unwrap_err(), download, "not in the middle of fetching the models");
+    }
+
+    #[test]
+    fn a_side_that_gives_no_sound_for_a_minute_is_told_in_whole_minutes_until_its_first_sound() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        app.handle(req(json!({"cmd": "start", "title": "Sync", "now": true}))).unwrap();
+        let engine = |app: &mut App, ev: Value| app.on_engine(&ev.to_string());
+        for chan in ["mic", "system"] { for on in [true, false] { engine(&mut app, json!({"event": "talking", "chan": chan, "on": on, "at": 1.0})); } }
+        let heard = app.state()["hears"].clone();
+        assert_eq!((&heard["you"], &heard["call"], &heard["room"], &heard["no_sound"]), (&json!("before"), &json!("before"), &json!(false), &json!([null, null])));
+        // The call gives no sound at all from 100 seconds in, while you go on talking.
+        assert!(engine(&mut app, json!({"event": "silent", "chan": "system", "on": true, "at": 100.0})), "the app is told");
+        app.store.as_mut().unwrap().set_elapsed(159.0);
+        assert_eq!(app.state()["hears"]["no_sound"], json!([null, null]), "not yet a minute");
+        app.store.as_mut().unwrap().set_elapsed(100.0 + 3.0 * 60.0 + 59.0);
+        let quiet = app.state()["hears"].clone();
+        assert_eq!((&quiet["call"], &quiet["no_sound"]), (&json!("before"), &json!([null, 3])), "it was heard, and that stands");
+        // Each side as it is drawn, in the words the Linux app has: the apps decide nothing.
+        assert_eq!(quiet["sides"], json!([{"name": "You", "ring": "whole", "says": "You: heard"}, {"name": "Call", "ring": "dotted", "says": "Call: no sound for 3 min"}]));
+        assert!(engine(&mut app, json!({"event": "silent", "chan": "system", "on": false, "at": 340.0})));
+        let again = app.state()["hears"].clone();
+        assert_eq!((&again["no_sound"], &again["sides"][1]), (&json!([null, null]), &json!({"name": "Call", "ring": "whole", "says": "Call: heard"})), "whole again at its first sound");
+        // The microphone, muted at the headset while somebody on the call talks.
+        engine(&mut app, json!({"event": "silent", "chan": "mic", "on": true, "at": 340.0}));
+        engine(&mut app, json!({"event": "talking", "chan": "system", "on": true, "at": 341.0}));
+        app.store.as_mut().unwrap().set_elapsed(401.0);
+        let muted = app.state()["hears"].clone();
+        assert_eq!(muted["no_sound"], json!([1, null]));
+        assert_eq!(muted["sides"], json!([{"name": "You", "ring": "dotted", "says": "You: no sound for 1 min"}, {"name": "Call", "ring": "filled", "says": "Call: speaking now"}]));
+    }
+
+    /// What Elg has to tell just now, as it goes to the app.
+    fn told(rx: &mpsc::Receiver<Msg>) -> Vec<Value> {
+        rx.try_iter().filter_map(|m| match m { Msg::Said(about, text) => Some(said(about, &text)), _ => None }).collect()
+    }
+
+    #[test]
+    fn what_elg_says_once_names_which_remark_it_is() {
+        let t = tempfile::tempdir().unwrap();
+        let (data, vault) = (t.path().join("data"), t.path().join("vault"));
+        std::fs::create_dir_all(&vault).unwrap();
+        let (tx, rx) = mpsc::channel();
+        let mut app = App::new(tx);
+        // An engine of the user's own that is not where they said.
+        app.handle(req(json!({"cmd": "open", "data_dir": data, "vault": vault, "engine": t.path().join("no-engine")}))).unwrap();
+        app.handle(req(json!({"cmd": "start", "title": "Sync", "now": true}))).unwrap();
+        let about = |events: Vec<Value>| events.iter().map(|e| (e["event"].as_str().unwrap().to_string(), e["about"].as_str().unwrap_or("nothing").to_string(), e["text"].as_str().unwrap().split(['.', ',']).next().unwrap().to_string())).collect::<Vec<_>>();
+        let one = |about: &str, begins: &str| vec![("said".to_string(), about.to_string(), begins.to_string())];
+        assert_eq!(about(told(&rx)), one("not_started", "The transcription didn't start"));
+        app.on_engine(r#"{"event":"fell_back","why":"timed out"}"#);
+        assert_eq!(about(told(&rx)), one("transcribing_here", "The transcription service didn't answer"));
+        // The call talks, and two minutes in nothing has come from the microphone.
+        assert_eq!(app.unheard(), None);
+        for on in [true, false].repeat(5) { app.on_engine(&json!({"event": "talking", "chan": "system", "on": on, "at": 1.0}).to_string()); }
+        app.store.as_mut().unwrap().set_elapsed(121.0);
+        assert_eq!(about(app.unheard().into_iter().collect()), one("unheard", "I hear the call"));
+        assert_eq!(app.unheard(), None, "once in a meeting");
+        // The engine ended and nobody asked it to.
+        let (which, text) = app.engine_ended().unwrap();
+        assert_eq!(about(vec![said(which, text)]), one("not_listening", "I've stopped listening"));
+        // Norwegian is spoken, and what writes it down is not here.
+        let t = tempfile::tempdir().unwrap();
+        let (data, vault) = (t.path().join("data"), t.path().join("vault"));
+        std::fs::create_dir_all(&vault).unwrap();
+        let (tx, rx) = mpsc::channel();
+        let mut app = App::new(tx);
+        app.handle(req(json!({"cmd": "open", "data_dir": data, "vault": vault}))).unwrap();
+        elg_core::Transcriber { languages: vec!["no".into(), "en".into()], ..Default::default() }.save(&data).unwrap();
+        app.handle(req(json!({"cmd": "start", "title": "Sync", "now": true}))).unwrap();
+        assert_eq!(about(told(&rx)), one("no_norwegian", "Norwegian isn't downloaded yet"));
     }
 
     fn opened(t: &tempfile::TempDir) -> App {
