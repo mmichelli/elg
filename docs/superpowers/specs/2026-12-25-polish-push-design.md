@@ -53,7 +53,16 @@ No sound is kept. Nothing leaves the computer unless a provider was chosen. No a
 - **The computer stays awake while Elg listens**, and until the transcript has caught up.
 - Enter after the key that adds what was said opens the next line below the quote. A second
   press of the key followed by one undo leaves the first quote.
-- The look-up shows the line that holds the words typed.
+- The look-up shows the line that holds the words typed. Until a word is typed it lists the
+  newest notes, as the note looked for in a meeting is most often one of the last.
+- **What you read or press stays where it is.** While people talk, something changes at every
+  turn, and on Windows the page and its bar were made anew each time: the summary jumped back
+  to its top, a click under way on the bar could be lost, and the keyboard went to the title
+  bar's first button. They are made anew only when they say something else, and keep the
+  keyboard and the place read to. On the Mac the notes have the keyboard again after the
+  summary, with the cursor where it was left. On Linux a line left out of the summary changes
+  where it stands.
+- **Escape answers the question before two voices become one**, on the Mac too.
 
 ## 3. Ending
 
@@ -105,6 +114,8 @@ No sound is kept. Nothing leaves the computer unless a provider was chosen. No a
   column of 640, on all three systems. Four weights. One grey for secondary text.
 - **One card above the bar**, in one width and one radius, one at a time.
 - **Nothing above a saved meeting's title.**
+- **A name and its time go to the next line together**, on Linux and the Mac. Windows' text box
+  has no means for it.
 - **The keyboard's place can always be seen.**
 - **Windows is the same page as the others**: notes on snow, the bar a pill of words at the
   bottom, chips as pills, the tip in the corner.
@@ -205,7 +216,9 @@ Added on the evening of 25 December. The figures for all of section 8 are in
   somebody keeps their own.
 - **What only describes a sound is not written**, "[Music]" or "(coughs)", and neither is a text in
   an alphabet that none of the meeting's languages has.
-- Section 5 of the design of 16 December (the budget) stands, with the amendment of today.
+- The budget in section 5 of the design of 16 December holds for a meeting in one language. One
+  that goes back and forth between Norwegian and English is over it, though by less than in 0.4.7,
+  and so is one with a folder of questions and answers. The figures and the reasons are there.
 
 ## 9. Say less
 
@@ -230,8 +243,9 @@ there? Where the answer is nothing, it goes.
 - **What went wrong is still said**, and what to do about it, in one sentence where one will
   do.
 - **What is already seen is not counted.** Look up and Search say when nothing was found, and
-  otherwise let the list speak. Under the name of a meeting stands a line of its notes, not its
-  date or who wrote it. **Check Elg** lists what needs fixing, or says that everything is in
+  otherwise let the list speak. A meeting is listed by its name, with its day beside it as on the
+  home screen ("Board meeting, Monday"), and any other note with its folder. Under the name stands
+  a line of the notes, not who wrote them. **Check Elg** lists what needs fixing, or says that everything is in
   place.
 - **A note says who wrote it in three words**, "Written by Elg.", where it said that it was
   written on this computer from your notes and the transcript. With a service it is "Written by

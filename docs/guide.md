@@ -409,9 +409,9 @@ never writes over a file that is already in your folder.
 
 **Search**, on the home screen (Ctrl+Shift+Space), finds the notes in your folder
 that hold the words you type and shows the line that holds them; Enter opens the
-note. You can also start typing on the home screen: **Search** opens with what
-you typed. In a meeting the same key is **Look up**, and Enter puts the line
-into your notes.
+note. Before you type, it lists your newest notes. You can also start typing on the
+home screen: **Search** opens with what you typed. In a meeting the same key is
+**Look up**, and Enter puts the line into your notes.
 
 Every saved meeting lists who was in it (`People: [[Tomas]], [[Lena]]`, so in
 Obsidian each person's page links back to their meetings). The home screen

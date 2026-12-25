@@ -216,6 +216,26 @@ however good the notes are. So these are requirements, not targets:
   latency over a recorded 30-minute meeting on each platform. It runs before
   each release, and a release that breaks the budget is not shipped.
 
+**Measured on 25 December 2026**, on Linux, with the engine and the checker that
+0.5.0 has (`docs/research/speech.md`). What all models together typically hold:
+
+| The meeting | Memory |
+|---|---|
+| In Norwegian, or in English | 1.1 to 1.3 GB |
+| In one of them, set to both | 1.4 to 1.5 GB |
+| Back and forth between the two | 2.0 GB |
+
+Somebody who keeps a folder of questions and answers has 0.3 GB on top, for a second
+model that knows a question from the talk around it.
+
+So the budget holds for a meeting in one language, and without that folder. It does not
+for one that goes back and forth between two, because that one needs a model for each.
+Either could be let go at every change of language, and the next line would then wait
+for it to be read from the disk again. Elg keeps both, and lets go of the one that has
+not been needed for ten minutes. 0.4.7 was further over: its engine alone held 1.8 GB in such a meeting,
+where it holds 1.6 GB now. The requirement stands as it was written, and whether a
+release may go out with these two over it is the owner's to say.
+
 ### 6. MCP
 
 `notetaker-mcp` stays as built, now 11 tools with `start_meeting` and
