@@ -498,10 +498,10 @@ fn holds_outcomes(name: &str) -> bool { let n = name.to_lowercase(); ["decision"
 /// A point without a box in front of it, ticked or not.
 fn unboxed(point: &str) -> &str { ["[ ]", "[x]", "[X]"].iter().find_map(|b| point.strip_prefix(b)).unwrap_or(point).trim_start() }
 
-/// An action item with who does it first: "Me will send it" is "Me: send it".
+/// A point with who does it first, wherever it stands: "Me will send it" is "Me: send it".
 fn task(point: &str) -> String {
     let point = unboxed(point);
-    ["Me will ", "Me to ", "**Me** will ", "**Me** to "].iter().find_map(|w| point.strip_prefix(w)).map_or_else(|| point.to_string(), |what| format!("Me: {what}"))
+    ["Me will ", "Me to ", "**Me** will ", "**Me** to "].iter().find_map(|w| point.strip_prefix(w)).filter(|what| !what.starts_with("not ")).map_or_else(|| point.to_string(), |what| format!("Me: {what}"))
 }
 
 /// What was decided and who does what first: that is what somebody comes back for.
@@ -563,7 +563,7 @@ fn tidy(written: &str, title: &str) -> String {
         let numbered = || body.split_once(['.', ')']).filter(|(n, rest)| !n.is_empty() && n.len() <= 2 && n.chars().all(|c| c.is_ascii_digit()) && rest.starts_with(' ')).map(|(_, rest)| rest.trim_start());
         match body.strip_prefix("* ").or_else(|| body.strip_prefix("- ")) {
             Some(point) if tasks && indent.is_empty() => out.push_str(&format!("- [ ] {}\n", task(point.trim_start()))),
-            Some(point) => out.push_str(&format!("{indent}- {}\n", unboxed(point.trim_start()))),
+            Some(point) => out.push_str(&format!("{indent}- {}\n", task(point.trim_start()))),
             // Under "Action items" every line is one, with a bullet in front of it or not.
             None if tasks && indent.is_empty() && !body.is_empty() => out.push_str(&format!("- [ ] {}\n", task(numbered().unwrap_or(body)))),
             None => { out.push_str(line); out.push('\n') }
@@ -1462,6 +1462,14 @@ mod tests {
         let why = refusal(Some(4_000_000_000)).unwrap();
         assert!(why.contains("Settings") && why.contains("assistant"), "{why}");
         assert!(refusal(Some(16_000_000_000)).is_none());
+    }
+
+    #[test]
+    fn a_written_line_that_begins_me_will_reads_as_the_others_do() {
+        let tidied = tidy("### Pricing page\n- Me will update the pricing page copy.\n- Me will not be at the next meeting.\n\n### Action items\n- Me will send the offer to Kari by Friday.\n", "Pricing");
+        assert!(tidied.contains("- Me: update the pricing page copy.\n"), "{tidied}");
+        assert!(tidied.contains("- Me will not be at the next meeting."), "{tidied}");
+        assert!(tidied.contains("- [ ] Me: send the offer to Kari by Friday."), "{tidied}");
     }
 
     #[test]

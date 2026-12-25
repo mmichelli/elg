@@ -20,8 +20,16 @@ pub struct Note { pub path: PathBuf, pub title: String, pub date: String, pub pe
 #[derive(Debug, Clone, PartialEq)]
 pub struct ToDo { pub key: String, pub who: String, pub what: String, pub mine: bool, pub done: bool, pub path: PathBuf, pub title: String, pub date: String }
 
-/// What an item says, whatever its stops and capitals: a copy carried to the next meeting is the same item.
-fn key(words: &str) -> String { words.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect::<Vec<_>>().join(" ") }
+/// What names an item: who it is for and what is to be done, whatever its stops and capitals
+/// and however the note puts it.  "Me: I'll send it.", "Me will send it" and "I'll send it"
+/// are one item, and a copy carried to the next meeting is the same item.
+fn key(words: &str, people: &[String]) -> String {
+    let (who, what) = owner(words, people);
+    format!("{} {what}", if mine(&who) { "me" } else { &who }).split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect::<Vec<_>>().join(" ")
+}
+
+/// Whether the name on an item is the user's own.
+fn mine(who: &str) -> bool { ["me", "i", "jeg", "meg"].contains(&who.to_lowercase().as_str()) }
 
 /// The boxes of a note.
 pub fn boxes(note: &str) -> Vec<Box> {
@@ -42,9 +50,15 @@ pub fn boxes(note: &str) -> Vec<Box> {
 fn owner(words: &str, people: &[String]) -> (String, String) {
     let plain = words.replace("**", "");
     let plain = plain.trim();
+    // "I'll send it" is the user's own, with their name in front of it or not.
+    let will = |what: &str| ["I'll ", "I\u{2019}ll ", "I will ", "Jeg skal "].iter().find_map(|w| what.strip_prefix(w)).map(|what| what.trim().to_string());
     if let Some((who, what)) = plain.split_once(": ") {
-        if !who.is_empty() && who.split_whitespace().count() <= 3 && who.chars().count() <= 40 { return (who.trim().into(), what.trim().into()) }
+        if !who.is_empty() && who.split_whitespace().count() <= 3 && who.chars().count() <= 40 {
+            let (who, what) = (who.trim(), what.trim());
+            return (who.into(), mine(who).then_some(what).and_then(will).unwrap_or_else(|| what.into()))
+        }
     }
+    if let Some(what) = will(plain) { return ("Me".into(), what) }
     let first_two = plain.split_whitespace().take(2).collect::<Vec<_>>().join(" ");
     let speaker = Some(first_two).filter(|n| n.starts_with("Speaker "));
     for who in people.iter().chain(speaker.iter()).map(String::as_str).chain(["Me", "I", "Jeg", "Meg"]) {
@@ -63,7 +77,7 @@ pub fn list(notes: &[Note], ticked: &HashMap<String, Vec<PathBuf>>) -> Vec<ToDo>
     let mut actions: HashMap<String, &Note> = HashMap::new();
     for (n, note) in notes.iter().enumerate() {
         for b in &note.boxes {
-            let key = key(&b.words);
+            let key = key(&b.words, &note.people);
             if key.is_empty() { continue }
             if !newest.contains_key(&key) { newest.insert(key.clone(), (n, b.done, &b.words)); order.push(key.clone()) }
             if b.action { actions.entry(key).or_insert(note); }
@@ -74,7 +88,7 @@ pub fn list(notes: &[Note], ticked: &HashMap<String, Vec<PathBuf>>) -> Vec<ToDo>
         let from = actions.get(&key)?;
         if done && !ticked.contains_key(&key) { return None }
         let (who, what) = owner(words, &from.people);
-        let mine = ["me", "i", "jeg", "meg"].contains(&who.to_lowercase().as_str());
+        let mine = mine(&who);
         let note = &notes[n];
         // On its own it is a sentence; after somebody's name it goes on from that.
         let what = if mine || who.is_empty() { let mut letters = what.chars(); letters.next().map_or(String::new(), |first| first.to_uppercase().chain(letters).collect()) } else { what };
@@ -87,7 +101,8 @@ pub fn list(notes: &[Note], ticked: &HashMap<String, Vec<PathBuf>>) -> Vec<ToDo>
 
 /// The note with the item `of` ticked, or open again.  Nothing else in it changes.
 pub fn tick(note: &str, of: &str, done: bool) -> String {
-    let lines: Vec<usize> = checklist::items(note).into_iter().filter(|i| i.done != done && key(&i.words) == of).map(|i| i.line).collect();
+    let people = crate::meeting::people_in(note);
+    let lines: Vec<usize> = checklist::items(note).into_iter().filter(|i| i.done != done && key(&i.words, &people) == of).map(|i| i.line).collect();
     note.split('\n').enumerate().map(|(n, line)| {
         if !lines.contains(&n) { return line.to_string() }
         match line.strip_suffix('\r') { Some(line) => checklist::toggle_line(line) + "\r", None => checklist::toggle_line(line) }
@@ -102,6 +117,18 @@ mod tests {
     fn note(name: &str, text: &str) -> Note { Note { path: name.into(), title: name.into(), date: "2026-12-21".into(), people: vec!["Anna".into()], boxes: boxes(text) } }
     fn said(notes: &[Note]) -> Vec<(String, String)> { list(notes, &HashMap::new()).into_iter().map(|t| (t.who, t.what)).collect() }
     fn s(a: &str, b: &str) -> (String, String) { (a.into(), b.into()) }
+
+    #[test]
+    fn a_task_worded_another_way_in_the_next_meeting_is_the_same_task() {
+        let then = note("a", "## Notes\n\n### Action items\n- [ ] Me: send the offer to Kari by Friday\n- [ ] Anna: fix the login page\n- [ ] Book the demo room\n");
+        let now = note("b", "## Notes\n\n### Action items\n- [ ] Me: I'll send the offer to Kari by Friday.\n- [ ] Anna will fix the login page.\n- [ ] Book the Demo room.\n- [ ] Me will call Per\n- [ ] I\u{2019}ll call Per.\n");
+        // One task each, in the words of the newest note, and "I'll" is mine.
+        assert_eq!(said(&[now.clone(), then]), [s("", "Send the offer to Kari by Friday."), s("", "Call Per"), s("", "Book the Demo room."), s("Anna", "fix the login page.")]);
+        // Ticking one ticks it however the note words it.
+        let all = list(&[now], &HashMap::new());
+        let ticked = tick("### Action items\n- [ ] Me: I'll send the offer to Kari by Friday.\n- [ ] Me will send the offer to Kari by Friday\n", &all[0].key, true);
+        assert_eq!(ticked, "### Action items\n- [x] Me: I'll send the offer to Kari by Friday.\n- [x] Me will send the offer to Kari by Friday\n");
+    }
 
     #[test]
     fn what_is_open_under_action_items_is_listed_mine_first() {
