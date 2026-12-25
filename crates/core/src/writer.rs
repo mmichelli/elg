@@ -1152,6 +1152,17 @@ pub fn able(data: &Path) -> bool {
 /// Why the notes are not written: the model for it has not been downloaded.
 pub const NO_MODEL: &str = "Elg can't write notes yet. Press \"Finish setting up\" on the home screen.";
 
+/// Give a program its request, from a thread of its own: one that answers before it has read everything must not
+/// block us.  Elg's own writer is told where the request ends, and its input stays open for as long as the thread's
+/// answer is kept: once it closes, nobody waits for the notes any more.  Any other program reads until it closes.
+fn feed<W: Write + Send + 'static>(mut into: W, request: String, ours: bool) -> std::thread::JoinHandle<Option<W>> {
+    std::thread::spawn(move || {
+        let request = if ours { request.replace('\0', "") + "\0" } else { request };
+        let _ = into.write_all(request.as_bytes());
+        ours.then_some(into)
+    })
+}
+
 impl Job {
     /// Start writing the notes of the saved meeting at `path`.  `tell` is
     /// called from another thread with each new piece and once at the end.
@@ -1183,12 +1194,11 @@ impl Job {
             }
         };
         let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| crate::words::fill("The notes couldn't be started. ({e})", &[("e", &e)]))?;
-        let (Some(mut stdin), Some(mut out)) = (child.stdin.take(), child.stdout.take()) else { return Err("The notes couldn't be started".into()) };
+        let (Some(stdin), Some(mut out)) = (child.stdin.take(), child.stdout.take()) else { return Err("The notes couldn't be started".into()) };
         let trouble = Arc::new(Mutex::new(String::new()));
         let (events, failed) = (!by.local() && by.by != "command", trouble.clone());
+        let feed = feed(stdin, given, by.local());
         std::thread::spawn(move || {
-            // Written from a thread of its own: a program that answers before it has read everything must not block us.
-            let feed = std::thread::spawn(move || { let _ = stdin.write_all(given.as_bytes()); });
             let mut any = false;
             if events {
                 // A provider answers in events, one to a line; anything else it says is an error.
@@ -1209,6 +1219,7 @@ impl Job {
                     if whole > 0 { any = true; tell(Progress::More(String::from_utf8_lossy(&held[..whole]).into_owned())); held.drain(..whole); }
                 }
             }
+            // The writer has said all it will: only now may its input close.
             let _ = feed.join();
             tell(Progress::Done(any));
         });
@@ -1271,6 +1282,28 @@ mod tests {
         assert_eq!(said(Stands { download: true, why: Some("Why.".into()), missing: true, ..Stands::default() }), ("The notes are written when the download is finished.".into(), false));
         assert_eq!(said(Stands { why: Some("Too little was said to write notes from.".into()), missing: true, ..Stands::default() }), ("No written notes. Too little was said to write notes from.".into(), false));
         assert_eq!(said(Stands { missing: true, ..Stands::default() }), ("I didn't get to write these notes.".into(), true));
+    }
+
+    #[test]
+    fn elg_s_own_writer_can_tell_when_nobody_waits_for_the_notes_any_more() {
+        let (out, into) = std::io::pipe().unwrap();
+        let fed = feed(into, "What was\0 said.".into(), true);
+        let mut input = std::io::BufReader::new(out);
+        let mut request = vec![];
+        input.read_until(0, &mut request).unwrap();
+        assert_eq!(String::from_utf8(request).unwrap(), "What was said.\0", "it is told where the request ends");
+        let (tell, closed) = std::sync::mpsc::channel();
+        std::thread::spawn(move || { let _ = input.read_to_end(&mut vec![]); let _ = tell.send(()); });
+        assert!(closed.recv_timeout(std::time::Duration::from_millis(200)).is_err(), "somebody waits");
+        drop(fed.join());
+        closed.recv_timeout(std::time::Duration::from_secs(5)).expect("nobody does");
+
+        // Any other program reads until its input closes, and is given nothing but the request.
+        let (mut out, into) = std::io::pipe().unwrap();
+        let _fed = feed(into, "What was said.".into(), false);
+        let mut request = String::new();
+        out.read_to_string(&mut request).unwrap();
+        assert_eq!(request, "What was said.");
     }
 
     #[test]

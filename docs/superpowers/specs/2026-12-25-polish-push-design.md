@@ -83,6 +83,9 @@ No sound is kept. Nothing leaves the computer unless a provider was chosen. No a
   length of the talk and how fast this computer wrote last time.
 - **Whether notes are written here is decided by the memory that is free**, not the memory
   the computer has. When there is not room, Elg waits and says so, with **Write them now**.
+- **Notes are written only while somebody waits for them.** The writer takes every processor it is
+  given and about 5.5 GB. When Elg is killed or crashes, the writer ends within seconds. It went on
+  for as long as it took to read the meeting, which for a long one is minutes.
 - **Copy the notes** on a saved meeting puts them on the clipboard as formatted text for
   mail and chat, and as plain text with its list marks. Copying a selection keeps bullets,
   boxes and quotes.

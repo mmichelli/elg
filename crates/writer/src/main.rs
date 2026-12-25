@@ -8,6 +8,11 @@
 //! file.  Nothing is read from or sent to a network; the program ends when the
 //! notes are written, giving its memory back.
 //!
+//! The app ends its request with a NUL and keeps the input open for as long as
+//! it waits.  When it closes, because the app was stopped or crashed, there is
+//! nobody to write for, and the program ends within seconds.  Without a
+//! NUL, as from a file, the request ends where the input does.
+//!
 //! The model is run by llama.cpp, which is C++: that is why it lives in this
 //! program of its own and not inside the app.  Build it with
 //! scripts/build-writer.sh, which turns on what makes it fast.
@@ -16,8 +21,9 @@ use llama_cpp_2::llama_backend::LlamaBackend;
 use llama_cpp_2::llama_batch::LlamaBatch;
 use llama_cpp_2::model::{params::LlamaModelParams, LlamaChatMessage, LlamaModel};
 use llama_cpp_2::sampling::LlamaSampler;
-use std::io::{Read, Write};
+use std::io::{BufRead, Read, Write};
 use std::num::NonZeroU32;
+use std::sync::{atomic::{AtomicBool, Ordering}, Arc};
 
 const SYSTEM: &str = "You are an expert meeting analyst. Analyze the transcript carefully and provide clear, accurate information based on the content.";
 /// The longest notes, in tokens (about 1,500 English words, fewer Norwegian
@@ -30,13 +36,34 @@ fn main() {
     if let Err(e) = run() { eprintln!("elg-writer: {e}"); std::process::exit(1) }
 }
 
+/// The request, and whether a NUL ended it: then the input stays open for as long as somebody waits for the notes.
+fn asked(input: &mut impl BufRead) -> std::io::Result<(String, bool)> {
+    let mut request = vec![];
+    input.read_until(0, &mut request)?;
+    let ended = request.pop_if(|last| *last == 0).is_some();
+    let request = String::from_utf8(request).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+    Ok((request, ended))
+}
+
+/// What turns true once the input has closed.
+fn once_closed(mut input: impl Read + Send + 'static) -> Arc<AtomicBool> {
+    let closed = Arc::new(AtomicBool::new(false));
+    let tell = closed.clone();
+    std::thread::spawn(move || {
+        let _ = std::io::copy(&mut input, &mut std::io::sink());
+        tell.store(true, Ordering::Relaxed);
+    });
+    closed
+}
+
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let dir = std::path::PathBuf::from(std::env::args().nth(1).ok_or("usage: elg-writer MODEL_DIR < request")?);
     let gguf = std::fs::read_dir(&dir)?.filter_map(|e| e.ok().map(|e| e.path())).find(|p| p.extension().is_some_and(|x| x == "gguf"))
         .ok_or("no .gguf model in the folder")?;
-    let mut request = String::new();
-    std::io::stdin().read_to_string(&mut request)?;
+    let mut input = std::io::BufReader::new(std::io::stdin());
+    let (request, waited_for) = asked(&mut input)?;
     let request = request.trim();
+    let alone = if waited_for { once_closed(input) } else { Arc::default() };
 
     #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
     if !std::arch::is_x86_feature_detected!("avx2") { return Err("this computer's processor is too old to write notes itself; choose a service in Settings".into()) }
@@ -85,6 +112,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         batch.clear();
         for &t in piece { at += 1; batch.add(t, at - 1, &[0], at as usize == tokens.len())?; }
         ctx.decode(&mut batch)?;
+        if alone.load(Ordering::Relaxed) { return Ok(()) }
     }
 
     let mut pick = LlamaSampler::chain_simple([LlamaSampler::penalties(model.n_vocab(), 64, 1.05, 0.0, 0.0), LlamaSampler::top_p(0.9, 1), LlamaSampler::temp(0.3), LlamaSampler::dist(1)]);
@@ -103,4 +131,32 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     out.write_all(b"\n")?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_request_ends_at_a_nul_or_where_the_input_does() {
+        assert_eq!(asked(&mut "What was said.\0".as_bytes()).unwrap(), ("What was said.".into(), true));
+        assert_eq!(asked(&mut "What was said.".as_bytes()).unwrap(), ("What was said.".into(), false));
+        assert_eq!(asked(&mut "".as_bytes()).unwrap(), (String::new(), false));
+        assert!(asked(&mut &[0xff, 0][..]).is_err(), "not text");
+    }
+
+    #[test]
+    fn with_the_request_read_it_can_be_told_when_the_app_is_gone() {
+        let (out, mut app) = std::io::pipe().unwrap();
+        app.write_all(b"What was said.\0").unwrap();
+        let mut input = std::io::BufReader::new(out);
+        // The app goes on waiting, and its request is whole.
+        assert_eq!(asked(&mut input).unwrap(), ("What was said.".into(), true));
+        let gone = once_closed(input);
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert!(!gone.load(Ordering::Relaxed));
+        drop(app);
+        for _ in 0..500 { if gone.load(Ordering::Relaxed) { return } std::thread::sleep(std::time::Duration::from_millis(10)) }
+        panic!("still waiting");
+    }
 }
