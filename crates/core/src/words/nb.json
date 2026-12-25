@@ -127,6 +127,7 @@
   "Writing the notes: 1 word so far…": "Skriver notatene: 1 ord så langt…",
   "Writing the notes: {n} words so far…": "Skriver notatene: {n} ord så langt…",
   "I'll write these notes when the meeting is over.": "Jeg skriver disse notatene når møtet er over.",
+  "I'll write these notes when there is enough memory free.": "Jeg skriver disse notatene når det er nok ledig minne.",
   "I'm writing another meeting's notes first. These come next.": "Jeg skriver notatene fra et annet møte først. Så kommer disse.",
   "No written notes. {why}": "Ingen skrevne notater. {why}",
   "I didn't get to write these notes.": "Jeg rakk ikke å skrive disse notatene.",

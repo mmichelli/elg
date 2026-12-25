@@ -168,6 +168,37 @@ const ENOUGH: u64 = 7_000_000_000;
 const ENOUGH_FOR_BOTH: u64 = 14_000_000_000;
 fn tight(memory: Option<u64>) -> bool { memory.is_some_and(|m| m < ENOUGH_FOR_BOTH) }
 
+/// Memory that has to be free for the notes to be written here: what the model takes
+/// while it writes, about 5.5 GB, and a little for everything else to go on.
+const ROOM: u64 = 6_000_000_000;
+
+/// What notes written on this computer wait for.
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub enum Held { Meeting, Memory }
+
+/// Whether notes wait, on a computer with `total` memory of which `free` is free at this
+/// moment, while a meeting is on or not.  It is what is free that decides, whatever the
+/// computer has: a call and a browser can hold most of a large one.
+pub fn held(total: Option<u64>, free: Option<u64>, meeting: bool) -> Option<Held> {
+    if meeting && tight(total) { Some(Held::Meeting) } else if free.is_some_and(|free| free < ROOM) { Some(Held::Memory) } else { None }
+}
+
+/// What the notes wait for just now, where they are written by the model on this computer.
+pub fn held_now(data: &Path, meeting: bool) -> Option<Held> {
+    if By::load(data).local() { held(memory(), free(), meeting) } else { None }
+}
+
+/// A figure of Linux's own account of its memory, in bytes.
+fn kb(info: &str, field: &str) -> Option<u64> {
+    Some(info.lines().find_map(|l| l.strip_prefix(field))?.trim().trim_end_matches("kB").trim().parse::<u64>().ok()? * 1024)
+}
+
+/// How much memory is free at this moment: what a program can be given without others
+/// being pushed out.  Read on Linux; elsewhere it is not known, and not held against the computer.
+fn free() -> Option<u64> {
+    if cfg!(target_os = "linux") { kb(&std::fs::read_to_string("/proc/meminfo").ok()?, "MemAvailable:") } else { None }
+}
+
 /// Whether notes wait while a meeting is on: they are written by the model on
 /// this computer, and it has no memory for that and the meeting at once.
 pub fn makes_way(data: &Path) -> bool { By::load(data).local() && tight(memory()) }
@@ -200,9 +231,7 @@ pub fn memory() -> Option<u64> {
     static READ: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
     *READ.get_or_init(|| {
         if cfg!(target_os = "linux") {
-            let info = std::fs::read_to_string("/proc/meminfo").ok()?;
-            let kb: u64 = info.lines().find_map(|l| l.strip_prefix("MemTotal:"))?.trim().trim_end_matches("kB").trim().parse().ok()?;
-            Some(kb * 1024)
+            kb(&std::fs::read_to_string("/proc/meminfo").ok()?, "MemTotal:")
         } else if cfg!(target_os = "macos") {
             let out = Command::new("sysctl").args(["-n", "hw.memsize"]).output().ok()?;
             String::from_utf8_lossy(&out.stdout).trim().parse().ok()
@@ -1433,6 +1462,24 @@ mod tests {
         let why = refusal(Some(4_000_000_000)).unwrap();
         assert!(why.contains("Settings") && why.contains("assistant"), "{why}");
         assert!(refusal(Some(16_000_000_000)).is_none());
+    }
+
+    #[test]
+    fn notes_wait_for_the_memory_that_is_free_whatever_the_computer_has() {
+        const GB: u64 = 1_000_000_000;
+        // A laptop sold as 8 GB, straight after a call: the call and the browser still hold most of it.
+        assert_eq!(held(Some(7_600_000_000), Some(3_100_000_000), false), Some(Held::Memory));
+        // The same laptop once they are closed.
+        assert_eq!(held(Some(7_600_000_000), Some(6_300_000_000), false), None);
+        // A large computer with little free waits as well.  What cannot be read is not held against one.
+        assert_eq!(held(Some(32 * GB), Some(4 * GB), false), Some(Held::Memory));
+        assert_eq!(held(Some(32 * GB), None, false), None);
+        // While a meeting is on, a computer without the memory for both waits for the meeting, as it did.
+        assert_eq!(held(Some(7_600_000_000), Some(6_300_000_000), true), Some(Held::Meeting));
+        assert_eq!(held(Some(32 * GB), Some(20 * GB), true), None);
+        // As Linux gives the figures.
+        let info = "MemTotal:        7837404 kB\nMemFree:          212340 kB\nMemAvailable:    3124568 kB\n";
+        assert_eq!((kb(info, "MemTotal:"), kb(info, "MemAvailable:")), (Some(7837404 * 1024), Some(3124568 * 1024)));
     }
 
     #[test]

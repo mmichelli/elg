@@ -324,7 +324,12 @@ it is done, so it only uses memory (about 5.5 GB) while it writes. On the test c
 about a minute, an hour about three, and an hour and a half about five and a
 half; a Mac uses its graphics chip and should be quicker (not yet measured).
 It lets everything else on the computer go first. With less than 16 GB of memory
-it also waits while another meeting is on, and starts when that one is over. On an Intel or AMD processor without AVX2 (older than about 2013)
+it also waits while another meeting is on, and starts when that one is over.
+Before it starts, Elg looks at how much memory is free at that moment, whatever the
+computer has: with less than about 6 GB free, as straight after a call with the call
+and a browser still open, the notes wait until other programs have given memory
+back. The meeting's page says so, with **Write them now** for when you want them
+anyway. On an Intel or AMD processor without AVX2 (older than about 2013)
 the helper says it cannot run, and a service can write the notes instead.
 
 - The model is [Gemma 4 E2B](https://huggingface.co/google/gemma-4-E2B-it)

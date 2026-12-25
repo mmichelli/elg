@@ -20,6 +20,7 @@ mod words;
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use elg_core::words::{fill, t};
+use elg_core::writer::Held;
 use elg_core::{clock, Asked, Checker, EngineEvent, Noted, Phase, Store, Verdict, VaultIndex};
 use serde::{Deserialize, Serialize};
 use std::{cell::{Cell, RefCell}, io::{BufRead, BufReader}, path::PathBuf, process::{Child, Stdio},
@@ -248,8 +249,8 @@ impl Ui {
         for path in elg_core::welcome::can_be_written(&glib::user_data_dir().join("elg")) { self.write_notes(&path, false) }
     }
 
-    /// Whether notes wait for the meeting that is on.
-    fn held(&self) -> bool { self.engine.borrow().is_some() && elg_core::writer::makes_way(&glib::user_data_dir().join("elg")) }
+    /// What notes wait for just now: the meeting that is on, or memory that other programs hold.
+    fn held(&self) -> Option<Held> { elg_core::writer::held_now(&glib::user_data_dir().join("elg"), self.engine.borrow().is_some()) }
     /// A meeting begins to listen.  Where memory is short, notes being written stop for it and begin again after it.
     fn make_way(&self) {
         if !elg_core::writer::makes_way(&glib::user_data_dir().join("elg")) { return }
@@ -257,9 +258,9 @@ impl Ui {
     }
     /// The notes that waited, now that nothing is in their way.
     fn write_next(self: &Rc<Self>) {
-        while self.writing.borrow().is_none() && !self.held() {
+        while self.writing.borrow().is_none() && !self.to_write.borrow().is_empty() && self.held().is_none() {
             let Some(next) = self.to_write.borrow_mut().pop_front() else { return };
-            self.write_notes(&next, false)
+            self.start_notes(&next, false)
         }
     }
 
@@ -267,14 +268,22 @@ impl Ui {
     /// computer.  The file is updated when they are done.
     pub fn write_notes(self: &Rc<Self>, path: &std::path::Path, asked: bool) {
         // One meeting's notes at a time: another meeting waits its turn and is not forgotten.
-        // Nor beside a meeting, where there is no memory for both.
-        if self.held() || self.writing.borrow().as_ref().is_some_and(|job| job.path != path) {
+        // Nor beside a meeting, where there is no memory for both; nor, unless they are
+        // asked for, while other programs hold the memory they take.
+        let held = self.held().filter(|held| !(asked && *held == Held::Memory));
+        if held.is_some() || self.writing.borrow().as_ref().is_some_and(|job| job.path != path) {
             let mut waiting = self.to_write.borrow_mut();
             if !waiting.iter().any(|p| p == path) { waiting.push_back(path.to_path_buf()) }
             drop(waiting);
             self.show_writing();
             return
         }
+        self.to_write.borrow_mut().retain(|p| p != path);
+        self.start_notes(path, asked)
+    }
+
+    /// Begin on them: nothing is in their way.
+    fn start_notes(self: &Rc<Self>, path: &std::path::Path, asked: bool) {
         let (tx, rx) = std::sync::mpsc::channel();
         let job = match elg_core::writer::Job::start(&glib::user_data_dir().join("elg"), path, move |p| { let _ = tx.send(p); }) {
             Ok(job) => Some(job),
@@ -292,7 +301,8 @@ impl Ui {
                 // Without its download Elg heard nothing: that is the reason, not the microphone.
                 let deaf = self.config.borrow().engine.is_none() && !elg_core::meeting::transcript_path(path).exists();
                 let why = if deaf { t("Elg couldn't listen: its download wasn't here.") } else { t(&why) };
-                if asked { self.toast(&why) } else { *self.unwritten.borrow_mut() = Some((path.to_path_buf(), why)); self.show_writing() }
+                if asked { self.toast(&why) } else { *self.unwritten.borrow_mut() = Some((path.to_path_buf(), why)) }
+                self.show_writing();
                 return
             }
         };
@@ -352,8 +362,11 @@ impl Ui {
             Some(0) => (t("Writing the notes: reading the meeting…"), false),
             Some(1) => (t("Writing the notes: 1 word so far…"), false),
             Some(n) => (fill("Writing the notes: {n} words so far…", &[("n", &n)]), false),
-            None if self.held() && self.to_write.borrow().contains(&path) => (t("I'll write these notes when the meeting is over."), false),
-            None if self.to_write.borrow().contains(&path) => (t("I'm writing another meeting's notes first. These come next."), false),
+            None if self.to_write.borrow().contains(&path) => {
+                if self.writing.borrow().is_some() { (t("I'm writing another meeting's notes first. These come next."), false) }
+                else if self.held() == Some(Held::Meeting) { (t("I'll write these notes when the meeting is over."), false) }
+                else { (t("I'll write these notes when there is enough memory free."), true) }
+            }
             None if elg_core::welcome::waiting(&glib::user_data_dir().join("elg")).contains(&path) => (elg_core::welcome::waiting_said(), false),
             None => match self.unwritten.borrow().as_ref().filter(|(of, _)| *of == path) {
                 Some((_, why)) => (fill("No written notes. {why}", &[("why", why)]), false),
