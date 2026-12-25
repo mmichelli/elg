@@ -31,7 +31,11 @@ jobs:
             curl -fsSL -o "nb-whisper-small/nb-whisper-small-$part" "https://github.com/mmichelli/elg/releases/download/languages-1/nb-whisper-small-$part"
           done
       - name: They write the same
-        run: cargo test --release -p elg-engine
+        run: |
+          cargo test --release -p elg-engine --no-run
+          # Windows has an older onnxruntime.dll of its own, and takes it where Elg's is not beside the program.
+          if [ "$RUNNER_OS" = Windows ]; then cp target/release/*.dll target/release/deps/; fi
+          cargo test --release -p elg-engine
         env:
           ELG_MODELS: ${{ github.workspace }}/models
       - uses: actions/setup-python@v5
