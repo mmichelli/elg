@@ -78,7 +78,7 @@ pub struct Ui {
     pub split: adw::OverlaySplitView,
     pub stack: gtk::Stack,
     pub title: gtk::EditableLabel,
-    pub status: gtk::Label,
+    pub status: gtk::Box,
     pub sidebar: gtk::ListBox,
     pub vault_label: gtk::Label,
     pub notes: gtk::TextView,
@@ -1043,22 +1043,34 @@ impl Ui {
         let trouble = if deaf { t("Only what you type is saved") }
             else if lag >= 120.0 { fill("Transcript is {n} min behind", &[("n", &(lag / 60.0).round())]) }
             else if lag >= 1.0 { fill("Transcript is {n} s behind", &[("n", &lag.round())]) } else { String::new() };
-        let mut words = vec![];
-        let mut marks = String::new();
+        let (mut pieces, mut words) = (vec![], vec![]);
         if trouble.is_empty() {
             for side in hearing.sides() {
-                // Told by the ring as well as by how strong the word is, not by colour alone; and in one weight, so that no word moves when a side starts to talk.
-                let (ring, alpha) = match side.ring { Ring::Filled => ("●", 100), Ring::Whole => ("○", 70), Ring::Dotted => ("◌", 70) };
-                marks += &format!("<span alpha=\"{alpha}%\" weight=\"500\">{ring} {}</span>   ", glib::markup_escape_text(&side.name));
+                // Told by the mark as well as by how strong the word is, not by colour alone; the marks are one size and the names one weight, so that no word moves when a side starts to talk.
+                pieces.push((match side.ring { Ring::Filled => "filled", Ring::Whole => "whole", Ring::Dotted => "dotted" }, side.name));
                 words.push(side.says);
             }
-        } else { marks = format!("<span alpha=\"70%\">{}</span>  ", glib::markup_escape_text(&trouble)); words.push(trouble) }
+        } else { pieces.push(("words", trouble.clone())); words.push(trouble) }
         // The red dot and the word are for a meeting that is heard.
-        let listening = if deaf { String::new() } else { format!("<span foreground=\"#e01b24\">●</span> <span alpha=\"70%\">{}</span>", glib::markup_escape_text(&t("Listening"))) };
-        self.status.set_markup(&format!("{marks}{listening}"));
+        if !deaf { pieces.push(("listening", t("Listening"))) }
+        self.set_status(&pieces);
         let said = if deaf { cannot_listen() } else { format!("{}\n{}", fill("Listening \u{00b7} {time}", &[("time", &clock(self.elapsed()))]), words.join("\n")) };
         self.status.set_tooltip_text(Some(&said));
         self.status.update_property(&[gtk::accessible::Property::Label(&said)]);
+    }
+
+    /// The words at the end of the title bar, each with the kind of mark that stands before it: `.hears` in pages.rs draws them, and plain words have none.
+    fn set_status(&self, pieces: &[(&str, String)]) {
+        let (mut pieces, mut next) = (pieces.iter(), self.status.first_child());
+        while let Some(piece) = next {
+            next = piece.next_sibling();
+            let shown = pieces.next();
+            piece.set_visible(shown.is_some());
+            let (Some((kind, words)), Some(mark), Some(label)) = (shown, piece.first_child(), piece.last_child().and_downcast::<gtk::Label>()) else { continue };
+            piece.set_css_classes(&[kind]);
+            mark.set_visible(*kind != "words");
+            label.set_text(words);
+        }
     }
 
     /// Bring every label in line with the state.
@@ -1077,7 +1089,8 @@ impl Ui {
         if phase == Phase::Ready {
             self.status.set_tooltip_text((!can_listen).then(cannot_listen).as_deref());
             let waits = if can_listen { t("Not listening yet") } else { t("Can't listen yet") };
-            self.status.set_markup(&format!("<span alpha=\"70%\">{}</span>", glib::markup_escape_text(&waits)))
+            self.status.update_property(&[gtk::accessible::Property::Label(&waits)]);
+            self.set_status(&[("words", waits)]);
         } else { self.show_status() }
         self.notes_hint.set_label(&empty_page(phase, can_listen));
         // Resume is there for a stopped meeting, and after the save for as long as its note is still only the meeting.

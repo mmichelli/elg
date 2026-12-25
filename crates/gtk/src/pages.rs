@@ -61,6 +61,17 @@ button.foot { padding-left: 8px; padding-right: 8px; margin-left: -8px; margin-r
 /* The edge of an empty box is what shows it is one. */
 checkbutton check:not(:checked):not(:indeterminate) { box-shadow: inset 0 0 0 2px alpha(currentColor, 0.55); }
 .stop { color: @destructive_color; }
+/* What Elg hears, at the end of the title bar: words, each after a mark that is drawn and not a letter, so the marks are
+   one size and take one width whatever fonts the computer has, and no word moves when a mark changes. A disc is a side
+   that speaks now, a ring one that is heard, a dotted ring one that gives no sound; the red disc is Elg listening.
+   All of it is the one grey, but for a side that speaks now and the red. */
+.hears > box > box { min-width: 7px; min-height: 7px; border: 1.5px solid currentColor; border-radius: 999px; }
+.hears > box > * { opacity: 0.7; }
+.hears > .filled > *, .hears > .listening > box { opacity: 1; }
+.hears > .filled > box, .hears > .listening > box { background: currentColor; }
+.hears > .dotted > box { border-style: dotted; }
+.hears > .listening > box { color: #e01b24; }
+.hears > .filled label, .hears > .whole label, .hears > .dotted label { font-weight: 500; }
 .transcript { border-left: 1px solid alpha(currentColor, 0.1); }
 .glow { background: alpha(@accent_bg_color, 0.14); border-radius: 6px; }
 @keyframes lands { from { -gtk-icon-transform: scale(0.2); } to { -gtk-icon-transform: scale(1); } }
@@ -241,7 +252,14 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     header.add_css_class("flat");
     let load = gtk::Button::builder().icon_name("document-open-symbolic").tooltip_text(t("Start from one of your notes")).action_name("win.load").build();
     commands::show_key("load", &load, None);
-    let status = gtk::Label::builder().css_classes(["caption"]).margin_end(6).build();
+    // What Elg hears, at the end of the title bar: up to three words, each after a mark of its own (`.hears`).
+    let status = gtk::Box::builder().spacing(12).margin_end(6).accessible_role(gtk::AccessibleRole::Label).css_classes(["caption", "hears"]).build();
+    for _ in 0..3 {
+        let piece = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        piece.append(&gtk::Box::builder().valign(gtk::Align::Center).build());
+        piece.append(&gtk::Label::builder().accessible_role(gtk::AccessibleRole::Presentation).build());
+        status.append(&piece);
+    }
     header.pack_end(&load);
     header.pack_end(&status);
 
