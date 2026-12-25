@@ -161,6 +161,9 @@ fn todo(s: &Store) -> Value {
 /// "download_stopped" (why the download stopped) and "ready" (all of the download is here).
 fn said(about: &str, text: &str) -> Value { json!({"event": "said", "about": about, "text": text}) }
 
+/// The note of a saved meeting, of which the app may show the transcript.
+fn note_of(shown: &std::path::Path) -> PathBuf { elg_core::meeting::note_of(shown).unwrap_or_else(|| shown.into()) }
+
 /// Which side is heard, and each side as it is drawn: its name, its ring ("filled", "whole" or
 /// "dotted") and what is said of it on hover and to a screen reader.
 fn hears(h: &elg_core::meeting::Hearing) -> Value {
@@ -420,10 +423,11 @@ impl App {
             "left": self.left(),
             "writing": self.writing.as_ref().map(|j| json!({"path": j.path, "text": j.text, "left": left})),
             // The saved meeting the app read last: what is said above it of its written notes ("" for nothing),
-            // and whether "Write them now" goes with that, which asks for them with "write_notes".
+            // whether "Write them now" goes with that, which asks for them with "write_notes", and whether
+            // its stop can still be undone, with "resume".
             "saved": self.shown.as_ref().map(|(path, missing)| {
                 let (notes, write_now) = self.notes_above(path, *missing, left.clone());
-                json!({"path": path, "notes": notes, "write_now": write_now})
+                json!({"path": path, "notes": notes, "write_now": write_now, "can_resume": s.resumable(&note_of(path))})
             }),
         })
     }
@@ -903,7 +907,22 @@ impl App {
             "begin" => { s.begin().map_err(e)?; self.opened(true) }
             "close" => { if let Some(p) = s.close().map_err(e)? { self.read_vault(true); extra = json!({"saved": p}) } }
             "stop" => { s.set_elapsed(elapsed); s.stop().map_err(e)?; self.base = elapsed; self.since = None; self.finish_engine() }
-            "resume" => { s.resume().map_err(e)?; self.restarts = 0; self.since = Some(Instant::now()); self.start_engine() }
+            "resume" => {
+                if s.meeting.phase == Phase::Idle {
+                    // The stop undone after the save, from the page of the saved meeting: the note is the
+                    // meeting again, and its notes are written when it is saved again.
+                    let note = self.shown.as_ref().map(|(shown, _)| note_of(shown)).unwrap_or_default();
+                    // As with a stop: the app follows the meeting, also when the disk would not take it.
+                    if let Err(why) = s.resume_saved(&note) { if s.meeting.phase != Phase::Recording { return Err(e(why)) } }
+                    self.writing.take_if(|job| job.path == note);
+                    self.to_write.retain(|waiting| *waiting != note);
+                    self.unwritten.take_if(|(of, _)| *of == note);
+                    elg_core::welcome::waited(&self.data_dir, &note);
+                    self.shown = None;
+                    self.read_vault(true);
+                } else { s.resume().map_err(e)? }
+                self.restarts = 0; self.since = Some(Instant::now()); self.start_engine()
+            }
             "save" => { let p = s.save().map_err(e)?; self.read_vault(true); extra = json!({"saved": p}); write = Some(p) }
             "set_notes" => {
                 // Counted even when it changes nothing, so the app knows this one has been seen.  A key
@@ -1482,13 +1501,17 @@ mod tests {
         assert_eq!(app.state()["downloaded"], "3 MB");
     }
 
-    /// A meeting with enough said in it to write notes from, saved: where its note is.
-    fn saved_meeting(app: &mut App, title: &str) -> String {
+    /// A meeting that listens, with enough said in it to write notes from.
+    fn said_enough(app: &mut App, title: &str) {
         app.handle(req(json!({"cmd": "start", "title": title, "now": true}))).unwrap();
         for at in 0..12 {
             let said = format!("We decided to ship part {at} of the pricing page on Friday, and Anna writes the announcement for it.");
             app.on_engine(&json!({"event": "segment", "at": at * 20, "chan": "system", "speaker": "Speaker 1", "text": said}).to_string());
         }
+    }
+    /// Such a meeting, saved: where its note is.
+    fn saved_meeting(app: &mut App, title: &str) -> String {
+        said_enough(app, title);
         app.handle(req(json!({"cmd": "stop"}))).unwrap();
         app.handle(req(json!({"cmd": "save"}))).unwrap()["saved"].as_str().unwrap().to_string()
     }
@@ -1496,6 +1519,42 @@ mod tests {
     fn read(app: &mut App, note: &str) -> Value {
         app.handle(req(json!({"cmd": "read_saved", "path": note}))).unwrap();
         app.state()["saved"].clone()
+    }
+    /// What is said above a saved meeting of its written notes, and whether "Write them now" goes with it.
+    fn above(saved: &Value) -> (String, bool) { (saved["notes"].as_str().unwrap().to_string(), saved["write_now"] == true) }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_stop_can_be_undone_from_the_saved_meeting_while_its_note_is_as_elg_wrote_it() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        app.handle(req(json!({"cmd": "set_writer", "text": json!({"by": "command", "command": "cat >/dev/null; sleep 30"}).to_string()}))).unwrap();
+        said_enough(&mut app, "Pricing");
+        app.base = 95.0;
+        app.handle(req(json!({"cmd": "stop"}))).unwrap();
+        let stopped_at = app.base;
+        let note = app.handle(req(json!({"cmd": "save"}))).unwrap()["saved"].as_str().unwrap().to_string();
+        let transcript = elg_core::meeting::transcript_path(std::path::Path::new(&note));
+        assert_eq!(app.state()["writing"]["path"], json!(note), "its notes are being written");
+        // From the page of the note and from that of its transcript.
+        assert_eq!(read(&mut app, &note)["can_resume"], true);
+        assert_eq!(read(&mut app, transcript.to_str().unwrap()), json!({"path": transcript, "notes": "", "write_now": false, "can_resume": true}));
+        app.handle(req(json!({"cmd": "resume"}))).unwrap();
+        let state = app.state();
+        assert_eq!((&state["phase"], &state["title"], state["segments"].as_array().map(Vec::len), &state["saved"]), (&json!("recording"), &json!("Pricing"), Some(12), &Value::Null));
+        assert!(stopped_at >= 95.0 && app.base == stopped_at, "the clock goes on where it stopped: {} {stopped_at}", app.base);
+        assert!(!std::path::Path::new(&note).exists() && !transcript.exists(), "the note is the meeting again");
+        assert!(app.writing.is_none() && app.to_write.is_empty(), "and its notes are written when it is saved again");
+        // Saved again it is the same note; once another meeting has been opened, it is a note like any other.
+        app.handle(req(json!({"cmd": "stop"}))).unwrap();
+        assert_eq!(app.handle(req(json!({"cmd": "save"}))).unwrap()["saved"], json!(note));
+        assert_eq!(read(&mut app, &note)["can_resume"], true);
+        app.handle(req(json!({"cmd": "start", "title": "Next"}))).unwrap();
+        assert_eq!(app.state()["saved"]["can_resume"], false);
+        app.handle(req(json!({"cmd": "close"}))).unwrap();
+        assert_eq!(app.state()["saved"]["can_resume"], false);
+        assert_eq!(app.handle(req(json!({"cmd": "resume"}))).unwrap_err(), "There is no stopped meeting to resume");
+        assert_eq!((&app.state()["phase"], std::path::Path::new(&note).exists()), (&json!("idle"), true));
     }
 
     #[cfg(unix)]
@@ -1508,22 +1567,22 @@ mod tests {
         app.held_by = |_, _| Some(Held::Memory);
         let first = saved_meeting(&mut app, "One");
         assert_eq!(app.state()["writing"], Value::Null);
-        assert_eq!(read(&mut app, &first), json!({"path": first, "notes": "I'll write these notes when there is enough memory free.", "write_now": true}));
+        assert_eq!(above(&read(&mut app, &first)), ("I'll write these notes when there is enough memory free.".into(), true));
         // Elg was closed meanwhile, and has forgotten that they waited: they are still to be had.
-        assert_eq!(read(&mut opened(&t), &first), json!({"path": first, "notes": "I didn't get to write these notes.", "write_now": true}));
+        assert_eq!(above(&read(&mut opened(&t), &first)), ("I didn't get to write these notes.".into(), true));
         app.handle(req(json!({"cmd": "write_notes", "path": first}))).unwrap();
         assert_eq!(app.state()["writing"]["path"], json!(first), "asked for, they are written");
         assert!(app.to_write.is_empty(), "and wait no longer");
-        assert_eq!(app.state()["saved"], json!({"path": first, "notes": "Writing the notes: reading the meeting\u{2026}", "write_now": false}));
+        assert_eq!(above(&app.state()["saved"]), ("Writing the notes: reading the meeting\u{2026}".into(), false));
         // Another meeting's wait their turn.
         app.held_by = |_, _| None;
         let second = saved_meeting(&mut app, "Two");
-        assert_eq!(read(&mut app, &second), json!({"path": second, "notes": "I'm writing another meeting's notes first. These come next.", "write_now": false}));
+        assert_eq!(above(&read(&mut app, &second)), ("I'm writing another meeting's notes first. These come next.".into(), false));
         // While a meeting is on where there is no memory for both, asking changes nothing.
         app.held_by = |_, _| Some(Held::Meeting);
         app.handle(req(json!({"cmd": "stop_writing"}))).unwrap();
         app.handle(req(json!({"cmd": "start", "title": "Three", "now": true}))).unwrap();
-        assert_eq!(app.state()["saved"], json!({"path": second, "notes": "I'll write these notes when the meeting is over.", "write_now": false}));
+        assert_eq!(above(&app.state()["saved"]), ("I'll write these notes when the meeting is over.".into(), false));
         app.handle(req(json!({"cmd": "write_notes", "path": second}))).unwrap();
         assert_eq!(app.state()["writing"], Value::Null);
         // Nothing in their way: they are written, and the app is told about how long is left, going by the last time.
@@ -1536,7 +1595,7 @@ mod tests {
         assert_eq!(state["saved"]["notes"], json!(format!("Writing the notes: reading the meeting\u{2026} {left}")));
         // The transcript is not the place for any of it.
         let transcript = elg_core::meeting::transcript_path(std::path::Path::new(&second));
-        assert_eq!(read(&mut app, transcript.to_str().unwrap()), json!({"path": transcript, "notes": "", "write_now": false}));
+        assert_eq!(above(&read(&mut app, transcript.to_str().unwrap())), ("".into(), false));
     }
 
     #[cfg(unix)]
@@ -1563,7 +1622,7 @@ mod tests {
         assert!(std::fs::read_to_string(&note).unwrap().contains("- The pricing page ships on Friday."));
         // For an app whose window is not in front: what the notification says, and it opens the note.
         assert_eq!(event["ready"], json!({"title": "The notes are ready", "body": "Pricing"}));
-        assert_eq!(read(&mut app, &note), json!({"path": note, "notes": "", "write_now": false}));
+        assert_eq!(above(&read(&mut app, &note)), ("".into(), false));
     }
 
     /// From here on Elg downloads with this shell script in place of its own.
