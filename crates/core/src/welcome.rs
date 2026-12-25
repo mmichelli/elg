@@ -92,16 +92,28 @@ fn why(said: &str) -> String {
 
 /// What is said of a download that stopped, from what the script `said`: why, what is kept, that Elg
 /// tries again where the app does, and last what to type where a program is missing.
-fn stopped_said(said: &str, have: u64, again: bool) -> String {
+fn stopped_said(said: &str, have: u64, again: bool) -> String { stopped_with(said, have, again, lacks(said).and_then(tools::how)) }
+
+/// The same, with the `command` that gets the missing program, where Elg knows it.  Trying again
+/// helps only once the program is there, so one sentence says both, and the command ends it.
+fn stopped_with(said: &str, have: u64, again: bool, command: Option<String>) -> String {
     let kept = if have < 1_000_000 { String::new() } else { fill("You keep the {have} you already have.", &[("have", &amount(have, &language()))]) };
-    let again = if again { t("I'll try again in a few minutes.") } else { String::new() };
-    [t("The download stopped."), why(said), kept, again, to_type(said).unwrap_or_default()].into_iter().filter(|said| !said.is_empty()).collect::<Vec<_>>().join(" ")
+    let last = match (again, command) {
+        (true, Some(command)) => fill("I'll carry on once you've typed this in a terminal: {command}", &[("command", &command)]),
+        (true, None) => t("I'll try again in a few minutes."),
+        (false, Some(command)) => tools::typed(&command),
+        (false, None) => String::new(),
+    };
+    [t("The download stopped."), why(said), kept, last].into_iter().filter(|said| !said.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
-/// What to type to get the program the script `said` is missing.
-fn to_type(said: &str) -> Option<String> {
-    tools::to_type(if said.contains("nothing to download with") { tools::CURL } else if said.contains("nothing to unpack with") { tools::BZIP2 } else { return None })
+/// What the program the script `said` is missing comes in.
+fn lacks(said: &str) -> Option<[&'static str; 4]> {
+    if said.contains("nothing to download with") { Some(tools::CURL) } else if said.contains("nothing to unpack with") { Some(tools::BZIP2) } else { None }
 }
+
+/// What to type to get it.
+fn to_type(said: &str) -> Option<String> { lacks(said).and_then(tools::to_type) }
 
 /// The same for the home screen, which says it once, in one line, when the download stops.  How much
 /// is kept is left out there: the button beside it says how much is left.  Something to type is
@@ -743,9 +755,18 @@ mod tests {
         assert_eq!(stopped_said("", 0, false), "The download stopped.");
         assert_eq!(stopped_said("", 2_000_000_000, false), "The download stopped. You keep the 2.0 GB you already have.");
         assert_eq!(stopped_said("curl: (56) Recv failure", 2_000_000_000, true), "The download stopped. The connection was lost. You keep the 2.0 GB you already have. I'll try again in a few minutes.");
-        // A command to type comes last, where nothing that follows can be taken for a part of it.
-        let typed = tools::to_type(tools::CURL).map(|typed| format!(" {typed}")).unwrap_or_default();
-        assert_eq!(stopped_said("nothing to download with: this computer has neither curl nor wget.", 0, true), format!("The download stopped. This computer has nothing to download with. I'll try again in a few minutes.{typed}"));
+    }
+
+    #[test]
+    fn where_a_program_is_missing_one_sentence_says_what_to_type_and_that_elg_carries_on() {
+        let (no_curl, curl) = ("nothing to download with: this computer has neither curl nor wget.", || Some("sudo apt install curl".to_string()));
+        // Trying again helps only once the program is there; and the command comes last, where nothing that follows can be taken for a part of it.
+        assert_eq!(stopped_with(no_curl, 0, true, curl()), "The download stopped. This computer has nothing to download with. I'll carry on once you've typed this in a terminal: sudo apt install curl");
+        assert_eq!(stopped_with("nothing to unpack with: this computer has no bzip2.", 2_000_000_000, true, Some("sudo dnf install bzip2".into())),
+            "The download stopped. This computer has nothing to unpack the download with. You keep the 2.0 GB you already have. I'll carry on once you've typed this in a terminal: sudo dnf install bzip2");
+        // Where nothing tries again, and on a system whose command Elg does not know.
+        assert_eq!(stopped_with(no_curl, 0, false, curl()), "The download stopped. This computer has nothing to download with. Type this in a terminal: sudo apt install curl");
+        assert_eq!(stopped_with(no_curl, 0, true, None), "The download stopped. This computer has nothing to download with. I'll try again in a few minutes.");
     }
 
     #[test]

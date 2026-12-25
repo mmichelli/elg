@@ -31,7 +31,10 @@ pub(crate) fn how_among(path: Option<&OsStr>, package: [&str; 4]) -> Option<Stri
 
 /// What to type to get a missing program, as a sentence, where Elg knows that.  The command ends it,
 /// and whatever is said with it comes before, so that nothing can be taken for a part of the command.
-pub fn to_type(package: [&str; 4]) -> Option<String> { how(package).map(|command| fill("Type this in a terminal: {command}", &[("command", &command)])) }
+pub fn to_type(package: [&str; 4]) -> Option<String> { how(package).map(|command| typed(&command)) }
+
+/// The same sentence for a command that is known.
+pub fn typed(command: &str) -> String { fill("Type this in a terminal: {command}", &[("command", &command)]) }
 
 /// A program that fetches an address.
 #[derive(Debug, Clone, Copy, PartialEq)]

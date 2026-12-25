@@ -471,6 +471,7 @@
   "The download stopped.": "Nedlastingen stoppet.",
   "You keep the {have} you already have.": "Du beholder de {have} du alt har.",
   "I'll try again in a few minutes.": "Jeg prøver igjen om noen minutter.",
+  "I'll carry on once you've typed this in a terminal: {command}": "Jeg fortsetter når du har skrevet dette i en terminal: {command}",
   "This copy of Elg is incomplete. Install it again from elg.michelli.no.": "Denne kopien av Elg er ikke komplett. Installer den på nytt fra elg.michelli.no.",
   "What do you speak in meetings?": "Hva snakker dere i møtene?",
   "You can hold a meeting now. The rest downloads while you talk.": "Du kan holde et møte nå. Resten lastes ned mens dere snakker.",
