@@ -129,6 +129,11 @@ pub fn sounds_other(state: &str, guess: Option<&Guess>, seconds: f32) -> bool {
     guess.is_some_and(|g| g.lang != norwegian(state) && !g.still_scandinavian(state) && (seconds >= LONG || g.share >= SURE))
 }
 
+/// Whether a turn surely sounds Scandinavian, whichever of the languages it
+/// is.  Half of the Norwegian turns under two seconds do, nine in ten of
+/// longer ones, and one English turn in 150.
+pub fn sounds_scandinavian(guess: Option<&Guess>) -> bool { guess.is_some_and(|g| g.scandinavian >= SURE) }
+
 /// Whether a turn clearly sounds like `lang`: the detector gives it nine
 /// tenths of the chance among every language it knows.  It does for four
 /// Norwegian turns in five of two seconds and more (two in five of shorter

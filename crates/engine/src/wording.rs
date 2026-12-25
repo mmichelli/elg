@@ -18,19 +18,24 @@ pub enum Reads { Scandinavian, English }
 /// is too short to tell, or its words are of neither kind.
 ///
 /// `only_english` says that the meeting is in Norwegian and English and in
-/// nothing else.  Then the everyday words Scandinavian shares with German or
-/// Dutch ("der", "en", "du") count too, and two of them are enough.
+/// nothing else, so that less is enough.  One word that only Scandinavian has
+/// tells, in a turn of two: in 1,367 turns of English the main model never
+/// wrote one.  One English word does where none is Scandinavian: so it was in
+/// 7 of 301 Norwegian turns.  And the everyday words Scandinavian shares with
+/// German or Dutch ("der", "en", "du") count too, two of them.
 pub fn reads(text: &str, only_english: bool) -> Option<Reads> {
     let lower = text.to_lowercase().replace('’', "'");
     let words: Vec<&str> = lower.split(|c: char| !c.is_alphabetic() && c != '\'').map(|w| w.trim_matches('\'')).filter(|w| !w.is_empty()).collect();
-    if words.len() < WORDS { return None }
     // Different words are counted: a word said five times is still one.
     let different = |list: &[&str]| { let mut hits: Vec<&str> = words.iter().copied().filter(|w| list.contains(w)).collect(); hits.sort_unstable(); hits.dedup(); hits.len() };
-    let english = different(ENGLISH);
-    let scandinavian = different(SCANDINAVIAN) + if only_english { different(SHARED) } else { 0 };
+    let (english, own) = (different(ENGLISH), different(SCANDINAVIAN));
+    let scandinavian = own + if only_english { different(SHARED) } else { 0 };
+    let mostly_scandinavian = scandinavian >= 2 * english;
+    if only_english && words.len() >= 2 && own >= 1 && mostly_scandinavian { return Some(Reads::Scandinavian) }
+    if words.len() < WORDS { return None }
     let enough = if only_english { 2 } else { 3 };
-    if scandinavian >= enough && scandinavian >= 2 * english { Some(Reads::Scandinavian) }
-    else if english >= 3 && english >= 2 * scandinavian { Some(Reads::English) }
+    if scandinavian >= enough && mostly_scandinavian { Some(Reads::Scandinavian) }
+    else if english >= 3 && english >= 2 * scandinavian || only_english && english >= 1 && scandinavian == 0 { Some(Reads::English) }
     else { None }
 }
 
@@ -117,10 +122,28 @@ mod tests {
     #[test]
     fn a_few_words_say_nothing() {
         // The main model writes "Yeah." for a Norwegian "Ja" as readily as for an English one.
-        for text in ["Yeah.", "Yeah, I'm not even too.", "That's it.", "Nej, jag tror", "Ja, OK.", "Okay.", ""] {
+        for text in ["Yeah.", "Yeah, I'm not even too.", "That's it.", "And maybe a snack", "Ja, OK.", "Och.", "Okay.", ""] {
             assert_eq!(reads(text, true), None, "{text}");
             assert_eq!(reads(text, false), None, "{text}");
         }
+    }
+
+    #[test]
+    fn between_norwegian_and_english_one_word_that_only_scandinavian_has_tells() {
+        for text in ["Och viss stråningar.", "Det låg alltid gå.", "Jag har lite avstånd.", "Nej, jag tror"] {
+            assert_eq!(reads(text, true), Some(Scandinavian), "{text}");
+            assert_eq!(reads(text, false), None, "too little among more languages: {text}");
+        }
+        assert_eq!(reads("You broke it, you fix it, så ni tar på Norsk.", true), None, "words of both kinds");
+    }
+
+    #[test]
+    fn between_norwegian_and_english_one_english_word_tells_where_none_is_scandinavian() {
+        for text in ["And maybe a snack for her brother Bob.", "Our selling price goal is twenty five euro.", "Six spoons of fresh snow peas, five thick slabs of blue cheese,"] {
+            assert_eq!(reads(text, true), Some(English), "{text}");
+            assert_eq!(reads(text, false), None, "too little among more languages: {text}");
+        }
+        assert_eq!(reads("I höstegrad gjorde senast offentlig i luften Luften Declaration.", true), None, "words of neither kind");
     }
 
     #[test]
@@ -162,7 +185,8 @@ mod tests {
     #[test]
     fn a_word_said_many_times_counts_once() {
         assert_eq!(reads("The the the the the the the.", false), None);
-        assert_eq!(reads("Det det det det det det det.", true), None);
+        // "Er" is a word in Norwegian, and in English somebody looking for one.
+        assert_eq!(reads("Er, er, er, er, er, er, er.", true), None);
     }
 
     #[test]
