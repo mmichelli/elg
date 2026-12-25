@@ -117,7 +117,7 @@ toast { margin-bottom: 76px; }
 .tip { padding: 8px 13px 8px 10px; border-radius: 12px; color: alpha(currentColor, 0.7); background: @popover_bg_color; box-shadow: 0 2px 10px alpha(black, 0.07), 0 0 0 1px alpha(currentColor, 0.12); }
 .tip image { color: @accent_color; }
 .tip-act { padding: 0 2px; min-height: 0; font-weight: 500; color: @accent_color; }
-/* Look up, Start from a note and All commands have one left edge, 20 px in: the field, the count, the words of each row (8 beside the row and 12 in it) and the line under the list. */
+/* Look up, Start from a note and All commands have one left edge, 20 px in: the field, the words of each row (8 beside the row and 12 in it) and the line under the list. */
 .spot entry { min-height: 44px; background: none; box-shadow: none; outline: none; padding-left: 0; padding-right: 0; margin: 12px 20px 0; }
 .spot .beside { margin-left: 20px; margin-right: 20px; }
 .spot list { background: none; }
@@ -673,14 +673,27 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let typed = ui.title.clone();
     click.connect_released(move |_, _, _, _| if !typed.is_editing() { typed.start_editing() });
     ui.title.add_controller(click);
-    let u = ui.clone();
+    // What was selected in the title when the window was left with the title half typed.
+    let left: Rc<Cell<Option<(i32, i32)>>> = Rc::default();
+    let (u, leaving) = (ui.clone(), left.clone());
     ui.title.connect_editing_notify(move |t| {
         if !t.is_editing() && u.stack.visible_child_name().as_deref() == Some("meeting") && u.phase() != Phase::Idle {
+            if !u.win.is_active() { leaving.set(Some(t.selection_bounds().unwrap_or((t.position(), t.position())))) }
             let text = t.text().to_string();
             u.with(|s| s.set_title(&text));
             crate::pages::fill_sidebar(&u);
             u.notes.grab_focus();
         }
+    });
+    // Whoever went to look the meeting's name up, in an invitation for instance, comes back to the
+    // title, with the cursor where it was.  Once Elg listens it is the notes that wait for them.
+    let u = ui.clone();
+    ui.win.connect_is_active_notify(move |w| {
+        if !w.is_active() { return }
+        let Some((from, to)) = left.take() else { return };
+        if u.phase() != Phase::Ready || u.stack.visible_child_name().as_deref() != Some("meeting") { return }
+        u.title.start_editing();
+        u.title.select_region(from, to);
     });
     let u = ui.clone();
     ui.sidebar.connect_row_activated(move |_, row| {
@@ -961,7 +974,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
     ui.sidebar.remove_all();
     ui.home_list.remove_all();
     // An empty list says so.  (Set after `remove_all`, which takes it away too.)
-    ui.home_list.set_placeholder(Some(&gtk::Label::builder().label(t("No meetings yet.")).xalign(0.0).valign(gtk::Align::Start).margin_top(8).css_classes(["dim-label"]).build()));
+    ui.home_list.set_placeholder(Some(&gtk::Label::builder().label(t("No meetings yet.")).xalign(0.0).valign(gtk::Align::Start).margin_top(8).margin_start(8).css_classes(["dim-label"]).build()));
     if let Some(state) = open.as_deref() {
         side_row(&store.meeting.title, state); paths.push(None);
         if person.is_none() { home_row(&store.meeting.title, "", state, None); home_paths.push(None) }

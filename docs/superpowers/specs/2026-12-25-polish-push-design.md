@@ -121,10 +121,8 @@ No sound is kept. Nothing leaves the computer unless a provider was chosen. No a
   given English, writes a Norwegian translation, so its text never gives English away.
   So in a meeting that may be in Norwegian and in a language of the main model, the main
   model reads a turn first; if what it wrote reads as Scandinavian the Norwegian model
-  writes the turn instead; if it reads as English it is kept. Of 484 turns of six words or
-  more the words were right for 449, said nothing for 33, and were wrong for 2, both of
-  them turns that hold both languages. A turn of fewer than six words, or one whose words
-  do not say, keeps its speaker's language.
+  writes the turn instead; if it reads as English it is kept. A turn whose words do not say
+  keeps its speaker's language.
 - **A model is loaded when a meeting first needs it and let go after ten minutes of talk
   without it.** A meeting set to Norwegian and English that turns out to be Norwegian does
   not keep the main model, and the other way round.
@@ -139,10 +137,7 @@ each):
   else. The detector knows Norwegian when it hears it and little else: a Norwegian turn
   sounds like another language once in 300, and it gives Norwegian nine tenths of the
   chance for four Norwegian turns in five of two seconds and more, and for one English turn
-  in 400. With this no speech went to the wrong model in the English or the Norwegian
-  recording, set to Norwegian and English; in the mixed one 2.9% of the English and 4.5% of
-  the Norwegian did (18.3% of the English before), and half of that Norwegian is in turns
-  that hold both languages.
+  in 400.
 - **A Norwegian speaker's turn that surely sounds Scandinavian is not in doubt.** Where any
   language may be spoken, one Norwegian turn in thirteen is in doubt, most of them because
   the detector takes them for Swedish or Danish, and a doubt loads the main model: in the
@@ -173,6 +168,15 @@ each):
 Added on the evening of 25 December. The figures for all of section 8 are in
 `docs/research/speech.md`.
 
+- **Between Norwegian and English, one word can tell.** English spoken by a Norwegian right after
+  Norwegian was the worst that was left: in 0.4.7 two fifths of it was taken for Norwegian and
+  lost. In a meeting in these two and nothing else, one word that only Scandinavian has makes a
+  turn of two words or more Norwegian, unless English words weigh against it, and one everyday
+  English word makes a turn of six words or more English where no word is Scandinavian. With
+  other languages in the meeting the stricter rule stands, because German, Dutch, and Slovak
+  share words with both.
+  Where the words say nothing, a turn that surely sounds Scandinavian is Norwegian, even when
+  the speaker was speaking English: one English turn in 150 sounds so.
 - **Norwegian after Norwegian is not read twice.** While the main model is in memory it
   read every turn first, whoever spoke. A Norwegian speaker's turn that surely sounds
   Norwegian (nine tenths of the chance, among all the languages the detector knows) goes
@@ -225,9 +229,10 @@ there? Where the answer is nothing, it goes.
 - **An empty part is not there.** What Elg remembers is listed once there is something.
 - **What went wrong is still said**, and what to do about it, in one sentence where one will
   do.
-- **What is already seen is not counted.** Look up and Search say when nothing was found and
-  when there is more than they list, and otherwise let the list speak. **Check Elg** lists what
-  needs fixing, or says that everything is in place.
+- **What is already seen is not counted.** Look up and Search say when nothing was found, and
+  otherwise let the list speak. Under the name of a meeting stands a line of its notes, not its
+  date or who wrote it. **Check Elg** lists what needs fixing, or says that everything is in
+  place.
 - **A note says who wrote it in three words**, "Written by Elg.", where it said that it was
   written on this computer from your notes and the transcript. With a service it is "Written by
   Elg with", and the model's name. The line stays, because whoever is sent the note should know that a

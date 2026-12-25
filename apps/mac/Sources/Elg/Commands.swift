@@ -99,6 +99,8 @@ struct PaletteView: View {
     let pick: (String) -> Void
     @State private var query = ""
     @State private var found: [Command] = []
+    /// Nothing fits what was typed.
+    @State private var nothing = false
     @State private var selected = 0
     @FocusState private var focused: Bool
 
@@ -126,6 +128,7 @@ struct PaletteView: View {
                     .id(i)
                 }
                 .listStyle(.plain)
+                .overlay(alignment: .topLeading) { if nothing { NothingFound() } }
                 .onChange(of: selected) { _, new in proxy.scrollTo(new) }
             }
         }
@@ -145,6 +148,7 @@ struct PaletteView: View {
     private func search() {
         core.send("commands", ["query": query, "on": saved]) { reply in
             found = reply.result?.commands ?? []
+            nothing = found.isEmpty
             selected = 0
         }
     }

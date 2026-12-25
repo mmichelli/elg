@@ -130,7 +130,7 @@ public sealed partial class MainWindow
         var onNote = shownScreen == "saved";
         var box = new TextBox { PlaceholderText = "What do you want to do?" };
         var list = new ListView { Height = 320, SelectionMode = ListViewSelectionMode.Single, IsItemClickEnabled = true };
-        var none = new TextBlock { Text = "Nothing by that name. Try another word.", Opacity = 0.7, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 24, 0, 0), Visibility = Visibility.Collapsed };
+        var none = NothingFound();
         var found = new List<string>();
         void Search() => core.Send("commands", new JsonObject { ["query"] = box.Text, ["on"] = onNote }, reply =>
         {

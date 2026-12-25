@@ -3,6 +3,11 @@ import AppKit
 
 enum LookupMode: String, Identifiable { case lookup, load; var id: String { rawValue } }
 
+/// What an empty list says, where its first line would stand.
+struct NothingFound: View {
+    var body: some View { Text("Nothing found.").foregroundStyle(Theme.muted).padding(14) }
+}
+
 /// The vault window: answers from the local index as you type.
 struct LookupView: View {
     @EnvironmentObject var core: Core
@@ -30,7 +35,6 @@ struct LookupView: View {
                 Button("Esc") { dismiss() }.keyboardShortcut(.cancelAction)
             }.padding(14)
             Divider()
-            Text(nothing ? "Nothing found." : " ").font(.small).foregroundStyle(Theme.muted).padding(.horizontal, 14).padding(.vertical, 6)
             ScrollViewReader { proxy in
                 List(Array(hits.enumerated()), id: \.element.id) { i, h in
                     VStack(alignment: .leading, spacing: 4) {
@@ -52,6 +56,7 @@ struct LookupView: View {
                     .id(i)
                 }
                 .listStyle(.plain)
+                .overlay(alignment: .topLeading) { if nothing { NothingFound() } }
                 .onChange(of: selected) { _, new in proxy.scrollTo(new) }
             }
             // Return opens what is chosen, as anywhere: only where it does something else is that said, once there is something to choose.

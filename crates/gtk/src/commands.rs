@@ -164,9 +164,8 @@ pub fn palette(ui: &Rc<Ui>) {
             // What is done with the note on screen comes first.
             let rest = now.iter().position(|a| !keys::of_the_note(a.id)).filter(|at| *at > 0);
             list.remove_all();
-            // Nothing fits what was typed: say so, rather than show an empty box.  (Set after
-            // `remove_all`, which takes the placeholder away too.)
-            list.set_placeholder(Some(&gtk::Label::builder().label(t("Nothing by that name. Try another word.")).css_classes(["dim-label"]).margin_top(24).build()));
+            // `remove_all` takes it away too.
+            list.set_placeholder(Some(&crate::lookup::nothing_found()));
             for a in &now {
                 let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
                 row.set_margin_top(9); row.set_margin_bottom(9);

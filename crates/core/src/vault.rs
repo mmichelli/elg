@@ -80,6 +80,19 @@ fn folder_of(path: &Path, root: &Path) -> String {
 /// Whether a line says nothing but where something else is: "Transcript: [[Pricing transcript]]".
 fn only_a_link(line: &str) -> bool { line.ends_with("]]") && line.split_once("[[").is_some_and(|(before, _)| before.split_whitespace().count() <= 1) }
 
+/// Whether a line is a remark of Elg's on a meeting: its day and length, or one in italics,
+/// "_Written by Elg._" for instance.
+fn remark(line: &str) -> bool {
+    let day = line.get(..10).is_some_and(|day| day.parse::<chrono::NaiveDate>().is_ok()) && (line.len() == 10 || line[10..].starts_with(" · "));
+    day || line.len() > 2 && line.starts_with('_') && line.ends_with('_')
+}
+
+/// The first line of a note that says something itself, or the first there is.
+fn first_of(doc: &Doc) -> String {
+    let own = |l: &&String| !l.starts_with('#') && !only_a_link(l) && !remark(l);
+    doc.lines.iter().skip(doc.front).find(own).or(doc.lines.get(doc.front)).or(doc.lines.first()).cloned().unwrap_or_default()
+}
+
 /// How many of the words are in `text`; the last may be unfinished.
 fn matches(words: &[String], text: &str) -> usize {
     let there: HashSet<String> = tokens(text).collect();
@@ -194,12 +207,15 @@ impl VaultIndex {
             let d = &self.docs[id];
             // The words the title does not have are what is looked for inside the note.
             let named = title.to_lowercase();
-            let best = d.lines.iter().filter(|l| !l.starts_with('#') && !only_a_link(l)).max_by_key(|l| {
+            let found = |l: &str| {
                 let low = l.to_lowercase();
                 let has = |w: &&String| low.contains(w.as_str());
-                (q.iter().filter(|w| has(w) && !named.contains(w.as_str())).count(), q.iter().filter(has).count(), std::cmp::Reverse(l.len()))
-            }).or(d.lines.first()).cloned().unwrap_or_default();
-            Hit { path: d.path.clone(), title, folder: d.folder.clone(), modified: d.modified, excerpt: best, link: d.title.clone(), note: None }
+                (q.iter().filter(|w| has(w) && !named.contains(w.as_str())).count(), q.iter().filter(has).count())
+            };
+            let best = d.lines.iter().filter(|l| !l.starts_with('#') && !only_a_link(l)).map(|l| (found(l), l)).filter(|(has, _)| *has != (0, 0))
+                .max_by_key(|(has, l)| (*has, std::cmp::Reverse(l.len()))).map(|(_, l)| l.clone());
+            let excerpt = best.unwrap_or_else(|| first_of(d));
+            Hit { path: d.path.clone(), title, folder: d.folder.clone(), modified: d.modified, excerpt, link: d.title.clone(), note: None }
         }));
         hits.truncate(limit);
         hits
@@ -232,14 +248,14 @@ impl VaultIndex {
         found
     }
 
-    /// Every note, most recently changed first; `filter` narrows by title.  What was said is no note.
+    /// Every note, the newest first; `filter` narrows by title.  What was said is no note.
     pub fn notes(&self, filter: &str, limit: usize) -> Vec<Hit> {
         let f = filter.to_lowercase();
         let mut v: Vec<(&Arc<Doc>, String)> = self.docs.iter().filter(|d| note_of(&d.path).is_none()).map(|d| (d, listed(d)))
             .filter(|(d, title)| title.to_lowercase().contains(&f) || d.title.to_lowercase().contains(&f)).collect();
-        v.sort_by_key(|(d, _)| std::cmp::Reverse(d.modified));
+        v.sort_by_key(|(d, _)| std::cmp::Reverse((when(d), d.modified)));
         v.into_iter().take(limit).map(|(d, title)| Hit { path: d.path.clone(), title, folder: d.folder.clone(),
-            modified: d.modified, excerpt: d.lines.get(d.front).cloned().unwrap_or_default(), link: d.title.clone(), note: None }).collect()
+            modified: d.modified, excerpt: first_of(d), link: d.title.clone(), note: None }).collect()
     }
 }
 
@@ -289,6 +305,31 @@ mod tests {
         // The title found the note: the line is the one with what was looked for in it.
         assert_eq!(ix.search("nordvik pris", 10)[0].excerpt, "Prisen er 12 000 kr i måneden.");
         assert_eq!(ix.search("nordvik", 10)[0].excerpt, "Kontaktperson: Kari Nordvik.");
+    }
+
+    #[test]
+    fn a_meeting_is_listed_with_a_line_of_its_notes_and_not_with_what_elg_says_of_it() {
+        let t = tempfile::tempdir().unwrap();
+        fs::create_dir_all(t.path().join("Meetings")).unwrap();
+        for (day, people, by) in [("2026-12-24", "People", "_Written by Elg._"), ("2026-12-23", "Deltakere", "_Skrevet av Elg._"), ("2026-12-22", "People", "_Paused once, from 10:05 to 10:09._")] {
+            fs::write(t.path().join(format!("Meetings/{day} Nordvik.md")),
+                format!("# Nordvik\n\n{day} · 32 min\n\n{people}: [[Kari]], [[Lina]]\n\n## Notes\n\n{by}\n\n- She wants the offer in writing by Friday.\n- Ok.\n")).unwrap();
+        }
+        let ix = VaultIndex::build(t.path(), &t.path().join("Q&A"));
+        // Found by its title alone: the first line somebody would read, and not the shortest.
+        for hit in ix.look_up("nordvik", 10).iter().chain(&ix.notes("nordvik", 10)) {
+            assert_eq!(hit.excerpt, "- She wants the offer in writing by Friday.", "{}", hit.title);
+        }
+        // What is looked for is shown wherever it stands.
+        assert_eq!(ix.look_up("paused", 10)[0].excerpt, "_Paused once, from 10:05 to 10:09._");
+    }
+
+    #[test]
+    fn meetings_to_start_from_come_newest_first_whichever_file_was_changed_last() {
+        let t = tempfile::tempdir().unwrap();
+        // The older one is written after it, as when something in it is ticked.
+        let ix = meetings(&t, &[("2026-12-16 Sync", "- Tiers.", "-"), ("2026-12-02 Sync", "- Tiers.", "-")]);
+        assert_eq!(ix.notes("", 10).iter().map(|h| h.title.as_str()).collect::<Vec<_>>(), ["2026-12-16 Sync", "2026-12-02 Sync"]);
     }
 
     #[test]

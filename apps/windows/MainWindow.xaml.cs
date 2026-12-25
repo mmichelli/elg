@@ -1951,6 +1951,9 @@ public sealed partial class MainWindow : Window
         catch (Exception) { /* another dialog is already open */ }
     }
 
+    /// What an empty list says, where its first line would stand.
+    private static TextBlock NothingFound() => new() { Text = "Nothing found.", Opacity = 0.7, Margin = new Thickness(16, 10, 0, 0), IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+
     /// The vault window: answers from the local index as you type.
     private async Task Lookup(bool load, string typed = "")
     {
@@ -1960,7 +1963,7 @@ public sealed partial class MainWindow : Window
         var typing = IsOpen && screen == "meeting";
         var box = new TextBox { PlaceholderText = load ? "Find a note to start from" : "Search your notes", Text = typed };
         var list = new ListView { Height = 300, SelectionMode = ListViewSelectionMode.Single };
-        var nothing = new TextBlock { FontSize = 14, Opacity = 0.7 };
+        var nothing = NothingFound();
         var hits = new List<JsonNode>();
         void Search() => core.Send(load ? "notes" : "search", new JsonObject { ["query"] = box.Text }, reply =>
         {
@@ -1984,7 +1987,7 @@ public sealed partial class MainWindow : Window
             }
             if (hits.Count > 0) list.SelectedIndex = 0;
             // Before a word of two letters is typed nothing is looked for.
-            nothing.Text = hits.Count == 0 && box.Text.Trim().Length > 1 ? "Nothing found." : "";
+            nothing.Visibility = hits.Count == 0 && box.Text.Trim().Length > 1 ? Visibility.Visible : Visibility.Collapsed;
         });
         box.TextChanged += (_, _) => Search();
         // Opened by typing: the field holds what was typed, with the cursor after it.  Until it has the keyboard it is
@@ -1993,7 +1996,7 @@ public sealed partial class MainWindow : Window
         void Reached(object from, RoutedEventArgs got) { box.GotFocus -= Reached; typedMore = null; ToEnd(); DispatcherQueue.TryEnqueue(ToEnd); }
         if (typed.Length > 0) { typedMore = next => { box.Text += next; ToEnd(); Search(); }; box.GotFocus += Reached; }
         var panel = new StackPanel { Spacing = 8, Width = 560 };
-        panel.Children.Add(box); panel.Children.Add(nothing); panel.Children.Add(list);
+        panel.Children.Add(box); panel.Children.Add(new Grid { Children = { list, nothing } });
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot, Content = panel,
