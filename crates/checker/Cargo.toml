@@ -18,5 +18,8 @@ elg-core = { path = "../core" }
 ndarray = "0.17"
 tokenizers = { version = "0.23", default-features = false, features = ["fancy-regex"] }
 
+[dev-dependencies]
+tempfile = "3"
+
 [lints]
 workspace = true

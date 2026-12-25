@@ -196,9 +196,11 @@ The engine's own memory, looked at four times a second. "Most" is the highest it
 A model is loaded when it is first needed and let go again: after ten minutes of talk without it, or
 after one if it was loaded on a guess. On Linux, memory that is freed goes back to the system at once.
 
-What follows the agenda and finds the answers is a program of its own. It holds 370 MB through a meeting,
-and 680 MB for somebody who keeps a folder of questions and answers. Three points on the agenda cost it
-0.15 seconds of processor a turn.
+What follows the agenda and finds the answers is a program of its own. It holds 160 MB through a meeting,
+and 255 MB for somebody who keeps a folder of questions and answers. It was 373 and 673 MB while each model
+was read whole: most of one is a table of a quarter of a million pieces of words, and a meeting uses a few
+thousand of them. The large tables now stay in the model's file, and every one of 342 answers is the same.
+Three points on the agenda cost it 0.15 seconds of processor a turn.
 
 The work, in thousand millions of instructions. Unlike seconds, they do not depend on what else the
 computer is doing.

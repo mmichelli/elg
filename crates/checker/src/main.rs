@@ -18,6 +18,7 @@ mod heads;
 mod model;
 mod pieces;
 mod questions;
+mod tables;
 mod talk;
 
 use elg_core::likely::{self, stems};

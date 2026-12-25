@@ -1,7 +1,7 @@
 //! Text in, its meaning out: one of the two small models, run by the ONNX
 //! Runtime the app ships with the speech engine (elg_core::onnx_runtime).
-use ort::{environment::Environment, session::Session, value::Tensor};
-use crate::pieces::Reader;
+use ort::{environment::Environment, session::{builder::SessionBuilder, Session}, value::Tensor};
+use crate::{pieces::Reader, tables};
 use std::{path::Path, rc::Rc, sync::OnceLock};
 use tokenizers::TruncationParams;
 
@@ -15,7 +15,8 @@ fn runtime() -> Result<&'static Environment, String> {
     static RUNTIME: OnceLock<Result<Environment, String>> = OnceLock::new();
     RUNTIME.get_or_init(|| {
         let exe = std::env::current_exe().map_err(failed("runtime"))?;
-        let library = exe.parent().and_then(elg_core::onnx_runtime).ok_or(format!("runtime: no {} beside {}", elg_core::ONNX_RUNTIME, exe.display()))?;
+        // Cargo keeps a test some folders further down than the programs.
+        let library = exe.ancestors().skip(1).take(if cfg!(test) { 5 } else { 1 }).find_map(elg_core::onnx_runtime).ok_or(format!("runtime: no {} beside {}", elg_core::ONNX_RUNTIME, exe.display()))?;
         ort::init_from(library).map_err(failed("runtime"))?.build().map_err(failed("runtime"))
     }).as_ref().map_err(String::clone)
 }
@@ -30,13 +31,32 @@ pub fn reader(dir: &Path) -> Result<Rc<Reader>, String> {
     Ok(Rc::new(pieces))
 }
 
+/// How a model runs: it is small, and there is a meeting going on.
+fn options() -> Result<SessionBuilder, String> {
+    Session::builder(runtime()?).map_err(failed("model"))?
+        .with_intra_threads(2).map_err(failed("model"))?
+        // Between turns its threads sleep instead of spinning for work.
+        .with_intra_op_spinning(false).map_err(failed("model"))
+}
+
+/// The model in `file`, which reads its large tables from there as it needs them.
+fn light(file: &Path) -> Result<Session, String> {
+    // The runtime reads them from the model's own folder only, and a link leads out of it.
+    let linked = file.is_symlink().then(|| file.canonicalize()).transpose().map_err(failed("model"))?;
+    let file = linked.as_deref().unwrap_or(file);
+    let folder = file.parent().and_then(Path::to_str).ok_or("model: a folder with a strange name")?;
+    let rest = tables::without(file).map_err(failed("model"))?;
+    options()?.with_config_entry("session.model_external_initializers_file_folder_path", folder).map_err(failed("model"))?
+        .commit_from_memory(&rest).map_err(failed("model"))
+}
+
 impl Model {
     pub fn open(dir: &Path, name: &str, pieces: Rc<Reader>) -> Result<Model, String> {
-        let session = Session::builder(runtime()?).map_err(failed("model"))?
-            .with_intra_threads(2).map_err(failed("model"))?
-            // Between turns its threads sleep instead of spinning for work.
-            .with_intra_op_spinning(false).map_err(failed("model"))?
-            .commit_from_file(dir.join(name)).map_err(failed("model"))?;
+        let file = dir.join(name);
+        let session = light(&file).or_else(|e| {
+            eprintln!("elg-checker: {name} is read whole, {e}");
+            options()?.commit_from_file(&file).map_err(failed("model"))
+        })?;
         Ok(Model { session, pieces })
     }
 
@@ -62,5 +82,35 @@ impl Model {
         let out = self.session.run(ort::inputs!["input_ids" => ids, "attention_mask" => mask]).map_err(failed("reading"))?;
         let (_, score) = out[0].try_extract_tensor::<f32>().map_err(failed("reading"))?;
         score.first().map(|&s| f64::from(s)).ok_or_else(|| "reading: no score".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Rows of a table that stayed in the model's file, in a folder with a name such as people here have.
+    #[test]
+    fn a_table_is_read_from_the_model_s_own_file() {
+        if let Err(e) = runtime() { assert!(std::env::var_os("CI").is_none(), "{e}"); return }
+        let t = tempfile::tempdir().unwrap();
+        let dir = t.path().join("Møter på Ås");
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join("rows.onnx"), tables::tests::rows(4000)).unwrap();
+        assert!(tables::without(&dir.join("rows.onnx")).unwrap().len() < 400);
+        let mut session = light(&dir.join("rows.onnx")).unwrap();
+        let ids = Tensor::from_array(ndarray::arr1(&[7i64, 3999])).unwrap();
+        let out = session.run(ort::inputs!["ids" => ids]).unwrap();
+        let (_, found) = out["found"].try_extract_tensor::<u8>().unwrap();
+        assert_eq!(found, [[7; 100], [99; 100]].concat());
+
+        // People keep their models on another disk, and leave a link where they were.
+        #[cfg(unix)]
+        {
+            let links = t.path().join("links");
+            std::fs::create_dir(&links).unwrap();
+            std::os::unix::fs::symlink(dir.join("rows.onnx"), links.join("rows.onnx")).unwrap();
+            light(&links.join("rows.onnx")).unwrap();
+        }
     }
 }

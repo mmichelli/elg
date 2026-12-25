@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: apps/mac/make-app.sh
-      - run: cargo test --release -p elg-engine
+      - run: cargo test --release -p elg-engine -p elg-checker
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
