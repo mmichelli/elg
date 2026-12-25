@@ -278,7 +278,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     // The people narrow the list of meetings, so they stand beside its heading.
     let home_earlier = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(14).visible(false).build();
     home_earlier.append(&part(&t("Earlier meetings")));
-    home_earlier.append(&gtk::ScrolledWindow::builder().child(&home_people).hexpand(true).margin_top(18).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).css_classes(["names"]).build());
+    home_earlier.append(&gtk::ScrolledWindow::builder().child(&home_people).hexpand(true).margin_top(18).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).min_content_width(6).css_classes(["names"]).build());
     home_page.append(&home_earlier);
     home_page.append(&home_list);
     let start = with_key_of(pill(&t("New meeting"), ""), "new"); start.set_action_name(Some("win.new")); start.remove_css_class("flat"); start.add_css_class("suggested-action");
@@ -311,7 +311,22 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let in_room = gtk::ToggleButton::builder().label(t("Everyone is in the room")).css_classes(["flat", "person"])
         .tooltip_text(t("Tells apart the voices around this computer, not only those on the call. Name your own voice once.")).build();
     people_row.append(&in_room);
-    let people_scroll = gtk::ScrolledWindow::builder().child(&people_row).vscrollbar_policy(gtk::PolicyType::Never).css_classes(["names"]).build();
+    // With more names than fit, the row rests at its end, where somebody is added and the room is chosen; the wheel moves it, and the cut edge fades.
+    let people_scroll = gtk::ScrolledWindow::builder().child(&people_row).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).min_content_width(6).css_classes(["names"]).build();
+    for changed in ["upper", "page-size"] {
+        // Once the row has its new width.
+        people_scroll.hadjustment().connect_notify_local(Some(changed), |along, _| { let along = along.clone(); glib::idle_add_local_once(move || along.set_value(along.upper() - along.page_size())); });
+    }
+    let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+    wheel.connect_scroll({
+        let along = people_scroll.hadjustment();
+        move |_, _, down| {
+            if along.upper() <= along.page_size() { return glib::Propagation::Proceed }
+            along.set_value(along.value() + down * 48.0);
+            glib::Propagation::Stop
+        }
+    });
+    people_scroll.add_controller(wheel);
     let notes = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(motion::BELOW).css_classes(["notepad"]).build();
     say(&notes, &t("Your notes"));
     let pad = gtk::Box::new(gtk::Orientation::Vertical, 10);
@@ -410,7 +425,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     // --- saved meeting: the file itself, editable ---
     let saved_text = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).vexpand(true).top_margin(8).bottom_margin(motion::BELOW).css_classes(["notepad"]).build();
     say(&saved_text, &t("Notes"));
-    let saved_title = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::End).css_classes(["doc-title"]).build();
+    let saved_title = gtk::Label::builder().xalign(0.0).wrap(true).lines(2).ellipsize(pango::EllipsizeMode::End).css_classes(["doc-title"]).build();
     let saved_where = gtk::Label::builder().ellipsize(pango::EllipsizeMode::End).max_width_chars(38).visible(false).css_classes(["dim-label"]).build();
     let new_btn = pill(&t("Follow-up"), &t("Start a meeting with the same people, from what was decided here")); new_btn.remove_css_class("flat"); new_btn.add_css_class("suggested-action");
     // What the Actions menu does has no button on the bar: each of these is never shown, and only carries the click.
@@ -426,7 +441,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     asked_place.append(&asked_open);
     chips.append(&saved_people); chips.append(&asked_place);
     // The row is as wide as its chips, or as the title bar can spare; more than that scroll sideways.
-    let saved_people_row = gtk::ScrolledWindow::builder().child(&chips).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).valign(gtk::Align::Center).margin_start(12).css_classes(["names"]).build();
+    let saved_people_row = gtk::ScrolledWindow::builder().child(&chips).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).valign(gtk::Align::Center).margin_start(12).min_content_width(6).css_classes(["names"]).build();
     let fit = {
         let (row, chips) = (saved_people_row.clone(), chips.clone());
         move || {
@@ -434,7 +449,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
             // Once every chip is in place.
             glib::idle_add_local_once(move || {
                 let spare = row.root().map_or(0, |window| window.width()) - 520;
-                row.set_min_content_width(chips.measure(gtk::Orientation::Horizontal, -1).1.min(spare.clamp(170, 600)));
+                row.set_min_content_width(chips.measure(gtk::Orientation::Horizontal, -1).1.min(spare.clamp(170, 600)).max(6));
             });
         }
     };
@@ -510,7 +525,7 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let tip_card = gtk::Box::builder().spacing(8).css_classes(["tip"]).build();
     tip_card.append(&gtk::Image::builder().icon_name("starred-symbolic").pixel_size(13).valign(gtk::Align::Start).margin_top(3).build());
     tip_card.append(&tip_words);
-    let tip = gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::Crossfade).transition_duration(350)
+    let tip = gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::Crossfade).transition_duration(crate::motion::CHANGE.as_millis() as u32)
         .halign(gtk::Align::End).valign(gtk::Align::Start).margin_top(10).margin_end(14).can_target(false).child(&tip_card).build();
     let under = gtk::Overlay::builder().child(&stack).build();
     under.add_overlay(&tip);
@@ -827,7 +842,7 @@ pub fn fill_sidebar(ui: &Rc<Ui>) {
         if let Some(path) = path {
             let on = ui.home_picked.borrow().contains(path);
             let tip = if on { t("Your next meeting will follow this one up. Click to undo.") } else { t("Follow this up in your next meeting") };
-            let t = gtk::Button::builder().label(if on { "✓" } else { "+" }).css_classes(["flat", "person", "follow"]).valign(gtk::Align::Center).tooltip_text(&tip).build();
+            let t = gtk::Button::builder().icon_name(if on { "object-select-symbolic" } else { "list-add-symbolic" }).css_classes(["flat", "person", "follow"]).valign(gtk::Align::Center).tooltip_text(&tip).build();
             say(&t, &tip);
             if on { t.add_css_class("talking") }
             let (u, path) = (ui.clone(), path.clone());

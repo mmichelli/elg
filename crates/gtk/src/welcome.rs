@@ -42,14 +42,15 @@ pub fn open(ui: &Rc<Ui>) {
     let picture = gtk::Picture::builder().valign(gtk::Align::Start).content_fit(gtk::ContentFit::Contain).can_shrink(true).css_classes(["first-picture"]).overflow(gtk::Overflow::Hidden).build();
     // The picture stands beside the agenda, and goes where there is no room for both.
     let beside = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(56).margin_top(40).margin_bottom(32).margin_start(28).margin_end(28).build();
-    let side = adw::Clamp::builder().width_request(360).maximum_size(400).tightening_threshold(400).valign(gtk::Align::Start).child(&picture).build();
+    let side = adw::Clamp::builder().width_request(400).maximum_size(400).tightening_threshold(400).valign(gtk::Align::Start).child(&picture).build();
     beside.append(&main);
     beside.append(&side);
     let page = adw::Clamp::builder().maximum_size(1040).tightening_threshold(1040).child(&beside).build();
     let scrolled = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&page).build();
     while let Some(old) = ui.welcome_box.first_child() { ui.welcome_box.remove(&old) }
     let fits = adw::BreakpointBin::builder().child(&scrolled).width_request(320).height_request(300).vexpand(true).build();
-    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MaxWidth, 820.0, adw::LengthUnit::Px));
+    // Below this the words would be squeezed beside it.
+    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MaxWidth, 1000.0, adw::LengthUnit::Px));
     narrow.add_setter(&side, "visible", Some(&false.to_value()));
     fits.add_breakpoint(narrow);
     ui.welcome_box.append(&fits);

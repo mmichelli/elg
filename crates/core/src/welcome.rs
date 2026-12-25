@@ -514,7 +514,19 @@ impl Welcome {
     }
 
     /// The page as it is now.  Called many times a second while it is shown.
+    /// The page, with one button filled: what to press next.  Starting a meeting comes before
+    /// whatever is still open above it; otherwise it is the first step that has something to press.
     pub fn view(&mut self, now: Instant, is: Now) -> View {
+        let mut view = self.drawn(now, is);
+        let mut filled = false;
+        for b in view.buttons.iter_mut().chain(view.items.iter_mut().flat_map(|i| i.buttons.iter_mut())) {
+            b.main = b.main && b.on && !filled;
+            filled |= b.main;
+        }
+        view
+    }
+
+    fn drawn(&mut self, now: Instant, is: Now) -> View {
         let (speech, rest) = self.parts(now);
         let can_listen = speech.here || self.engine.is_some();
         let tried = self.tried.lock().unwrap_or_else(|e| e.into_inner()).clone();
@@ -654,6 +666,16 @@ mod tests {
         ("sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/tokens.txt", 1), ("sherpa-onnx-whisper-tiny/tiny-tokens.txt", 1), ("nb-whisper-small/nb-whisper-small-tokens.txt", 1)];
     fn speech_size() -> u64 { 643_854 + 29_281_675 + 86_065_823 + 488_251_891 + 116_204_861 + 375_472_212 }
     fn acts(item: &Item) -> Vec<&str> { item.buttons.iter().map(|b| b.act).collect() }
+
+    #[test]
+    fn one_button_is_filled_at_a_time() {
+        let filled = |v: &View| v.items.iter().flat_map(|i| &i.buttons).chain(&v.buttons).filter(|b| b.main).map(|b| b.act).collect::<Vec<_>>();
+        let t = tempfile::tempdir().unwrap();
+        // Nothing is chosen yet: the folder comes first, and the download waits its turn.
+        assert_eq!(filled(&page(&mut Welcome::new(t.path(), None, vec![]), None, false)), ["documents"]);
+        // A meeting can be started: that is the one, whatever is still open above it.
+        assert_eq!(filled(&page(&mut Welcome::new(t.path(), Some("engine --x".into()), vec![]), Some(Path::new("/v")), false)), ["start"]);
+    }
 
     #[test]
     fn the_page_comes_back_until_it_is_left_and_never_to_somebody_who_has_a_folder() {
