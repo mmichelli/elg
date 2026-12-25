@@ -33,6 +33,8 @@ jobs:
           if ($second) { throw "two downloads at a time" }
           $Turn.Close(); Remove-Item downloading
           if ((Get-ChildItem).Count -ne 2) { Get-ChildItem; throw "something was left behind" }
+      - name: A download that is held back stops together with what it started
+        run: cargo test --release -p elg-core --test held_back
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
