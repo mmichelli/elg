@@ -81,6 +81,11 @@ pub fn shown(checks: &[Check]) -> Vec<Shown> {
     }).collect()
 }
 
+/// Where Elg keeps its own things and how much room they take, as Settings says it.
+pub fn keeps(bytes: u64, folder: &Path, language: &str) -> String {
+    crate::words::fill("The download and your settings: {size} in {folder}", &[("size", &crate::words::amount(bytes, language)), ("folder", &folder.display())])
+}
+
 /// One model Elg downloads.  `file` is in the models folder, and is there once the whole model is.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Model { pub name: &'static str, pub file: &'static str, pub needed: bool, pub installed: bool, pub bytes: u64 }
@@ -546,6 +551,14 @@ mod tests {
         // What Settings puts right is still pressed.
         let lacks = Check { name: "notes", ok: false, says: "Add your Anthropic API key in Settings".into(), fix: Some("In Elg's Settings, or have your assistant write them over Elg's MCP server".into()) };
         assert_eq!(shown(&[lacks])[0].press, Some("settings"));
+    }
+
+    #[test]
+    fn settings_says_where_elgs_own_things_are_and_how_much_room_they_take() {
+        let folder = Path::new("/home/anna/.local/share/elg");
+        assert_eq!(keeps(4_900_000_000, folder, "en"), "The download and your settings: 4.9 GB in /home/anna/.local/share/elg");
+        assert_eq!(keeps(350_000_000, folder, "nb"), "The download and your settings: 350 MB in /home/anna/.local/share/elg");
+        assert!(keeps(1_300_000_000, folder, "nb").contains(": 1,3 GB in "));
     }
 
     #[test]

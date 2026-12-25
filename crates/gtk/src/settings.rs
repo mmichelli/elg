@@ -106,12 +106,20 @@ pub fn open(ui: &Rc<Ui>) {
 
     let updates = adw::SwitchRow::builder().title(t("Ask once a day whether there's a newer version")).subtitle(t("Elg asks GitHub, and sends nothing about you or your meetings.")).active(now.ask_for_updates).build();
     app.add(&updates);
-    let check = adw::ActionRow::builder().title(t("Check Elg")).subtitle(t("Whether everything Elg needs is in place, and what to do about what is not.")).build();
+    let check = adw::ActionRow::builder().title(t("Check Elg")).subtitle(t("Whether everything Elg needs is in place, and what to do if not.")).build();
     let look = gtk::Button::builder().label(t("Check")).valign(gtk::Align::Center).css_classes(["flat"]).build();
     let (u, d) = (ui.clone(), dialog.clone());
     look.connect_clicked(move |_| { d.close(); let _ = WidgetExt::activate_action(&u.win, "win.check", None); });
     check.add_suffix(&look);
     app.add(&check);
+    // Where Elg keeps what is its own, how much room it takes, and a way there.
+    let own = adw::ActionRow::builder().title(t("Elg's own files")).use_markup(false)
+        .subtitle(elg_core::admin::keeps(elg_core::engine::downloaded(&data), &data, &elg_core::words::language())).build();
+    let there = gtk::Button::builder().label(t("Open")).valign(gtk::Align::Center).css_classes(["flat"]).build();
+    let (u, folder) = (ui.clone(), data.clone());
+    there.connect_clicked(move |_| gtk::FileLauncher::new(Some(&gtk::gio::File::for_path(&folder))).launch(Some(&u.win), gtk::gio::Cancellable::NONE, |_| {}));
+    own.add_suffix(&there);
+    app.add(&own);
 
     let save = {
         let (ui, data, names) = (ui.clone(), data.clone(), names.clone());

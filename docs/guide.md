@@ -549,7 +549,8 @@ whether it asks for updates, and, on Linux, **Check Elg**. Check Elg is in the l
 commands too. It says in a few lines whether everything Elg needs is in place, from the
 download to the microphone, and what to do about what is not: a button where Elg can put
 it right, a command to type where the computer lacks something. `elg doctor` prints the
-same lines in a terminal. On Linux, what few people change is folded under
+same lines in a terminal. Below it, **Elg's own files** says where Elg keeps the download
+and your settings and how much room they take, with a button that opens the folder. On Linux, what few people change is folded under
 **More**, the last row: the colours, the keyboard shortcuts in the notes, the folder for
 questions and answers, the model Claude writes with, and a command of your own that
 writes the notes. Changes are used from the next time you press Start. The folder can be changed only when no meeting is open: a meeting
