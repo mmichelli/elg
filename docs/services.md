@@ -88,4 +88,7 @@ connection), the app says why, and the meeting keeps Elg's own summary, picked f
 The key is kept in the app's data folder in a file of its own (`writer-key`),
 readable only by your user account, not in the system keychain. It is handed
 to the system's `curl` on its standard input, so it is never on a command
-line. Typing a new key replaces it; to forget it, delete the file.
+line. On Linux, a computer without `curl` cannot reach a service that writes
+the notes: Elg says so, with the command that gets `curl`, when the notes are
+to be written, when Settings closes and in **Check Elg**. It does not use
+`wget` for this, which takes a key only on its command line or from a file. Typing a new key replaces it; to forget it, delete the file.

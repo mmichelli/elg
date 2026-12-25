@@ -68,14 +68,15 @@ pub struct Shown {
 pub fn shown(checks: &[Check]) -> Vec<Shown> {
     checks.iter().filter(|c| c.name != "window").map(|c| {
         let fix = c.fix.as_deref().filter(|_| !c.ok);
+        // What the notes and the transcription lack is put right in Settings, but for a program the computer lacks.
         let press = match c.name {
             "models" => Some("models"),
             "vault" => Some("vault"),
-            "transcription" | "notes" => Some("settings"),
+            "transcription" | "notes" if fix.is_some_and(|fix| fix.starts_with("In Elg's Settings")) => Some("settings"),
             "microphone" if fix.is_some_and(|fix| fix.starts_with("elg ")) => Some("settings"),
             _ => None,
         }.filter(|_| !c.ok);
-        let to_do = fix.filter(|_| press.is_none()).map(|fix| if matches!(c.name, "download" | "offer") { crate::words::fill("Type this in a terminal: {command}", &[("command", &fix)]) } else { fix.to_string() });
+        let to_do = fix.filter(|_| press.is_none()).map(|fix| if matches!(c.name, "download" | "offer" | "notes") { crate::words::fill("Type this in a terminal: {command}", &[("command", &fix)]) } else { fix.to_string() });
         Shown { ok: c.ok, says: c.says.clone(), press, to_do }
     }).collect()
 }
@@ -229,8 +230,12 @@ pub fn doctor(place: &Place) -> Vec<Check> {
         Some(who) => fill("Notes are written by {who}", &[("who", &who)]),
         None => t("Notes are written on this computer"),
     };
-    all.push(check("notes", refused.is_none(), refused.map_or(written, t),
-        Some("In Elg's Settings, or have your assistant write them over Elg's MCP server".into())));
+    // A provider is reached with curl, which a Mac and Windows come with.
+    let curl = !cfg!(target_os = "linux") || crate::tools::among(place.computer.as_deref(), "curl");
+    all.push(match crate::writer::unreachable(&by, curl, None).filter(|_| refused.is_none()) {
+        Some(says) => check("notes", false, says, crate::tools::how_among(place.computer.as_deref(), crate::tools::CURL)),
+        None => check("notes", refused.is_none(), refused.map_or(written, t), Some("In Elg's Settings, or have your assistant write them over Elg's MCP server".into())),
+    });
     all
 }
 
@@ -523,6 +528,24 @@ mod tests {
             Shown { ok: false, says: "Nothing to download with: neither curl nor wget is installed".into(), press: None, to_do: Some("Type this in a terminal: sudo apt install curl".into()) },
             Shown { ok: false, says: "No microphone found".into(), press: None, to_do: Some("Plug in a microphone, or allow Elg to use one in the computer's privacy settings".into()) },
         ]);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_provider_on_a_computer_without_curl_is_a_command_to_type() {
+        let t = tempfile::tempdir().unwrap();
+        let mut p = place(&t);
+        install_programs(&p);
+        install_models(&p);
+        crate::writer::By { by: "anthropic".into(), ..Default::default() }.save(&p.data).unwrap();
+        crate::writer::set_key(&p.data, "k").unwrap();
+        p.computer = Some(computer(&t, &["wget", "pactl", "apt"]));
+        let notes = doctor(&p).into_iter().find(|c| c.name == "notes").unwrap();
+        assert_eq!((notes.ok, notes.says.as_str(), notes.fix.as_deref()), (false, "I can't reach the service that writes the notes without curl.", Some("sudo apt install curl")));
+        assert_eq!(shown(&[notes]), [Shown { ok: false, says: "I can't reach the service that writes the notes without curl.".into(), press: None, to_do: Some("Type this in a terminal: sudo apt install curl".into()) }]);
+        // What Settings puts right is still pressed.
+        let lacks = Check { name: "notes", ok: false, says: "Add your Anthropic API key in Settings".into(), fix: Some("In Elg's Settings, or have your assistant write them over Elg's MCP server".into()) };
+        assert_eq!(shown(&[lacks])[0].press, Some("settings"));
     }
 
     #[test]

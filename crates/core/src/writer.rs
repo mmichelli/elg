@@ -1031,6 +1031,22 @@ pub struct Job {
     data: PathBuf, read: usize, started: std::time::Instant, last: Option<(usize, u64)>,
 }
 
+/// Why a provider can't write the notes from this computer: Elg reaches it with `curl`, and there is
+/// none (on Linux; a Mac and Windows come with one).  `to_type` is the command that gets it, where
+/// Elg knows that.  A command of one's own and the computer itself need no `curl`.
+pub fn unreachable(by: &By, curl: bool, to_type: Option<String>) -> Option<String> {
+    if curl || !matches!(by.by.as_str(), "anthropic" | "openai") { return None }
+    let needs = crate::words::t("I can't reach the service that writes the notes without curl.");
+    // The command ends it, so that nothing after it can be taken for a part of it.
+    Some(match to_type { Some(to_type) => format!("{needs} {to_type}"), None => needs })
+}
+
+/// The same of this computer.
+pub fn unreachable_here(by: &By) -> Option<String> {
+    let curl = !cfg!(target_os = "linux") || crate::tools::among(std::env::var_os("PATH").as_deref(), "curl");
+    unreachable(by, curl, crate::tools::to_type(crate::tools::CURL))
+}
+
 /// Whether notes can be written at all with what is installed and set.
 pub fn able(data: &Path) -> bool {
     let by = By::load(data);
@@ -1053,6 +1069,7 @@ impl Job {
         let read = request.len();
         let by = By::load(data);
         if let Some(why) = by.lacks(data) { return Err(why.into()) }
+        if let Some(why) = unreachable_here(&by) { return Err(why) }
         let (mut command, given) = match by.by.as_str() {
             "anthropic" | "openai" => {
                 let mut c = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
@@ -1157,6 +1174,17 @@ mod tests {
         assert_eq!((none.by.as_str(), choices(&none).len()), ("", 3));
         // A file from before, where the command was chosen and never given, still shows the choice.
         assert_eq!(choices(&By { by: "command".into(), ..By::default() }).len(), 4);
+    }
+
+    #[test]
+    fn a_provider_is_not_reached_without_curl_and_the_notes_say_what_gets_it() {
+        let by = |kind: &str| By { by: kind.into(), ..Default::default() };
+        let typed = || Some("Type this in a terminal: sudo apt install curl".to_string());
+        assert_eq!(unreachable(&by("anthropic"), false, typed()).as_deref(), Some("I can't reach the service that writes the notes without curl. Type this in a terminal: sudo apt install curl"));
+        assert_eq!(unreachable(&by("openai"), false, None).as_deref(), Some("I can't reach the service that writes the notes without curl."));
+        // The computer itself and a command of one's own need none, and with one nothing is in the way.
+        for kind in ["", "command"] { assert_eq!(unreachable(&by(kind), false, typed()), None, "{kind}") }
+        for kind in ["anthropic", "openai"] { assert_eq!(unreachable(&by(kind), true, typed()), None, "{kind}") }
     }
 
     #[test]

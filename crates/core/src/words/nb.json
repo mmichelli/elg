@@ -175,6 +175,7 @@
   "Choose a folder for your notes first": "Velg en mappe for notatene først",
   "The transcription service didn't answer, so I'm transcribing on this computer for now. ({why})": "Transkriberingstjenesten svarte ikke, så jeg transkriberer på denne datamaskinen inntil videre. ({why})",
   "I can't reach the transcription service without curl, so I'm transcribing on this computer for now.": "Jeg når ikke transkriberingstjenesten uten curl, så jeg transkriberer på denne datamaskinen inntil videre.",
+  "I can't reach the service that writes the notes without curl.": "Jeg når ikke tjenesten som skriver notatene uten curl.",
   "The transcription didn't start. Your notes are safe. ({e})": "Transkriberingen startet ikke. Notatene dine er trygge. ({e})",
   "I stopped hearing the meeting for a moment, so I started listening again. A few seconds may be missing.": "Jeg mistet lyden fra møtet et øyeblikk, så jeg begynte å lytte på nytt. Noen sekunder kan mangle.",
   "I can't hear the meeting any more. What you have is safe. Press Stop, then Resume, to try again.": "Jeg hører ikke møtet lenger. Det du har, er trygt. Trykk «Stopp» og så «Fortsett» for å prøve på nytt.",

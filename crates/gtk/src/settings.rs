@@ -268,7 +268,8 @@ pub fn open(ui: &Rc<Ui>) {
             if typed.get() { save() }
             if typed_command.get() { keep(true) } else if typed_writer.get() { keep(false) }
             // What a choice still lacks was not said over the row that asks for it: it is said now, behind.
-            if let Some(why) = Transcriber::load(&data).service_lacks(&data).or_else(|| By::load(&data).lacks(&data)) { say(&t(why)) }
+            let lacks = Transcriber::load(&data).service_lacks(&data).or_else(|| By::load(&data).lacks(&data)).map(t);
+            if let Some(why) = lacks.or_else(|| writer::unreachable_here(&By::load(&data))) { say(&why) }
         });
     }
     // A choice made in the menu is the last word: a command typed before it and never entered does not take it back.
