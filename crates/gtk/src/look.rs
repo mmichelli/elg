@@ -12,6 +12,8 @@ thread_local! {
     static OWN_NOW: Cell<f64> = const { Cell::new(OWN) };
     /// The columns text is set in, on every page.
     static COLUMNS: RefCell<Vec<adw::Clamp>> = const { RefCell::new(Vec::new()) };
+    /// The faces titles and headings are set in now (none: the face of the text), and how far apart the one of them that is here sets its own lines.
+    static TITLES: RefCell<(String, f64)> = const { RefCell::new((String::new(), OWN)) };
 }
 
 pub fn now() -> Look { NOW.with_borrow(Look::clone) }
@@ -70,6 +72,31 @@ fn css(look: &Look, system: f64, own: f64, variables: bool) -> String {
     css
 }
 
+/// The face of titles and headings, as on the website and in the Mac and Windows apps.  Its files
+/// come with Elg (`packaging/fonts`) and are put where the system looks for fonts when Elg is
+/// installed: the app itself only names it.
+const TITLE_FACE: &str = "Space Grotesk";
+
+/// What the notes need, to set their headings as the pages set theirs.
+pub fn titles_now() -> (String, f64) { TITLES.with_borrow(|now| now.clone()) }
+
+/// The faces of titles and headings: their own, and after it the system's, which stands in where
+/// the first is not on this computer.  None where the user chose a face: that one is theirs for
+/// titles too.
+fn title_faces(chosen: &str, system: Option<&str>) -> String {
+    if !chosen.is_empty() { return String::new() }
+    system.map_or(TITLE_FACE.into(), |system| format!("{TITLE_FACE},{system}"))
+}
+
+/// Titles and headings in their faces, their lines as close as the scale says for a face that
+/// sets its own lines `own` apart.
+fn titles(faces: &str, own: f64) -> String {
+    if faces.is_empty() { return String::new() }
+    let family = faces.split(',').map(|name| format!("\"{name}\"")).collect::<Vec<_>>().join(", ");
+    let [close_h3, _, close_title] = HEADINGS.map(|h| h / own);
+    format!(".doc-title {{ font-family: {family}; line-height: {close_title:.3}; }}\n.section {{ font-family: {family}; line-height: {close_h3:.3}; }}\n")
+}
+
 /// The size of the system's text, in pixels.
 fn system_text() -> f64 {
     let named = gtk::Settings::default().and_then(|s| s.gtk_font_name()).map(|n| gtk::pango::FontDescription::from_string(&n));
@@ -81,7 +108,10 @@ fn wear(ui: &Ui, look: &Look) {
     let variables = (gtk::major_version(), gtk::minor_version()) >= (4, 16);
     let own = own_line(&ui.win, &look.font);
     OWN_NOW.set(own);
-    WORN.with(|w| w.load_from_string(&css(look, system_text(), own, variables)));
+    let faces = title_faces(&look.font, ui.win.pango_context().font_description().and_then(|system| system.family()).as_deref());
+    let own_titles = if faces.is_empty() { own } else { own_line(&ui.win, &faces) };
+    WORN.with(|w| w.load_from_string(&(css(look, system_text(), own, variables) + &titles(&faces, own_titles))));
+    TITLES.set((faces, own_titles));
     COLUMNS.with_borrow(|all| for c in all { c.set_maximum_size(look.column as i32) });
     for view in [&ui.notes, &ui.saved_text] { crate::markdown::wear(view, look) }
     if !look.tips { ui.hide_tip() }
@@ -134,6 +164,17 @@ pub fn follow(ui: &Rc<Ui>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn titles_have_their_own_face_with_the_systems_behind_it_unless_the_user_chose_one() {
+        assert_eq!(title_faces("", Some("Adwaita Sans")), "Space Grotesk,Adwaita Sans");
+        assert_eq!(title_faces("", None), "Space Grotesk");
+        assert_eq!(title_faces("Atkinson Hyperlegible", Some("Adwaita Sans")), "", "a face the user chose is theirs for titles too");
+        // Lines as close as the scale says, for a face that sets its own 1.276 apart: 1.15 for a title, 1.25 for a heading.
+        assert_eq!(titles("Space Grotesk,Adwaita Sans", 1.276),
+                   ".doc-title { font-family: \"Space Grotesk\", \"Adwaita Sans\"; line-height: 0.901; }\n.section { font-family: \"Space Grotesk\", \"Adwaita Sans\"; line-height: 0.980; }\n");
+        assert_eq!(titles("", 1.21), "", "nothing is added for the user's own face");
+    }
 
     #[test]
     fn the_look_is_worn_as_styles_and_nothing_is_added_that_was_not_asked_for() {

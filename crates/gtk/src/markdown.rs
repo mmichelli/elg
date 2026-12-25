@@ -35,8 +35,13 @@ fn patterns() -> &'static [(Regex, &'static str, usize); 5] {
 /// larger than the one below it, and links in the look's colour if it has one.
 pub fn wear(view: &gtk::TextView, look: &elg_core::look::Look) {
     let tags = view.buffer().tag_table();
+    // Headings in the faces of titles, their lines as close as the scale says for the one that is here.
+    let (faces, own) = crate::look::titles_now();
     for ((name, scale), close) in ["h3", "h2", "h1"].into_iter().zip(look.headings()).zip(crate::look::HEADINGS) {
-        if let Some(tag) = tags.lookup(name) { tag.set_scale(scale); tag.set_line_height(crate::look::line(close) as f32) }
+        let Some(tag) = tags.lookup(name) else { continue };
+        tag.set_scale(scale);
+        tag.set_line_height(if faces.is_empty() { crate::look::line(close) } else { close / own } as f32);
+        tag.set_family((!faces.is_empty()).then_some(faces.as_str()));
     }
     colour(view, look);
     // Bullets and hanging lines are placed by the width of the letters, which has just changed:

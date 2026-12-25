@@ -27,7 +27,8 @@ its current theme, followed as it changes.
 
 On the website: Space Grotesk 500/700 for headings, Inter 400/600 for everything else. In the
 apps: titles and headings in Space Grotesk 700, which travels with them (`packaging/fonts`), and
-the rest in the computer's own face, which also stands in where Space Grotesk is missing. The files
+the rest in the computer's own face, which also stands in where Space Grotesk is missing; a face the user
+has chosen is theirs for titles too. The files
 in `packaging/fonts` give B, D, and J their plain form, the face's own stylistic set 4: at 20 px the
 spurs of the usual ones look like a flaw in the print.
 Headings in sentence case, tight tracking (`-.035em`), balanced wrapping.

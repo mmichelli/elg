@@ -5,7 +5,7 @@ pkgrel=1
 pkgdesc="Meeting notes on your own computer"
 arch=('x86_64')
 url="https://github.com/mmichelli/elg"
-license=('MIT')
+license=('MIT' 'OFL-1.1')
 depends=('gtk4' 'libadwaita' 'alsa-lib' 'libpulse' 'curl' 'bzip2')
 makedepends=('rust' 'git' 'clang' 'cmake')
 source=("git+$url.git")
@@ -31,4 +31,7 @@ package() {
   ln -s /usr/lib/elg/get-models.sh "$pkgdir/usr/bin/elg-get-models"
   install -Dm644 packaging/linux/elg.desktop "$pkgdir/usr/share/applications/com.github.mmichelli.Elg.desktop"
   install -Dm644 packaging/icons/elg.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/com.github.mmichelli.Elg.svg"
+  # The face of titles and headings, and its licence.
+  install -Dm644 -t "$pkgdir/usr/share/fonts/elg" packaging/fonts/*.ttf
+  install -Dm644 packaging/fonts/OFL.txt "$pkgdir/usr/share/licenses/$pkgname/OFL.txt"
 }

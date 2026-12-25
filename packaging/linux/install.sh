@@ -21,6 +21,11 @@ ln -sf "$LIB/elg-mcp" "$HOME/.local/bin/elg-mcp"
 ln -sf "$LIB/elg" "$HOME/.local/bin/elg"
 install -m644 "$HERE/elg.svg" "$DATA/icons/hicolor/scalable/apps/com.github.mmichelli.Elg.svg"
 sed "s|^Exec=.*|Exec=$LIB/elg|" "$HERE/elg.desktop" > "$DATA/applications/com.github.mmichelli.Elg.desktop"
+# The face of titles and headings, with its licence, where the system looks for one person's fonts.
+if [ -d "$HERE/fonts" ]; then
+  rm -rf "$DATA/fonts/elg" && mkdir -p "$DATA/fonts/elg"
+  install -m644 "$HERE"/fonts/* "$DATA/fonts/elg/"
+fi
 command -v update-desktop-database >/dev/null && update-desktop-database "$DATA/applications" 2>/dev/null || true
 # What `elg doctor` finds of this computer: whether Elg's window can open, something
 # to download with, and a way to tell that a call has started.

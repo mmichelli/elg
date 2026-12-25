@@ -679,7 +679,8 @@ they stay there. Removing Elg takes the app away. The download stays too, in a
 folder of its own with what Elg remembers, until you delete that folder.
 
 - **Linux.** Run `~/.local/lib/elg/uninstall.sh`. It removes the programs, the
-  two commands in `~/.local/bin`, and Elg among your applications. The download
+  two commands in `~/.local/bin`, Elg among your applications, and the font its
+  titles are set in (`~/.local/share/fonts/elg`). The download
   stays in `~/.local/share/elg`, and your settings in `~/.config/elg`. The Arch
   package is removed with `sudo pacman -R elg-git`.
 - **Mac.** Drag Elg from Applications to the Bin. The download stays in
