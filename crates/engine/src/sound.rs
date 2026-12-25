@@ -60,6 +60,9 @@ impl Sound {
 
     pub fn len(&self) -> usize { self.len }
 
+    /// Every sample of it is zero: a side that is muted, or plays nothing.
+    pub fn is_silent(&self) -> bool { matches!(self.kept, Kept::Silent) }
+
     /// The sound to listen to, or None where there was no room for it.
     pub fn heard(&self) -> Option<Vec<f32>> {
         let samples = |numbers: &mut dyn Iterator<Item = i16>| numbers.map(|s| f32::from(s) / 32768.0).collect();
@@ -108,6 +111,17 @@ impl Drop for Sound {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_block_of_nothing_but_zeros_is_silent() {
+        static ROOM: Waiting = Waiting::up_to(1 << 20);
+        static NONE: Waiting = Waiting::up_to(0);
+        assert!(Sound::among(&[0.0; 160], &ROOM).is_silent());
+        let mut one = [0.0; 160];
+        one[159] = 0.001;
+        assert!(!Sound::among(&one, &ROOM).is_silent());
+        assert!(!Sound::among(&one, &NONE).is_silent(), "what there was no room for was sound");
+    }
 
     #[test]
     fn sound_comes_out_as_it_went_in() {

@@ -48,6 +48,7 @@ mod keeper;
 mod repeats;
 mod sound;
 mod speech;
+mod still;
 mod wording;
 
 use elg_core::{Channel, EngineEvent};
@@ -264,6 +265,8 @@ struct Lane {
     said: String, tries: u8,
     /// Sound there was no room for that the transcript does not mention yet.
     lost: usize,
+    /// For how long this side has given no sound at all.
+    still: still::Still,
 }
 
 /// What stands in the transcript for sound that was let go because the computer was too far behind.
@@ -274,7 +277,7 @@ fn not_transcribed(samples: usize) -> String {
 
 impl Lane {
     fn new(models: &Path, last: Instant) -> Result<Self, String> {
-        Ok(Lane { last, missed: 0.0, vad: Vad::new(&models.join("silero_vad.onnx"), RATE, WINDOW)?, pending: vec![], fed: 0, talking: false, tape: live::Tape::default(), turn: None, said: String::new(), tries: 0, lost: 0 })
+        Ok(Lane { last, missed: 0.0, vad: Vad::new(&models.join("silero_vad.onnx"), RATE, WINDOW)?, pending: vec![], fed: 0, talking: false, tape: live::Tape::default(), turn: None, said: String::new(), tries: 0, lost: 0, still: still::Still::default() })
     }
     /// Say in the transcript that sound was let go, once it is over.
     /// Both sides lose the same stretch: it is `told` once.
@@ -286,6 +289,19 @@ impl Lane {
         emit(&EngineEvent::Heard { chan });
         emit(&EngineEvent::Segment { at, chan, speaker: String::new(), text: not_transcribed(lost), lang: String::new() });
     }
+    /// Where in the meeting this side is, in seconds: `offset` is where the engine began.
+    fn at(&self, offset: f32) -> f32 { offset + self.missed + self.fed as f32 / RATE as f32 }
+
+    /// Tell the app when this side gives no sound at all, and when it gives sound again
+    /// (`still`).  `told` is what the count said of the `samples` that are next: of
+    /// silence, with the moment it began; of sound, with the moment it is back.
+    fn tell_still(&self, chan: Channel, offset: f32, samples: usize, told: Option<bool>) {
+        let Some(on) = told else { return };
+        let next = self.at(offset);
+        let at = if on { (next + samples as f32 / RATE as f32 - self.still.secs()).max(offset) } else { next };
+        emit(&EngineEvent::Silent { chan, on, at });
+    }
+
     fn feed(&mut self, samples: &[f32]) {
         self.tape.push(samples);
         // Of a turn, what is still to be read is kept; between turns, the moment before the next one.
@@ -876,6 +892,9 @@ fn run() -> Result<(), String> {
         let Some((listen, count)) = silence(now.saturating_duration_since(lane.last)) else { return };
         lane.last = now;
         let nothing = vec![0.0; (listen.as_secs_f32() * RATE as f32) as usize];
+        let all = nothing.len() + (count.as_secs_f32() * RATE as f32) as usize;
+        let told = lane.still.heard(all, false);
+        lane.tell_still(chan, engine.offset, all, told);
         hear(lane, chan, &cleaned(cleaner, chan, nothing), now, engine);
         lane.missed += count.as_secs_f32();
         if let Some(c) = cleaner { if !count.is_zero() { c.missed(chan, count) } }
@@ -894,7 +913,13 @@ fn run() -> Result<(), String> {
             lane.last = heard;
             // A turn on the other side that is not going on any more has ended, though no silence came to say so.
             if other.talking { missing(other, elsewhere, heard, &mut cleaner, &mut engine) }
+            // A side that nothing comes from gives no sound, and has no block of its own to say so by.
+            let told = other.still.away(heard.saturating_duration_since(other.last).as_secs_f32());
+            other.tell_still(elsewhere, engine.offset, 0, told);
         }
+        // Before it is cleaned: what the side gave, not what is left of it.
+        let told = lane.still.heard(sound.len(), !sound.is_silent());
+        lane.tell_still(chan, engine.offset, sound.len(), told);
         // After the stop the app waits for as long as the engine answers, and it says nothing
         // while it goes through silence: how much is left is told now and then.
         if let Some(stopped) = keeper::STOPPED.get().filter(|_| live && told_left.elapsed() > STILL_THERE) {

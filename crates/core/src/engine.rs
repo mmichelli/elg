@@ -37,6 +37,11 @@ pub enum EngineEvent {
     /// The transcription service did not answer, and the models on this computer
     /// have taken over.  Told once in a meeting, for the user to know.
     FellBack { why: String },
+    /// A side gives no sound at all (`on`), or gives sound again: every sample of it is zero,
+    /// or none arrives, as from a microphone muted at the headset or the computer, a call in
+    /// which nothing plays, and a device that has gone.  Told once it has lasted ten seconds,
+    /// with `at` the moment into the meeting that it began, and at the first sound after.
+    Silent { chan: Channel, on: bool, at: f32 },
     /// How loud the microphone is now, from 0 (a quiet room) to 1: only while it is tried
     /// (`LEVELS`, `SOUND_CHECK`), ten times a second.
     Level { level: f32 },
@@ -467,6 +472,12 @@ pub fn ended_by_itself(failed: bool, restarts: &mut u8) -> (bool, &'static str) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_side_with_no_sound_is_told_in_a_line_of_its_own() {
+        let silent = EngineEvent::Silent { chan: Channel::System, on: true, at: 12.5 };
+        assert_eq!(EngineEvent::parse(r#"{"event":"silent","chan":"system","on":true,"at":12.5}"#), Some(silent));
+    }
 
     #[test]
     fn a_service_that_did_not_answer_is_said_with_its_reason() {

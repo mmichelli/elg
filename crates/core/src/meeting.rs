@@ -291,7 +291,15 @@ pub struct Store {
 
 /// One side of the meeting, as the engine hears it.
 #[derive(Debug, Default, Clone, Copy)]
-struct Ear { turns: u32, on: bool }
+struct Ear {
+    turns: u32, on: bool,
+    /// Since when, in seconds into the meeting, it has given no sound at all.
+    silent: Option<f32>,
+}
+
+/// How long a side that was heard gives no sound before its ring is the dotted one again.
+/// Less, and the call's ring would turn dotted at every long sentence of your own.
+const NO_SOUND: f32 = 60.0;
 
 /// What to show of a side: somebody speaks there now, somebody has, or nobody yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -300,7 +308,39 @@ pub enum Hears { Now, Before, NotYet }
 
 /// Which side is heard: you (or, in the room, everyone there), and the call when it is listened to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
-pub struct Hearing { pub you: Hears, pub call: Option<Hears>, pub room: bool }
+pub struct Hearing {
+    pub you: Hears, pub call: Option<Hears>, pub room: bool,
+    /// For how many whole minutes a side that was heard has given no sound at all, from one
+    /// minute on: you, and the call.  Its ring is then the dotted one again.
+    pub no_sound: [Option<u32>; 2],
+}
+
+/// A side's mark beside the red dot: somebody speaks there now, it is heard, or nothing comes
+/// from it, which is a side not heard yet and one that was heard and has given no sound for a minute.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ring { Filled, Whole, Dotted }
+
+/// A side as it is shown: its name, its mark, and what is said of it on hover and to a screen reader.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Side { pub name: String, pub ring: Ring, pub says: String }
+
+impl Hearing {
+    /// The sides that are listened to, in the order they are shown.
+    pub fn sides(&self) -> Vec<Side> {
+        use crate::words::{fill, t};
+        let you = if self.room { t("Room") } else { t("You") };
+        std::iter::once((you, self.you)).chain(self.call.map(|call| (t("Call"), call))).zip(self.no_sound).map(|((name, hears), no_sound)| {
+            let side: &[(&str, &dyn fmt::Display)] = &[("side", &name)];
+            let (ring, says) = match (hears, no_sound) {
+                (Hears::Now, _) => (Ring::Filled, fill("{side}: speaking now", side)),
+                (Hears::Before, Some(n)) => (Ring::Dotted, fill("{side}: no sound for {n} min", &[("side", &name), ("n", &n)])),
+                (Hears::Before, None) => (Ring::Whole, fill("{side}: heard", side)),
+                (Hears::NotYet, _) => (Ring::Dotted, fill("{side}: not heard yet", side)),
+            };
+            Side { name, ring, says }
+        }).collect()
+    }
+}
 
 fn unheard_file(data: &Path) -> PathBuf { data.join("unheard.json") }
 
@@ -1049,6 +1089,8 @@ impl Store {
                 }
                 return Ok(());
             }
+            // What a side's ring shows, and nothing of the meeting itself.
+            EngineEvent::Silent { chan, on, at } => { self.ears[usize::from(chan == Channel::System)].silent = on.then_some(at); return Ok(()) }
             EngineEvent::Lag { .. } | EngineEvent::FellBack { .. } | EngineEvent::Level { .. } => return Ok(()),
         }
         self.advance();
@@ -1336,17 +1378,24 @@ impl Store {
     /// Whether the call is listened to in this recording; from the start of an engine on.
     pub fn listens(&mut self, call: bool) {
         self.meeting.listened = true;
-        (self.hears_call, self.ears[0].on, self.ears[1].on, self.sound) = (call, false, false, Some(Instant::now()));
+        (self.hears_call, self.sound) = (call, Some(Instant::now()));
+        for ear in &mut self.ears { (ear.on, ear.silent) = (false, None) }
     }
 
     /// Which side is heard (spec promise 13a).
     pub fn hearing(&self) -> Hearing {
+        let ear = |chan: Channel| self.ears[usize::from(chan == Channel::System)];
         let side = |chan: Channel| {
-            let ear = self.ears[usize::from(chan == Channel::System)];
-            if ear.on { Hears::Now } else if ear.turns > 0 || self.meeting.segments.iter().any(|s| s.chan == chan) { Hears::Before } else { Hears::NotYet }
+            if ear(chan).on { Hears::Now } else if ear(chan).turns > 0 || self.meeting.segments.iter().any(|s| s.chan == chan) { Hears::Before } else { Hears::NotYet }
         };
         let room = self.meeting.in_room;
-        Hearing { you: side(Channel::Mic), call: (self.hears_call && !(room && side(Channel::System) == Hears::NotYet)).then(|| side(Channel::System)), room }
+        let (you, call) = (side(Channel::Mic), (self.hears_call && !(room && side(Channel::System) == Hears::NotYet)).then(|| side(Channel::System)));
+        // Only of a side that was heard: one not heard yet stays that, and one speaking now has sound.
+        let no_sound = |chan: Channel, hears: Option<Hears>| {
+            let without = self.meeting.elapsed - ear(chan).silent.filter(|_| hears == Some(Hears::Before))?;
+            (without >= NO_SOUND).then_some((without / 60.0) as u32)
+        };
+        Hearing { you, call, room, no_sound: [no_sound(Channel::Mic, Some(you)), no_sound(Channel::System, call)] }
     }
 
     /// The user has written a question and left its line, and may not know of the key that puts the
@@ -1867,6 +1916,72 @@ mod tests {
         assert_eq!(r[5]["notes"][2], serde_json::json!({"w": "roadmap", "box": "done", "tick": 0, "yours": true}));
         assert_eq!((r[7]["phase"].clone(), r[7]["notes"].clone()), (serde_json::json!("idle"), serde_json::json!([])));
         assert_eq!((r[3]["captured"].clone(), r[3]["answered"].clone(), r[3]["unheard"].clone()), (serde_json::json!(1), serde_json::json!(1), serde_json::json!([])));
+    }
+
+    fn silent(chan: Channel, on: bool, at: f32) -> EngineEvent { EngineEvent::Silent { chan, on, at } }
+
+    #[test]
+    fn each_side_has_a_name_a_ring_and_what_is_said_of_it() {
+        use Ring::{Dotted, Filled, Whole};
+        let said = |h: Hearing| h.sides().into_iter().map(|s| (s.ring, s.says)).collect::<Vec<_>>();
+        let both = Hearing { you: Hears::Now, call: Some(Hears::Before), room: false, no_sound: [None, None] };
+        assert_eq!(said(both), [(Filled, "You: speaking now".to_string()), (Whole, "Call: heard".to_string())]);
+        // A side that was heard and has given no sound for a minute has the ring of one not heard yet, and says for how long.
+        let quiet = Hearing { you: Hears::Before, call: Some(Hears::NotYet), room: false, no_sound: [Some(3), None] };
+        assert_eq!(said(quiet), [(Dotted, "You: no sound for 3 min".to_string()), (Dotted, "Call: not heard yet".to_string())]);
+        // In a room everyone is one side, and the call is none until it is heard.
+        let room = Hearing { you: Hears::Before, call: None, room: true, no_sound: [None, None] };
+        assert_eq!(room.sides(), [Side { name: "Room".into(), ring: Whole, says: "Room: heard".into() }]);
+    }
+
+    #[test]
+    fn a_side_that_was_heard_and_gives_no_sound_for_a_minute_has_its_dotted_ring_back_and_nothing_is_said() {
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::open(&t.path().join("data"), t.path()).unwrap();
+        s.start("Call").unwrap();
+        s.listens(true);
+        speaks(&mut s, Channel::Mic, 6);
+        speaks(&mut s, Channel::System, 6);
+        // The call gives no sound from 100 s on, while I go on talking.
+        s.engine_event(silent(Channel::System, true, 100.0)).unwrap();
+        s.set_elapsed(159.0);
+        assert_eq!(s.hearing().no_sound, [None, None], "not yet a minute");
+        s.set_elapsed(160.0);
+        assert_eq!(s.hearing().no_sound, [None, Some(1)]);
+        assert_eq!(s.hearing().call, Some(Hears::Before), "it was heard, and that stands");
+        s.set_elapsed(100.0 + 10.0 * 60.0 + 59.0);
+        assert_eq!(s.hearing().no_sound, [None, Some(10)], "in whole minutes");
+        assert_eq!(s.silent_side(), None, "nothing is said of it, however long it lasts");
+        // Each side by itself: an hour of nothing from my microphone while the call talks.
+        s.engine_event(silent(Channel::System, false, 800.0)).unwrap();
+        assert_eq!(s.hearing().no_sound, [None, None], "whole again at the first sound");
+        s.engine_event(silent(Channel::Mic, true, 800.0)).unwrap();
+        s.set_elapsed(800.0 + 3600.0);
+        assert_eq!(s.hearing().no_sound, [Some(60), None]);
+        assert_eq!(s.silent_side(), None);
+        // Somebody speaking there now is not without sound, whatever was said before.
+        s.engine_event(talking(Channel::Mic, true)).unwrap();
+        assert_eq!((s.hearing().you, s.hearing().no_sound), (Hears::Now, [None, None]));
+    }
+
+    #[test]
+    fn a_side_not_heard_yet_stays_not_heard_yet_and_a_new_engine_starts_afresh() {
+        let t = tempfile::tempdir().unwrap();
+        let mut s = Store::open(&t.path().join("data"), t.path()).unwrap();
+        s.start("Call").unwrap();
+        s.listens(true);
+        s.engine_event(silent(Channel::Mic, true, 0.0)).unwrap();
+        s.set_elapsed(300.0);
+        assert_eq!((s.hearing().you, s.hearing().no_sound), (Hears::NotYet, [None, None]));
+        // Heard at last, and without sound again from 400 s on.
+        s.engine_event(silent(Channel::Mic, false, 310.0)).unwrap();
+        speaks(&mut s, Channel::Mic, 1);
+        s.engine_event(silent(Channel::Mic, true, 400.0)).unwrap();
+        s.set_elapsed(700.0);
+        assert_eq!(s.hearing().no_sound, [Some(5), None]);
+        // The engine that said so is gone: the next one has not said anything yet.
+        s.listens(true);
+        assert_eq!(s.hearing().no_sound, [None, None]);
     }
 
     fn heard(chan: Channel) -> EngineEvent { EngineEvent::Heard { chan } }
@@ -3318,7 +3433,7 @@ mod tests {
         let mut s = Store::open(&t.path().join("data"), t.path()).unwrap();
         s.start("Call").unwrap();
         s.listens(true);
-        assert_eq!(s.hearing(), Hearing { you: Hears::NotYet, call: Some(Hears::NotYet), room: false });
+        assert_eq!(s.hearing(), Hearing { you: Hears::NotYet, call: Some(Hears::NotYet), room: false, no_sound: [None, None] });
         s.engine_event(talking(Channel::Mic, true)).unwrap();
         assert_eq!(s.hearing().you, Hears::Now);
         s.engine_event(talking(Channel::Mic, false)).unwrap();

@@ -73,11 +73,15 @@ at once.
 
 While it listens, Elg shows which side it hears, beside the red dot and the
 word *Listening*: **You** and **Call** (or **Room**). A full dot is somebody
-speaking now, a ring somebody it has heard, a dotted ring nobody yet. If one
-side stays silent while the other talks, Elg says so with what to look at, in
-a line that stays until that side is heard or you close it, and as a
-notification when Elg's window is behind others. Without *Transcribe the other
-people* there is no **Call**.
+speaking now, a ring somebody it has heard, a dotted ring a side not heard
+yet. On Linux the ring is dotted again when a side has given no sound for a
+minute; point at it to see for how long. If the others are talking while their
+ring stays dotted, choose the same headset or loudspeaker in the call app as
+the computer uses. If one side has not been heard at all after two minutes,
+while the other talks, Elg says so with what to look at, in a line that stays
+until that side is heard or you close it, and as a notification when Elg's
+window is behind others. Without *Transcribe the other people* there is no
+**Call**.
 
 Elg asks the computer not to go to sleep by itself while it listens,
 and until the transcript has caught up after **Stop**.

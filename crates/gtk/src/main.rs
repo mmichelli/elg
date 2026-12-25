@@ -1036,7 +1036,7 @@ impl Ui {
 
     /// Beside the red dot: which side is heard (spec promise 13a), or trouble.  The time is there on hover.
     fn show_status(&self) {
-        use elg_core::meeting::Hears;
+        use elg_core::meeting::Ring;
         let Some(hearing) = self.store.borrow().as_ref().map(|s| s.hearing()) else { return };
         let lag = self.lag.get();
         let deaf = self.config.borrow().engine.is_none();
@@ -1046,12 +1046,11 @@ impl Ui {
         let mut words = vec![];
         let mut marks = String::new();
         if trouble.is_empty() {
-            let you = if hearing.room { t("Room") } else { t("You") };
-            for (name, hears) in std::iter::once((you, hearing.you)).chain(hearing.call.map(|c| (t("Call"), c))) {
+            for side in hearing.sides() {
                 // Told by the ring as well as by how strong the word is, not by colour alone; and in one weight, so that no word moves when a side starts to talk.
-                let (ring, alpha) = match hears { Hears::Now => ("●", 100), Hears::Before => ("○", 70), Hears::NotYet => ("◌", 70) };
-                marks += &format!("<span alpha=\"{alpha}%\" weight=\"500\">{ring} {}</span>   ", glib::markup_escape_text(&name));
-                words.push(match hears { Hears::Now => fill("{side}: speaking now", &[("side", &name)]), Hears::Before => fill("{side}: heard", &[("side", &name)]), Hears::NotYet => fill("{side}: not heard yet", &[("side", &name)]) });
+                let (ring, alpha) = match side.ring { Ring::Filled => ("●", 100), Ring::Whole => ("○", 70), Ring::Dotted => ("◌", 70) };
+                marks += &format!("<span alpha=\"{alpha}%\" weight=\"500\">{ring} {}</span>   ", glib::markup_escape_text(&side.name));
+                words.push(side.says);
             }
         } else { marks = format!("<span alpha=\"70%\">{}</span>  ", glib::markup_escape_text(&trouble)); words.push(trouble) }
         // The red dot and the word are for a meeting that is heard.
@@ -1464,7 +1463,8 @@ fn main() -> glib::ExitCode {
             if ticks.get().is_multiple_of(30) && u.phase() == Phase::Idle { u.refresh() }   // "next" becomes "now" as the clock moves
             if ticks.get().is_multiple_of(5) {
                 u.write_next();
-                if u.phase() == Phase::Recording { let e = u.elapsed(); if let Some(s) = u.store.borrow_mut().as_mut() { s.set_elapsed(e) } u.flush_notes(); }
+                // The marks beside the red dot change with time too: a side that has given no sound for a minute.
+                if u.phase() == Phase::Recording { let e = u.elapsed(); if let Some(s) = u.store.borrow_mut().as_mut() { s.set_elapsed(e) } u.flush_notes(); u.show_status(); }
                 // Looking at every file of a large vault takes a while: it is done aside, not in the window's time.
                 if !u.checking_vault.replace(true) {
                     let (index, u2) = (u.index.clone(), u.clone());

@@ -530,6 +530,7 @@
   "{side}: speaking now": "{side}: snakker nå",
   "{side}: heard": "{side}: hørt",
   "{side}: not heard yet": "{side}: ikke hørt ennå",
+  "{side}: no sound for {n} min": "{side}: ingen lyd på {n} min",
   "Good question. When you hear the answer, press {key} and I'll put it under your question.": "Godt spørsmål. Når du hører svaret, trykk {key}, så setter jeg det inn under spørsmålet.",
   "I haven't heard anything yet. Is the right microphone chosen in Settings?": "Jeg har ikke hørt noe ennå. Er riktig mikrofon valgt i Innstillinger?",
   "I hear the call, but I haven't heard you yet. If you've said something, check the microphone in Settings.": "Jeg hører samtalen, men har ikke hørt deg ennå. Har du sagt noe, sjekk mikrofonen i Innstillinger.",
