@@ -56,7 +56,7 @@ struct LookupView: View {
             HStack(spacing: 18) {
                 Text("↑ ↓ move")
                 Text(mode == .load ? "Return copies the note into your notes" : typing ? "Return inserts the line into your notes" : "Return opens the note")
-                if mode == .lookup && typing { Button("Open") { if hits.indices.contains(selected) { openNote(hits[selected].path) } }.keyboardShortcut("o").buttonStyle(.link) }
+                if mode == .lookup && typing { Button("⌘O opens the note in another program") { if hits.indices.contains(selected) { openNote(hits[selected].path) } }.keyboardShortcut("o").buttonStyle(.link) }
             }.font(.small).padding(.horizontal, 14).padding(.vertical, 8)
         }
         .font(.small)
@@ -200,7 +200,7 @@ struct SavedView: View {
     /// top right, so that nothing is above the title and nothing moves it.
     @ViewBuilder private var asks: some View {
         if let words = writingWords {
-            Text(words == 0 ? "Writing the notes: reading the meeting…" : "Writing the notes: \(words) words so far…").monospacedDigit().foregroundStyle(Theme.muted)
+            Text(words == 0 ? "Writing the notes: reading the meeting…" : words == 1 ? "Writing the notes: 1 word so far…" : "Writing the notes: \(words) words so far…").monospacedDigit().foregroundStyle(Theme.muted)
         } else {
             // Notes on their way were asked for with the old labels, and would bring them back.
             ForEach(unnamed) { voice in

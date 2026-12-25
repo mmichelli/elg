@@ -455,7 +455,7 @@ struct PeopleRow: View {
                             .overlay(Capsule().strokeBorder(Theme.accent, lineWidth: lit && !talking ? 1.5 : 0))
                     }
                     .buttonStyle(.plain)
-                    .help("Click while they talk")
+                    .help("Click while they talk. Right-click to remove.")
                     .contextMenu { Button("Remove \(name)") { core.send("remove_person", ["name": name]) } }
                 }
                 Button { adding = true } label: {
