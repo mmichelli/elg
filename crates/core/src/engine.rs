@@ -440,9 +440,18 @@ impl Transcriber {
 /// what it has not read yet is part of the meeting.
 pub const GIVEN_UP: std::time::Duration = std::time::Duration::from_secs(75);
 
+/// The engine's reason when a computer has no `curl`, which sends the speech to the service.
+pub const NO_CURL: &str = "this computer has no curl";
+
 /// What the user is told when the service does not answer.
-pub fn fell_back(why: &str) -> String {
-    crate::words::fill("The transcription service didn't answer, so I'm transcribing on this computer for now. ({why})", &[("why", &why)])
+pub fn fell_back(why: &str) -> String { fell_back_where(why, crate::tools::to_type(crate::tools::CURL)) }
+
+/// The same, given what to type to `get` a `curl` on this computer, where Elg knows that.
+fn fell_back_where(why: &str, get: Option<String>) -> String {
+    if why != NO_CURL { return crate::words::fill("The transcription service didn't answer, so I'm transcribing on this computer for now. ({why})", &[("why", &why)]) }
+    let needs = crate::words::t("I can't reach the transcription service without curl, so I'm transcribing on this computer for now.");
+    // The command ends it, so that nothing after it can be taken for a part of it.
+    match get { Some(get) => format!("{needs} {get}"), None => needs }
 }
 
 /// The engine ended in the middle of a meeting without being asked to (spec
@@ -458,6 +467,20 @@ pub fn ended_by_itself(failed: bool, restarts: &mut u8) -> (bool, &'static str) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_service_that_did_not_answer_is_said_with_its_reason() {
+        assert_eq!(fell_back_where("timed out", Some("Type this in a terminal: sudo apt install curl".into())),
+            "The transcription service didn't answer, so I'm transcribing on this computer for now. (timed out)");
+    }
+
+    #[test]
+    fn a_computer_with_no_curl_is_told_what_is_missing_and_how_to_get_it() {
+        let needs = "I can't reach the transcription service without curl, so I'm transcribing on this computer for now.";
+        assert_eq!(fell_back_where(NO_CURL, Some("Type this in a terminal: sudo apt install curl".into())), format!("{needs} Type this in a terminal: sudo apt install curl"));
+        assert_eq!(fell_back_where(NO_CURL, None), needs, "a system Elg knows no command for");
+    }
+
     #[test]
     fn only_minutes_are_worth_a_word() {
         assert_eq!([0.0, 59.0, 60.0, 61.0, 7200.0].map(minutes_left), [None, None, Some(1), Some(2), Some(120)]);

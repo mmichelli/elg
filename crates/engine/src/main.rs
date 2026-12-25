@@ -232,7 +232,7 @@ impl Service {
         if !lang.is_empty() { c.args(["--form-string", &format!("language={lang}")]); }
         // The key is in a file that curl reads the header from, so it is not on the command line.
         if let Some(auth) = &self.auth { c.args(["-H", &format!("@{auth}")]); }
-        let mut child = c.arg(&self.address).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("curl: {e}"))?;
+        let mut child = c.arg(&self.address).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| not_started(&e))?;
         let mut stdin = child.stdin.take().ok_or("curl: no input")?;
         let sound = wav.to_vec();
         let feed = std::thread::spawn(move || { let _ = stdin.write_all(&sound); });
@@ -253,6 +253,12 @@ impl Service {
             format!("[{:.0} s of speech not transcribed: {why}]", samples.len() as f32 / RATE as f32)
         })
     }
+}
+
+/// Why the speech was not sent, when `curl` would not start: a computer
+/// that has none is said to, in words the app knows how to help with.
+fn not_started(e: &std::io::Error) -> String {
+    if e.kind() == std::io::ErrorKind::NotFound { elg_core::engine::NO_CURL.into() } else { format!("curl: {e}") }
 }
 
 /// Sound as a WAV file in memory: one channel, 16 bits.
@@ -765,6 +771,13 @@ mod tests {
         assert!(matches!(Input::asked("live on"), Some(Input::Live(true))));
         assert!(matches!(Input::asked(" live off "), Some(Input::Live(false))));
         assert!(Input::asked("anything else").is_none());
+    }
+
+    #[test]
+    fn a_computer_with_no_curl_says_so_and_not_what_the_system_calls_it() {
+        use std::io::{Error, ErrorKind};
+        assert_eq!(not_started(&Error::from(ErrorKind::NotFound)), elg_core::engine::NO_CURL);
+        assert!(not_started(&Error::from(ErrorKind::PermissionDenied)).starts_with("curl: "));
     }
 
     #[test]
