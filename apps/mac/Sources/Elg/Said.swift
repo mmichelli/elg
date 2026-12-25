@@ -122,21 +122,6 @@ final class NotesPlace {
     }
 }
 
-/// How many of the user's own questions in a saved meeting are open, and the way to their answers.
-struct OpenQuestions: View {
-    let count: Int, more: Bool
-    let look: () -> Void, leave: () -> Void
-    var body: some View {
-        HStack(spacing: 10) {
-            Text(count == 1 ? "One of your questions is still open." : "\(count) of your questions are still open.")
-            Button(more ? "Next question" : "Look for answers", action: look).buttonStyle(.borderless)
-            Button(action: leave) { Image(systemName: "xmark").foregroundStyle(.secondary) }.buttonStyle(.borderless).help("Close").accessibilityLabel("Close")
-        }
-        .padding(.horizontal, 14).padding(.vertical, 8)
-        .floats(in: RoundedRectangle(cornerRadius: 12))
-    }
-}
-
 extension View {
     /// Stands over the lower edge of these notes, above the bar; the line that is written on stays clear of it.
     func over(_ place: NotesPlace) -> some View {

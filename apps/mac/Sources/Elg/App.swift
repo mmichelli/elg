@@ -67,6 +67,7 @@ struct ElgApp: App {
 struct ContentView: View {
     @EnvironmentObject var core: Core
     @EnvironmentObject var keys: Keys
+    @ObservedObject private var calls = CallWatch.shared
     @State private var palette = false
     @State private var chosen: String?   // in the palette, run once it has closed
     @State private var screen: Screen = .meeting
@@ -326,12 +327,11 @@ struct ContentView: View {
         // Anything the app has to say during a meeting floats over the lower edge:
         // the notes do not move and keep the keyboard.
         .overlay(alignment: .bottom) {
+            // One card at a time: what was asked for with a key, then what Elg has to say, then what it asks.
             VStack(spacing: 8) {
                 if let said = core.state.said, !said.due, said.path == nil { SaidList(said: said, pick: { putSaid($0) }) }
                 else if phase == "recording", let list = core.state.answers { AnswerList(list: list, run: run) }
-                else if phase == "recording", let answer = core.state.answer { AnswerLine(answer: answer, run: run) }
-                CallEndedBanner { push(); core.send("stop") }
-                if let message = core.message {
+                else if let message = core.message {
                     HStack(spacing: 10) {
                         Text(message).frame(maxWidth: .infinity, alignment: .leading)
                         Button("OK") { core.message = nil }
@@ -339,33 +339,40 @@ struct ContentView: View {
                     .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 10)
                     .floats(in: RoundedRectangle(cornerRadius: 12))
                 }
+                else if phase == "recording", calls.ended != nil { CallEndedBanner { push(); core.send("stop") } }
+                else if phase == "recording", let answer = core.state.answer { AnswerLine(answer: answer, run: run) }
             }
             .over(place)
         }
         .floatBar {
             if phase == "stopped" {
-                Text((core.state.left ?? 0) > 0 ? "Stopped · still writing down the last \(core.state.left ?? 0) min" : countdown > 0 ? "Stopped · saving in \(countdown) s" : "Stopped · not saved yet").padding(.horizontal, 10)
+                // As wide whatever the count says, so that Resume and Save now stay where they are.
+                ZStack(alignment: .leading) {
+                    Text("Stopped · saving in 00 s").hidden()
+                    Text((core.state.left ?? 0) > 0 ? "Stopped · still writing down the last \(core.state.left ?? 0) min" : countdown > 0 ? "Stopped · saving in \(countdown) s" : "Stopped · not saved yet")
+                }
+                .fontWeight(.regular).monospacedDigit().padding(.horizontal, 10)
                 Button(action: resume) { WithKey("Resume", "⌘Z") }.keyboardShortcut("z").help("Carry on listening")
                 Button("Save now", action: save).mainButton()
             } else if phase == "ready" {
                 Button { lookup = .lookup } label: { WithKey("Look up", keys.shown["lookup"]) }.help("Find something in your notes")
                 Button("Close", action: close).help("Close without listening. What you wrote is kept as a note.")
-                Button(action: begin) { WithKey("Start", keys.shown["start-stop"]) }
+                Button(action: begin) { WithKey("Start", keys.shown["start-stop"], loud: true) }
                     .mainButton().help("Start listening")
             } else {
                 Button { lookup = .lookup } label: { WithKey("Look up", keys.shown["lookup"]) }.help("Find something in your notes")
                 Button { showTranscript.toggle() } label: { WithKey("Transcript", keys.shown["transcript"]) }.help("Show or hide the transcript")
                 Button(action: summarize) { WithKey("Summary", keys.shown["summary"]) }.help("Summary so far")
-                Button(action: stop) { WithKey("Stop", keys.shown["start-stop"]) }
-                    .foregroundStyle(.red)
+                Button(action: stop) { WithKey("Stop", keys.shown["start-stop"], loud: true) }
+                    .foregroundStyle(Theme.stop)
             }
         }
     }
 
     /// Start a meeting that follows the earlier ones ticked on the home screen.
-    func follow(_ earlier: [String]) {
+    func follow(_ earlier: [String], now: Bool = false) {
         if open { screen = .meeting; return }
-        core.send("follow_up", ["paths": earlier]) { r in if r.ok == true { screen = .meeting } }
+        core.send("follow_up", ["paths": earlier, "now": now]) { r in if r.ok == true { screen = .meeting } }
     }
     func start() { newMeeting(now: false) }
     /// A new meeting waits for Start, unless `now` or the user's setting says otherwise.
@@ -444,21 +451,6 @@ struct PeopleRow: View {
                     .help("Click while they talk")
                     .contextMenu { Button("Remove \(name)") { core.send("remove_person", ["name": name]) } }
                 }
-                if naming || speaking?.name.isEmpty == true {
-                    Button { since = speaking?.since; voice = ""; naming = true } label: {
-                        Text(speaking?.now == true ? "Who's this?" : "Who was that?").fontWeight(.medium).foregroundStyle(Theme.accent)
-                            .padding(.horizontal, 12).padding(.vertical, 5).background(Theme.accent.opacity(0.12), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .popover(isPresented: $naming, arrowEdge: .bottom) {
-                        TextField("Name", text: $voice).textFieldStyle(.roundedBorder).frame(width: 220).padding(12)
-                            .onSubmit {
-                                let name = voice.trimmingCharacters(in: .whitespaces)
-                                if !name.isEmpty { core.send("name_speaking", ["name": name, "since": since.map { $0 as Any } ?? NSNull()]) }
-                                naming = false
-                            }
-                    }
-                }
                 Button { adding = true } label: {
                     Text(people.isEmpty ? "+ Add people" : "+").fontWeight(.medium).padding(.horizontal, 12).padding(.vertical, 5).background(Color.primary.opacity(0.07), in: Capsule())
                 }
@@ -470,6 +462,26 @@ struct PeopleRow: View {
                             if !names.trimmingCharacters(in: .whitespaces).isEmpty { core.send("add_people", ["name": names]) }
                             names = ""; adding = false
                         }
+                }
+                // After the +, and as wide whichever it asks, so that nothing beside it moves when the question changes.
+                if naming || speaking?.name.isEmpty == true {
+                    Button { since = speaking?.since; voice = ""; naming = true } label: {
+                        ZStack {
+                            Text("Who was that?").hidden()
+                            Text(speaking?.now == true ? "Who's this?" : "Who was that?")
+                        }
+                        .fontWeight(.medium).foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 12).padding(.vertical, 5).background(Theme.accent.opacity(0.12), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .popover(isPresented: $naming, arrowEdge: .bottom) {
+                        TextField("Name", text: $voice).textFieldStyle(.roundedBorder).frame(width: 220).padding(12)
+                            .onSubmit {
+                                let name = voice.trimmingCharacters(in: .whitespaces)
+                                if !name.isEmpty { core.send("name_speaking", ["name": name, "since": since.map { $0 as Any } ?? NSNull()]) }
+                                naming = false
+                            }
+                    }
                 }
                 // Where they are: a call, or one room.  Chosen before the meeting listens.
                 if core.state.phase == "ready" {
@@ -500,7 +512,7 @@ extension View {
     /// What lies over the page: a sheet of its own, a little above it.
     func floats<Outline: InsettableShape>(in shape: Outline) -> some View {
         background(Theme.raised, in: shape)
-            .overlay(shape.strokeBorder(.primary.opacity(0.08)))
+            .overlay(shape.strokeBorder(.primary.opacity(0.12)))
             .shadow(color: .black.opacity(0.16), radius: 12, y: 5)
     }
 }

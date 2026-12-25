@@ -177,6 +177,8 @@ struct SavedView: View {
     @State private var place = NotesPlace()
     @State private var unanswered: [Int] = []
     @State private var looked: Int?
+    /// Why there are no written notes has been read and put away.
+    @State private var toldWhy = false
     /// The file on screen: the note, or its transcript.
     var shown: String { said && !transcript.isEmpty ? transcript : path }
 
@@ -186,38 +188,53 @@ struct SavedView: View {
         return w.text.split(whereSeparator: { $0.isWhitespace }).count
     }
 
+    /// Why this meeting has no written notes, or when it will have them; nothing once it has, or while they are written.
+    private var why: String? {
+        guard writingWords == nil, !said else { return nil }
+        if let waiting = core.state.waiting, waiting.paths.contains(path) { return waiting.said }
+        if let unwritten = core.state.unwritten, unwritten.path == path { return "No written notes. \(unwritten.why)" }
+        return nil
+    }
+
+    /// What Elg is doing with this meeting and what it asks about it stand beside the status at the
+    /// top right, so that nothing is above the title and nothing moves it.
+    @ViewBuilder private var asks: some View {
+        if let words = writingWords {
+            Text(words == 0 ? "Writing the notes: reading the meeting…" : "Writing the notes: \(words) words so far…").monospacedDigit().foregroundStyle(Theme.muted)
+        } else {
+            // Notes on their way were asked for with the old labels, and would bring them back.
+            ForEach(unnamed) { voice in
+                WhoIs(voice: voice, names: names) { who in core.send("rename_speaker", ["path": path, "old": voice.label, "name": who]) { _ in load() } }
+            }
+            // One place for the questions: while one of the user's own is open the chip says so and goes to it.
+            if !said, !unanswered.isEmpty {
+                HStack(spacing: 8) {
+                    Button(action: next) { Text(unanswered.count == 1 ? "One question still open" : "\(unanswered.count) questions still open").fontWeight(.medium).foregroundStyle(Theme.accent) }
+                        .buttonStyle(.plain).help((looked != nil && unanswered.contains(where: { $0 != looked })) ? "Next question" : "Look for answers")
+                    Button { core.send("leave_questions", ["path": path]) { _ in unanswered = [] } } label: { Image(systemName: "xmark").imageScale(.small).foregroundStyle(Theme.muted) }
+                        .buttonStyle(.plain).help("Close").accessibilityLabel("Close")
+                }
+                .padding(.horizontal, 12).padding(.vertical, 5).background(Theme.accent.opacity(0.12), in: Capsule())
+            } else if !said, keeps, !asked.isEmpty {
+                Button { loadQuestions { questions = true } } label: {
+                    Text(asked.count == 1 ? "One question from the meeting" : "\(asked.count) questions from the meeting").fontWeight(.medium).padding(.horizontal, 12).padding(.vertical, 5).background(Color.primary.opacity(0.07), in: Capsule())
+                }.buttonStyle(.plain).help("See what was asked, and keep the answers")
+            }
+        }
+    }
+
     var body: some View {
+        // A note that opens with its own title begins at the window's edge, and its page scrolls away under it.
+        let titled = !loaded || text.hasPrefix("# ")
         VStack(alignment: .leading, spacing: 10) {
             // A note that opens with its own title is not given the file's name above it as well.
-            if loaded && !text.hasPrefix("# ") { Text(((path as NSString).lastPathComponent as NSString).deletingPathExtension).font(.heading(Scale.title)).lineLimit(1) }
-            // That its notes are being written, or why there are none.
-            if let words = writingWords {
-                Text(words == 0 ? "Writing the notes: reading the meeting…" : "Writing the notes: \(words) words so far…").foregroundStyle(.secondary)
-            } else if let waiting = core.state.waiting, waiting.paths.contains(path), !said {
-                Text(waiting.said).foregroundStyle(.secondary)
-            } else if let unwritten = core.state.unwritten, unwritten.path == path, !said {
-                Text("No written notes. \(unwritten.why)").foregroundStyle(.secondary)
-            }
-            // Notes on their way were asked for with the old labels, and would bring them back.
-            let voices = writingWords == nil ? unnamed : []
-            let count = !said && keeps ? asked.count : 0
-            if !voices.isEmpty || count > 0 {
-                HStack(spacing: 6) {
-                    ForEach(voices) { voice in
-                        WhoIs(voice: voice, names: names) { who in core.send("rename_speaker", ["path": path, "old": voice.label, "name": who]) { _ in load() } }
-                    }
-                    if count > 0 {
-                        Button { loadQuestions { questions = true } } label: {
-                            Text(count == 1 ? "One question from the meeting" : "\(count) questions from the meeting").fontWeight(.medium).padding(.horizontal, 12).padding(.vertical, 5).background(Color.primary.opacity(0.07), in: Capsule())
-                        }.buttonStyle(.plain).help("See what was asked, and keep the answers")
-                    }
-                }
-            }
+            if !titled { Text(((path as NSString).lastPathComponent as NSString).deletingPathExtension).font(.heading(Scale.title)).lineLimit(1) }
             // While the notes are being written the file is the model's to finish.
-            MarkdownEditor(text: $text, editable: writingWords == nil, justWritten: justWritten, place: place)
+            MarkdownEditor(text: $text, editable: writingWords == nil, justWritten: justWritten, place: place, above: titled ? 28 : 0, titled: true)
                 .onChange(of: text) { _, new in if loaded && writingWords == nil { write(new) } }
         }
-        .frame(maxWidth: Scale.column).padding(.horizontal, 24).padding(.top, 28).frame(maxWidth: .infinity)
+        .frame(maxWidth: Scale.column).padding(.horizontal, 24).padding(.top, titled ? 0 : 28).frame(maxWidth: .infinity)
+        .toolbar { ToolbarItem(placement: .primaryAction) { HStack(spacing: 6) { asks }.font(.small) } }
         .navigationTitle((shown as NSString).lastPathComponent)
         .floatBar {
             Button("All meetings") { showPerson(nil) }
@@ -242,11 +259,15 @@ struct SavedView: View {
         }
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
+                // One card at a time: what was asked for with a key, else what Elg has to say of this meeting.
                 if let up = core.state.said, up.path == path, !said { SaidList(said: up, pick: { pick($0) }) }
-                else if !said, writingWords == nil, !unanswered.isEmpty {
-                    OpenQuestions(count: unanswered.count, more: looked != nil && unanswered.contains { $0 != looked }, look: next) {
-                        core.send("leave_questions", ["path": path]) { _ in unanswered = [] }
+                else if let why, !toldWhy {
+                    HStack(spacing: 10) {
+                        Text(why).frame(maxWidth: .infinity, alignment: .leading)
+                        Button("OK") { toldWhy = true }
                     }
+                    .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 10)
+                    .floats(in: RoundedRectangle(cornerRadius: 12))
                 }
             }
             .over(place)

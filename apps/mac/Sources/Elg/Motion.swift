@@ -14,32 +14,42 @@ enum Motion {
     /// Fast at first and settling, from 0 to 1.
     static func settling(_ passed: Double) -> Double { 1 - pow(1 - min(max(passed / change, 0), 1), 3) }
 
-    /// Fade parts of the text in: each range from its own moment on.  Over at once when the
-    /// text changes: what somebody types is all there.
+    /// Fade parts of the text in: each range from its own moment on, and a mark that is drawn on a
+    /// line with its words.  Only how the text is drawn changes, never the text or how it is laid
+    /// out, so no line is set again while it comes in.  Over at once when the text changes: what
+    /// somebody types is all there.
     private static func fadeIn(_ view: NSTextView, _ parts: [(NSRange, Double)]) {
-        guard moves, let storage = view.textStorage, let last = parts.map(\.1).max() else { return }
+        guard moves, let storage = view.textStorage, let layout = view.layoutManager, let last = parts.map(\.1).max() else { return }
         let rest = NSAttributedString(attributedString: storage)
         let began = Date()
         func draw() -> Bool {
             guard storage.string == rest.string else { return false }
             let passed = Date().timeIntervalSince(began)
-            storage.beginEditing()
             for (range, from) in parts {
                 let there = settling(passed - from)
                 rest.enumerateAttribute(.foregroundColor, in: range) { colour, r, _ in
                     let colour = colour as? NSColor ?? .labelColor
-                    storage.addAttribute(.foregroundColor, value: there >= 1 ? colour : colour.withAlphaComponent(colour.usingColorSpace(.sRGB).map(\.alphaComponent).map { $0 * there } ?? there), range: r)
+                    layout.addTemporaryAttribute(.foregroundColor, value: there >= 1 ? colour : colour.withAlphaComponent(colour.usingColorSpace(.sRGB).map(\.alphaComponent).map { $0 * there } ?? there), forCharacterRange: r)
                 }
+                layout.addTemporaryAttribute(NoteMark.there, value: there, forCharacterRange: range)
+                layout.invalidateDisplay(forCharacterRange: range)
             }
-            storage.endEditing()
             return passed < last + change
         }
-        _ = draw()
+        // As it is at rest: nothing of the fade is left on the text.
+        func rests() {
+            let all = NSRange(location: 0, length: storage.length)
+            for range in storage.string == rest.string ? parts.map(\.0) : [all] {
+                layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: range)
+                layout.removeTemporaryAttribute(NoteMark.there, forCharacterRange: range)
+                layout.invalidateDisplay(forCharacterRange: range)
+            }
+        }
+        guard draw() else { rests(); return }
         let clock = Timer(timeInterval: 1 / 60, repeats: true) { clock in
             if draw() { return }
             clock.invalidate()
-            // As it is at rest, wherever the cursor is by now.
-            MarkdownEditor.Coordinator.style(view)
+            rests()
         }
         RunLoop.main.add(clock, forMode: .common)
     }
@@ -85,7 +95,7 @@ enum Motion {
         view.wantsLayer = true
         let light = CALayer()
         light.frame = place.insetBy(dx: -6, dy: -2)
-        light.cornerRadius = 7
+        light.cornerRadius = 6
         light.backgroundColor = Theme.nsAccent.withAlphaComponent(0.16).cgColor
         light.opacity = 0
         view.layer?.addSublayer(light)

@@ -51,20 +51,20 @@ struct WelcomePage: View {
         // The one of Elg on a call is always by day.
         let name = page.picture == "call" ? "call-day" : page.picture + (scheme == .dark ? "-evening" : "-day")
         guard let image = WelcomePage.drawing(name) else { return nil }
-        return AnyView(Image(nsImage: image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 18)).accessibilityLabel(page.picture_said))
+        return AnyView(Image(nsImage: image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 12)).accessibilityLabel(page.picture_said))
     }
 
     private var agenda: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(page.title).font(.heading(Scale.title)).accessibilityAddTraits(.isHeader)
-            Text(page.lead).font(.reading).lineSpacing(NoteMark.air).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.top, 10).padding(.bottom, 22)
+            Text(page.lead).font(.reading).lineSpacing(NoteMark.air).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 10).padding(.bottom, 22)
             ForEach(Array(page.items.enumerated()), id: \.offset) { _, item in
                 Divider()
                 row(item).padding(.vertical, 16)
             }
             HStack(spacing: 12) {
                 ForEach(page.buttons, id: \.act) { button($0) }
-                Text(page.note).foregroundStyle(.secondary)
+                Text(page.note).foregroundStyle(Theme.muted)
             }.padding(.top, 14)
         }
     }

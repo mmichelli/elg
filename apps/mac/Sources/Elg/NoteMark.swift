@@ -6,6 +6,10 @@ enum NoteMark: String {
     case bullet, open, done, talked
 
     static let key = NSAttributedString.Key("elg.mark")
+    /// How much of a line is there yet while it comes in, from 0 to 1 (Motion): its mark is drawn as its words are.
+    static let there = NSAttributedString.Key("elg.there")
+    /// How far a quote stands in from the notes' edge.
+    static let quoteIn: CGFloat = 14
     /// Room for a box before its words, and for each space a line is indented by, as on Linux.
     static let room: CGFloat = 26, step: CGFloat = 7
     /// Between one line and the next.
@@ -102,7 +106,13 @@ private final class MarkLayout: NSLayoutManager {
         guard let storage = textStorage else { return }
         storage.enumerateAttribute(NoteMark.key, in: characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)) { value, part, _ in
             guard let mark = (value as? String).flatMap(NoteMark.init), let place = place(ofMarkAt: part.location) else { return }
+            // A mark comes in with its words, never before them.
+            let there = (temporaryAttribute(NoteMark.there, atCharacterIndex: part.location, effectiveRange: nil) as? Double) ?? 1
+            guard there > 0 else { return }
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current?.cgContext.setAlpha(CGFloat(there))
             mark.draw(in: place.offsetBy(dx: origin.x, dy: origin.y))
+            NSGraphicsContext.restoreGraphicsState()
         }
     }
 
@@ -141,6 +151,12 @@ final class NoteView: NSTextView {
         scroll.documentView = view
         return scroll
     }
+
+    /// Room above the first line that scrolls away with it: a saved meeting's page begins at the window's own edge.
+    var above: CGFloat = 0 { didSet { textContainerInset = NSSize(width: 0, height: 6 + above / 2) } }
+    override var textContainerOrigin: NSPoint { NSPoint(x: super.textContainerOrigin.x, y: 6 + above) }
+    /// The first line is the title of a saved meeting.
+    var titled = false
 
     /// Where the key that adds what was said works, a right click has it too.
     weak var place: NotesPlace?

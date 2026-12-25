@@ -13,6 +13,10 @@ struct MarkdownEditor: NSViewRepresentable {
     var place: NotesPlace? = nil
     /// Told the line the cursor is on (counted from 0), or nil when the editor is not focused.
     var onLine: ((Int?) -> Void)? = nil
+    /// Room above the first line that scrolls away with it, for a page that begins at the window's edge.
+    var above: CGFloat = 0
+    /// The first line is the title of a saved meeting.
+    var titled = false
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -33,7 +37,8 @@ struct MarkdownEditor: NSViewRepresentable {
         view.allowsUndo = true
         view.isAutomaticQuoteSubstitutionEnabled = false
         view.isAutomaticDashSubstitutionEnabled = false
-        view.textContainerInset = NSSize(width: 0, height: 6)
+        view.above = above
+        view.titled = titled
         // The words start at the same left edge as the title above them.
         view.textContainer?.lineFragmentPadding = 0
         view.string = text
@@ -43,8 +48,9 @@ struct MarkdownEditor: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
-        guard let view = scroll.documentView as? NSTextView else { return }
+        guard let view = scroll.documentView as? NoteView else { return }
         if view.isEditable != editable { view.isEditable = editable }
+        if view.above != above { view.above = above }
         guard view.string != text else { return }
         // The core changed the text (a moment noted, a loaded note): the cursor keeps its line and column.
         // A note just opened has it under the title: the line the cursor is on shows its Markdown.
@@ -185,7 +191,8 @@ struct MarkdownEditor: NSViewRepresentable {
             guard let storage = view.textStorage else { return }
             let text = storage.string as NSString
             let base = NSFont.systemFont(ofSize: Scale.text)
-            let grey = NSColor.secondaryLabelColor
+            let grey = Theme.nsMuted
+            let titled = (view as? NoteView)?.titled == true
             let cursor = text.lineRange(for: NSRange(location: min(view.selectedRange().location, text.length), length: 0))
             // A marker: grey on the cursor's line, squeezed out of sight everywhere else.
             func marker(_ r: NSRange, in line: NSRange) {

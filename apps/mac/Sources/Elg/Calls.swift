@@ -207,7 +207,7 @@ struct CallEndedBanner: View {
                 Button("Stop and save", action: stop).mainButton()
             }
             .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 10)
-            .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+            .floats(in: RoundedRectangle(cornerRadius: 12))
         }
     }
 }
