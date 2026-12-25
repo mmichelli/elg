@@ -103,6 +103,22 @@ public static class Theme
         return button;
     }
 
+    /// Round as a pill: half as round as it is high, whatever its height comes to.  A radius larger than that
+    /// makes an oval of it here, not a pill.
+    public static Button Pilled(this Button button)
+    {
+        button.CornerRadius = new CornerRadius(15);
+        button.SizeChanged += (_, e) => button.CornerRadius = new CornerRadius(Math.Min(e.NewSize.Width, e.NewSize.Height) / 2);
+        return button;
+    }
+
+    public static Border Pilled(this Border border)
+    {
+        border.CornerRadius = new CornerRadius(21);
+        border.SizeChanged += (_, e) => border.CornerRadius = new CornerRadius(Math.Min(e.NewSize.Width, e.NewSize.Height) / 2);
+        return border;
+    }
+
     private static ResourceDictionary Page(int ground, int page, int raised)
     {
         var colours = new ResourceDictionary

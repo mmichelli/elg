@@ -182,7 +182,8 @@ public sealed class Welcome
     {
         var act = Text(b, "act");
         var made = new Button { Content = Text(b, "label"), IsEnabled = b["on"]?.GetValue<bool>() == true, Padding = new Thickness(16, 6, 16, 7),
-            FontWeight = FontWeights.Medium, CornerRadius = new CornerRadius(999) };
+            FontWeight = FontWeights.Medium };
+        made.Pilled();
         if (filled) made.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         else if (!Theme.Contrast)
         {

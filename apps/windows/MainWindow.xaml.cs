@@ -1262,8 +1262,8 @@ public sealed partial class MainWindow : Window
     {
         object content = text switch { "+" => new FontIcon { Glyph = "\uE710", FontSize = 12 }, "✓" => new FontIcon { Glyph = "\uE73E", FontSize = 12 }, _ => text };
         return new Button { Content = content, Padding = new Thickness(10.5, 3.5, 10.5, 4.5), BorderThickness = new Thickness(1.5), BackgroundSizing = BackgroundSizing.OuterBorderEdge,
-            MinHeight = 30, FontWeight = FontWeights.Medium, CornerRadius = new CornerRadius(999) }
-            .OnClick(run).Dress(Theme.Ink(0.07), Theme.Ink(0.11), Theme.Ink(0.15));
+            MinHeight = 30, FontWeight = FontWeights.Medium }
+            .OnClick(run).Dress(Theme.Ink(0.07), Theme.Ink(0.11), Theme.Ink(0.15)).Pilled();
     }
 
     /// The chip of who is talking, or of the one that is chosen: filled with the accent, under the pointer too.
@@ -1287,9 +1287,9 @@ public sealed partial class MainWindow : Window
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
         foreach (var item in items) row.Children.Add(item);
-        var pill = new Border { Child = row, Padding = new Thickness(5), CornerRadius = new CornerRadius(999), BorderThickness = new Thickness(1),
+        var pill = new Border { Child = row, Padding = new Thickness(5), BorderThickness = new Thickness(1),
             HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(20, 0, 20, 18) };
-        Raise(pill);
+        Raise(pill.Pilled());
         return pill;
     }
 
@@ -1311,7 +1311,7 @@ public sealed partial class MainWindow : Window
             named.Children.Add(new TextBlock { Text = key, FontWeight = FontWeights.Normal, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
             content = named;
         }
-        var b = new Button { Content = content, Padding = text == "×" ? new Thickness(10) : new Thickness(14, 6, 14, 7), FontWeight = FontWeights.Medium, CornerRadius = new CornerRadius(999) }.OnClick(run);
+        var b = new Button { Content = content, Padding = text == "×" ? new Thickness(10) : new Thickness(14, 6, 14, 7), FontWeight = FontWeights.Medium }.OnClick(run).Pilled();
         if (accent) b.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         else b.Dress(new SolidColorBrush(Microsoft.UI.Colors.Transparent), Theme.Ink(0.07), Theme.Ink(0.11));
         b.Named(text == "×" ? tip : text);
