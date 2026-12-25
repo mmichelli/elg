@@ -336,7 +336,9 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let people_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     people_row.append(&people); people_row.append(&add_btn);
     // A voice without a name: say whose it is, here and now.
-    let people_text = gtk::Label::new(None);
+    // As wide as the wider of its two questions, whichever it asks.
+    let people_text = gtk::Stack::new();
+    for (when, asks) in [("now", t("Who's this?")), ("before", t("Who was that?"))] { people_text.add_named(&gtk::Label::new(Some(&asks)), Some(when)); }
     let voice_pop = gtk::Popover::new();
     let voice_btn = gtk::MenuButton::builder().child(&people_text).popover(&voice_pop).visible(false).css_classes(["flat", "who-is"]).build();
     people_row.append(&voice_btn);
@@ -1325,7 +1327,7 @@ pub fn fill_people(ui: &Rc<Ui>) {
     // A voice without a name: say so, next to the names it could be.
     let unknown = speaking.as_ref().is_some_and(|s| s.0.is_empty());
     // While a name is being given the question stays as it was asked, and is not taken away: the name goes to that voice.
-    if !ui.voice_btn.is_active() { ui.people_text.set_text(&if now { t("Who's this?") } else { t("Who was that?") }) }
+    if !ui.voice_btn.is_active() { ui.people_text.set_visible_child_name(if now { "now" } else { "before" }) }
     ui.voice_btn.set_visible(unknown || ui.voice_btn.is_active());
     ui.add_label.set_text(&if people.is_empty() { t("+ Add people") } else { "+".to_string() });
     // The sign alone says what it is for on hover.

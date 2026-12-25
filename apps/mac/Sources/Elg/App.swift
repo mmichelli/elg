@@ -472,10 +472,9 @@ struct PeopleRow: View {
     @EnvironmentObject var core: Core
     @State private var adding = false
     @State private var names = ""
-    // Naming a voice: the name goes to the one it was asked about, whoever is talking once it is typed.
+    // Naming a voice: the name goes to the one it was asked about, whoever is talking once it is given.
     @State private var naming = false
-    @State private var voice = ""
-    @State private var since: Double?
+    @State private var voice: (since: Double?, said: String?, names: [String]) = (nil, nil, [])
 
     var body: some View {
         let people = core.state.people ?? []
@@ -509,7 +508,7 @@ struct PeopleRow: View {
                 }
                 // After the +, and as wide whichever it asks, so that nothing beside it moves when the question changes.
                 if naming || speaking?.name.isEmpty == true {
-                    Button { since = speaking?.since; voice = ""; naming = true } label: {
+                    Button { ask(speaking?.since) } label: {
                         ZStack {
                             Text("Who was that?").hidden()
                             Text(speaking?.now == true ? "Who's this?" : "Who was that?")
@@ -519,12 +518,10 @@ struct PeopleRow: View {
                     }
                     .buttonStyle(.plain)
                     .popover(isPresented: $naming, arrowEdge: .bottom) {
-                        TextField("Name", text: $voice).textFieldStyle(.roundedBorder).frame(width: 220).padding(12)
-                            .onSubmit {
-                                let name = voice.trimmingCharacters(in: .whitespaces)
-                                if !name.isEmpty { core.send("name_speaking", ["name": name, "since": since.map { $0 as Any } ?? NSNull()]) }
-                                naming = false
-                            }
+                        WhoAsks(said: voice.said, names: voice.names) { name in
+                            core.send("name_speaking", ["name": name, "since": voice.since.map { $0 as Any } ?? NSNull()])
+                            naming = false
+                        }
                     }
                 }
                 // Where they are: a call, or one room.  Chosen before the meeting listens.
@@ -537,6 +534,14 @@ struct PeopleRow: View {
                     .buttonStyle(.plain).accessibilityAddTraits(here ? .isSelected : [])
                 }
             }
+        }
+    }
+
+    /// Ask who the voice that began at `since` is, with what it said and the names it may have.
+    private func ask(_ since: Double?) {
+        core.send("who_was_that", ["since": since.map { $0 as Any } ?? NSNull()]) { reply in
+            voice = (since, reply.result?.voice, reply.result?.names ?? [])
+            naming = true
         }
     }
 }

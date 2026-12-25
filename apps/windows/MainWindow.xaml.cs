@@ -1493,25 +1493,25 @@ public sealed partial class MainWindow : Window
         if (speaking is not null && lit.Length == 0)
         {
             var since = speaking["since"]?.DeepClone();
-            var voice = new TextBox { PlaceholderText = "Name", Width = 220 };
-            var ask = new Flyout { Content = voice };
-            voice.KeyDown += (_, e) =>
+            Button? who = null;
+            who = Pill(now ? "Who's this?" : "Who was that?", () =>
             {
-                if (e.Key != VirtualKey.Enter || string.IsNullOrWhiteSpace(voice.Text)) return;
-                core.Send("name_speaking", new JsonObject { ["name"] = voice.Text.Trim(), ["since"] = since?.DeepClone() });
-                ask.Hide();
-            };
-            // Not redrawn while a name is being typed.
-            ask.Opened += (_, _) => naming = true;
-            ask.Closed += (_, _) => { naming = false; peopleKey = ""; FillPeople(); };
-            var who = Pill(now ? "Who's this?" : "Who was that?", () => { });
+                // Not redrawn while a name is being given.
+                naming = true;
+                core.Send("who_was_that", new JsonObject { ["since"] = since?.DeepClone() }, reply =>
+                {
+                    var names = (reply["result"]?["names"]?.AsArray() ?? new JsonArray()).Select(n => n!.GetValue<string>());
+                    var ask = WhoAsks(reply["result"]?["voice"]?.GetValue<string>(), names, name => core.Send("name_speaking", new JsonObject { ["name"] = name, ["since"] = since?.DeepClone() }));
+                    ask.Closed += (_, _) => { naming = false; peopleKey = ""; FillPeople(); };
+                    ask.ShowAt(who);
+                });
+            });
             // The colour for accent text: the fill's colour is a background, and in a contrast theme it is the button's own.
             who.Dress(Theme.Accent(0.12), Theme.Accent(0.18), Theme.Accent(0.24), (Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"]);
             // As wide as its longer wording, so that it keeps its size when the wording changes.
             var longer = new TextBlock { Text = "Who was that?", FontWeight = FontWeights.Medium };
             longer.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
             who.MinWidth = Math.Ceiling(longer.DesiredSize.Width) + 24;
-            who.Flyout = ask;
             asks = who;
         }
         var box = new TextBox { PlaceholderText = "Names, separated by commas", Width = 260 };
@@ -1776,25 +1776,29 @@ public sealed partial class MainWindow : Window
     {
         var label = voice["label"]!.GetValue<string>();
         var ask = Pill($"Who is {label}?", () => { }).Dress(Theme.Accent(0.12), Theme.Accent(0.18), Theme.Accent(0.24), (Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"]);
+        ask.Flyout = WhoAsks(voice["said"]!.GetValue<string>(), savedNames.Select(x => x!.GetValue<string>()), who => NameSpeaker(path, label, who));
+        return ask;
+    }
+
+    /// What opens where Elg asks who a voice is, on a saved meeting and while one runs: what it said, the names it may
+    /// have, and a field for another.
+    private static Flyout WhoAsks(string? said, IEnumerable<string> names, Action<string> named)
+    {
         var panel = new StackPanel { Spacing = 8, Width = 260 };
-        var fly = new Flyout { Content = panel };
+        var ask = new Flyout { Content = panel };
         void Name(string who)
         {
             who = who.Trim();
             if (who.Length == 0) return;
-            fly.Hide();
-            NameSpeaker(path, label, who);
+            ask.Hide();
+            named(who);
         }
-        panel.Children.Add(new TextBlock { Text = $"“{voice["said"]!.GetValue<string>()}”", FontStyle = FontStyle.Italic, Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
-        foreach (var x in savedNames)
-        {
-            var who = x!.GetValue<string>();
-            panel.Children.Add(new Button { Content = who, HorizontalAlignment = HorizontalAlignment.Stretch }.OnClick(() => Name(who)));
-        }
+        if (said is not null) panel.Children.Add(new TextBlock { Text = $"“{said}”", FontStyle = FontStyle.Italic, Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
+        foreach (var who in names) panel.Children.Add(new Button { Content = who, HorizontalAlignment = HorizontalAlignment.Stretch }.OnClick(() => Name(who)));
         var box = new TextBox { PlaceholderText = "Their name" };
         box.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; Name(box.Text); } };
         panel.Children.Add(box);
-        ask.Flyout = fly;
+        ask.Opened += (_, _) => box.Focus(FocusState.Programmatic);
         return ask;
     }
 

@@ -92,24 +92,30 @@ struct WhoIs: View {
     let names: [String]
     let named: (String) -> Void
     @State private var asking = false
-    @State private var name = ""
     var body: some View {
         Button { asking = true } label: {
             Text("Who is \(voice.label)?").fontWeight(.medium).padding(.horizontal, 12).padding(.vertical, 5).foregroundStyle(Theme.accent).background(Theme.accent.opacity(0.12), in: Capsule())
         }
         .buttonStyle(.plain)
-        .popover(isPresented: $asking, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("“\(voice.said)”").italic().foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                ForEach(names, id: \.self) { who in Button(who) { give(who) } }
-                TextField("Their name", text: $name).textFieldStyle(.roundedBorder).onSubmit { give(name) }
-            }.padding(14).frame(width: 270)
-        }
+        .popover(isPresented: $asking, arrowEdge: .bottom) { WhoAsks(said: voice.said, names: names) { who in asking = false; named(who) } }
     }
-    private func give(_ who: String) {
-        let who = who.trimmingCharacters(in: .whitespaces)
-        guard !who.isEmpty else { return }
-        asking = false
-        named(who)
+}
+
+/// What opens where Elg asks who a voice is, on a saved meeting and while one runs: what it said, the names it may
+/// have, and a field for another.
+struct WhoAsks: View {
+    let said: String?
+    let names: [String]
+    let named: (String) -> Void
+    @State private var name = ""
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let said { Text("“\(said)”").italic().foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true) }
+            ForEach(names, id: \.self) { who in Button(who) { named(who) } }
+            TextField("Their name", text: $name).textFieldStyle(.roundedBorder).onSubmit {
+                let typed = name.trimmingCharacters(in: .whitespaces)
+                if !typed.isEmpty { named(typed) }
+            }
+        }.padding(14).frame(width: 270)
     }
 }

@@ -63,6 +63,9 @@ No sound is kept. Nothing leaves the computer unless a provider was chosen. No a
   summary, with the cursor where it was left. On Linux a line left out of the summary changes
   where it stands.
 - **Escape answers the question before two voices become one**, on the Mac too.
+- **"Who was that?" helps you remember.** It opens with what that voice said and the names it
+  may be, on all three systems, as on a saved meeting; the Mac and Windows had only a field.
+  It is as wide whichever way it asks, so that nothing beside it moves.
 
 ## 3. Ending
 

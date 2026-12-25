@@ -91,7 +91,7 @@ pub struct Ui {
     /// The meeting's mode, chosen before Start: everyone in the room, or a call.
     pub in_room: gtk::ToggleButton,
     pub people: gtk::Box,
-    pub people_text: gtk::Label,
+    pub people_text: gtk::Stack,
     pub voice_btn: gtk::MenuButton,
     pub people_key: RefCell<String>,
     pub add_label: gtk::Label,

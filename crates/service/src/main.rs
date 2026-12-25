@@ -43,7 +43,7 @@ struct Req {
     #[serde(default)] seen_ticks: Option<u64>,
     /// With "rename_speaker": the user has said that two voices are one person.
     #[serde(default)] sure: bool,
-    /// With "name_speaking": when the voice that is named began to talk; without it, whoever is talking now.
+    /// With "name_speaking" and "who_was_that": when the voice began to talk; without it, whoever is talking now.
     #[serde(default)] since: Option<f32>,
     /// With "edit_key": the two ends of the selection, the cursor's last, in UTF-16 units; "key" is the key.
     #[serde(default)] anchor: usize, #[serde(default)] at: usize,
@@ -1002,6 +1002,8 @@ impl App {
             "add_people" => s.add_people(&r.name).map_err(e)?,
             "remove_person" => s.remove_person(&r.name).map_err(e)?,
             "name_speaking" => { s.name_voice(&r.name, r.since.or(s.speaking_since())).map_err(e)?; }
+            // What that voice said, once it is written down, and the names it may have.
+            "who_was_that" => extra = json!({"voice": s.voice_said(r.since.or(s.speaking_since())), "names": s.names_now()}),
             "forget_voice" => { s.forget_voice(&r.name).map_err(e)?; self.voices.take(); }
             "forget_word" => { s.forget_word(&r.name).map_err(e)?; self.words.take(); }
             // An item on the home screen's list is ticked, or that is taken back; "name" is its key.
@@ -2131,6 +2133,27 @@ mod tests {
         app.handle(req(json!({"cmd": "forget_word", "name": "Helgerod"}))).unwrap();
         assert_eq!(app.state()["words"], json!([]));
         assert_eq!(app.handle(req(json!({"cmd": "questions", "path": note}))).unwrap()["keeps"], false);
+    }
+
+    #[test]
+    fn who_was_that_is_answered_with_what_was_said_and_the_names_it_may_be() {
+        let t = tempfile::tempdir().unwrap();
+        let (data, vault) = (t.path().join("data"), t.path().join("vault"));
+        std::fs::create_dir_all(&vault).unwrap();
+        let mut app = App::new(mpsc::channel().0);
+        app.handle(req(json!({"cmd": "open", "data_dir": data, "vault": vault}))).unwrap();
+        app.handle(req(json!({"cmd": "start", "title": "Sync", "now": true}))).unwrap();
+        app.handle(req(json!({"cmd": "add_people", "name": "Kari, Lina"}))).unwrap();
+        for (at, said) in [(20.0, "We go ahead in January."), (40.0, "And who writes to Nordvik?")] {
+            app.on_engine(&json!({"event": "segment", "at": at, "chan": "system", "speaker": "", "text": said}).to_string());
+        }
+        // The one that spoke last, or the one it was asked about.
+        let asked = app.handle(req(json!({"cmd": "who_was_that"}))).unwrap();
+        assert_eq!((&asked["voice"], &asked["names"]), (&json!("And who writes to Nordvik?"), &json!(["Kari", "Lina"])));
+        let asked = app.handle(req(json!({"cmd": "who_was_that", "since": 20.0}))).unwrap();
+        assert_eq!(asked["voice"], "We go ahead in January.");
+        // Nothing of it is written down yet: only the names.
+        assert_eq!(app.handle(req(json!({"cmd": "who_was_that", "since": 90.0}))).unwrap()["voice"], json!(null));
     }
 
     #[test]
