@@ -28,10 +28,10 @@ Elg opens on a welcome page, with setting up as its first agenda:
 A meeting you hold before the download is finished gets its notes afterwards, also
 if you closed Elg in between. If the download stops, the page says why, and
 **Resume the download** carries on from where it was, as does opening Elg again.
-Elg also tries again by itself every few minutes for as long as it is open. On
-Linux and the Mac, while a meeting listens the download takes a third of the
-speed it had, so that the call keeps most of the line. Until you can start a
-meeting that listens, you can **Take notes without listening**.
+Elg also tries again by itself every few minutes for as long as it is open.
+While a meeting listens the download takes a third of the speed it had, so that
+the call keeps most of the line. Until you can start a meeting that listens, you
+can **Take notes without listening**.
 
 On a company network, the download has to reach two addresses, and the ones they
 send the files on from: `github.com` (today on to

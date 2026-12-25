@@ -3,8 +3,10 @@
 use std::{path::Path, process::{Command, Stdio}, time::{Duration, Instant}};
 use elg_core::welcome::{Came, Download};
 
+/// Waits for what comes soon, and gives up before the script's own programs would end by themselves.
 fn wait_for(what: &str, data: &Path, mut came: impl FnMut() -> bool) {
-    for _ in 0..1200 { if came() { return } std::thread::sleep(Duration::from_millis(25)) }
+    let until = Instant::now() + Duration::from_secs(30);
+    while Instant::now() < until { if came() { return } std::thread::sleep(Duration::from_millis(25)) }
     let left: Vec<String> = std::fs::read_dir(data).unwrap().flatten().filter(|f| f.path().is_file())
         .map(|f| format!("{}: {}", f.file_name().to_string_lossy(), String::from_utf8_lossy(&std::fs::read(f.path()).unwrap_or_default()))).collect();
     panic!("{what} never came\n{}", left.join("\n"))

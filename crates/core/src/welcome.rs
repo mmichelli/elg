@@ -155,10 +155,6 @@ impl Default for Download {
 }
 
 impl Download {
-    /// Whether a download can be held back while a meeting listens: where the script and what it
-    /// started can be stopped together, which Windows has no one command for.
-    pub const EASES: bool = cfg!(unix);
-
     /// A download that fetches with `script` in place of Elg's own: for a test of what follows it.
     pub fn with(script: fn(&Path) -> Option<Command>) -> Download { Download { script, ..Download::default() } }
 
@@ -187,11 +183,15 @@ impl Download {
         Ok(())
     }
 
-    /// Stop the script and what it started; the files keep what they have.  False when that could not
-    /// be done, as on Windows, where the script and its programs are not one group.
+    /// Stop the script and what it started; the files keep what they have.  They are one group; on
+    /// Windows, where there is none, they are the script and all that it started in its turn.  False
+    /// when that could not be done.
     fn halt(&mut self) -> bool {
         let Some(job) = self.job.as_mut() else { return true };
-        let halted = Self::EASES && Command::new("kill").args(["-TERM", "--", &format!("-{}", job.id())]).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+        let mut end = Command::new(if cfg!(windows) { "taskkill" } else { "kill" });
+        if cfg!(windows) { end.args(["/T", "/F", "/PID", &job.id().to_string()]); } else { end.args(["-TERM", "--", &format!("-{}", job.id())]); }
+        #[cfg(windows)] { use std::os::windows::process::CommandExt; end.creation_flags(0x0800_0000); }
+        let halted = end.stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
         if halted { let _ = job.wait(); self.job = None }
         halted
     }
@@ -428,7 +428,7 @@ pub struct Now<'a> {
     pub offered: &'a Path,
     pub downloading: bool,
     /// The app tends the download: it takes up one that stopped by itself, and holds it back while a
-    /// meeting listens, where that can be done ([`Download::EASES`]).
+    /// meeting listens.
     pub tended: bool,
 }
 
@@ -561,7 +561,7 @@ impl Welcome {
         let start = |on| Button { act: "start", label: t("Start a meeting"), main: true, on };
         let (title, lead, picture, picture_said) = if can_start {
             let all_here = self.engine.is_none() && Transcriber::load(&self.data).local() && crate::writer::By::load(&self.data).local();
-            let lead = if is.downloading && is.tended && Download::EASES { t("You can hold a meeting now. The rest downloads while you talk, and leaves room on the line for the call.") }
+            let lead = if is.downloading && is.tended { t("You can hold a meeting now. The rest downloads while you talk, and leaves room on the line for the call.") }
                 else if is.downloading { t("You can hold a meeting now. The rest downloads while you talk.") }
                 else if all_here { t("Nothing you say leaves this computer.") }
                 else { String::new() };
@@ -873,8 +873,7 @@ mod tests {
         models(t.path(), SPEECH);
         let mut lead = |tended| { w.parts = None; w.view(Instant::now(), Now { folder: Some(Path::new("/v")), offered: Path::new("/docs/Elg"), downloading: true, tended }).lead };
         assert_eq!(lead(false), "You can hold a meeting now. The rest downloads while you talk.");
-        // Only where Elg can hold the download back is the room on the line promised.
-        assert_eq!(lead(true), if Download::EASES { "You can hold a meeting now. The rest downloads while you talk, and leaves room on the line for the call." } else { "You can hold a meeting now. The rest downloads while you talk." });
+        assert_eq!(lead(true), "You can hold a meeting now. The rest downloads while you talk, and leaves room on the line for the call.");
     }
 
     #[test]

@@ -26,6 +26,8 @@ jobs:
           Checked $vad "." "silero_vad.onnx" "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
           if ((Test-Path silero_vad.onnx.part) -or -not (Test-Path silero_vad.onnx)) { throw "not put in place" }
           $lid = "sherpa-onnx-whisper-tiny"
+          # Held back while a meeting listens, what fetches is told how much of the line it may take.
+          $Easy = @("--limit-rate", "50000000")
           Unpacked "$Base/asr-models/$lid.tar.bz2" $lid
           if (-not (Test-Path "$lid\tiny-tokens.txt")) { throw "not unpacked" }
           # A second download waits for this one to end.
