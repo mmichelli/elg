@@ -462,20 +462,12 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     let asked_place = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     asked_place.append(&asked_open);
     chips.append(&saved_people); chips.append(&asked_place);
-    // The row is as wide as its chips, or as the title bar can spare; more than that scroll sideways.
-    let saved_people_row = gtk::ScrolledWindow::builder().child(&chips).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).valign(gtk::Align::Center).margin_start(12).min_content_width(6).css_classes(["names"]).build();
+    // The row is as wide as its chips, or as the title bar can spare, down to nothing in a narrow window; more than that scroll sideways.
+    let saved_people_row = gtk::ScrolledWindow::builder().child(&chips).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).valign(gtk::Align::Center).margin_start(12).min_content_width(6).propagate_natural_width(true).css_classes(["names"]).build();
+    // With no chip in it the row is no stop for Tab.
     let fit = {
         let (row, chips) = (saved_people_row.clone(), chips.clone());
-        move || {
-            let (row, chips) = (row.clone(), chips.clone());
-            // With no chip in it the row is no stop for Tab.
-            row.set_can_focus(std::iter::successors(chips.first_child(), |chip| chip.next_sibling()).any(|chip| chip.is_visible()));
-            // Once every chip is in place.
-            glib::idle_add_local_once(move || {
-                let spare = row.root().map_or(0, |window| window.width()) - 520;
-                row.set_min_content_width(chips.measure(gtk::Orientation::Horizontal, -1).1.min(spare.clamp(170, 600)).max(6));
-            });
-        }
+        move || row.set_can_focus(std::iter::successors(chips.first_child(), |chip| chip.next_sibling()).any(|chip| chip.is_visible()))
     };
     for chip in [saved_people.upcast_ref::<gtk::Widget>(), asked_open.upcast_ref()] { let fit = fit.clone(); chip.connect_visible_notify(move |_| fit()); }
     // Nothing stands above a saved meeting's title: what Elg is doing with it, and what it asks, are in the title bar.
@@ -559,7 +551,6 @@ pub fn build(app: &adw::Application, events: async_channel::Sender<String>) -> R
     view.set_content(Some(&toasts));
     let split = adw::OverlaySplitView::builder().sidebar(&side).content(&view).show_sidebar(false).pin_sidebar(true).min_sidebar_width(240.0).css_classes(["elg"]).build();
     let win = adw::ApplicationWindow::builder().application(app).title("Elg").default_width(1100).default_height(760).width_request(360).height_request(420).content(&split).build();
-    win.connect_default_width_notify({ let fit = fit.clone(); move |_| fit() });
     win.connect_maximized_notify(move |_| fit());
     // Once the window has its new width.
     win.connect_default_width_notify(move |_| { glib::idle_add_local_once(seat.clone()); });
