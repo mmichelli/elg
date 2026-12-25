@@ -674,6 +674,10 @@ impl App {
     /// the sentence somebody was in the middle of, too - and then ends (spec:
     /// Stop, then Transcribe until AllTranscribed).  The checker stays to judge those last turns.
     fn finish_engine(&mut self) {
+        // The notes are asked for next.  Free memory is asked for now, while the engine still runs
+        // and nothing waits for the answer: on the Mac and Windows a program is started to read it,
+        // and what was read then stands for the notes.
+        self.held();
         let Some(mut input) = self.engine_in.take() else { return self.stop_engine() };
         if writeln!(input, "stop").and_then(|_| input.flush()).is_err() { return self.stop_engine() }
         self.draining = Some(Instant::now());
@@ -2394,6 +2398,18 @@ mod tests {
         tick(&mut app, 6, 2);
         assert!(!app.on_checked(asked, elg_core::Verdict { about: vec![0], ..Default::default() }));
         assert_eq!(app.state()["notes"], "Agenda\n- [ ] pricing\n- [ ] roadmap\n");
+    }
+
+    #[test]
+    fn free_memory_is_asked_for_as_a_meeting_stops_ahead_of_its_notes() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static ASKED: AtomicUsize = AtomicUsize::new(0);
+        let t = tempfile::tempdir().unwrap();
+        let mut app = opened(&t);
+        app.handle(req(json!({"cmd": "start", "title": "One", "now": true}))).unwrap();
+        app.held_by = |_, _| { ASKED.fetch_add(1, Ordering::Relaxed); None };
+        app.handle(req(json!({"cmd": "stop"}))).unwrap();
+        assert_eq!(ASKED.load(Ordering::Relaxed), 1, "while the engine still runs and nothing waits for the answer");
     }
 
     #[test]
