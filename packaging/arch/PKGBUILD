@@ -1,6 +1,6 @@
 # Build and install on Arch Linux:  cd packaging/arch && makepkg -si
 pkgname=elg-git
-pkgver=0.4.7
+pkgver=0.5.0
 pkgrel=1
 pkgdesc="Meeting notes on your own computer"
 arch=('x86_64')

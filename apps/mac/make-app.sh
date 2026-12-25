@@ -33,7 +33,7 @@ cat > "$APP/Info.plist" <<PLIST
 <key>CFBundleIconFile</key><string>Elg</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.4.7</string>
+<key>CFBundleShortVersionString</key><string>0.5.0</string>
 <key>LSMinimumSystemVersion</key><string>14.6</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSAudioCaptureUsageDescription</key><string>Elg listens to what the others in your meeting say and writes the transcript. The audio is never kept, and it stays on this computer unless you choose a service to transcribe it.</string>
